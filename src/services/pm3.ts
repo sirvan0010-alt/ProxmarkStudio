@@ -97,15 +97,7 @@ function mockOutput(command: string): string {
     ].join('\n')
   }
   if (normalized.startsWith('hf mf autopwn')) {
-    return [
-      '[=] Executing autopwn on MIFARE Classic 1K',
-      '[=] Sector 0 key A... FFFFFFFFFFFF (found)',
-      '[=] Sector 1 key A... A0A1A2A3A4A5 (found)',
-      '[=] Sector 2 key A... D3F7D3F7D3F7 (found)',
-      '[=] Sector 3 key B... FFFFFFFFFFFF (found)',
-      '[+] Found 4/4 sector keys',
-      '[+] Dump saved to hf-mf-A1B2C3D4-dump.bin',
-    ].join('\n')
+    return '[!] This command is not simulated in browser preview. No authentication or key-recovery operation was performed.'
   }
   if (normalized === 'exit' || normalized === 'quit') return '[=] Session will close after this command.'
   if (normalized === '') return ''
