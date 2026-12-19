@@ -113,3 +113,108 @@ Technology adapters are modular (LF 125 kHz, HF 13.56 MHz, ISO/IEC 14443 A/B, IS
 - Customer-issued test identities and bounded negative tests are used; no identity enumeration or credential attacks are implemented.
 - No live RF feature is exposed until the adapter API and hardware behavior are verified.
 - Unit tests cover classification, risk mapping, evidence quality, report redaction and unknown-state handling.
+
+
+## Authentication-mode detection and operator alerts — required feature
+
+### User-visible result during an assessment
+
+The application must show a dedicated, prominent result named **“Jak čtečka ověřuje kartu”**. It is not enough to show the card technology or a successful card read. The result has four possible states:
+
+1. **Pouze identifikační číslo (UID) — potvrzeno**
+   - Use only when direct evidence demonstrates that the access decision accepts the static identifier without a card-level cryptographic proof.
+   - Acceptable evidence: reviewed reader/controller configuration explicitly set to serial-number/UID-only mode; vendor documentation matching the exact deployed configuration; or a customer-approved, controlled comparison test whose result is correlated with controller access logs.
+   - Show a high-priority warning: “Slabší způsob ověření: systém důvěřuje číslu karty. Samotné číslo může být možné napodobit; doporučujeme přechod na kryptografické karty a ověřování.”
+   - The app must not claim UID-only merely because the card UID was readable, a card was recognised, or a protocol response was received.
+
+2. **Kryptografická autentizace — potvrzena**
+   - Use only when evidence demonstrates a successful cryptographic challenge-response/authentication step for the deployed application and the access decision is tied to that authenticated result.
+   - Evidence may include a verified configuration export, protocol trace with authentication phase/result interpreted by a protocol-specific parser, or vendor-confirmed configuration correlated with an approved test.
+   - Show a positive but qualified status: “Kryptografické ověření doloženo.” Add a note that this does not certify key quality, diversification, reader-controller link security, controller configuration or physical security.
+   - A DESFire/MIFARE product label, ATS/SAK, card type, encrypted-looking bytes, or the mere presence of an authentication command is not sufficient proof by itself.
+
+3. **Smíšený / fallback režim — potvrzen nebo podezření**
+   - Use when some credentials/applications use cryptographic authentication but a fallback path, legacy credential profile or UID-only mode may still be accepted.
+   - Explain exactly which credential profile or path is supported by evidence. Do not generalise one successful secure test to all cards or doors.
+   - Warn that the weakest enabled path may determine the effective security level.
+
+4. **Nelze ověřit — nedostatek důkazů**
+   - This is the default when the application only reads card metadata, sees anticollision/selection, or has no verified access-controller evidence.
+   - Show an amber notice: “Způsob ověřování nebyl prokázán. Přečtení UID neříká, zda systém používá kryptografickou autentizaci.”
+   - Offer next safe steps: inspect the controller/reader configuration, obtain vendor documentation for the exact model and firmware, use customer-issued test cards, and correlate the approved test with access-controller logs.
+
+### Evidence model
+
+Each observation must carry:
+- evidence source: reader protocol observation / reader configuration / controller configuration / vendor document / customer statement / controlled customer test;
+- exact component and firmware/version where known;
+- credential technology and application/profile, without storing UID, keys, passwords or raw secret data;
+- phase: card selected / application selected / authentication requested / authentication succeeded / authentication failed / controller granted / controller denied;
+- evidence quality: verified / customer-declared / inferred / unknown;
+- timestamp and operator note;
+- parser/adapter name and version for machine-derived conclusions.
+
+The application must keep these states separate:
+- **Card recognised** — the reader can identify/select the card or protocol.
+- **Card authenticated** — a cryptographic proof was successfully verified.
+- **Access granted/denied** — the controller/ACS made the access decision.
+
+No single state may be silently substituted for another. In particular, “authentication requested” is not “authentication succeeded”, and “card authenticated” is not necessarily “door unlocked”.
+
+### Decision logic and confidence
+
+- Default to unknown; fail closed when evidence is missing, malformed, contradictory or from an unsupported protocol.
+- Only a protocol-specific, reviewed parser or verified configuration adapter may promote a result to confirmed.
+- Keep a human-readable explanation and a list of supporting evidence for every conclusion.
+- If evidence conflicts (for example, configuration says UID-only but a trace appears to show authentication), mark **conflicting evidence / manual review required** rather than choosing the more favourable result.
+- Confidence must describe evidence quality, not a guessed percentage. Use: Confirmed, Supported, Indicative, Unknown, Conflicting.
+- Do not use AI to infer cryptographic authentication from arbitrary hex output. AI may explain an already classified evidence record, but may not set the classification.
+
+### Safe test procedure
+
+1. Confirm written scope, exact reader/controller, test window and whether physical door release is permitted.
+2. Identify the exact credential technology and application/profile using read-only methods.
+3. Review configuration and vendor documentation before any active test.
+4. Use only customer-issued test cards with known allow/deny permissions.
+5. Where explicitly authorised, observe a bounded, protocol-specific authentication exchange and correlate it with controller logs. Never attempt keys, guess credentials, enumerate identities, replay exchanges or bypass access control.
+6. Stop on unexpected state, repeated errors, authentication boundary not covered by the approved plan, or operator cancellation.
+7. Save a redacted evidence record and generate the plain-language alert and recommendation.
+
+### Required alert examples
+
+- **Confirmed UID-only:** “POZOR — podle ověřené konfigurace je přístup založen pouze na identifikačním čísle karty. Doporučení: přejít na správně nakonfigurované kryptografické karty a ověřit také zabezpečení komunikace čtečka–řídicí jednotka.”
+- **Confirmed cryptographic:** “Kryptografická autentizace byla doložena pro testovaný profil. Zbývá ověřit správu klíčů, všechny používané profily, komunikaci čtečka–řídicí jednotka a fyzické zabezpečení.”
+- **Unknown:** “NELZE POTVRDIT — aplikace přečetla kartu, ale nemá důkaz, jak řídicí systém ověřuje její pravost. Výsledek není bezpečnostní certifikace.”
+- **Mixed/fallback:** “POZOR — systém používá více režimů nebo má neověřenou záložní cestu. Bez ověření všech povolených profilů nelze celý systém označit za kryptograficky zabezpečený.”
+
+### Implementation stages
+
+**Stage A — offline assessment UI (no RF required)**
+- Add typed authentication assessment record, evidence-source selector, four-state classification, evidence-quality labels and plain-language warning panel.
+- Add a deterministic rules engine and unit tests for confirmed UID-only, confirmed cryptographic, mixed/fallback, unknown, contradictory and insufficient evidence.
+- Allow a technician to record verified configuration/vendor evidence and attach redacted notes.
+- Add the result to the customer PDF/JSON report and the overall risk summary.
+
+**Stage B — protocol evidence adapters**
+- Define a typed adapter interface that returns only protocol phase events and redacted metadata.
+- Implement adapters only for protocol/client versions whose real output and semantics have been verified.
+- Require fixtures from real authorised captures and regression tests; never infer parser fields from command names or synthetic examples.
+- Current ProxmarkStudio plugin v0.2.9 exposes client stdout streaming, not a dedicated frame-level capture API. Therefore Stage B is blocked until a separate plugin/client capability is implemented and validated.
+
+**Stage C — controlled hardware verification**
+- Run read-only smoke tests on the operator's own hardware and reference tags first.
+- Add only bounded, explicitly approved tests using customer-issued test credentials.
+- Validate observed authentication state against reader/controller configuration and event logs.
+- Do not expose a “confirmed” live status until the exact adapter and evidence path pass hardware regression tests.
+
+### Acceptance tests for the alert feature
+
+- A readable UID alone always yields Unknown, never UID-only confirmed or Cryptographic confirmed.
+- Card recognition without an authentication event remains distinct from authentication.
+- Authentication request without verified success never yields Cryptographic confirmed.
+- A verified successful challenge-response can only yield cryptographic confirmation for the tested credential profile/application, not every card/site.
+- A verified UID-only configuration or approved controlled evidence can yield UID-only confirmation with a source reference.
+- Conflicting configuration and protocol evidence yields manual review.
+- Missing controller correlation prevents a claim that the door access decision is protected by card authentication.
+- Reports state tested profile, evidence source, limitations and whether the physical door outcome was in scope.
+- Hosted AI receives no raw RF traces, UID, keys, dumps or actual device output.
