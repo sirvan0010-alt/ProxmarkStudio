@@ -20,6 +20,7 @@ const filtered = computed(() => catalog.search(query.value, connection.clientVer
   .filter((entry) => category.value === 'all' || entry.category === category.value))
 const visible = computed(() => filtered.value.slice(0, visibleLimit.value))
 const selected = computed(() => filtered.value.find((entry) => entry.id === selectedId.value) ?? null)
+const selectedVerdict = computed(() => selected.value ? catalog.classify(selected.value.command, connection.clientVersion, connection.device?.firmware ?? '') : null)
 
 function riskLabel(risk: string) {
   return ({ 'read-only': 'Pouze čtení', write: 'Zápis', configuration: 'Konfigurace', restricted: 'Omezeno', unknown: 'Neověřeno' } as Record<string, string>)[risk] ?? risk
@@ -101,8 +102,10 @@ function addButton() {
               <dt>Kategorie</dt><dd>{{ categoryLabel(selected.category) }}</dd>
               <dt>Dostupnost</dt><dd>{{ selected.requiresDevice ? 'Vyžaduje připojené zařízení' : 'Lze použít i bez zařízení' }}</dd>
               <dt>Revize klienta</dt><dd><code>{{ selected.clientCommit.slice(0, 10) }}</code></dd>
+              <dt>Firmware zařízení</dt><dd>{{ connection.device?.firmware || 'Nezjištěno' }}</dd>
               <dt>Ověření</dt><dd>{{ selected.verification === 'verified' ? 'Zdrojová dokumentace pro připnutou revizi' : selected.verification }}</dd>
             </dl>
+            <div v-if="selected.requiresDevice && selectedVerdict?.firmwareReviewRequired" class="notice notice--warning">{{ selectedVerdict.reason }} Příkaz není automaticky blokován, ale před spuštěním vyžaduje kontrolu a potvrzení.</div>
             <p class="muted">Tato dokumentace uvádí název a popis příkazu. Přesné parametry je nutné ověřit v nápovědě konkrétního příkazu; katalog si je nevymýšlí.</p>
             <div class="catalog-page__detail-actions">
               <button class="btn btn--outline" @click="copyCommand(selected.command)">Kopírovat název</button>
