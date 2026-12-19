@@ -58,6 +58,7 @@ const languageOptions = computed(() => [
   { id: 'system' as const, label: settings.t('settings.followSystem') },
   { id: 'en' as const, label: settings.t('settings.english') },
   { id: 'zh' as const, label: settings.t('settings.chinese') },
+  { id: 'cs' as const, label: settings.t('settings.czech') },
 ])
 
 function cycleTheme() {
@@ -65,7 +66,7 @@ function cycleTheme() {
   settings.setTheme(themes[(index + 1) % themes.length])
 }
 
-function selectLocale(locale: 'system' | 'en' | 'zh') {
+function selectLocale(locale: 'system' | 'en' | 'zh' | 'cs') {
   settings.setLocale(locale)
   languageOpen.value = false
 }
@@ -189,7 +190,7 @@ function openRepository() {
       <div class="foot-meta">
         <span class="mono">{{ settings.t('shell.version', { version }) }}</span>
         <span class="foot-dot" />
-        <span>{{ settings.resolvedLocale === 'zh' ? '中文' : 'EN' }}</span>
+        <span>{{ settings.resolvedLocale === 'zh' ? '中文' : settings.resolvedLocale === 'cs' ? 'CZ' : 'EN' }}</span>
       </div>
     </footer>
   </aside>
