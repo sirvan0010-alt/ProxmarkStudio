@@ -6,6 +6,7 @@ import {
   findCatalogEntry,
   isVerifiedForClient,
   normalizeCommand,
+  resolveClientCommit,
   type CommandCatalog,
 } from '@/services/commandCenter/catalog'
 
@@ -22,8 +23,7 @@ function readSavedHelp(): Record<string, string> {
 }
 
 function clientCommitFromVersion(version: string): string {
-  const match = version.match(/g([0-9a-f]{7,40})$/i)
-  return match?.[1] ?? ''
+  return resolveClientCommit(version)
 }
 
 export const useCommandCatalogStore = defineStore('commandCatalog', () => {
