@@ -4,6 +4,10 @@ import { useRoute } from 'vue-router'
 import {
   Check,
   ChevronRight,
+  BrainCircuit,
+  BookOpen,
+  Workflow,
+  History,
   FolderOpen,
   Github,
   Home,
@@ -31,6 +35,10 @@ const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
+  { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
+  { name: 'catalog', to: '/catalog', label: settings.t('nav.catalog'), icon: BookOpen },
+  { name: 'macros', to: '/macros', label: settings.t('nav.macros'), icon: Workflow },
+  { name: 'history', to: '/history', label: settings.t('nav.history'), icon: History },
   { name: 'settings', to: '/settings', label: settings.t('nav.settings'), icon: Settings },
 ])
 
