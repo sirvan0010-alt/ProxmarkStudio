@@ -36,6 +36,7 @@ export const cs: Record<TranslationKey, string> = {
   'nav.noDevice': 'Žádné zařízení',
   'nav.commandCenter': 'AI poradce',
   'nav.readerAnalyzer': 'Analyzátor čteček',
+  'nav.identityLab': 'Laboratoř identit',
   'nav.catalog': 'Katalog příkazů',
   'nav.macros': 'Makra',
   'nav.history': 'Historie běhů',
