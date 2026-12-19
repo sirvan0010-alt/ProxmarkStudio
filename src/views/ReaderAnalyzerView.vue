@@ -86,7 +86,7 @@ onBeforeUnmount(stop)
         </label>
         <div class="reader-analyzer__limits">
           <label class="field"><span class="field-label">Max. pokusů (1–20)</span><input v-model.number="maxAttempts" class="input" type="number" min="1" max="20"></label>
-          <label class="field"><span class="field-label">Timeout (100–10 000 ms)</span><input v-model.number="timeoutMs" class="input" type="number" min="100" max="10000" step="100"></label>
+          <label class="field"><span class="field-label">Timeout pro budoucí live režim (100–10 000 ms)</span><input v-model.number="timeoutMs" class="input" type="number" min="100" max="10000" step="100"></label>
           <label class="field"><span class="field-label">Prodleva (0–5 000 ms)</span><input v-model.number="delayMs" class="input" type="number" min="0" max="5000" step="50"></label>
           <label class="field"><span class="field-label">Celkový limit (1–30 s)</span><input v-model.number="maxDurationMs" class="input" type="number" min="1000" max="30000" step="1000"></label>
         </div>
