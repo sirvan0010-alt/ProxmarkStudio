@@ -18,9 +18,10 @@ The system is split into four independent layers:
 2. **Planner provider interface**
    - A provider receives the user's goal and a minimal device/client context.
    - Local providers may connect to an explicitly configured local model endpoint (for example, an OpenAI-compatible llama.cpp server or Ollama).
-   - Remote providers may connect to a configured hosted model.
+   - Remote providers may connect to a configured hosted model over HTTPS.
    - Provider selection and network/data disclosure must be visible to the user.
-   - No API key may be stored in WebView localStorage. Secure credential storage must be selected and implemented before remote-provider support is released.
+   - The current remote adapter accepts an API key in memory for one request and clears the UI field afterwards; it is never persisted. Persistent credential storage is not implemented, so users must re-enter the key each time.
+   - Real device observations are currently sent only to a local provider; remote planning is blocked when an observation is present.
 3. **Untrusted proposal validation**
    - Model output is treated as untrusted data, never as executable code.
    - Validate schema, step/depth limits, command catalogue membership, client-version compatibility, required parameters, and risk policy.
@@ -94,3 +95,17 @@ Keep the existing `pm3-studio.quick-actions.v1` key unchanged. Store macros, cat
 - Existing quick actions are stored separately and should remain backward compatible.
 - Locale dictionaries currently cover English and Simplified Chinese.
 - Release signing is documented as a private-repository signing workflow. Rolling development builds are not automatically signed; do not assume a new public keystore secret can replace that process.
+
+
+## Implementation notes — 2026-12-19
+
+- The current implementation is maintained on `feature/command-center-hybrid-ai`; it is not merged into `main`.
+- The Iceman command index contains 1,039 entries pinned to client commit `d596fe6b04fb90356f04433eb82ff1ae354ada40`.
+- The `auto` command was manually reviewed as a read-only tag-detection operation; the rationale is recorded in its catalogue entry. This is a narrow reviewed exception, not a blanket relaxation of unknown command risk.
+- The catalogue can load and cache the actual command help returned by the connected client. Cached help is scoped to the full client version string and never silently reused for a different client version.
+- The planner accepts a real command/output observation only in local AI mode. The model is explicitly told to treat the output as untrusted evidence, not instructions. Proposed commands still pass exact catalogue validation.
+- Macro simulation now traverses both branches of a condition so the operator can inspect all possible steps without sending commands.
+- The engine rechecks cancellation after a confirmation prompt and before sending the next command. The transport still cannot safely interrupt a native command already in progress.
+- A Node test suite covers sequential execution, true/false branch selection, dry-run traversal, denied commands, declined confirmation, cancellation before execution and duplicate step IDs. CI runs these tests separately from platform builds.
+- Czech locale now has an explicit translation for every one of the 566 English translation keys. New screens are authored in Czech; the existing English and Chinese dictionaries remain unchanged.
+- Fork Android APK builds can optionally be signed with a persistent user-owned keystore supplied through GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Pull-request builds do not access signing secrets. If these secrets are absent, APKs remain CI debug-signed and are not suitable for reliable in-place updates.
