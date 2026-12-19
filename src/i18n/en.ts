@@ -51,6 +51,10 @@ export const en = {
   'nav.workspace': 'Workspace',
   'nav.connected': 'Connected',
   'nav.noDevice': 'No device',
+  'nav.commandCenter': 'AI advisor',
+  'nav.catalog': 'Command catalogue',
+  'nav.macros': 'Macros',
+  'nav.history': 'Run history',
 
   'shell.tagline': 'RFID WORKBENCH',
   'shell.version': 'v{version}',
