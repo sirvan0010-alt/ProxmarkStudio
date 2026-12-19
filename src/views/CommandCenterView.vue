@@ -57,9 +57,9 @@ async function createPlan() {
   error.value = ''
   proposal.value = null
   try {
-    if (providerKind.value === 'remote' && !window.confirm(`Vzdálenému poskytovateli ${selectedEndpoint} (model ${selectedModel}) odešleme popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Výstup zařízení, UID, dumpy, klíče ani surové RF záznamy neposíláme. Poskytovatel zpracuje odeslaný obsah podle svých podmínek. Pokračovat?`)) return
     const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
     const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
+    if (providerKind.value === 'remote' && !window.confirm(`Vzdálenému poskytovateli ${selectedEndpoint} (model ${selectedModel}) odešleme popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Výstup zařízení, UID, dumpy, klíče ani surové RF záznamy neposíláme. Poskytovatel zpracuje odeslaný obsah podle svých podmínek. Pokračovat?`)) return
     if (providerKind.value === 'local') ai.saveLocalProvider(endpoint.value, model.value)
     const provider = new OpenAICompatiblePlanner({
       kind: providerKind.value,
