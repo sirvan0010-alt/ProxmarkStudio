@@ -80,3 +80,8 @@ Add a guided, evidence-driven workflow for analysing an RFID/NFC reader using a 
 - Hosted providers must never receive raw RF captures, UID values, dumps, keys, authentication exchanges or actual reader responses. Cloud requests are limited to the operator's goal, device/client context and reviewed catalogue/fixture metadata after explicit consent.
 - If analysis requires real reader output, keep it local or require the operator to create a redacted, non-sensitive manual summary. Do not silently route observations to a cloud provider.
 - API keys are user-supplied, transient and never stored in app preferences. Free-tier limits and model availability are provider-controlled and can change.
+
+
+## Delivery boundary
+
+The cloud-provider integration does not implement RF capture or live tag simulation. Those features remain blocked on hardware/client API verification and must not be marked complete based only on this plan. No live tag enumeration or credential derivation is permitted.
