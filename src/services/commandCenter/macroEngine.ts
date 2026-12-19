@@ -31,11 +31,17 @@ function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(new Error('Makro bylo přerušeno.'))
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
+    const finish = () => {
+      signal?.removeEventListener('abort', abort)
+      resolve()
+    }
+    const abort = () => {
       clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
       reject(new Error('Makro bylo přerušeno.'))
-    }, { once: true })
+    }
+    const timer = setTimeout(finish, ms)
+    signal?.addEventListener('abort', abort, { once: true })
   })
 }
 
@@ -81,15 +87,15 @@ export async function executeMacro(
             const result = await options.executeCommand(step.command)
             context.lastResult = result
             context.lastOutput = result.output
+            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${result.output.slice(-2000)}`)
             emit({
               stepId: step.id,
               stepType: step.type,
-              state: result.status === 0 ? 'success' : 'error',
+              state: 'success',
               title: step.title,
               output: result.output,
               durationMs: result.durationMs,
             })
-            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}.`)
             break
           }
           case 'delay':
