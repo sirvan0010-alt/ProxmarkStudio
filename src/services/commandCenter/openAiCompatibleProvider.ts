@@ -12,6 +12,7 @@ export interface OpenAICompatibleProviderOptions {
 function normalizeEndpoint(value: string, kind: 'local' | 'remote'): string {
   const parsed = new URL(value.trim())
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
+  if (kind === 'remote' && parsed.protocol !== 'https:') throw new Error('Vzdálený AI endpoint musí používat zabezpečené HTTPS.')
   if (parsed.username || parsed.password) throw new Error('Přihlašovací údaje nepatří do URL endpointu.')
   if (kind === 'local') {
     const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
