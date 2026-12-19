@@ -128,6 +128,7 @@ async function runAction(action: QuickAction) {
   } catch (error) {
     outputStatus.value = 'error'
     output.value += `\n[!] ${errorMessage(error)}`
+    if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
     runningId.value = null
   }
