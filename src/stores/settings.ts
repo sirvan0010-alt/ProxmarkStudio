@@ -2,13 +2,14 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { en, type TranslationKey } from '@/i18n/en'
 import { zh } from '@/i18n/zh'
+import { cs } from '@/i18n/cs'
 import { DEFAULT_TCP_PORT } from '@/utils/tcp'
 
 export type ThemeName = 'abyss' | 'midnight' | 'carbon' | 'nebula'
-export type LocalePreference = 'system' | 'en' | 'zh'
-export type SupportedLocale = 'en' | 'zh'
+export type LocalePreference = 'system' | 'en' | 'zh' | 'cs'
+export type SupportedLocale = 'en' | 'zh' | 'cs'
 
-const dictionaries: Record<SupportedLocale, Record<TranslationKey, string>> = { en, zh }
+const dictionaries: Record<SupportedLocale, Record<TranslationKey, string>> = { en, zh, cs }
 
 const THEME_KEY = 'pm3-studio.theme.v2'
 const LEGACY_THEME_KEY = 'pm3-studio.theme'
@@ -22,6 +23,7 @@ function detectSystemLocale(): SupportedLocale {
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language]
   for (const language of languages) {
     const normalized = (language || '').toLowerCase()
+    if (normalized.startsWith('cs') || normalized.startsWith('cz')) return 'cs'
     if (normalized.startsWith('zh')) return 'zh'
     if (normalized.startsWith('en')) return 'en'
   }
@@ -92,7 +94,7 @@ export const useSettingsStore = defineStore('settings', () => {
       theme.value = legacy === 'carbon' || legacy === 'nebula' ? legacy : 'abyss'
     }
     const storedLocale = readStorage(LOCALE_KEY) as LocalePreference | null
-    if (storedLocale === 'system' || storedLocale === 'en' || storedLocale === 'zh') {
+    if (storedLocale === 'system' || storedLocale === 'en' || storedLocale === 'zh' || storedLocale === 'cs') {
       localePreference.value = storedLocale
     }
     const storedConnection = readStorage(CONN_KEY)
@@ -150,7 +152,7 @@ export const useSettingsStore = defineStore('settings', () => {
 
   function applyLanguage() {
     if (typeof document === 'undefined') return
-    document.documentElement.lang = resolvedLocale.value === 'zh' ? 'zh-CN' : 'en'
+    document.documentElement.lang = resolvedLocale.value === 'zh' ? 'zh-CN' : resolvedLocale.value === 'cs' ? 'cs-CZ' : 'en'
   }
 
   function setTheme(value: ThemeName) {
