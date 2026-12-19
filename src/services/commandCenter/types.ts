@@ -108,11 +108,17 @@ export interface MacroRunResult {
   error?: string
 }
 
+export interface PlannerCommandReference {
+  command: string
+  description: string
+  category: string
+}
+
 export interface PlannerContext {
   clientVersion: string
   firmwareVersion?: string
   deviceModel?: string
-  availableCommands: string[]
+  availableCommands: PlannerCommandReference[]
   locale: string
 }
 
