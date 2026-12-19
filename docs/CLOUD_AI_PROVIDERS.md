@@ -16,6 +16,12 @@ Official references:
 - https://openrouter.ai/collections/free-models
 - https://openrouter.ai/docs/api-reference/limits
 
+## Alternative: Google Gemini
+
+Google documents an OpenAI-compatible endpoint at `https://generativelanguage.googleapis.com/v1beta/openai/`. The preset currently uses model `gemini-helium` as shown in current compatibility documentation. This is not a promise of free usage: check model availability, account billing and free-tier quota in Google AI Studio. Obtain a key at https://aistudio.google.com/apikey.
+
+Official reference: https://ai.google.dev/gemini-api/docs/openai
+
 ## Alternative: Groq
 
 1. Create an API key at https://console.groq.com/keys.
