@@ -3,6 +3,7 @@ import HomeView from '@/views/HomeView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
+import IdentityLabView from '@/views/IdentityLabView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -46,6 +47,12 @@ export const router = createRouter({
       name: 'reader-analyzer',
       component: ReaderAnalyzerView,
       meta: { title: 'nav.readerAnalyzer' },
+    },
+    {
+      path: '/identity-lab',
+      name: 'identity-lab',
+      component: IdentityLabView,
+      meta: { title: 'nav.identityLab' },
     },
     {
       path: '/catalog',
