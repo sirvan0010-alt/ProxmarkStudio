@@ -25,12 +25,14 @@ compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
+compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
+const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence } = require(path.join(temp, 'authenticationAssessment.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -259,4 +261,83 @@ test('Identity Lab honours cancellation and caps the result count', () => {
   const capped = runLabSequence(sequence, [identity], { maxResults: 2 })
   assert.equal(capped.status, 'stopped')
   assert.equal(capped.results.length, 2)
+})
+
+
+const evidence = (overrides = {}) => ({
+  source: 'protocol-observation', quality: 'verified', phase: 'card-selected',
+  component: 'Reader test model', firmware: '1.0', credentialProfile: 'Customer test profile',
+  explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false,
+  note: '', id: 'evidence-' + Math.random().toString(36).slice(2), createdAt: new Date(0).toISOString(),
+  ...overrides,
+})
+
+test('UID read alone never proves UID-only or cryptographic authentication', () => {
+  const result = assessAuthenticationMode([evidence()])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'unknown')
+})
+
+test('authentication request without verified success remains unknown', () => {
+  const result = assessAuthenticationMode([evidence({ phase: 'authentication-requested' })])
+  assert.equal(result.mode, 'unknown')
+})
+
+test('verified UID-only evidence requires explicit mode and controller correlation', () => {
+  const incomplete = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true })])
+  assert.equal(incomplete.mode, 'unknown')
+  const confirmed = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true })])
+  assert.equal(confirmed.mode, 'uid-only')
+  assert.equal(confirmed.confidence, 'confirmed')
+})
+
+test('cryptographic mode requires verified authentication success correlated to controller', () => {
+  const uncorrelated = assessAuthenticationMode([evidence({ phase: 'authentication-succeeded' })])
+  assert.equal(uncorrelated.mode, 'unknown')
+  const confirmed = assessAuthenticationMode([evidence({ phase: 'authentication-succeeded', controllerCorrelated: true })])
+  assert.equal(confirmed.mode, 'cryptographic')
+})
+
+test('separate UID-only and cryptographic paths are classified as mixed', () => {
+  const result = assessAuthenticationMode([
+    evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true }),
+    evidence({ source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
+  ])
+  assert.equal(result.mode, 'mixed')
+})
+
+test('contradictory claims inside one verified evidence record require manual review', () => {
+  const result = assessAuthenticationMode([evidence({
+    source: 'controlled-test', phase: 'authentication-succeeded',
+    explicitUidOnly: true, controllerCorrelated: true,
+  })])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'conflicting')
+  assert.equal(result.requiresManualReview, true)
+})
+
+test('customer statements and inferred evidence cannot confirm a security mode', () => {
+  const result = assessAuthenticationMode([evidence({
+    source: 'customer-statement', quality: 'customer-declared',
+    phase: 'authentication-succeeded', controllerCorrelated: true,
+  })])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'indicative')
+})
+
+test('authentication evidence validation rejects missing component and profile', () => {
+  assert.ok(validateAuthenticationEvidence({}).length > 0)
+  assert.equal(validateAuthenticationEvidence(evidence()).length, 0)
+})
+
+test('authentication evidence creation trims fields and generates timestamped id', () => {
+  const item = createAuthenticationEvidence({
+    source: 'reader-config', quality: 'verified', phase: 'card-selected',
+    component: ' Reader X ', firmware: '', credentialProfile: ' Profile A ',
+    explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false, note: ' note ',
+  })
+  assert.equal(item.component, 'Reader X')
+  assert.equal(item.credentialProfile, 'Profile A')
+  assert.equal(item.note, 'note')
+  assert.ok(item.id.startsWith('auth-'))
 })
