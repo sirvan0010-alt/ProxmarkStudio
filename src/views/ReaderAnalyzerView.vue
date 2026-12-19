@@ -68,7 +68,7 @@ onBeforeUnmount(stop)
   <div class="page reader-analyzer">
     <header class="page-head">
       <div><h1 class="page-title"><RadioTower :size="22" /> Reader Analyzer</h1><p class="page-subtitle">Analýza čtečky a syntetické testovací profily. Aktuální verze pracuje výhradně v režimu dry-run.</p></div>
-      <span class="badge badge--warning">Bez RF vysílání</span>
+      <div class="reader-analyzer__head-actions"><RouterLink to="/identity-lab" class="btn btn--outline">Otevřít Identity Lab</RouterLink><span class="badge badge--warning">Bez RF vysílání</span></div>
     </header>
     <div class="notice notice--warning"><strong>Omezení aktuální verze:</strong> připnutý Proxmark klient zatím nemá ověřené API pro pasivní reader capture ani řízení testovacích profilů. Nejsou dostupné živé RF testy, emulace tagu ani hledání UID.</div>
     <section class="panel">
@@ -119,6 +119,7 @@ onBeforeUnmount(stop)
 
 <style scoped>
 .reader-analyzer { display: flex; flex-direction: column; gap: 14px; }
+.reader-analyzer__head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .reader-analyzer .page-title { display: flex; align-items: center; gap: 8px; }
 .reader-analyzer__stack { display: flex; flex-direction: column; gap: 12px; }
 .reader-analyzer__fixture { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
