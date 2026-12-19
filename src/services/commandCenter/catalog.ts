@@ -1,3 +1,17 @@
+// The Tauri plugin is pinned by scripts/setup-plugin.sh to v0.2.9. Its
+// release crate excludes the Proxmark3 .git directory, so mkversion.sh reports
+// "Iceman/master/release (no_git)" instead of embedding the submodule SHA.
+export const EMBEDDED_PLUGIN_VERSION = '0.2.9'
+export const EMBEDDED_CLIENT_COMMIT = '86a854f88975fe39fcbea6e852518edbb53e2d74'
+export const EMBEDDED_CLIENT_VERSION_LABEL = 'Iceman/master/release (no_git)'
+
+export function resolveClientCommit(version: string): string {
+  const match = version.match(/g([0-9a-f]{7,40})$/i)
+  if (match) return match[1]
+  if (version.trim() === EMBEDDED_CLIENT_VERSION_LABEL) return EMBEDDED_CLIENT_COMMIT
+  return ''
+}
+
 export type CommandCategory = 'general' | 'hardware' | 'lf' | 'hf' | 'nfc' | 'diagnostics' | 'bluetooth' | 'other'
 export type CommandRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 export type CommandVerification = 'verified' | 'unverified' | 'deprecated'
