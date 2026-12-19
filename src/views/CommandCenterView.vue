@@ -29,6 +29,9 @@ const proposal = ref<PlannerProposal | null>(null)
 const assumptionsExpanded = ref(false)
 
 const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion))
+const firmwareReviewRequired = computed(() => compatibleCommands.value.some((entry) =>
+  catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
+))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
 const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && compatibleCommands.value.length > 0 && !planning.value)
 
@@ -180,6 +183,7 @@ function saveProposal() {
         </div>
         <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
         <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Katalog zatím nemá ověřené příkazy pro tuto verzi klienta. AI návrh je proto zablokován, aby si příkazy nevymýšlela.</div>
+        <div v-if="firmwareReviewRequired" class="notice notice--warning">Revize firmware se liší od připnuté revize katalogu nebo ji nelze ověřit. Makra s příkazy vyžadujícími zařízení proto budou před spuštěním vyžadovat dodatečné potvrzení.</div>
         <div v-if="error" class="notice notice--error">{{ error }}</div>
         <div class="command-center__actions">
           <button class="btn btn--primary" :disabled="!canPlan" @click="createPlan">
