@@ -4,6 +4,8 @@ import bundledCatalog from '@/data/command-catalog-iceman-d596fe6b0.json'
 import {
   classifyCatalogCommand,
   findCatalogEntry,
+  isVerifiedForClient,
+  normalizeCommand,
   type CommandCatalog,
 } from '@/services/commandCenter/catalog'
 
@@ -40,6 +42,16 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     return classifyCatalogCommand(catalog, command, clientCommitFromVersion(clientVersion), firmwareVersion)
   }
 
+  function isExactPlannerCommand(command: string, clientVersion: string) {
+    const entry = findCatalogEntry(catalog, command)
+    return Boolean(
+      entry &&
+      entry.risk === 'read-only' &&
+      normalizeCommand(entry.command) === normalizeCommand(command) &&
+      isVerifiedForClient(entry, clientCommitFromVersion(clientVersion)),
+    )
+  }
+
   function plannerCommands(clientVersion: string) {
     return entriesForClient(clientVersion)
       .filter((entry) => entry.risk === 'read-only')
@@ -57,6 +69,7 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     search,
     find,
     classify,
+    isExactPlannerCommand,
     plannerCommands,
     clientCommitFromVersion,
   }
