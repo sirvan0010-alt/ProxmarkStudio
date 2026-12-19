@@ -28,20 +28,34 @@ $env:LLAMA_API_KEY = Read-Host 'Enter a long random local API key'
   -ngl 99 `
   -c 4096 `
   --host 0.0.0.0 `
-  --port 8080
+  --port 8080 `
+  -a proxmark-ai
 ```
 
 The Intel SYCL backend supports Intel Arc and built-in Arc GPUs. This laptop has 16 GB system RAM and an integrated Arc GPU; the previously tested 9B Q4 model already caused high memory pressure. Start with a 4096-token context. If memory use is stable, test a larger context; if GPU allocation fails, lower `-ngl` rather than increasing it.
 
-The `LLAMA_API_KEY` environment variable enables server authentication in current llama.cpp builds. Keep the key private. The Command Center's local-provider API-key field is optional, stays in memory only, and is cleared after the request.
+The `LLAMA_API_KEY` environment variable enables server authentication in current llama.cpp builds. Keep the key private. The `-a proxmark-ai` option supplies the model identifier to use in the app. The Command Center's local-provider API-key field is optional, stays in memory only, and is cleared after the request. Do not enable llama.cpp `--tools` or `--agent`; Command Center does not need server-side shell or file tools.
 
-## 3. Restrict network access
+## 3. Check the API locally
+
+With the server running, open a second PowerShell window and test the OpenAI-compatible model listing endpoint:
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:LLAMA_API_KEY" }
+Invoke-RestMethod -Uri "http://127.0.0.1:8080/v1/models" -Headers $headers
+```
+
+The response should include the alias `proxmark-ai`. If the server's build does not expose this endpoint or returns an authentication error, inspect the server console and its current `--help` output before changing the app configuration.
+
+## 4. Restrict network access
 
 `--host 0.0.0.0` makes the server reachable from other devices on the LAN. It is needed when the Android app connects to the laptop, but it also increases exposure.
 
 - Allow inbound TCP port 8080 only on the Windows **Private** network profile.
 - Do not create a router port-forward and do not expose this port to the public internet.
 - Keep the API key enabled.
+- Do not enable llama.cpp `--tools`, `--agent` or MCP integrations for this use case; they are not required and increase the server's exposed capabilities.
+- Current llama.cpp documentation recommends an explicit CORS origin for LAN deployments. If the WebView reports a CORS error, inspect the app's actual origin and add it with `--cors-origins`; do not guess an origin string.
 - Keep the laptop and phone on a trusted network.
 
 Find the laptop's IPv4 address with:
@@ -52,7 +66,7 @@ ipconfig
 
 Use the address of the Wi-Fi adapter connected to the same network as the phone, for example `192.168.1.50`.
 
-## 4. Configure ProxmarkStudio
+## 5. Configure ProxmarkStudio
 
 In **AI poradce → Poskytovatel AI**:
 
@@ -63,7 +77,7 @@ In **AI poradce → Poskytovatel AI**:
 
 The endpoint may be entered with or without the `/v1` suffix. The application adds the correct `/v1/chat/completions` path.
 
-## 5. First connection test
+## 6. First connection test
 
 1. Start llama-server and leave its console open.
 2. Confirm that the laptop can reach `http://127.0.0.1:8080` in a browser.
