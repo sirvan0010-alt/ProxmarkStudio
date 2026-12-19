@@ -172,7 +172,7 @@ async function run(dryRun: boolean) {
       dryRun,
       signal: controller.signal,
       classifyCommand: (command) => {
-        const verdict = catalog.classify(command, connection.clientVersion)
+        const verdict = catalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
         return {
           allowed: verdict.allowed,
           risk: verdict.entry?.risk ?? 'unknown',
