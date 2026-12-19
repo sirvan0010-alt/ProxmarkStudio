@@ -406,6 +406,7 @@ export const zh: Record<TranslationKey, string> = {
   'settings.followSystem': '跟随系统',
   'settings.english': 'English',
   'settings.chinese': '简体中文',
+  'settings.czech': '捷克语',
   'settings.languageCurrent': '当前使用 {language}',
   'settings.connection': '连接',
   'settings.connectionHint': '打开新会话时使用的默认选项。',
