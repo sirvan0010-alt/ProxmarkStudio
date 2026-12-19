@@ -7,13 +7,11 @@ import {
 import { executeStream } from '@/services/pm3'
 import { useConnectionStore } from '@/stores/connection'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
-import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
 import { errorMessage } from '@/utils/format'
 
 const connection = useConnectionStore()
 const store = useQuickActionsStore()
-const settings = useSettingsStore()
 const toast = useToastStore()
 
 const iconOptions: { value: QuickActionIcon; label: string; component: Component }[] = [
