@@ -69,13 +69,14 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     return Boolean(
       entry &&
       entry.risk === 'read-only' &&
+      Boolean(entry.riskReview) &&
       normalizeCommand(entry.command) === normalizeCommand(command) &&
       isVerifiedForClient(entry, clientCommitFromVersion(clientVersion)),
     )
   }
 
   function plannerCommands(clientVersion: string, goal = '') {
-    const candidates = entriesForClient(clientVersion).filter((entry) => entry.risk === 'read-only')
+    const candidates = entriesForClient(clientVersion).filter((entry) => entry.risk === 'read-only' && Boolean(entry.riskReview))
     const text = goal.toLowerCase()
     const discovery = /unknown|identify|identif|detect|tag|chip|card|reader|protocol|type|neznám|identifik|detek|čip|čip|karta|čteč|protokol/i.test(text)
     const wantsLf = /\\blf\\b|low frequency|125\\s*k|134\\s*k|nízkofrekven|nízká frekvence/i.test(text)
