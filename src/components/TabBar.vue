@@ -6,6 +6,7 @@ import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
 const settings = useSettingsStore()
+const activeName = computed(() => ['catalog', 'macros', 'history'].includes(String(route.name)) ? 'command-center' : route.name)
 
 const items = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
@@ -25,7 +26,7 @@ const items = computed(() => [
         :to="item.to"
         replace
         class="tab"
-        :class="{ 'tab--active': route.name === item.name }"
+        :class="{ 'tab--active': activeName === item.name }"
       >
         <component :is="item.icon" :size="19" :stroke-width="1.8" class="tab__icon" />
         <span class="tab__label">{{ item.label }}</span>
