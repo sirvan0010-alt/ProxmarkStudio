@@ -17,8 +17,12 @@ const ai = useAiProviderStore()
 const macros = useMacrosStore()
 
 const goal = ref('')
+const providerKind = ref<'local' | 'remote'>('local')
 const endpoint = ref(ai.localEndpoint)
 const model = ref(ai.localModel)
+const remoteEndpoint = ref('')
+const remoteModel = ref('')
+const remoteApiKey = ref('')
 const planning = ref(false)
 const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
@@ -26,7 +30,7 @@ const assumptionsExpanded = ref(false)
 
 const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
-const canPlan = computed(() => goal.value.trim().length >= 8 && endpoint.value.trim() && model.value.trim() && compatibleCommands.value.length > 0 && !planning.value)
+const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && compatibleCommands.value.length > 0 && !planning.value)
 
 function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `macro-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -38,11 +42,15 @@ async function createPlan() {
   error.value = ''
   proposal.value = null
   try {
-    ai.saveLocalProvider(endpoint.value, model.value)
+    if (providerKind.value === 'remote' && !window.confirm('Vzdálenému poskytovateli odešleme váš popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Neodesíláme UID, dumpy ani klíče. Pokračovat?')) return
+    const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
+    const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
+    if (providerKind.value === 'local') ai.saveLocalProvider(endpoint.value, model.value)
     const provider = new OpenAICompatiblePlanner({
-      kind: 'local',
-      endpoint: endpoint.value,
-      model: model.value,
+      kind: providerKind.value,
+      endpoint: selectedEndpoint,
+      model: selectedModel,
+      apiKey: providerKind.value === 'remote' ? remoteApiKey.value : undefined,
     })
     const raw = await provider.plan({
       goal: goal.value.trim(),
@@ -79,6 +87,7 @@ async function createPlan() {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
+    if (providerKind.value === 'remote') remoteApiKey.value = ''
     planning.value = false
   }
 }
@@ -110,21 +119,45 @@ function saveProposal() {
 
     <section class="panel command-center__provider">
       <header class="panel-head">
-        <div class="panel-title"><Settings2 :size="15" /> Lokální AI model</div>
+        <div class="panel-title"><Settings2 :size="15" /> Poskytovatel AI</div>
         <span class="badge">Hybridní režim</span>
       </header>
-      <div class="panel-body command-center__provider-grid">
+      <div class="panel-body">
         <label class="field">
-          <span class="field-label">Adresa lokálního AI serveru</span>
-          <input v-model="endpoint" class="input" type="url" placeholder="http://192.168.1.50:8080">
-          <span class="muted">Například llama.cpp server nebo jiný OpenAI-kompatibilní endpoint dostupný z tohoto zařízení.</span>
+          <span class="field-label">Režim AI</span>
+          <select v-model="providerKind" class="select">
+            <option value="local">Lokální model v síti / na tomto zařízení</option>
+            <option value="remote">Vzdálený poskytovatel přes API</option>
+          </select>
         </label>
-        <label class="field">
-          <span class="field-label">Název modelu</span>
-          <input v-model="model" class="input" placeholder="např. qwen2.5-7b-instruct">
-        </label>
+        <div v-if="providerKind === 'local'" class="command-center__provider-grid">
+          <label class="field">
+            <span class="field-label">Adresa lokálního AI serveru</span>
+            <input v-model="endpoint" class="input" type="url" placeholder="http://192.168.1.50:8080">
+            <span class="muted">Například llama.cpp server nebo jiný OpenAI-kompatibilní endpoint v lokální síti.</span>
+          </label>
+          <label class="field">
+            <span class="field-label">Název modelu</span>
+            <input v-model="model" class="input" placeholder="např. qwen2.5-7b-instruct">
+          </label>
+        </div>
+        <div v-else class="command-center__provider-grid">
+          <label class="field">
+            <span class="field-label">API endpoint</span>
+            <input v-model="remoteEndpoint" class="input" type="url" placeholder="https://api.provider.example">
+          </label>
+          <label class="field">
+            <span class="field-label">Název modelu</span>
+            <input v-model="remoteModel" class="input" placeholder="Název modelu poskytovatele">
+          </label>
+          <label class="field command-center__remote-key">
+            <span class="field-label">API klíč</span>
+            <input v-model="remoteApiKey" class="input" type="password" autocomplete="off" placeholder="Vložit API klíč">
+            <span class="muted">Klíč zůstává pouze v paměti aplikace a po požadavku se vymaže. Neukládá se do localStorage.</span>
+          </label>
+        </div>
       </div>
-      <p class="command-center__privacy">V tomto režimu se požadavek odešle na zadaný lokální server. Endpoint a název modelu se ukládají lokálně; žádný API klíč se zde neukládá.</p>
+      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle cíl a technický kontext zvolenému poskytovateli. Před odesláním se vždy zobrazí potvrzení; citlivé dumpy, UID a klíče se neposílají.' }}</p>
     </section>
 
     <section class="panel command-center__goal">
@@ -187,7 +220,7 @@ function saveProposal() {
 <style scoped>
 .command-center { display: flex; flex-direction: column; gap: 16px; }
 .command-center__provider-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
+.command-center__remote-key { grid-column: 1 / -1; }\n.command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
 .command-center__textarea { min-height: 120px; resize: vertical; }
 .command-center__context { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; color: var(--muted); font-size: 11px; }
 .command-center__context span { display: inline-flex; align-items: center; gap: 6px; }
