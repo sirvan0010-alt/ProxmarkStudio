@@ -167,7 +167,7 @@ async function onImportFile(event: Event) {
     }
     const rawActions = Array.isArray(parsed) ? parsed : (parsed as { actions?: unknown })?.actions
     const actions = validateQuickActions(rawActions)
-    if (!window.confirm(`Import ${actions.length} button(s)? This replaces the current button list.`)) return
+    if (!window.confirm(settings.t('qa.importConfirm', { count: actions.length }))) return
     store.replace(actions)
     toast.success(settings.t('qa.importComplete'), `${actions.length} tlačítek importováno.`)
   } catch (error) {
@@ -254,7 +254,7 @@ function iconFor(icon: QuickActionIcon) {
     </section>
 
     <div v-if="editorOpen" class="modal-backdrop" @click.self="editorOpen = false">
-      <section class="modal quick-editor" role="dialog" aria-modal="true" :aria-label="editingId ? 'Edit button' : 'Add button'">
+      <section class="modal quick-editor" role="dialog" aria-modal="true" :aria-label="editingId ? settings.t('qa.editTitle') : settings.t('qa.addTitle')">
         <header class="modal__head">
           <div>
             <h2 class="modal__title">{{ editingId ? settings.t('qa.editTitle') : settings.t('qa.addTitle') }}</h2>
