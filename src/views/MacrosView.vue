@@ -20,6 +20,7 @@ const draft = ref<MacroDefinition | null>(null)
 const isNew = ref(false)
 const savingError = ref('')
 const runEvents = ref<MacroRunEvent[]>([])
+const runOutputByStep = ref<Record<string, string>>({})
 const runStatus = ref('')
 const running = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -164,6 +165,7 @@ async function run(dryRun: boolean) {
   if (!macro || running.value || (!dryRun && !connection.isConnected)) return
   running.value = true
   runEvents.value = []
+  runOutputByStep.value = {}
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
   controller = new AbortController()
   const startedAt = new Date().toISOString()
@@ -183,7 +185,11 @@ async function run(dryRun: boolean) {
       confirmCommand: async (command, decision) => window.confirm(
         `Povolit příkaz s rizikem ${decision.risk}?\n${decision.reason ?? ''}\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
       ),
-      executeCommand: async (command) => executeStream(command, () => {}),
+      executeCommand: async (command, onChunk) => executeStream(command, onChunk),
+      onCommandChunk: (stepId, chunk) => {
+        runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
+        runOutputByStep.value[stepId] = runOutputByStep.value[stepId].slice(-20000)
+      },
       onEvent: (event) => { runEvents.value.push(event) },
     })
     runStatus.value = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
@@ -353,7 +359,7 @@ function stop() {
             <strong>{{ event.title }}</strong>
             <span>{{ event.state }}</span>
             <small v-if="event.detail">{{ event.detail }}</small>
-            <pre v-if="event.output">{{ event.output }}</pre>
+            <pre v-if="event.output || runOutputByStep[event.stepId]">{{ event.output ?? runOutputByStep[event.stepId] }}</pre>
           </div>
         </div>
       </div>
