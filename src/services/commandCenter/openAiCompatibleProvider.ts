@@ -39,7 +39,7 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
   private readonly fetchImpl: typeof fetch
 
   constructor(options: OpenAICompatibleProviderOptions) {
-    this.endpoint = normalizeEndpoint(options.endpoint)
+    this.endpoint = normalizeEndpoint(options.endpoint, options.kind)
     this.model = options.model.trim()
     if (!this.model) throw new Error('Je nutné zadat název AI modelu.')
     this.apiKey = options.apiKey
