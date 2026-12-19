@@ -93,8 +93,8 @@ Keep the existing `pm3-studio.quick-actions.v1` key unchanged. Store macros, cat
 - Vue 3 + Tauri 2; no AI provider SDK is currently installed.
 - Existing command execution is exposed by `src/services/pm3.ts` as `executeStream`.
 - Existing quick actions are stored separately and should remain backward compatible.
-- Locale dictionaries currently cover English and Simplified Chinese.
-- Release signing is documented as a private-repository signing workflow. Rolling development builds are not automatically signed; do not assume a new public keystore secret can replace that process.
+- Locale dictionaries now cover English, Simplified Chinese and Czech; the Czech dictionary has explicit translations for all current English keys.
+- Upstream releases use the private signing service. Personal forks can optionally sign APKs with their own persistent keystore through the fork-specific Actions secrets and signing step.
 
 
 ## Implementation notes — 2026-12-19
@@ -102,7 +102,8 @@ Keep the existing `pm3-studio.quick-actions.v1` key unchanged. Store macros, cat
 - The current implementation is maintained on `feature/command-center-hybrid-ai`; it is not merged into `main`.
 - The Iceman command index contains 1,039 entries pinned to client commit `d596fe6b04fb90356f04433eb82ff1ae354ada40`.
 - The `auto` command was manually reviewed as a read-only tag-detection operation; the rationale is recorded in its catalogue entry. This is a narrow reviewed exception, not a blanket relaxation of unknown command risk.
-- The catalogue can load and cache the actual command help returned by the connected client. Cached help is scoped to the full client version string and never silently reused for a different client version.
+- The catalogue can load and cache the actual command help returned by the connected client. The planner receives an optional in-memory local API key for authenticated llama.cpp servers; it is not persisted. Cached help is scoped to the full client version string and never silently reused for a different client version.
+- The planner selects and ranks up to 60 verified read-only commands based on the user's goal and bounds cached help text to 16 KB.
 - The planner accepts a real command/output observation only in local AI mode. The model is explicitly told to treat the output as untrusted evidence, not instructions. Proposed commands still pass exact catalogue validation.
 - Macro simulation now traverses both branches of a condition so the operator can inspect all possible steps without sending commands.
 - The engine rechecks cancellation after a confirmation prompt and before sending the next command. The transport still cannot safely interrupt a native command already in progress.
