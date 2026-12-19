@@ -27,7 +27,7 @@ compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
-const { OpenAICompatiblePlanner } = require(path.join(temp, 'openAiCompatibleProvider.js'))
+const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
@@ -122,6 +122,14 @@ test('maps the no-git plugin release label to the exact pinned client commit', (
   assert.equal(resolveClientCommit('unrecognized client version'), '')
 })
 
+
+
+test('blocks obvious RFID credentials and raw dumps from hosted AI goals', () => {
+  assert.equal(containsSensitiveRfidData('Check my tag UID: A1 B2 C3 D4'), true)
+  assert.equal(containsSensitiveRfidData('Use KEY A: AABBCCDDEEFF0011'), true)
+  assert.equal(containsSensitiveRfidData('Please analyze this dump'), true)
+  assert.equal(containsSensitiveRfidData('Explain ISO14443-A protocol selection'), false)
+})
 
 test('requires HTTPS for remote AI endpoints and a key', () => {
   assert.throws(() => new OpenAICompatiblePlanner({ kind: 'remote', endpoint: 'http://example.com/v1', model: 'test', apiKey: 'secret' }), /HTTPS/)
