@@ -9,10 +9,26 @@ export interface OpenAICompatibleProviderOptions {
   fetchImpl?: typeof fetch
 }
 
-function normalizeEndpoint(value: string): string {
+function normalizeEndpoint(value: string, kind: 'local' | 'remote'): string {
   const parsed = new URL(value.trim())
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
   if (parsed.username || parsed.password) throw new Error('Přihlašovací údaje nepatří do URL endpointu.')
+  if (kind === 'local') {
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
+    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number)
+    const privateIpv4 = Boolean(ipv4 && (
+      ipv4[0] === 10 ||
+      ipv4[0] === 127 ||
+      (ipv4[0] === 192 && ipv4[1] === 168) ||
+      (ipv4[0] === 172 && ipv4[1] >= 16 && ipv4[1] <= 31) ||
+      (ipv4[0] === 169 && ipv4[1] === 254)
+    ))
+    const localHost = host === 'localhost' || host.endsWith('.local') || host === '::1' ||
+      host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')
+    if (!privateIpv4 && !localHost) {
+      throw new Error('Lokální AI režim přijímá pouze localhost, privátní LAN adresu nebo hostname .local. Veřejný server vyžaduje samostatný vzdálený režim.')
+    }
+  }
   return parsed.toString().replace(/\/+$/, '')
 }
 
