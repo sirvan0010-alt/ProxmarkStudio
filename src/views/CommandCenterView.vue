@@ -30,7 +30,7 @@ const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
 const assumptionsExpanded = ref(false)
 
-const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion))
+const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion, goal.value))
 const firmwareReviewRequired = computed(() => compatibleCommands.value.some((entry) =>
   catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
 ))
