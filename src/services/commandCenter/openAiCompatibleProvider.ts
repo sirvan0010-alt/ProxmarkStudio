@@ -82,7 +82,7 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
       'When an observation is supplied, interpret it before proposing the next safe diagnostic step. State uncertainty and ask a question rather than guessing.'
     ].join('\n')
 
-    const response = await this.fetchImpl(`${this.endpoint}/v1/chat/completions`, {
+    const response = await this.fetchImpl(`${this.endpoint}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
