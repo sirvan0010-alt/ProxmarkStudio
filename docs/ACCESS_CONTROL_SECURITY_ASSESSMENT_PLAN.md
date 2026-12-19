@@ -218,3 +218,24 @@ No single state may be silently substituted for another. In particular, “authe
 - Missing controller correlation prevents a claim that the door access decision is protected by card authentication.
 - Reports state tested profile, evidence source, limitations and whether the physical door outcome was in scope.
 - Hosted AI receives no raw RF traces, UID, keys, dumps or actual device output.
+
+
+## Implementation update — offline authentication assessment
+
+The first offline application slice is now implemented on `feature/command-center-hybrid-ai`:
+
+- `src/services/authenticationAssessment.ts` defines typed evidence, validation, local persistence, deterministic classification and redacted-by-design JSON report structure.
+- `src/views/SecurityAssessmentView.vue` provides the operator workflow, evidence entry, automatic four-state result, warning text, evidence list, JSON export and print-to-PDF.
+- Route: `/security-assessment`; navigation entry: **Bezpečnostní posouzení**.
+- Evidence is stored locally under `pm3-studio.authentication-assessment.v1`; records deliberately have no UID, key, password, raw frame or dump field.
+- Confirmed UID-only requires verified evidence, an explicit UID-only claim and controller correlation.
+- Confirmed cryptographic authentication requires a verified authentication-success observation and controller correlation.
+- A readable UID, card selection, application selection or authentication request alone remains **Unknown**.
+- Conflicting evidence requires manual review; separately evidenced secure and weaker/fallback paths produce **Mixed**.
+- Unit tests cover UID-only, cryptographic success, unknown, request-only, mixed, contradictory and customer-declared evidence.
+
+### Current limitations and next work
+
+- The evidence entry is an operator's structured record, not automatic live protocol detection. The UI clearly states this.
+- Next: run CI/type-check, fix any issues, inspect report usability, then add a separate verified protocol observation adapter only after the Proxmark client/plugin supports it.
+- Print-to-PDF uses the platform print dialog. A dedicated styled PDF generator and whole-site assessment report remain future work.
