@@ -124,7 +124,7 @@ async function onImportFile(event: Event) {
         : null
     if (!rawMacros) throw new Error('Soubor neobsahuje podporovaný balíček maker.')
     const invalid = rawMacros.map(validateMacro).find((result) => !result.valid)
-    if (invalid) throw new Error(invalid.errors.join('\\n'))
+    if (invalid) throw new Error(invalid.errors.join('\n'))
     if (!window.confirm(`Importovat ${rawMacros.length} maker? Stávající seznam maker bude nahrazen.`)) return
     store.replace(rawMacros)
     selectedId.value = ''
