@@ -96,7 +96,8 @@ export interface MacroExecutionOptions {
   maxSteps?: number
   classifyCommand: (command: string) => CommandPolicyDecision
   confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
-  executeCommand: (command: string) => Promise<CommandOutput>
+  executeCommand: (command: string, onChunk: (chunk: string) => void) => Promise<CommandOutput>
+  onCommandChunk?: (stepId: string, chunk: string) => void
   onEvent?: (event: MacroRunEvent) => void
 }
 
