@@ -79,7 +79,7 @@ export async function runReaderSimulation(fixtureIds: string[], limits: ReaderRu
   const registry = new Map(READER_FIXTURES.map((fixture) => [fixture.id, fixture]))
   const fixtures = fixtureIds.map((id) => {
     const fixture = registry.get(id)
-    if (!fixture) throw new Error(\`Neznámý testovací profil: \${id}\`)
+    if (!fixture) throw new Error('Neznámý testovací profil: ' + id)
     return fixture
   })
   const started = Date.now()
