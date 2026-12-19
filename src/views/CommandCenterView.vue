@@ -23,6 +23,8 @@ const model = ref(ai.localModel)
 const remoteEndpoint = ref('')
 const remoteModel = ref('')
 const remoteApiKey = ref('')
+const observationCommand = ref('')
+const observationOutput = ref('')
 const planning = ref(false)
 const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
@@ -33,7 +35,7 @@ const firmwareReviewRequired = computed(() => compatibleCommands.value.some((ent
   catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
 ))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
-const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && compatibleCommands.value.length > 0 && !planning.value)
+const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value && !observationOutput.value.trim())) && compatibleCommands.value.length > 0 && !planning.value)
 
 function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `macro-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -63,6 +65,7 @@ async function createPlan() {
         firmwareVersion: connection.device?.firmware || undefined,
         availableCommands: compatibleCommands.value,
         locale: 'cs-CZ',
+        ...(providerKind.value === 'local' && observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value.trim().slice(-12000) } } : {}),
       },
     })
     const validation = validatePlannerProposal(raw, {
@@ -71,6 +74,7 @@ async function createPlan() {
       firmwareVersion: connection.device?.firmware || undefined,
       availableCommands: compatibleCommands.value,
       locale: 'cs-CZ',
+      ...(providerKind.value === 'local' && observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value.trim().slice(-12000) } } : {}),
     }, (command, version) => {
       return catalog.isExactPlannerCommand(command, version)
     })
@@ -175,6 +179,15 @@ function saveProposal() {
           <span class="field-label">Zadejte cíl běžným jazykem</span>
           <textarea v-model="goal" class="input command-center__textarea" rows="5" placeholder="Například: Zjisti, jakou technologii používá přiložený tag, identifikuj protokol a vypiš dostupné veřejné identifikační informace. Pokud bude výsledek nejednoznačný, navrhni další diagnostický krok."></textarea>
         </label>
+
+        <div class="command-center__observation">
+          <label class="field">
+            <span class="field-label">Skutečná odpověď zařízení (volitelné)</span>
+            <input v-model="observationCommand" class="input input--mono" placeholder="Příkaz, který zařízení právě provedlo">
+            <textarea v-model="observationOutput" class="input command-center__textarea" rows="4" :disabled="providerKind === 'remote'" placeholder="Vložte skutečný výstup z terminálu nebo předchozí diagnostiky…"></textarea>
+            <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další ověřený diagnostický krok.' : 'Analýza skutečného výstupu je dostupná pouze v lokálním režimu. Při vzdáleném plánování se výstup zařízení neposílá.' }}</span>
+          </label>
+        </div>
         <div class="command-center__context">
           <span><i class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" /> {{ connection.isConnected ? 'Proxmark připojen' : 'Proxmark není připojen' }}</span>
           <span>Klient: {{ connection.clientVersion || 'nezjištěn' }}</span>
@@ -230,6 +243,7 @@ function saveProposal() {
 .command-center__remote-key { grid-column: 1 / -1; }
 .command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
 .command-center__textarea { min-height: 120px; resize: vertical; }
+.command-center__observation { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
 .command-center__context { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; color: var(--muted); font-size: 11px; }
 .command-center__context span { display: inline-flex; align-items: center; gap: 6px; }
 .command-center__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
