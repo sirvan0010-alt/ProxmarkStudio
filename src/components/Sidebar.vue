@@ -12,6 +12,7 @@ import {
   Settings,
   Terminal,
   Usb,
+  Zap,
 } from 'lucide-vue-next'
 import BrandMark from './BrandMark.vue'
 import { useSettingsStore } from '@/stores/settings'
@@ -29,6 +30,7 @@ const platform = usePlatformStore()
 const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
+  { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
   { name: 'settings', to: '/settings', label: settings.t('nav.settings'), icon: Settings },
 ])
 
