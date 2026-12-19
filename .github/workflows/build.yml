@@ -398,6 +398,44 @@ jobs:
             cp "$AAB" artifacts/ProxmarkStudio-android-universal.aab
           fi
 
+      # Fork builds can use a stable, user-owned Android signing key.
+      # Secrets are never needed for PR validation; without them the workflow
+      # keeps the upstream debug-signed artifacts and reports the limitation.
+      - name: Sign Android APKs with persistent fork key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            echo "::warning::No persistent Android signing key configured. APKs retain the CI debug signature and cannot be relied on for in-place updates."
+            exit 0
+          fi
+          test -n "${ANDROID_KEYSTORE_PASSWORD}"
+          test -n "${ANDROID_KEY_ALIAS}"
+          test -n "${ANDROID_KEY_PASSWORD}"
+          key_store="$RUNNER_TEMP/proxmarkstudio-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_store"
+          for apk in artifacts/ProxmarkStudio-android-arm64.apk artifacts/ProxmarkStudio-android-universal.apk; do
+            aligned="$RUNNER_TEMP/$(basename "$apk").aligned"
+            signed="$RUNNER_TEMP/$(basename "$apk").signed"
+            zipalign -f -p 4 "$apk" "$aligned"
+            apksigner sign \
+              --ks "$key_store" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$signed" "$aligned"
+            apksigner verify --verbose --print-certs "$signed"
+            mv "$signed" "$apk"
+            rm -f "$aligned"
+          done
+          rm -f "$key_store"
+
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v6
         with:
