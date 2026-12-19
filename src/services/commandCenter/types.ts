@@ -1,6 +1,6 @@
 import type { CommandOutput } from '@/services/pm3'
 
-export type MacroRisk = 'read-only' | 'write' | 'configuration' | 'restricted' | 'unknown'
+export type MacroRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 
 export interface MacroDefinition {
   schemaVersion: 1
