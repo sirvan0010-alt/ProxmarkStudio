@@ -42,6 +42,10 @@ Official references:
 - Free is not synonymous with private, unlimited or guaranteed available. Review each provider's current data-use terms and limits. Avoid entering personal or access-control data.
 - A provider error, quota error, timeout or malformed response never bypasses local validation and never causes raw model text to be executed.
 
+## Test API from inside the app
+
+Use **Otestovat připojení API** before asking for a plan. The test sends only a short synthetic JSON prompt to the selected endpoint; it does not include the user's goal, Proxmark version, command catalogue, tag metadata or device output. For a remote endpoint, the app asks for explicit confirmation. The API key is cleared from the field when the test finishes.
+
 ## Troubleshooting
 
 - **401/403:** check the API key and account status.
