@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import bundledCatalog from '@/data/command-catalog-iceman-d596fe6b0.json'
 import {
   classifyCatalogCommand,
@@ -10,6 +10,16 @@ import {
 } from '@/services/commandCenter/catalog'
 
 const catalog = bundledCatalog as CommandCatalog
+const HELP_STORAGE_KEY = 'pm3-studio.command-help.v1'
+function readSavedHelp(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(HELP_STORAGE_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : {}
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? parsed as Record<string, string>
+      : {}
+  } catch { return {} }
+}
 
 function clientCommitFromVersion(version: string): string {
   const match = version.match(/g([0-9a-f]{7,40})$/i)
@@ -18,6 +28,18 @@ function clientCommitFromVersion(version: string): string {
 
 export const useCommandCatalogStore = defineStore('commandCatalog', () => {
   const catalogue = computed(() => catalog)
+  const savedHelp = ref<Record<string, string>>(readSavedHelp())
+  function helpKey(command: string, clientVersion: string) {
+    return `${clientVersion.trim()}|${normalizeCommand(command)}`
+  }
+  function getHelp(command: string, clientVersion: string) {
+    return savedHelp.value[helpKey(command, clientVersion)] ?? ''
+  }
+  function saveHelp(command: string, clientVersion: string, output: string) {
+    const key = helpKey(command, clientVersion)
+    savedHelp.value = { ...savedHelp.value, [key]: output.slice(-20000) }
+    localStorage.setItem(HELP_STORAGE_KEY, JSON.stringify(savedHelp.value))
+  }
 
   function entriesForClient(clientVersion: string) {
     const commit = clientCommitFromVersion(clientVersion)
@@ -59,6 +81,10 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
         command: entry.command,
         description: entry.description,
         category: entry.category,
+        syntax: entry.syntax,
+        examples: entry.examples,
+        expectedOutputHints: entry.expectedOutputHints ?? [],
+        help: getHelp(entry.command, clientVersion),
       }))
   }
 
@@ -71,6 +97,8 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     classify,
     isExactPlannerCommand,
     plannerCommands,
+    getHelp,
+    saveHelp,
     clientCommitFromVersion,
   }
 })
