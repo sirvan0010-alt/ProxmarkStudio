@@ -17,28 +17,28 @@ const toast = useToastStore()
 const settings = useSettingsStore()
 
 const iconOptions: { value: QuickActionIcon; label: string; component: Component }[] = [
-  { value: 'activity', label: 'Activity', component: Activity },
-  { value: 'antenna', label: 'Antenna', component: Antenna },
-  { value: 'book-open', label: 'Reference', component: BookOpen },
-  { value: 'bug', label: 'Debug', component: Bug },
+  { value: 'activity', label: 'Aktivita', component: Activity },
+  { value: 'antenna', label: 'Anténa', component: Antenna },
+  { value: 'book-open', label: 'Příručka', component: BookOpen },
+  { value: 'bug', label: 'Ladění', component: Bug },
   { value: 'cpu', label: 'Hardware', component: Cpu },
   { value: 'database', label: 'Data', component: Database },
-  { value: 'download', label: 'Download', component: Download },
-  { value: 'file-search', label: 'Inspect', component: FileSearch },
-  { value: 'fingerprint', label: 'Fingerprint', component: Fingerprint },
-  { value: 'radio', label: 'Radio', component: Radio },
-  { value: 'scan', label: 'Scan', component: Scan },
-  { value: 'shield', label: 'Security', component: Shield },
-  { value: 'terminal', label: 'Terminal', component: Terminal },
-  { value: 'zap', label: 'Quick', component: Zap },
+  { value: 'download', label: 'Stažení', component: Download },
+  { value: 'file-search', label: 'Kontrola', component: FileSearch },
+  { value: 'fingerprint', label: 'Identifikace', component: Fingerprint },
+  { value: 'radio', label: 'Rádio', component: Radio },
+  { value: 'scan', label: 'Skenování', component: Scan },
+  { value: 'shield', label: 'Zabezpečení', component: Shield },
+  { value: 'terminal', label: 'Terminál', component: Terminal },
+  { value: 'zap', label: 'Rychlé', component: Zap },
 ]
 const colorOptions: { value: QuickActionColor; label: string }[] = [
-  { value: 'blue', label: 'Blue' }, { value: 'green', label: 'Green' },
-  { value: 'amber', label: 'Amber' }, { value: 'violet', label: 'Violet' },
-  { value: 'red', label: 'Red' }, { value: 'cyan', label: 'Cyan' }, { value: 'gray', label: 'Gray' },
+  { value: 'blue', label: 'Modrá' }, { value: 'green', label: 'Zelená' },
+  { value: 'amber', label: 'Jantarová' }, { value: 'violet', label: 'Fialová' },
+  { value: 'red', label: 'Červená' }, { value: 'cyan', label: 'Tyrkysová' }, { value: 'gray', label: 'Šedá' },
 ]
 const blank = (): Omit<QuickAction, 'id'> => ({
-  name: '', command: '', category: 'General', icon: 'terminal', color: 'blue', confirm: true,
+  name: '', command: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: true,
 })
 
 const editorOpen = ref(false)
@@ -88,7 +88,7 @@ function saveDraft() {
     return
   }
   try {
-    draft.value.category = draft.value.category.trim() || 'General'
+    draft.value.category = draft.value.category.trim() || 'Obecné'
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
     else store.add({ ...draft.value, name, command })
     editorOpen.value = false
@@ -163,7 +163,7 @@ async function onImportFile(event: Event) {
   try {
     const parsed: unknown = JSON.parse(await file.text())
     if (!Array.isArray(parsed) && parsed && typeof parsed === 'object' && 'schemaVersion' in parsed && (parsed as { schemaVersion: unknown }).schemaVersion !== QUICK_ACTIONS_SCHEMA_VERSION) {
-      throw new Error('This backup uses an unsupported schema version.')
+      throw new Error('Tato záloha používá nepodporovanou verzi formátu.')
     }
     const rawActions = Array.isArray(parsed) ? parsed : (parsed as { actions?: unknown })?.actions
     const actions = validateQuickActions(rawActions)
@@ -173,6 +173,12 @@ async function onImportFile(event: Event) {
   } catch (error) {
     toast.error(settings.t('qa.importFailed'), errorMessage(error))
   }
+}
+function categoryLabel(category: string) {
+  return category === 'General' ? 'Obecné' : category
+}
+function outputStatusLabel(status: string) {
+  return ({ idle: 'Připraveno', running: 'Probíhá', success: 'Dokončeno', error: 'Chyba' } as Record<string, string>)[status] ?? status
 }
 function iconFor(icon: QuickActionIcon) {
   return iconOptions.find((item) => item.value === icon)?.component ?? Terminal
@@ -219,7 +225,7 @@ function iconFor(icon: QuickActionIcon) {
     </div>
     <div v-else class="quick-actions__groups">
       <section v-for="[category, actions] in groupedActions" :key="category" class="quick-actions__group">
-        <h2 class="section-title">{{ category }} <span class="muted">· {{ actions.length }}</span></h2>
+        <h2 class="section-title">{{ categoryLabel(category) }} <span class="muted">· {{ actions.length }}</span></h2>
         <div class="quick-actions__grid">
           <article v-for="action in actions" :key="action.id" class="quick-card" :class="`quick-card--${action.color}`">
             <div class="quick-card__top">
@@ -233,7 +239,7 @@ function iconFor(icon: QuickActionIcon) {
             <h3 class="quick-card__name">{{ action.name }}</h3>
             <code class="quick-card__command">{{ action.command }}</code>
             <div class="quick-card__bottom">
-              <span class="quick-card__category">{{ action.category }}</span>
+              <span class="quick-card__category">{{ categoryLabel(action.category) }}</span>
               <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null" @click="runAction(action)">
                 <span v-if="runningId === action.id" class="spinner spinner--sm" />
                 <Zap v-else :size="13" />
@@ -247,7 +253,7 @@ function iconFor(icon: QuickActionIcon) {
 
     <section v-if="output" class="panel quick-output">
       <header class="panel-head">
-        <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatus }}</span></div>
+        <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatusLabel(outputStatus) }}</span></div>
         <button class="icon-btn" :title="settings.t('qa.clearOutput')" :aria-label="settings.t('qa.clearOutput')" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
       </header>
       <pre class="quick-output__body">{{ output }}</pre>
@@ -260,22 +266,22 @@ function iconFor(icon: QuickActionIcon) {
             <h2 class="modal__title">{{ editingId ? settings.t('qa.editTitle') : settings.t('qa.addTitle') }}</h2>
             <p class="modal__subtitle">{{ settings.t('qa.oneCommandNote') }}</p>
           </div>
-          <button class="icon-btn" aria-label="Close" @click="editorOpen = false"><X :size="16" /></button>
+          <button class="icon-btn" aria-label="Zavřít" @click="editorOpen = false"><X :size="16" /></button>
         </header>
         <form class="modal__body quick-editor__form" @submit.prevent="saveDraft">
           <label class="field">
             <span class="field-label">{{ settings.t('qa.buttonName') }}</span>
-            <input v-model="draft.name" class="input" maxlength="60" required placeholder="e.g. Hardware status">
+            <input v-model="draft.name" class="input" maxlength="60" required placeholder="např. Stav zařízení">
           </label>
           <label class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
-            <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="e.g. hw status">
+            <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
           </label>
           <div class="quick-editor__row">
             <label class="field">
               <span class="field-label">{{ settings.t('qa.category') }}</span>
-              <input v-model="draft.category" class="input" maxlength="32" placeholder="General">
+              <input v-model="draft.category" class="input" maxlength="32" placeholder="Obecné">
             </label>
             <label class="field">
               <span class="field-label">{{ settings.t('qa.icon') }}</span>
