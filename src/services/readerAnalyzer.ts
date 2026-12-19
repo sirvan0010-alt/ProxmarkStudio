@@ -76,7 +76,7 @@ function wait(ms: number, signal?: AbortSignal): Promise<boolean> {
 export async function runReaderSimulation(fixtureIds: string[], limits: ReaderRunLimits, signal?: AbortSignal): Promise<ReaderSimulationRun> {
   validateLimits(limits)
   if (!fixtureIds.length || fixtureIds.length > 20) throw new Error('Vyberte 1 až 20 testovacích profilů.')
-  const registry = new Map(READER_FIXTURES.map((fixture) => [fixture.id, fixture]))
+  const registry = new Map<string, ReaderFixture>(READER_FIXTURES.map((fixture) => [fixture.id, fixture] as const))
   const fixtures = fixtureIds.map((id) => {
     const fixture = registry.get(id)
     if (!fixture) throw new Error('Neznámý testovací profil: ' + id)
