@@ -220,7 +220,8 @@ function saveProposal() {
 <style scoped>
 .command-center { display: flex; flex-direction: column; gap: 16px; }
 .command-center__provider-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.command-center__remote-key { grid-column: 1 / -1; }\n.command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
+.command-center__remote-key { grid-column: 1 / -1; }
+.command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
 .command-center__textarea { min-height: 120px; resize: vertical; }
 .command-center__context { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; color: var(--muted); font-size: 11px; }
 .command-center__context span { display: inline-flex; align-items: center; gap: 6px; }
