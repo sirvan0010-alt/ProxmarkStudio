@@ -14,7 +14,8 @@ keytool -genkeypair -v `
   -alias proxmarkstudio `
   -keyalg RSA `
   -keysize 3072 `
-  -validity 10000
+  -validity 10000 `
+  -storetype JKS
 ```
 
 Choose a strong keystore password and key password. Do not send either password to ChatGPT or include them in a repository file.
