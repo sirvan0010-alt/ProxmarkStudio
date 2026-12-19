@@ -27,12 +27,16 @@
       "description": "Automated detection process for unknown tags",
       "parameters": [],
       "examples": [],
-      "risk": "unknown",
+      "risk": "read-only",
       "verification": "verified",
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Ručně posouzeno jako diagnostická automatická detekce typu tagu; katalogový popis uvádí pouze automatické rozpoznání neznámých tagů. Bez parametrů a bez zápisu."
+      }
     },
     {
       "id": "clear",
