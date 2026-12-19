@@ -37,7 +37,7 @@ Official references:
 
 - Use your own API key. It is held in memory only for the request and cleared afterwards; it is not saved in application preferences.
 - The app cannot fully conceal a key from a person who controls or has rooted the phone/computer. Do not reuse a key with broad permissions; revoke it if exposed.
-- Remote requests require HTTPS and explicit consent. The request includes the goal, client/device context and a bounded list of reviewed catalogue commands.
+- Remote requests require HTTPS and explicit consent. The request includes the goal, client/device context and a bounded list of reviewed catalogue commands. A conservative preflight blocks obvious UID labels, key/password assignments, raw dumps and long hex sequences in the goal before sending.
 - Actual Proxmark output, UIDs, dumps, keys, raw RF captures and reader responses are not sent to hosted AI. Real observations are supported only in local mode. If no local model is available, manually provide a non-sensitive summary instead.
 - Free is not synonymous with private, unlimited or guaranteed available. Review each provider's current data-use terms and limits. Avoid entering personal or access-control data.
 - A provider error, quota error, timeout or malformed response never bypasses local validation and never causes raw model text to be executed.
