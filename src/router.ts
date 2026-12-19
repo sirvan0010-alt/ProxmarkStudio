@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
+import QuickActionsView from '@/views/QuickActionsView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -25,6 +26,12 @@ export const router = createRouter({
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),
       meta: { title: 'nav.settings' },
+    },
+    {
+      path: '/quick-actions',
+      name: 'quick-actions',
+      component: QuickActionsView,
+      meta: { title: 'nav.quickActions' },
     },
     {
       path: '/terminal',
@@ -58,9 +65,9 @@ router.beforeEach((to) => {
   return false
 })
 
-export type TabRoute = 'home' | 'files' | 'settings'
+export type TabRoute = 'home' | 'files' | 'settings' | 'quick-actions'
 
-const tabRoutes = new Set<string>(['home', 'files', 'settings'])
+const tabRoutes = new Set<string>(['home', 'files', 'settings', 'quick-actions'])
 let lastTab: TabRoute = 'home'
 let lastBackAt = 0
 const EXIT_WINDOW_MS = 2000
@@ -118,6 +125,7 @@ export function installBackHandler() {
 const viewPreloaders = [
   () => import('@/views/FilesView.vue'),
   () => import('@/views/SettingsView.vue'),
+  () => import('@/views/QuickActionsView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]

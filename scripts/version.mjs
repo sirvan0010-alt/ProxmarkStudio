@@ -1,9 +1,14 @@
 #!/usr/bin/env node
 // Version policy:
+//   PROXMARK_STUDIO_VERSION override -> that value
 //   tag build      -> the tag without a leading "v"
 //   CI main build  -> the newest reachable v* tag (development channel)
+//   CI without tags -> package.json version, then 0.0.29
 //   local build    -> a fixed, clearly non-release version
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
 
 const semver = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/
 const override = process.env.PROXMARK_STUDIO_VERSION?.trim()
@@ -37,6 +42,27 @@ try {
 } catch {
   // A repository without tags (for example a fresh fork) has no release base.
 }
-const version = (latest || 'v0.0.1').replace(/^v/, '')
-if (!semver.test(version)) throw new Error(`Invalid version tag: ${latest}`)
+
+if (latest) {
+  const version = latest.replace(/^v/, '')
+  if (!semver.test(version)) throw new Error(`Invalid version tag: ${latest}`)
+  console.log(version)
+  process.exit(0)
+}
+
+// No tags: prefer package.json so feature-branch / fork CI builds keep a
+// meaningful version (and a versionCode high enough to upgrade installed
+// upstream APKs), then a fixed default.
+let fromPackage = ''
+try {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const v = String(pkg.version || '').replace(/-local$/, '').replace(/^v/, '')
+  if (semver.test(v)) fromPackage = v
+} catch {
+  // ignore missing or invalid package.json
+}
+
+const version = fromPackage || '0.0.29'
+if (!semver.test(version)) throw new Error(`Invalid fallback version: ${version}`)
 console.log(version)
