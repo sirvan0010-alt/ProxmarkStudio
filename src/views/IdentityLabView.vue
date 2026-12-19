@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2 } from 'lucide-vue-next'
 import {
   createLabIdentity, createLabSequence, loadIdentityLab, runLabSequence, saveIdentityLab,
-  type ExpectedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
+  type ExpectedAccess, type SimulatedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
 } from '@/services/identityLab'
 
 const identities = ref<LabIdentity[]>([])
@@ -13,6 +13,7 @@ const identityLabel = ref('')
 const technology = ref('ISO/IEC 14443-A')
 const identityKind = ref<'synthetic' | 'customer-test'>('synthetic')
 const expectedAccess = ref<ExpectedAccess>('deny')
+const simulatedAccess = ref<SimulatedAccess>('simulated-deny')
 const notes = ref('')
 const sequenceName = ref('Kontrolní test přístupových pravidel')
 const repeatEach = ref(1)
@@ -38,7 +39,7 @@ function addIdentity() {
   error.value = ''; message.value = ''
   try {
     if (identities.value.length >= 100) throw new Error('Je dosažen limit 100 identit.')
-    const identity = createLabIdentity({ label: identityLabel.value, technology: technology.value, kind: identityKind.value, expectedAccess: expectedAccess.value, notes: notes.value })
+    const identity = createLabIdentity({ label: identityLabel.value, technology: technology.value, kind: identityKind.value, expectedAccess: expectedAccess.value, simulatedAccess: simulatedAccess.value, notes: notes.value })
     identities.value.push(identity)
     selectedIds.value.push(identity.id)
     identityLabel.value = ''; notes.value = ''
@@ -78,7 +79,7 @@ function executeSequence() {
 
 function exportReport() {
   if (!run.value) return
-  const report = { schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'simulation-only', run: run.value, identities: identities.value.filter((item) => run.value?.results.some((result) => result.identityId === item.id)).map(({ id, label, technology: tech, kind, expectedAccess }) => ({ id, label, technology: tech, kind, expectedAccess })) }
+  const report = { schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'simulation-only', run: run.value, identities: identities.value.filter((item) => run.value?.results.some((result) => result.identityId === item.id)).map(({ id, label, technology: tech, kind, expectedAccess, simulatedAccess }) => ({ id, label, technology: tech, kind, expectedAccess })) }
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -109,12 +110,13 @@ function exportReport() {
           <label class="field"><span class="field-label">Technologie</span><select v-model="technology" class="input"><option>ISO/IEC 14443-A</option><option>ISO/IEC 14443-B</option><option>ISO/IEC 15693</option><option>LF 125 kHz</option><option>Jiná / neurčeno</option></select></label>
           <label class="field"><span class="field-label">Původ</span><select v-model="identityKind" class="input"><option value="synthetic">Syntetická / laboratorní</option><option value="customer-test">Testovací karta zákazníka</option></select></label>
           <label class="field"><span class="field-label">Očekávané oprávnění</span><select v-model="expectedAccess" class="input"><option value="allow">Má být povoleno</option><option value="deny">Má být odmítnuto</option><option value="unknown">Zatím neurčeno</option></select></label>
+          <label class="field"><span class="field-label">Simulovaná reakce (jen ukázka)</span><select v-model="simulatedAccess" class="input"><option value="simulated-allow">Povoleno</option><option value="simulated-deny">Odmítnuto</option><option value="simulated-unknown">Bez jednoznačné odpovědi</option></select></label>
           <label class="field identity-lab__wide"><span class="field-label">Poznámka (bez UID, klíčů a tajných údajů)</span><input v-model="notes" class="input" maxlength="500" placeholder="Např. karta pro testovací skupinu recepce"></label>
         </div>
         <button class="btn btn--primary" :disabled="!identityLabel.trim()" @click="addIdentity"><Plus :size="14" /> Přidat identitu</button>
         <div v-if="!identities.length" class="muted">Zatím nejsou přidány žádné testovací identity.</div>
         <article v-for="identity in identities" :key="identity.id" class="identity-lab__identity">
-          <label class="identity-lab__identity-main"><input v-model="selectedIds" type="checkbox" :value="identity.id"><span><strong>{{ identity.label }}</strong><small>{{ identity.technology }} · {{ identity.kind === 'synthetic' ? 'syntetická' : 'zákaznická testovací' }} · {{ identity.expectedAccess === 'allow' ? 'očekáváno povolení' : identity.expectedAccess === 'deny' ? 'očekáváno odmítnutí' : 'neurčeno' }}</small><small v-if="identity.notes">{{ identity.notes }}</small></span></label>
+          <label class="identity-lab__identity-main"><input v-model="selectedIds" type="checkbox" :value="identity.id"><span><strong>{{ identity.label }}</strong><small>{{ identity.technology }} · {{ identity.kind === 'synthetic' ? 'syntetická' : 'zákaznická testovací' }} · {{ identity.expectedAccess === 'allow' ? 'očekáváno povolení' : identity.expectedAccess === 'deny' ? 'očekáváno odmítnutí' : 'neurčeno' }} · simulace: {{ identity.simulatedAccess }}</small><small v-if="identity.notes">{{ identity.notes }}</small></span></label>
           <button class="btn btn--icon btn--outline" :aria-label="'Odebrat ' + identity.label" @click="removeIdentity(identity.id)"><Trash2 :size="14" /></button>
         </article>
       </div>
@@ -128,7 +130,7 @@ function exportReport() {
           <label class="field"><span class="field-label">Opakování každé identity (1–10)</span><input v-model.number="repeatEach" class="input" type="number" min="1" max="10"></label>
           <label class="check-row"><input v-model="stopOnMismatch" type="checkbox"><span>Zastavit při odchylce od očekávání</span></label>
         </div>
-        <p class="muted">Vyber identity výše a vytvoř scénář. Výsledek simulace vychází z evidovaného očekávání; není to skutečné rozhodnutí čtečky ani důkaz funkčního přístupu.</p>
+        <p class="muted">Vyber identity výše a vytvoř scénář. Simulovanou reakci nastavuješ ručně u každé identity. Scénář porovná očekávání s touto modelovou odpovědí; nejde o skutečné rozhodnutí čtečky.</p>
         <div class="identity-lab__actions">
           <button class="btn btn--primary" :disabled="!selectedIds.length" @click="addSequence"><Plus :size="14" /> Uložit scénář</button>
           <select v-model="selectedSequenceId" class="input identity-lab__select"><option value="">Vyber scénář…</option><option v-for="sequence in sequences" :key="sequence.id" :value="sequence.id">{{ sequence.name }}</option></select>
