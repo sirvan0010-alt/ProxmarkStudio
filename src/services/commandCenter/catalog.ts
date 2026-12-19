@@ -53,22 +53,31 @@ export function classifyCatalogCommand(
   catalog: CommandCatalog,
   command: string,
   clientCommit: string,
+  firmwareVersion = '',
 ) {
   const entry = findCatalogEntry(catalog, command)
   const compatible = isVerifiedForClient(entry, clientCommit)
+  const firmwareCommit = firmwareVersion.match(/g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
+  const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
+  const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
+  const reason = !entry
+    ? 'Příkaz není v lokálním katalogu.'
+    : !compatible
+      ? 'Příkaz není ověřen pro aktuální verzi klienta.'
+      : entry.risk === 'restricted'
+        ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
+        : entry.risk === 'unknown'
+          ? 'Rizikovost příkazu není klasifikována.'
+          : firmwareReviewRequired
+            ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
+            : undefined
   return {
     entry,
     compatible,
+    firmwareMatches,
+    firmwareReviewRequired,
     allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    requiresConfirmation: Boolean(entry && entry.risk !== 'read-only'),
-    reason: !entry
-      ? 'Příkaz není v lokálním katalogu.'
-      : !compatible
-        ? 'Příkaz není ověřen pro aktuální verzi klienta.'
-        : entry.risk === 'restricted'
-          ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
-          : entry.risk === 'unknown'
-            ? 'Rizikovost příkazu není klasifikována.'
-          : undefined,
+    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || firmwareReviewRequired)),
+    reason,
   }
 }
