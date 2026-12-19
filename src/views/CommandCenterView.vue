@@ -69,8 +69,7 @@ async function createPlan() {
       availableCommands: compatibleCommands.value,
       locale: 'cs-CZ',
     }, (command, version) => {
-      const verdict = catalog.classify(command, version)
-      return verdict.allowed && verdict.entry?.risk === 'read-only'
+      return catalog.isExactPlannerCommand(command, version)
     })
     if (!validation.valid || !validation.proposal) {
       throw new Error(validation.errors.join('\n') || 'Návrh neprošel kontrolou.')
