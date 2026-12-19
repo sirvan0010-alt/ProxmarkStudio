@@ -21,8 +21,10 @@ function compile(relativePath, outputName) {
 
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
+compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
+const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -108,6 +110,12 @@ test('rejects duplicate step IDs, including unsafe imported definitions', () => 
   const result = validateMacro(macro([output('duplicate'), output('duplicate')]))
   assert.equal(result.valid, false)
   assert.ok(result.errors.some((message) => message.includes('Duplicitní ID kroku')))
+})
+
+test('maps the no-git plugin release label to the exact pinned client commit', () => {
+  assert.equal(resolveClientCommit('Iceman/master/release (no_git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('Iceman/master/release (git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('unrecognized client version'), '')
 })
 
 test.after(() => {
