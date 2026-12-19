@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Play } from 'lucide-vue-next'
+import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream } from '@/services/pm3'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
-import type { MacroDefinition, MacroRunEvent, MacroStep } from '@/services/commandCenter/types'
+import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
+import { validateMacro } from '@/services/commandCenter/macroValidation'
 
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
@@ -21,6 +22,7 @@ const savingError = ref('')
 const runEvents = ref<MacroRunEvent[]>([])
 const runStatus = ref('')
 const running = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
 
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
@@ -72,6 +74,64 @@ function addStep(type: MacroStep['type']) {
 function removeStep(stepId: string) {
   if (!draft.value) return
   draft.value.steps = draft.value.steps.filter((step) => step.id !== stepId)
+}
+function addBranchStep(step: ConditionStep, branch: 'whenTrue' | 'whenFalse', type: 'command' | 'output' | 'delay') {
+  const base = { id: id(), title: type === 'command' ? 'Příkaz ve větvi' : type === 'delay' ? 'Čekání ve větvi' : 'Výstup ve větvi' }
+  if (type === 'command') step[branch].push({ ...base, type, command: '' })
+  else if (type === 'delay') step[branch].push({ ...base, type, durationMs: 1000 })
+  else step[branch].push({ ...base, type, message: 'Větev dokončena.' })
+}
+
+function removeBranchStep(step: ConditionStep, branch: 'whenTrue' | 'whenFalse', stepId: string) {
+  step[branch] = step[branch].filter((item) => item.id !== stepId)
+}
+
+function exportMacros() {
+  const payload = JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), macros: store.macros }, null, 2)
+  const blob = new Blob([payload], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'proxmarkstudio-macros.json'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function importMacros() {
+  fileInput.value?.click()
+}
+
+async function onImportFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 1024 * 1024) {
+    savingError.value = 'Soubor je větší než 1 MB.'
+    return
+  }
+  try {
+    const parsed: unknown = JSON.parse(await file.text())
+    const rawMacros = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null && 'schemaVersion' in parsed &&
+          (parsed as { schemaVersion: unknown }).schemaVersion === 1 &&
+          'macros' in parsed && Array.isArray((parsed as { macros: unknown }).macros)
+        ? (parsed as { macros: unknown[] }).macros
+        : null
+    if (!rawMacros) throw new Error('Soubor neobsahuje podporovaný balíček maker.')
+    const invalid = rawMacros.map(validateMacro).find((result) => !result.valid)
+    if (invalid) throw new Error(invalid.errors.join('\\n'))
+    if (!window.confirm(`Importovat ${rawMacros.length} maker? Stávající seznam maker bude nahrazen.`)) return
+    store.replace(rawMacros)
+    selectedId.value = ''
+    draft.value = null
+    savingError.value = ''
+  } catch (error) {
+    savingError.value = error instanceof Error ? error.message : String(error)
+  }
 }
 
 function moveStep(index: number, offset: number) {
@@ -154,7 +214,12 @@ function stop() {
         <h1 class="page-title">Makra</h1>
         <p class="page-subtitle">Skládejte a upravujte vícekrokové postupy. Každý příkaz se před spuštěním kontroluje podle katalogu a verze klienta.</p>
       </div>
-      <button class="btn btn--primary" @click="newMacro">+ Nové makro</button>
+      <div class="head-actions">
+        <button class="btn btn--outline" :disabled="!store.macros.length" @click="exportMacros"><Download :size="14"/> Export</button>
+        <button class="btn btn--outline" @click="importMacros"><Upload :size="14"/> Import</button>
+        <button class="btn btn--primary" @click="newMacro">+ Nové makro</button>
+        <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="onImportFile">
+      </div>
     </header>
 
     <div class="macros-page__layout">
@@ -219,7 +284,34 @@ function stop() {
                   <option value="is-empty">Je prázdný</option>
                 </select>
                 <input v-if="step.operator === 'contains' || step.operator === 'equals'" v-model="step.value" class="input" placeholder="Hledaný text">
-                <small class="muted">Větve ANO: {{ step.whenTrue.length }} kroků · NE: {{ step.whenFalse.length }} kroků. Úprava vnořených větví bude doplněna v další iteraci editoru.</small>
+                <div class="macros-page__branches">
+                  <section>
+                    <strong>Větev ANO</strong>
+                    <div v-for="branchStep in step.whenTrue" :key="branchStep.id" class="macros-page__branch-step">
+                      <input v-model="branchStep.title" class="input">
+                      <input v-if="branchStep.type === 'command'" v-model="branchStep.command" class="input input--mono" placeholder="Příkaz">
+                      <input v-else-if="branchStep.type === 'output'" v-model="branchStep.message" class="input" placeholder="Zpráva">
+                      <button class="icon-btn icon-btn--danger" @click="removeBranchStep(step, 'whenTrue', branchStep.id)">×</button>
+                    </div>
+                    <div class="macros-page__add-buttons">
+                      <button class="btn btn--outline btn--sm" @click="addBranchStep(step, 'whenTrue', 'command')">+ Příkaz</button>
+                      <button class="btn btn--outline btn--sm" @click="addBranchStep(step, 'whenTrue', 'output')">+ Výstup</button>
+                    </div>
+                  </section>
+                  <section>
+                    <strong>Větev NE</strong>
+                    <div v-for="branchStep in step.whenFalse" :key="branchStep.id" class="macros-page__branch-step">
+                      <input v-model="branchStep.title" class="input">
+                      <input v-if="branchStep.type === 'command'" v-model="branchStep.command" class="input input--mono" placeholder="Příkaz">
+                      <input v-else-if="branchStep.type === 'output'" v-model="branchStep.message" class="input" placeholder="Zpráva">
+                      <button class="icon-btn icon-btn--danger" @click="removeBranchStep(step, 'whenFalse', branchStep.id)">×</button>
+                    </div>
+                    <div class="macros-page__add-buttons">
+                      <button class="btn btn--outline btn--sm" @click="addBranchStep(step, 'whenFalse', 'command')">+ Příkaz</button>
+                      <button class="btn btn--outline btn--sm" @click="addBranchStep(step, 'whenFalse', 'output')">+ Výstup</button>
+                    </div>
+                  </section>
+                </div>
               </div>
               <div v-else-if="step.type === 'set-variable'" class="macros-page__condition">
                 <input v-model="step.name" class="input" placeholder="Název proměnné">
@@ -286,6 +378,11 @@ function stop() {
 .macros-page__step-head .input { flex: 1; min-width: 0; }
 .macros-page__step-number { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-strong); color: var(--muted); font-size: 11px; }
 .macros-page__condition { display: flex; flex-direction: column; gap: 8px; }
+.macros-page__branches { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.macros-page__branches section { display: flex; flex-direction: column; gap: 7px; padding: 9px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.macros-page__branch-step { display: flex; gap: 5px; align-items: center; }
+.macros-page__branch-step .input { min-width: 0; flex: 1; }
+@media (max-width: 560px) { .macros-page__branches { grid-template-columns: 1fr; } }
 .macros-page__run { margin-top: 2px; }
 .macros-page__events { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .macros-page__event { display: grid; grid-template-columns: 9px minmax(0,1fr) auto; gap: 8px; padding: 9px; border-bottom: 1px solid var(--border); font-size: 12px; }
