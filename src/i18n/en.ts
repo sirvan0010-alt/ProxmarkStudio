@@ -44,6 +44,7 @@ export const en = {
 
   'nav.home': 'Home',
   'nav.files': 'Files',
+  'nav.quickActions': 'My buttons',
   'nav.settings': 'Settings',
   'nav.terminal': 'Terminal',
   'nav.main': 'Main navigation',
