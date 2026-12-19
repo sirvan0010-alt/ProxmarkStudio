@@ -113,6 +113,10 @@ export interface PlannerCommandReference {
   command: string
   description: string
   category: string
+  syntax?: string
+  examples?: string[]
+  expectedOutputHints?: string[]
+  help?: string
 }
 
 export interface PlannerContext {
