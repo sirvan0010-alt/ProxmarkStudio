@@ -7,7 +7,7 @@ import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { usePlannerObservationStore } from '@/stores/plannerObservation'
 import { useAiProviderStore } from '@/stores/aiProvider'
 import { useMacrosStore } from '@/stores/macros'
-import { OpenAICompatiblePlanner } from '@/services/commandCenter/openAiCompatibleProvider'
+import { OpenAICompatiblePlanner, containsSensitiveRfidData } from '@/services/commandCenter/openAiCompatibleProvider'
 import { validatePlannerProposal } from '@/services/commandCenter/planner'
 import type { PlannerProposal } from '@/services/commandCenter/types'
 
@@ -82,6 +82,7 @@ async function createPlan() {
   error.value = ''
   proposal.value = null
   try {
+    if (providerKind.value === 'remote' && containsSensitiveRfidData(goal.value)) throw new Error('Popis obsahuje pravděpodobné citlivé RFID údaje (UID, klíč, dump nebo hex data). Odstraňte je; do cloudové AI patří pouze obecný cíl a ne-citlivá metadata.')
     const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
     const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
     if (providerKind.value === 'remote' && !window.confirm(`Vzdálenému poskytovateli ${selectedEndpoint} (model ${selectedModel}) odešleme popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Výstup zařízení, UID, dumpy, klíče ani surové RF záznamy neposíláme. Poskytovatel zpracuje odeslaný obsah podle svých podmínek. Pokračovat?`)) return
