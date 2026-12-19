@@ -20,7 +20,7 @@ const macros = useMacrosStore()
 
 const goal = ref(plannerObservation.goal)
 const providerKind = ref<'local' | 'remote'>('remote')
-const remotePreset = ref<'openrouter' | 'groq' | 'custom'>('openrouter')
+const remotePreset = ref<'openrouter' | 'groq' | 'gemini' | 'custom'>('openrouter')
 const endpoint = ref(ai.localEndpoint)
 const model = ref(ai.localModel)
 const localApiKey = ref('')
@@ -30,6 +30,8 @@ const remoteApiKey = ref('')
 const observationCommand = ref(plannerObservation.command)
 const observationOutput = ref(plannerObservation.output)
 const planning = ref(false)
+const testingProvider = ref(false)
+const providerStatus = ref('')
 const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
 const assumptionsExpanded = ref(false)
@@ -45,6 +47,29 @@ function applyRemotePreset() {
   remoteApiKey.value = ''
   if (remotePreset.value === 'openrouter') { remoteEndpoint.value = 'https://openrouter.ai/api/v1'; remoteModel.value = 'openrouter/free' }
   else if (remotePreset.value === 'groq') { remoteEndpoint.value = 'https://api.groq.com/openai/v1'; remoteModel.value = 'openai/gpt-oss-120b' }
+  else if (remotePreset.value === 'gemini') { remoteEndpoint.value = 'https://generativelanguage.googleapis.com/v1beta/openai'; remoteModel.value = 'gemini-helium' }
+}
+
+async function testProviderConnection() {
+  if (testingProvider.value || planning.value) return
+  const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
+  const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
+  const key = providerKind.value === 'remote' ? remoteApiKey.value : (localApiKey.value || undefined)
+  if (providerKind.value === 'remote' && !key) { providerStatus.value = 'Vložte API klíč.'; return }
+  if (providerKind.value === 'remote' && !window.confirm(`Odešleme poskytovateli ${selectedEndpoint} (model ${selectedModel}) pouze krátký testovací požadavek bez údajů o Proxmarku a bez RFID dat. Pokračovat?`)) return
+  testingProvider.value = true
+  providerStatus.value = ''
+  try {
+    const provider = new OpenAICompatiblePlanner({ kind: providerKind.value, endpoint: selectedEndpoint, model: selectedModel, apiKey: key })
+    await provider.testConnection()
+    providerStatus.value = `Spojení funguje. Model ${selectedModel} odpověděl správným JSON.`
+  } catch (cause) {
+    providerStatus.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    remoteApiKey.value = ''
+    localApiKey.value = ''
+    testingProvider.value = false
+  }
 }
 
 function newId() {
@@ -179,6 +204,7 @@ function saveProposal() {
             <select v-model="remotePreset" class="select" @change="applyRemotePreset">
               <option value="openrouter">OpenRouter – bezplatný výběr modelu</option>
               <option value="groq">Groq – GPT-OSS 120B</option>
+              <option value="gemini">Google Gemini – OpenAI kompatibilní API</option>
               <option value="custom">Vlastní OpenAI-compatible API</option>
             </select>
             <span class="muted">Modely a bezplatné kvóty se mohou měnit. OpenRouter free router vybírá dostupný bezplatný model.</span>
@@ -197,6 +223,13 @@ function saveProposal() {
             <span class="muted">Klíč zůstává pouze v paměti aplikace a po požadavku se vymaže. Neukládá se do localStorage.</span>
           </label>
         </div>
+      </div>
+      <div class="panel-body command-center__provider-test">
+        <button class="btn btn--outline btn--sm" type="button" :disabled="testingProvider || planning || (providerKind === 'remote' ? !remoteApiKey : false)" @click="testProviderConnection">
+          <span v-if="testingProvider" class="spinner spinner--sm" />
+          {{ testingProvider ? 'Ověřuji API…' : 'Otestovat připojení API' }}
+        </button>
+        <span v-if="providerStatus" class="muted" role="status">{{ providerStatus }}</span>
       </div>
       <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle popis cíle a technický kontext zvolenému poskytovateli. Výstup zařízení se neposílá. Nevkládejte UID, dumpy, klíče ani jiné citlivé údaje. Bezplatné modely mohou mít limity, proměnlivou dostupnost a odlišné zásady zpracování dat.' }}</p>
     </section>
