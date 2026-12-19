@@ -21,6 +21,26 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  command-center-tests:
+    name: Command Center / engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Test macro engine
+        run: pnpm test:command-center
+
   desktop:
     name: Desktop / ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
