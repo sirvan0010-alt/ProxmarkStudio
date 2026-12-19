@@ -105,7 +105,7 @@ async function createPlan() {
 function clearObservation() {
   observationCommand.value = ''
   observationOutput.value = ''
-  plannerObservation.clear()
+  plannerObservation.clearObservation()
 }
 
 function saveProposal() {
