@@ -121,6 +121,7 @@ export interface PlannerContext {
   deviceModel?: string
   availableCommands: PlannerCommandReference[]
   locale: string
+  observation?: { lastCommand: string; output: string }
 }
 
 export interface PlannerRequest {
