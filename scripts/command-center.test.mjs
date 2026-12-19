@@ -23,10 +23,12 @@ compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
+compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
 const { OpenAICompatiblePlanner } = require(path.join(temp, 'openAiCompatibleProvider.js'))
+const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -158,6 +160,42 @@ test('rejects malformed JSON returned by a provider connection probe', async () 
     fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: 'not-json' } }] }), { status: 200 }),
   })
   await assert.rejects(provider.testConnection(), /neplatný JSON/)
+})
+
+
+test('Reader Analyzer classifies common reader response categories', () => {
+  assert.equal(classifyReaderResponse('Authentication required'), 'authentication-requested')
+  assert.equal(classifyReaderResponse('Collision detected'), 'collision')
+  assert.equal(classifyReaderResponse('No response - timeout'), 'timeout')
+  assert.equal(classifyReaderResponse('Valid ISO14443-A tag detected'), 'recognized')
+  assert.equal(classifyReaderResponse('Unknown protocol'), 'unsupported')
+})
+
+test('Reader Analyzer redacts UID and key material from report evidence', () => {
+  const redacted = redactReaderEvidence('UID: A1 B2 C3 D4 E5 F6\nKEY: AABBCCDDEEFF0011')
+  assert.match(redacted, /UID: \[REDACTED\]/)
+  assert.match(redacted, /KEY: \[REDACTED\]/)
+  assert.equal(redacted.includes('A1 B2 C3'), false)
+  assert.equal(redacted.includes('AABBCCDDEEFF0011'), false)
+})
+
+test('Reader Analyzer dry-run only returns registry fixtures and never invokes hardware', async () => {
+  const ids = READER_FIXTURES.map((fixture) => fixture.id)
+  const result = await runReaderSimulation(ids, { maxAttempts: 20, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true })
+  assert.equal(result.status, 'stopped')
+  assert.equal(result.results.length, 5)
+  assert.equal(result.results[4].outcome, 'authentication-requested')
+  assert.match(result.note, /žádné RF rámce nebyly vyslány/)
+  assert.equal(result.results.every((item) => item.state === 'simulated'), true)
+})
+
+test('Reader Analyzer enforces finite limits and stops on cancellation', async () => {
+  await assert.rejects(runReaderSimulation(['synthetic-iso14443a-select'], { maxAttempts: 21, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true }), /1 až 20/)
+  const controller = new AbortController()
+  controller.abort()
+  const result = await runReaderSimulation(['synthetic-iso14443a-select'], { maxAttempts: 1, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true }, controller.signal)
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.results.length, 0)
 })
 
 test.after(() => {
