@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, type Component } from 'vue'
 import {
   Activity, Antenna, BookOpen, Bug, Copy, Cpu, Database, Download, FileSearch,
   Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
@@ -16,7 +16,7 @@ const store = useQuickActionsStore()
 const settings = useSettingsStore()
 const toast = useToastStore()
 
-const iconOptions: { value: QuickActionIcon; label: string; component: typeof Terminal }[] = [
+const iconOptions: { value: QuickActionIcon; label: string; component: Component }[] = [
   { value: 'activity', label: 'Activity', component: Activity },
   { value: 'antenna', label: 'Antenna', component: Antenna },
   { value: 'book-open', label: 'Reference', component: BookOpen },
@@ -89,7 +89,7 @@ function saveDraft() {
   }
   try {
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
-    else store.add({ ...draft.value, name, command })
+    else store.add({ ...draft.value, name, command, category: draft.value.category.trim() || 'General' })
     editorOpen.value = false
     toast.success('Button saved')
   } catch (error) {
