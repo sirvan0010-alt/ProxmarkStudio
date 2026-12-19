@@ -19,12 +19,13 @@ const ai = useAiProviderStore()
 const macros = useMacrosStore()
 
 const goal = ref(plannerObservation.goal)
-const providerKind = ref<'local' | 'remote'>('local')
+const providerKind = ref<'local' | 'remote'>('remote')
+const remotePreset = ref<'openrouter' | 'groq' | 'custom'>('openrouter')
 const endpoint = ref(ai.localEndpoint)
 const model = ref(ai.localModel)
 const localApiKey = ref('')
-const remoteEndpoint = ref('')
-const remoteModel = ref('')
+const remoteEndpoint = ref('https://openrouter.ai/api/v1')
+const remoteModel = ref('openrouter/free')
 const remoteApiKey = ref('')
 const observationCommand = ref(plannerObservation.command)
 const observationOutput = ref(plannerObservation.output)
@@ -39,6 +40,11 @@ const firmwareReviewRequired = computed(() => compatibleCommands.value.some((ent
 ))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
 const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value && !observationOutput.value.trim())) && compatibleCommands.value.length > 0 && !planning.value)
+
+function applyRemotePreset() {
+  if (remotePreset.value === 'openrouter') { remoteEndpoint.value = 'https://openrouter.ai/api/v1'; remoteModel.value = 'openrouter/free' }
+  else if (remotePreset.value === 'groq') { remoteEndpoint.value = 'https://api.groq.com/openai/v1'; remoteModel.value = 'openai/gpt-oss-120b' }
+}
 
 function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `macro-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -168,12 +174,21 @@ function saveProposal() {
         </div>
         <div v-else class="command-center__provider-grid">
           <label class="field">
+            <span class="field-label">Přednastavení poskytovatele</span>
+            <select v-model="remotePreset" class="select" @change="applyRemotePreset">
+              <option value="openrouter">OpenRouter – bezplatný výběr modelu</option>
+              <option value="groq">Groq – GPT-OSS 120B</option>
+              <option value="custom">Vlastní OpenAI-compatible API</option>
+            </select>
+            <span class="muted">Modely a bezplatné kvóty se mohou měnit. OpenRouter free router vybírá dostupný bezplatný model.</span>
+          </label>
+          <label class="field">
             <span class="field-label">API endpoint</span>
-            <input v-model="remoteEndpoint" class="input" type="url" placeholder="https://api.provider.example">
+            <input v-model="remoteEndpoint" class="input" type="url" placeholder="https://api.openai.com/v1">
           </label>
           <label class="field">
             <span class="field-label">Název modelu</span>
-            <input v-model="remoteModel" class="input" placeholder="Název modelu poskytovatele">
+            <input v-model="remoteModel" class="input" placeholder="např. openrouter/free">
           </label>
           <label class="field command-center__remote-key">
             <span class="field-label">API klíč</span>
@@ -182,7 +197,7 @@ function saveProposal() {
           </label>
         </div>
       </div>
-      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle popis cíle a technický kontext zvolenému poskytovateli. Výstup zařízení se neposílá. Nevkládejte do popisu UID, dumpy, klíče ani jiné citlivé údaje.' }}</p>
+      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle popis cíle a technický kontext zvolenému poskytovateli. Výstup zařízení se neposílá. Nevkládejte UID, dumpy, klíče ani jiné citlivé údaje. Bezplatné modely mohou mít limity, proměnlivou dostupnost a odlišné zásady zpracování dat.' }}</p>
     </section>
 
     <section class="panel command-center__goal">
