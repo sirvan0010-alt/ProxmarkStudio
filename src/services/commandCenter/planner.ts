@@ -63,5 +63,5 @@ export function describePlannerAvailability(provider: PlannerProvider | null): {
   requiresNetwork: boolean | null
 } {
   if (!provider) return { available: false, provider: 'none', requiresNetwork: null }
-  return { available: true, provider: provider.id, requiresNetwork: provider.id !== 'local' }
+  return { available: true, provider: provider.id, requiresNetwork: !provider.id.startsWith('local') }
 }
