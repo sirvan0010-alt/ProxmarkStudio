@@ -27,8 +27,13 @@ const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
 
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
-const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value))
-const canSimulate = computed(() => Boolean(selectedMacro.value && !running.value))
+const hasUnsavedChanges = computed(() => {
+  if (!draft.value) return false
+  if (isNew.value) return true
+  return JSON.stringify(draft.value) !== JSON.stringify(selectedMacro.value)
+})
+const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value && !hasUnsavedChanges.value))
+const canSimulate = computed(() => Boolean(selectedMacro.value && !running.value && !hasUnsavedChanges.value))
 
 function id() {
   return globalThis.crypto?.randomUUID?.() ?? `step-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -208,6 +213,15 @@ async function run(dryRun: boolean) {
   }
 }
 
+function deleteMacro() {
+  const macro = selectedMacro.value
+  if (!macro || !window.confirm(`Smazat makro „${macro.name}“?`)) return
+  store.remove(macro.id)
+  selectedId.value = ''
+  draft.value = null
+  isNew.value = false
+}
+
 function stop() {
   controller?.abort()
 }
@@ -241,7 +255,10 @@ function stop() {
       <section v-if="draft" class="panel macros-page__editor">
         <header class="panel-head">
           <strong class="panel-title">{{ isNew ? 'Nové makro' : 'Editor makra' }}</strong>
-          <button class="btn btn--outline btn--sm" @click="saveMacro">Uložit</button>
+          <div class="head-actions">
+            <button v-if="!isNew" class="btn btn--outline btn--sm" @click="deleteMacro">Smazat</button>
+            <button class="btn btn--outline btn--sm" @click="saveMacro">Uložit</button>
+          </div>
         </header>
         <div class="panel-body">
           <label class="field">
@@ -296,6 +313,7 @@ function stop() {
                     <div v-for="branchStep in step.whenTrue" :key="branchStep.id" class="macros-page__branch-step">
                       <input v-model="branchStep.title" class="input">
                       <input v-if="branchStep.type === 'command'" v-model="branchStep.command" class="input input--mono" placeholder="Příkaz">
+                      <input v-else-if="branchStep.type === 'delay'" v-model.number="branchStep.durationMs" class="input" type="number" min="0" max="60000">
                       <input v-else-if="branchStep.type === 'output'" v-model="branchStep.message" class="input" placeholder="Zpráva">
                       <button class="icon-btn icon-btn--danger" @click="removeBranchStep(step, 'whenTrue', branchStep.id)">×</button>
                     </div>
@@ -347,6 +365,7 @@ function stop() {
     <section v-if="selectedMacro" class="panel macros-page__run">
       <header class="panel-head"><strong class="panel-title">Spuštění a simulace</strong><span class="muted">{{ runStatus }}</span></header>
       <div class="panel-body">
+        <p v-if="hasUnsavedChanges" class="notice notice--warning">Nejdříve uložte změny v editoru. Spuštění používá pouze uloženou verzi makra.</p>
         <div class="macros-page__run-actions">
           <button class="btn btn--outline" :disabled="!canSimulate" @click="run(true)">Simulovat</button>
           <button class="btn btn--primary" :disabled="!canRun" @click="run(false)"><Play :size="13"/> Spustit makro</button>
