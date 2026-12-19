@@ -53,6 +53,7 @@ export const en = {
   'nav.noDevice': 'No device',
   'nav.commandCenter': 'AI advisor',
   'nav.readerAnalyzer': 'Reader Analyzer',
+  'nav.identityLab': 'Identity Lab',
   'nav.catalog': 'Command catalogue',
   'nav.macros': 'Macros',
   'nav.history': 'Run history',
