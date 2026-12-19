@@ -99,6 +99,7 @@ export const cs: Record<TranslationKey, string> = {
   'settings.followSystem': 'Podle systému',
   'settings.english': 'Angličtina',
   'settings.chinese': 'Zjednodušená čínština',
+  'settings.czech': 'Čeština',
   'settings.languageCurrent': 'Aktuální jazyk: {language}',
   'settings.connection': 'Připojení',
   'settings.preferredTransport': 'Upřednostňovaný způsob připojení',
