@@ -84,7 +84,8 @@ export async function executeMacro(
               if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
             }
             context.lastCommand = step.command
-            const result = await options.executeCommand(step.command)
+            const result = await options.executeCommand(step.command, (chunk) => options.onCommandChunk?.(step.id, chunk))
+            if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             context.lastResult = result
             context.lastOutput = result.output
             if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${result.output.slice(-2000)}`)
@@ -129,6 +130,7 @@ export async function executeMacro(
 
   try {
     await runSteps(macro.steps)
+    if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
     return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
