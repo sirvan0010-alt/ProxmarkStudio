@@ -16,6 +16,7 @@ export interface CommandCatalogEntry {
   minClientVersion?: string
   maxClientVersion?: string
   expectedOutputHints?: string[]
+  riskReview?: { reviewedAt: string; rationale: string }
   source: string
   requiresDevice?: boolean
   validatedAt?: string
