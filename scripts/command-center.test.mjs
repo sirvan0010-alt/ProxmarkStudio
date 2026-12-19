@@ -24,11 +24,13 @@ compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
+compile('src/services/identityLab.ts', 'identityLab.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
+const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -208,4 +210,53 @@ test('Reader Analyzer enforces finite limits and stops on cancellation', async (
 
 test.after(() => {
   fs.rmSync(temp, { recursive: true, force: true })
+})
+
+
+test('Identity Lab validates and creates non-secret test identity records', () => {
+  const identity = createLabIdentity({
+    label: 'TEST-ALLOW-01', technology: 'ISO/IEC 14443-A', kind: 'customer-test',
+    expectedAccess: 'allow', simulatedAccess: 'simulated-allow', notes: 'Customer-issued lab card',
+  }, new Date('2026-01-01T00:00:00.000Z'))
+  assert.equal(identity.label, 'TEST-ALLOW-01')
+  assert.equal(identity.createdAt, '2026-01-01T00:00:00.000Z')
+  assert.deepEqual(validateLabIdentity({ label: '', technology: '', kind: 'synthetic', expectedAccess: 'allow', simulatedAccess: 'simulated-allow' }).length > 0, true)
+})
+
+test('Identity Lab compares expected access with simulated response and stops on mismatch', () => {
+  const allowed = createLabIdentity({
+    label: 'TEST-ALLOW', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'allow', simulatedAccess: 'simulated-allow', notes: '',
+  })
+  const denied = createLabIdentity({
+    label: 'TEST-DENY', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'deny', simulatedAccess: 'simulated-allow', notes: '',
+  })
+  const sequence = createLabSequence({
+    name: 'Access policy regression', identityIds: [allowed.id, denied.id],
+    repeatEach: 3, stopOnMismatch: true,
+  }, [allowed, denied])
+  assert.equal(validateLabSequence(sequence, [allowed, denied]).length, 0)
+  const result = runLabSequence(sequence, [allowed, denied])
+  assert.equal(result.status, 'stopped')
+  assert.equal(result.results.length, 2)
+  assert.equal(result.results[0].verdict, 'match')
+  assert.equal(result.results[1].verdict, 'mismatch')
+  assert.match(result.note, /Pouze lokální simulace/)
+})
+
+test('Identity Lab honours cancellation and caps the result count', () => {
+  const identity = createLabIdentity({
+    label: 'TEST', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'unknown', simulatedAccess: 'simulated-unknown', notes: '',
+  })
+  const sequence = createLabSequence({
+    name: 'Bounded run', identityIds: [identity.id], repeatEach: 10, stopOnMismatch: false,
+  }, [identity])
+  const controller = new AbortController()
+  controller.abort()
+  assert.equal(runLabSequence(sequence, [identity], { signal: controller.signal }).status, 'cancelled')
+  const capped = runLabSequence(sequence, [identity], { maxResults: 2 })
+  assert.equal(capped.status, 'stopped')
+  assert.equal(capped.results.length, 2)
 })
