@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
+import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -39,6 +40,12 @@ export const router = createRouter({
       name: 'command-center',
       component: CommandCenterView,
       meta: { title: 'nav.commandCenter' },
+    },
+    {
+      path: '/reader-analyzer',
+      name: 'reader-analyzer',
+      component: ReaderAnalyzerView,
+      meta: { title: 'nav.readerAnalyzer' },
     },
     {
       path: '/catalog',
@@ -152,6 +159,7 @@ const viewPreloaders = [
   () => import('@/views/SettingsView.vue'),
   () => import('@/views/QuickActionsView.vue'),
   () => import('@/views/CommandCenterView.vue'),
+  () => import('@/views/ReaderAnalyzerView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]
