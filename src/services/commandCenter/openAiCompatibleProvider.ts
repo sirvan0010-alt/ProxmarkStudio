@@ -13,7 +13,7 @@ export interface OpenAICompatibleProviderOptions {
 /** Conservative preflight: prevent obvious credential material from entering a hosted prompt. */
 export function containsSensitiveRfidData(value: string): boolean {
   return /\bUID\s*[:=]/i.test(value) ||
-    /\b(?:KEY(?:\\s*[AB])?|PASSWORD|SECRET|HESLO|KL[IÍ]Č)\s*[:=]/i.test(value) ||
+    /\b(?:KEY(?:\s*[AB])?|PASSWORD|SECRET|HESLO|KL[IÍ]Č)\s*[:=]/i.test(value) ||
     /\b(?:dump|raw\s+rf|raw\s+capture|authentication\s+exchange|auth\s+exchange|v[yý]pis\s+blok[uů])\b/i.test(value) ||
     /\b(?:[0-9a-f]{2}[\s:-]*){6,}\b/i.test(value) ||
     /\b[0-9a-f]{16,}\b/i.test(value)
