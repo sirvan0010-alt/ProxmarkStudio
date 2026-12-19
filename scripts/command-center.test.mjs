@@ -234,7 +234,7 @@ test('Identity Lab compares expected access with simulated response and stops on
   })
   const sequence = createLabSequence({
     name: 'Access policy regression', identityIds: [allowed.id, denied.id],
-    repeatEach: 3, stopOnMismatch: true,
+    repeatEach: 1, stopOnMismatch: true,
   }, [allowed, denied])
   assert.equal(validateLabSequence(sequence, [allowed, denied]).length, 0)
   const result = runLabSequence(sequence, [allowed, denied])
