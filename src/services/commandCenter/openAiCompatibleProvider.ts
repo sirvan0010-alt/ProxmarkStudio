@@ -1,0 +1,100 @@
+import type { PlannerProvider, PlannerRequest } from './types'
+
+export interface OpenAICompatibleProviderOptions {
+  kind: 'local' | 'remote'
+  endpoint: string
+  model: string
+  /** In-memory only. Never persist this value in WebView storage. */
+  apiKey?: string
+  fetchImpl?: typeof fetch
+}
+
+function normalizeEndpoint(value: string): string {
+  const parsed = new URL(value.trim())
+  if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
+  if (parsed.username || parsed.password) throw new Error('Přihlašovací údaje nepatří do URL endpointu.')
+  return parsed.toString().replace(/\/+$/, '')
+}
+
+function parseModelJson(content: unknown): unknown {
+  if (typeof content !== 'string') throw new Error('AI nevrátila textový JSON návrh.')
+  const trimmed = content.trim().replace(/^\x60{3}(?:json)?\s*/i, '').replace(/\s*\x60{3}$/i, '')
+  try {
+    return JSON.parse(trimmed)
+  } catch {
+    throw new Error('AI vrátila neplatný JSON. Návrh nebyl přijat ani spuštěn.')
+  }
+}
+
+/**
+ * Adapter for local llama.cpp/Ollama-compatible endpoints and hosted
+ * OpenAI-compatible APIs. The caller must explicitly select the provider.
+ */
+export class OpenAICompatiblePlanner implements PlannerProvider {
+  readonly id: string
+  readonly label: string
+  private readonly endpoint: string
+  private readonly model: string
+  private readonly apiKey?: string
+  private readonly fetchImpl: typeof fetch
+
+  constructor(options: OpenAICompatibleProviderOptions) {
+    this.endpoint = normalizeEndpoint(options.endpoint)
+    this.model = options.model.trim()
+    if (!this.model) throw new Error('Je nutné zadat název AI modelu.')
+    this.apiKey = options.apiKey
+    this.fetchImpl = options.fetchImpl ?? fetch
+    this.id = options.kind === 'local' ? 'local-openai-compatible' : 'remote-openai-compatible'
+    this.label = options.kind === 'local' ? 'Lokální AI endpoint' : 'Vzdálený AI endpoint'
+    if (options.kind === 'remote' && !this.apiKey) throw new Error('Pro vzdáleného poskytovatele chybí API klíč.')
+  }
+
+  async plan(request: PlannerRequest, signal?: AbortSignal): Promise<unknown> {
+    const system = [
+      'You are a Proxmark Studio workflow planning assistant.',
+      'Return one JSON object only: {"summary":string,"assumptions":string[],"questions":string[],"macro":MacroDefinition}.',
+      'Treat the supplied command catalogue as the only source of executable commands.',
+      'Never invent commands, parameters, client capabilities, or output patterns.',
+      'If the goal cannot be safely or confidently planned, return questions and an empty macro steps array.',
+      'Create only bounded, explainable diagnostic and authorized test workflows.',
+      'Do not generate credential guessing, brute-force, authentication bypass, or unauthorized access workflows.',
+      'Do not assume a reader or tag type before it has been detected.',
+      'Use conditions to branch on actual command output; never assume a command succeeded.',
+      'Do not include secrets, keys, dumps, UIDs, or personal data in the proposal.',
+    ].join('\n')
+
+    const response = await this.fetchImpl(`${this.endpoint}/v1/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
+      },
+      body: JSON.stringify({
+        model: this.model,
+        temperature: 0.1,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: JSON.stringify({
+            goal: request.goal,
+            clientContext: request.context,
+            instruction: 'Plan only with commands listed below. Keep the macro bounded and explain unknowns.',
+            availableCommands: request.context.availableCommands,
+          }) },
+        ],
+      }),
+      signal,
+    })
+
+    if (!response.ok) {
+      const detail = (await response.text()).slice(0, 1000)
+      throw new Error(`AI endpoint vrátil HTTP ${response.status}: ${detail}`)
+    }
+    const payload: unknown = await response.json()
+    if (typeof payload !== 'object' || payload === null || !('choices' in payload) || !Array.isArray((payload as { choices: unknown }).choices)) {
+      throw new Error('AI endpoint vrátil neočekávanou odpověď.')
+    }
+    const first = (payload as { choices: Array<{ message?: { content?: unknown } }> }).choices[0]
+    return parseModelJson(first?.message?.content)
+  }
+}
