@@ -443,14 +443,14 @@ jobs:
           for apk in artifacts/ProxmarkStudio-android-arm64.apk artifacts/ProxmarkStudio-android-universal.apk; do
             aligned="$RUNNER_TEMP/$(basename "$apk").aligned"
             signed="$RUNNER_TEMP/$(basename "$apk").signed"
-            zipalign -f -p 4 "$apk" "$aligned"
-            apksigner sign \
+            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$apk" "$aligned"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
               --ks "$key_store" \
               --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
               --key-pass env:ANDROID_KEY_PASSWORD \
               --out "$signed" "$aligned"
-            apksigner verify --verbose --print-certs "$signed"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$signed"
             mv "$signed" "$apk"
             rm -f "$aligned"
           done
