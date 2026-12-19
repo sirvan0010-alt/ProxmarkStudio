@@ -1,0 +1,198 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { BrainCircuit, BookOpen, Workflow, History, Play, Save, Settings2 } from 'lucide-vue-next'
+import { useConnectionStore } from '@/stores/connection'
+import { useCommandCatalogStore } from '@/stores/commandCatalog'
+import { useAiProviderStore } from '@/stores/aiProvider'
+import { useMacrosStore } from '@/stores/macros'
+import { OpenAICompatiblePlanner } from '@/services/commandCenter/openAiCompatibleProvider'
+import { validatePlannerProposal } from '@/services/commandCenter/planner'
+import type { PlannerProposal } from '@/services/commandCenter/types'
+
+const router = useRouter()
+const connection = useConnectionStore()
+const catalog = useCommandCatalogStore()
+const ai = useAiProviderStore()
+const macros = useMacrosStore()
+
+const goal = ref('')
+const endpoint = ref(ai.localEndpoint)
+const model = ref(ai.localModel)
+const planning = ref(false)
+const error = ref('')
+const proposal = ref<PlannerProposal | null>(null)
+const assumptionsExpanded = ref(false)
+
+const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion))
+const hasClientVersion = computed(() => Boolean(connection.clientVersion))
+const canPlan = computed(() => goal.value.trim().length >= 8 && endpoint.value.trim() && model.value.trim() && compatibleCommands.value.length > 0 && !planning.value)
+
+function newId() {
+  return globalThis.crypto?.randomUUID?.() ?? `macro-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+async function createPlan() {
+  if (!canPlan.value) return
+  planning.value = true
+  error.value = ''
+  proposal.value = null
+  try {
+    ai.saveLocalProvider(endpoint.value, model.value)
+    const provider = new OpenAICompatiblePlanner({
+      kind: 'local',
+      endpoint: endpoint.value,
+      model: model.value,
+    })
+    const raw = await provider.plan({
+      goal: goal.value.trim(),
+      context: {
+        clientVersion: connection.clientVersion,
+        deviceModel: undefined,
+        firmwareVersion: undefined,
+        availableCommands: compatibleCommands.value,
+        locale: 'cs-CZ',
+      },
+    })
+    const validation = validatePlannerProposal(raw, {
+      clientVersion: connection.clientVersion,
+      availableCommands: compatibleCommands.value,
+      locale: 'cs-CZ',
+    }, (command, version) => catalog.classify(command, version).allowed)
+    if (!validation.valid || !validation.proposal) {
+      throw new Error(validation.errors.join('\n') || 'Návrh neprošel kontrolou.')
+    }
+    const now = new Date().toISOString()
+    const macro = {
+      ...validation.proposal.macro,
+      id: newId(),
+      name: validation.proposal.macro.name || validation.proposal.summary.slice(0, 100),
+      createdAt: now,
+      updatedAt: now,
+    }
+    proposal.value = { ...validation.proposal, macro }
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    planning.value = false
+  }
+}
+
+function saveProposal() {
+  if (!proposal.value) return
+  try {
+    macros.add(proposal.value.macro)
+    void router.push('/macros')
+  } catch (cause) {
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+}
+</script>
+
+<template>
+  <div class="page command-center">
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">AI poradce Proxmark</h1>
+        <p class="page-subtitle">Popište cíl. AI navrhne postup z příkazů ověřených pro verzi vašeho klienta.</p>
+      </div>
+      <div class="head-actions">
+        <RouterLink class="btn btn--outline" to="/catalog"><BookOpen :size="14" /> Katalog</RouterLink>
+        <RouterLink class="btn btn--outline" to="/macros"><Workflow :size="14" /> Makra</RouterLink>
+        <RouterLink class="btn btn--outline" to="/history"><History :size="14" /> Historie</RouterLink>
+      </div>
+    </header>
+
+    <section class="panel command-center__provider">
+      <header class="panel-head">
+        <div class="panel-title"><Settings2 :size="15" /> Lokální AI model</div>
+        <span class="badge">Hybridní režim</span>
+      </header>
+      <div class="panel-body command-center__provider-grid">
+        <label class="field">
+          <span class="field-label">Adresa lokálního AI serveru</span>
+          <input v-model="endpoint" class="input" type="url" placeholder="http://192.168.1.50:8080">
+          <span class="muted">Například llama.cpp server nebo jiný OpenAI-kompatibilní endpoint dostupný z tohoto zařízení.</span>
+        </label>
+        <label class="field">
+          <span class="field-label">Název modelu</span>
+          <input v-model="model" class="input" placeholder="např. qwen2.5-7b-instruct">
+        </label>
+      </div>
+      <p class="command-center__privacy">V tomto režimu se požadavek odešle na zadaný lokální server. Endpoint a název modelu se ukládají lokálně; žádný API klíč se zde neukládá.</p>
+    </section>
+
+    <section class="panel command-center__goal">
+      <header class="panel-head">
+        <div class="panel-title"><BrainCircuit :size="16" /> Co chcete zjistit nebo provést?</div>
+      </header>
+      <div class="panel-body">
+        <label class="field">
+          <span class="field-label">Zadejte cíl běžným jazykem</span>
+          <textarea v-model="goal" class="input command-center__textarea" rows="5" placeholder="Například: Zjisti, jakou technologii používá přiložený tag, identifikuj protokol a vypiš dostupné veřejné identifikační informace. Pokud bude výsledek nejednoznačný, navrhni další diagnostický krok."></textarea>
+        </label>
+        <div class="command-center__context">
+          <span><i class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" /> {{ connection.isConnected ? 'Proxmark připojen' : 'Proxmark není připojen' }}</span>
+          <span>Klient: {{ connection.clientVersion || 'nezjištěn' }}</span>
+          <span>Ověřené read-only příkazy: {{ compatibleCommands.length }}</span>
+        </div>
+        <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
+        <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Katalog zatím nemá ověřené příkazy pro tuto verzi klienta. AI návrh je proto zablokován, aby si příkazy nevymýšlela.</div>
+        <div v-if="error" class="notice notice--error">{{ error }}</div>
+        <div class="command-center__actions">
+          <button class="btn btn--primary" :disabled="!canPlan" @click="createPlan">
+            <span v-if="planning" class="spinner spinner--sm" />
+            <BrainCircuit v-else :size="14" />
+            {{ planning ? 'AI připravuje návrh…' : 'Navrhnout postup' }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="proposal" class="panel command-center__proposal">
+      <header class="panel-head">
+        <div class="panel-title"><Workflow :size="15" /> Navržený postup</div>
+        <span class="badge badge--accent">Ověřeno katalogem</span>
+      </header>
+      <div class="panel-body">
+        <h2 class="command-center__summary">{{ proposal.summary }}</h2>
+        <div v-if="proposal.questions.length" class="notice notice--warning">
+          **Ještě je potřeba upřesnit**
+          <ul><li v-for="question in proposal.questions" :key="question">{{ question }}</li></ul>
+        </div>
+        <button v-if="proposal.assumptions.length" class="text-btn" @click="assumptionsExpanded = !assumptionsExpanded">
+          {{ assumptionsExpanded ? 'Skrýt předpoklady' : 'Zobrazit předpoklady' }}
+        </button>
+        <ul v-if="assumptionsExpanded"><li v-for="item in proposal.assumptions" :key="item">{{ item }}</li></ul>
+        <ol class="command-center__steps">
+          <li v-for="step in proposal.macro.steps" :key="step.id">
+            <strong>{{ step.title }}</strong>
+            <code v-if="step.type === 'command'">{{ step.command }}</code>
+            <span v-else>{{ step.type }}</span>
+          </li>
+        </ol>
+        <p class="muted">Návrh se zatím nespustil. Uložte jej do editoru maker, kde jej můžete zkontrolovat a upravit.</p>
+        <button class="btn btn--primary" @click="saveProposal"><Save :size="14" /> Uložit jako makro</button>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.command-center { display: flex; flex-direction: column; gap: 16px; }
+.command-center__provider-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.command-center__privacy { margin: 0 16px 14px; color: var(--muted); font-size: 11px; }
+.command-center__textarea { min-height: 120px; resize: vertical; }
+.command-center__context { display: flex; flex-wrap: wrap; gap: 14px; margin: 12px 0; color: var(--muted); font-size: 11px; }
+.command-center__context span { display: inline-flex; align-items: center; gap: 6px; }
+.command-center__actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.command-center__summary { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+.command-center__steps { display: flex; flex-direction: column; gap: 10px; padding-left: 22px; margin: 16px 0; }
+.command-center__steps li { padding-left: 4px; }
+.command-center__steps code { display: block; margin-top: 4px; color: var(--accent); font-size: 12px; }
+.notice { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); margin: 10px 0; font-size: 12px; }
+.notice--warning { border-color: var(--warning); }
+.notice--error { border-color: var(--danger); color: var(--danger); white-space: pre-wrap; }
+.text-btn { color: var(--accent); font-size: 12px; margin: 8px 0; }
+@media (max-width: 700px) { .command-center__provider-grid { grid-template-columns: 1fr; } }
+</style>
