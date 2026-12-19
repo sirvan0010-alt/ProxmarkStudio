@@ -95,3 +95,8 @@ The cloud-provider integration does not implement RF capture or live tag simulat
 - Added deterministic response classification, local-only evidence handling and redacted JSON export.
 - Added tests for classification, UID/key redaction, bounded limits, cancellation and dry-run outcomes.
 - This is explicitly a simulation-only implementation. It has no RF/Proxmark transport dependency and does not perform passive capture, tag emulation, live test transmissions or authentication. Those hardware-facing items remain blocked until the pinned plugin/client API is verified against the user's hardware and real authorised captures.
+
+
+## Pinned plugin API audit — 2026-12-20
+
+Reviewed `tauri-plugin-proxmark3` tag `v0.2.9` source file `src/commands.rs`. The frontend-facing plugin currently exposes only `connect`, `disconnect`, `execute`, `execute_stream`, `status`, `version` and `input`. The streaming event `proxmark3://output` carries client stdout chunks. This API does not expose a dedicated raw RF capture stream, frame-level reader observation, synthetic fixture transport, or reader-simulator interface. Therefore passive reader-to-tag capture and hardware-correlated fixture tests cannot be truthfully implemented on this pinned adapter without extending/replacing the plugin and verifying the firmware/client support. The current dry-run Reader Analyzer is the only supported implementation until that dependency is resolved.
