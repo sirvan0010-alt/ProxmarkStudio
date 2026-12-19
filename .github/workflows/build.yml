@@ -440,11 +440,14 @@ jobs:
           test -n "${ANDROID_KEY_PASSWORD}"
           key_store="$RUNNER_TEMP/proxmarkstudio-release.jks"
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_store"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          test -x "$build_tools/zipalign"
+          test -x "$build_tools/apksigner"
           for apk in artifacts/ProxmarkStudio-android-arm64.apk artifacts/ProxmarkStudio-android-universal.apk; do
             aligned="$RUNNER_TEMP/$(basename "$apk").aligned"
             signed="$RUNNER_TEMP/$(basename "$apk").signed"
-            "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 "$apk" "$aligned"
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign \
+            "$build_tools/zipalign" -f -p 4 "$apk" "$aligned"
+            "$build_tools/apksigner" sign \
               --ks "$key_store" \
               --ks-key-alias "$ANDROID_KEY_ALIAS" \
               --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
