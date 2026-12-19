@@ -104,10 +104,11 @@ const languages = computed(() => [
   { id: 'system' as const, name: settings.t('settings.followSystem'), detail: navigator.language || '—', glyph: 'AUTO' },
   { id: 'en' as const, name: settings.t('settings.english'), detail: 'English', glyph: 'EN' },
   { id: 'zh' as const, name: settings.t('settings.chinese'), detail: '简体中文', glyph: '中' },
+  { id: 'cs' as const, name: settings.t('settings.czech'), detail: 'Čeština', glyph: 'CZ' },
 ])
 
 const currentLanguage = computed(() =>
-  settings.resolvedLocale === 'zh' ? settings.t('settings.chinese') : settings.t('settings.english'),
+  settings.resolvedLocale === 'zh' ? settings.t('settings.chinese') : settings.resolvedLocale === 'cs' ? settings.t('settings.czech') : settings.t('settings.english'),
 )
 
 const clientVersion = computed(
@@ -764,7 +765,7 @@ onMounted(async () => {
 
 .language-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
 }
 
