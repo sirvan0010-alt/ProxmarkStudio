@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Play } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useMacrosStore } from '@/stores/macros'
@@ -24,6 +25,7 @@ let controller: AbortController | null = null
 
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
 const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value))
+const canSimulate = computed(() => Boolean(selectedMacro.value && !running.value))
 
 function id() {
   return globalThis.crypto?.randomUUID?.() ?? `step-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -248,7 +250,7 @@ function stop() {
       <header class="panel-head"><strong class="panel-title">Spuštění a simulace</strong><span class="muted">{{ runStatus }}</span></header>
       <div class="panel-body">
         <div class="macros-page__run-actions">
-          <button class="btn btn--outline" :disabled="!canRun" @click="run(true)">Simulovat</button>
+          <button class="btn btn--outline" :disabled="!canSimulate" @click="run(true)">Simulovat</button>
           <button class="btn btn--primary" :disabled="!canRun" @click="run(false)"><Play :size="13"/> Spustit makro</button>
           <button class="btn btn--outline" :disabled="!running" @click="stop">Zastavit po aktuálním příkazu</button>
         </div>
