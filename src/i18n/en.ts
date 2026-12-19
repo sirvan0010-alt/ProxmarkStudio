@@ -52,6 +52,7 @@ export const en = {
   'nav.connected': 'Connected',
   'nav.noDevice': 'No device',
   'nav.commandCenter': 'AI advisor',
+  'nav.readerAnalyzer': 'Reader Analyzer',
   'nav.catalog': 'Command catalogue',
   'nav.macros': 'Macros',
   'nav.history': 'Run history',
