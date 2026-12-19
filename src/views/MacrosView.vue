@@ -181,7 +181,7 @@ async function run(dryRun: boolean) {
         }
       },
       confirmCommand: async (command, decision) => window.confirm(
-        `Povolit příkaz s rizikem ${decision.risk}?\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
+        `Povolit příkaz s rizikem ${decision.risk}?\n${decision.reason ?? ''}\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
       ),
       executeCommand: async (command) => executeStream(command, () => {}),
       onEvent: (event) => { runEvents.value.push(event) },
