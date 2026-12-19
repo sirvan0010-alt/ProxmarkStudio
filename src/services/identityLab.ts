@@ -1,5 +1,6 @@
 export type LabIdentityKind = 'synthetic' | 'customer-test'
 export type ExpectedAccess = 'allow' | 'deny' | 'unknown'
+export type SimulatedAccess = 'simulated-allow' | 'simulated-deny' | 'simulated-unknown'
 export type LabSequenceStatus = 'completed' | 'stopped' | 'cancelled'
 
 export interface LabIdentity {
@@ -8,6 +9,7 @@ export interface LabIdentity {
   technology: string
   kind: LabIdentityKind
   expectedAccess: ExpectedAccess
+  simulatedAccess: SimulatedAccess
   notes: string
   createdAt: string
 }
@@ -50,6 +52,7 @@ export function validateLabIdentity(input: Partial<LabIdentity>): string[] {
   if (!input.technology?.trim() || input.technology.trim().length > 60) errors.push('Technologie musí mít 1 až 60 znaků.')
   if (input.kind !== 'synthetic' && input.kind !== 'customer-test') errors.push('Neplatný zdroj identity.')
   if (!['allow', 'deny', 'unknown'].includes(input.expectedAccess ?? '')) errors.push('Neplatné očekávané chování.')
+  if (!['simulated-allow', 'simulated-deny', 'simulated-unknown'].includes(input.simulatedAccess ?? '')) errors.push('Neplatná simulovaná odpověď.')
   if ((input.notes ?? '').length > 500) errors.push('Poznámka může mít nejvýše 500 znaků.')
   return errors
 }
@@ -93,8 +96,7 @@ export function runLabSequence(
     for (let attempt = 1; attempt <= sequence.repeatEach; attempt += 1) {
       if (options.signal?.aborted) { status = 'cancelled'; break outer }
       if (results.length >= maxResults) { status = 'stopped'; break outer }
-      const observed = identity.expectedAccess === 'allow' ? 'simulated-allow'
-        : identity.expectedAccess === 'deny' ? 'simulated-deny' : 'simulated-unknown'
+      const observed = identity.simulatedAccess
       const verdict = identity.expectedAccess === 'unknown' ? 'inconclusive'
         : (identity.expectedAccess === 'allow' && observed === 'simulated-allow') || (identity.expectedAccess === 'deny' && observed === 'simulated-deny') ? 'match' : 'mismatch'
       results.push({ identityId, identityLabel: identity.label, attempt, expected: identity.expectedAccess, observed, verdict, timestamp: (options.now?.() ?? new Date()).toISOString() })
