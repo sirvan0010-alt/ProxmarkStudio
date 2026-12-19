@@ -1,7 +1,24 @@
 <script setup lang="ts">
 import { useMacroHistoryStore } from '@/stores/macroHistory'
+import { usePlannerObservationStore } from '@/stores/plannerObservation'
+import { useRouter } from 'vue-router'
 
 const history = useMacroHistoryStore()
+const plannerObservation = usePlannerObservationStore()
+const router = useRouter()
+
+
+function sendToPlanner(entry: typeof history.entries[number]) {
+  const outputs = entry.result.events
+    .filter((event) => Boolean(event.output))
+    .map((event) => '[' + event.title + '] ' + (event.detail ?? '') + '\\n' + event.output)
+    .join('\\n\\n')
+    .slice(-12000)
+  if (!outputs) return
+  const goal = 'Navazující diagnostika po makru „' + entry.macroName + '“. Vyhodnoť skutečné odpovědi zařízení a navrhni další ověřený diagnostický krok.'
+  plannerObservation.setObservation(goal, 'Makro: ' + entry.macroName, outputs)
+  router.push('/command-center')
+}
 
 function statusLabel(status: string) {
   return ({ success: 'Dokončeno', error: 'Chyba', cancelled: 'Zastaveno', simulated: 'Simulace' } as Record<string, string>)[status] ?? status
@@ -33,6 +50,7 @@ function statusLabel(status: string) {
         <span class="badge" :class="entry.result.status === 'success' ? 'badge--accent' : 'badge--neutral'">{{ statusLabel(entry.result.status) }}</span>
       </header>
       <div class="panel-body">
+        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v lokální AI</button>
         <p v-if="entry.result.error" class="history-page__error">{{ entry.result.error }}</p>
         <details>
           <summary>Průběh · {{ entry.result.events.length }} událostí</summary>
