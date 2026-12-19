@@ -9,7 +9,7 @@ export function resolveClientCommit(version: string): string {
   const match = version.match(/g([0-9a-f]{7,40})$/i)
   if (match) return match[1]
   const label = version.trim()
-  if (label === EMBEDDED_CLIENT_VERSION_LABEL || label === EMBEDDED_CLIENT_VERSION_LABEL.replace('no_git', 'git')) return EMBEDDED_CLIENT_COMMIT
+  if (label.includes(EMBEDDED_CLIENT_VERSION_LABEL) || label.includes(EMBEDDED_CLIENT_VERSION_LABEL.replace('no_git', 'git'))) return EMBEDDED_CLIENT_COMMIT
   return ''
 }
 
