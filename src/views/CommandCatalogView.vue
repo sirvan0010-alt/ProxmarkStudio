@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useQuickActionsStore } from '@/stores/quickActions'
 import { copyText } from '@/utils/format'
+import { executeStream } from '@/services/pm3'
 
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
@@ -13,6 +14,8 @@ const category = ref('all')
 const selectedId = ref('')
 const visibleLimit = ref(60)
 const notice = ref('')
+const liveHelp = ref('')
+const loadingHelp = ref(false)
 
 const available = computed(() => catalog.entriesForClient(connection.clientVersion))
 const categories = computed(() => [...new Set(available.value.map((entry) => entry.category))].sort())
@@ -21,6 +24,9 @@ const filtered = computed(() => catalog.search(query.value, connection.clientVer
 const visible = computed(() => filtered.value.slice(0, visibleLimit.value))
 const selected = computed(() => filtered.value.find((entry) => entry.id === selectedId.value) ?? null)
 const selectedVerdict = computed(() => selected.value ? catalog.classify(selected.value.command, connection.clientVersion, connection.device?.firmware ?? '') : null)
+watch([selectedId, () => connection.clientVersion], () => {
+  liveHelp.value = selected.value ? catalog.getHelp(selected.value.command, connection.clientVersion) : ''
+})
 
 function riskLabel(risk: string) {
   return ({ 'read-only': 'Pouze čtení', 'sensitive-read': 'Citlivé čtení', write: 'Zápis', configuration: 'Konfigurace', restricted: 'Omezeno', unknown: 'Neověřeno' } as Record<string, string>)[risk] ?? risk
@@ -33,6 +39,25 @@ function categoryLabel(value: string) {
 async function copyCommand(command: string) {
   await copyText(command)
   notice.value = 'Příkaz zkopírován.'
+}
+
+async function loadCommandHelp() {
+  if (!selected.value || !connection.isConnected || loadingHelp.value) return
+  loadingHelp.value = true
+  notice.value = ''
+  try {
+    const command = selected.value.command + ' help'
+    const result = await executeStream(command, (chunk) => {
+      liveHelp.value = (liveHelp.value + chunk).slice(-20000)
+    })
+    liveHelp.value = result.output.slice(-20000)
+    catalog.saveHelp(selected.value.command, connection.clientVersion, liveHelp.value)
+    notice.value = 'Nápověda byla načtena z aktuálního klienta a uložena lokálně pro tuto verzi.'
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    loadingHelp.value = false
+  }
 }
 
 function addButton() {
@@ -106,6 +131,28 @@ function addButton() {
               <dt>Ověření</dt><dd>{{ selected.verification === 'verified' ? 'Zdrojová dokumentace pro připnutou revizi' : selected.verification }}</dd>
             </dl>
             <div v-if="selected.requiresDevice && selectedVerdict?.firmwareReviewRequired" class="notice notice--warning">{{ selectedVerdict.reason }} Příkaz není automaticky blokován, ale před spuštěním vyžaduje kontrolu a potvrzení.</div>
+
+            <div v-if="selected.parameters.length" class="catalog-page__help-section">
+              <strong>Parametry</strong>
+              <ul><li v-for="parameter in selected.parameters" :key="parameter.name"><code>{{ parameter.name }}</code> – {{ parameter.description }} <span v-if="parameter.required">(povinné)</span></li></ul>
+            </div>
+            <div v-if="selected.examples.length" class="catalog-page__help-section">
+              <strong>Příklady</strong>
+              <pre>{{ selected.examples.join('\n') }}</pre>
+            </div>
+            <div v-if="selected.riskReview" class="notice notice--warning">
+              Ruční bezpečnostní posouzení ({{ selected.riskReview.reviewedAt }}): {{ selected.riskReview.rationale }}
+            </div>
+            <div class="catalog-page__help-section">
+              <div class="catalog-page__help-head">
+                <strong>Nápověda skutečného klienta</strong>
+                <button class="btn btn--outline btn--sm" :disabled="!connection.isConnected || loadingHelp" @click="loadCommandHelp">
+                  {{ loadingHelp ? 'Načítám…' : 'Načíst z klienta' }}
+                </button>
+              </div>
+              <pre v-if="liveHelp">{{ liveHelp }}</pre>
+              <p v-else class="muted">Nápověda zatím nebyla načtena. Po připojení ji lze získat příkazem „{{ selected.command }} help“.</p>
+            </div>
             <p class="muted">Tato dokumentace uvádí název a popis příkazu. Přesné parametry je nutné ověřit v nápovědě konkrétního příkazu; katalog si je nevymýšlí.</p>
             <div class="catalog-page__detail-actions">
               <button class="btn btn--outline" @click="copyCommand(selected.command)">Kopírovat název</button>
@@ -139,6 +186,10 @@ function addButton() {
 .catalog-page__metadata { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 8px; font-size: 11px; margin: 16px 0; }
 .catalog-page__metadata dt { color: var(--muted); }
 .catalog-page__metadata dd { margin: 0; overflow-wrap: anywhere; }
+.catalog-page__help-section { margin: 14px 0; font-size: 12px; }
+.catalog-page__help-section pre { margin-top: 7px; padding: 10px; background: var(--panel-strong); border-radius: var(--radius-md); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.catalog-page__help-section ul { padding-left: 18px; }
+.catalog-page__help-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .catalog-page__detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .catalog-page__notice { padding: 10px 14px; color: var(--accent); font-size: 12px; }
 @media (max-width: 800px) { .catalog-page__layout { grid-template-columns: 1fr; } }
