@@ -4,6 +4,7 @@ import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
 import IdentityLabView from '@/views/IdentityLabView.vue'
+import SecurityAssessmentView from '@/views/SecurityAssessmentView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -53,6 +54,12 @@ export const router = createRouter({
       name: 'identity-lab',
       component: IdentityLabView,
       meta: { title: 'nav.identityLab' },
+    },
+    {
+      path: '/security-assessment',
+      name: 'security-assessment',
+      component: SecurityAssessmentView,
+      meta: { title: 'nav.securityAssessment' },
     },
     {
       path: '/catalog',
@@ -167,6 +174,7 @@ const viewPreloaders = [
   () => import('@/views/QuickActionsView.vue'),
   () => import('@/views/CommandCenterView.vue'),
   () => import('@/views/ReaderAnalyzerView.vue'),
+  () => import('@/views/SecurityAssessmentView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]
