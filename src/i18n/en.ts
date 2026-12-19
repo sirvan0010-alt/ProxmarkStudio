@@ -54,6 +54,7 @@ export const en = {
   'nav.commandCenter': 'AI advisor',
   'nav.readerAnalyzer': 'Reader Analyzer',
   'nav.identityLab': 'Identity Lab',
+  'nav.securityAssessment': 'Security Assessment',
   'nav.catalog': 'Command catalogue',
   'nav.macros': 'Macros',
   'nav.history': 'Run history',
