@@ -42,8 +42,12 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
 
   function plannerCommands(clientVersion: string) {
     return entriesForClient(clientVersion)
-      .filter((entry) => entry.risk === 'read-only' && !entry.requiresDevice ? true : entry.risk === 'read-only')
-      .map((entry) => entry.command)
+      .filter((entry) => entry.risk === 'read-only')
+      .map((entry) => ({
+        command: entry.command,
+        description: entry.description,
+        category: entry.category,
+      }))
   }
 
   return {
