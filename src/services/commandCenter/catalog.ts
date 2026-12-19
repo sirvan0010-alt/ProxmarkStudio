@@ -57,9 +57,11 @@ export function classifyCatalogCommand(
 ) {
   const entry = findCatalogEntry(catalog, command)
   const compatible = isVerifiedForClient(entry, clientCommit)
+  const exact = Boolean(entry && normalizeCommand(command) === normalizeCommand(entry.command))
   const firmwareCommit = firmwareVersion.match(/g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
   const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
+  const parameterReviewRequired = Boolean(entry && !exact)
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
@@ -70,14 +72,17 @@ export function classifyCatalogCommand(
           ? 'Rizikovost příkazu není klasifikována.'
           : firmwareReviewRequired
             ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
-            : undefined
+            : parameterReviewRequired
+              ? 'Příkaz obsahuje parametry, které nejsou ověřeny v katalogu. Zkontrolujte syntaxi.'
+              : undefined
   return {
     entry,
     compatible,
     firmwareMatches,
     firmwareReviewRequired,
+    exact,
     allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || firmwareReviewRequired)),
+    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || firmwareReviewRequired || parameterReviewRequired)),
     reason,
   }
 }
