@@ -74,18 +74,47 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     )
   }
 
-  function plannerCommands(clientVersion: string) {
-    return entriesForClient(clientVersion)
-      .filter((entry) => entry.risk === 'read-only')
-      .map((entry) => ({
+  function plannerCommands(clientVersion: string, goal = '') {
+    const candidates = entriesForClient(clientVersion).filter((entry) => entry.risk === 'read-only')
+    const text = goal.toLowerCase()
+    const discovery = /unknown|identify|identif|detect|tag|chip|card|reader|protocol|type|neznám|identifik|detek|čip|čip|karta|čteč|protokol/i.test(text)
+    const wantsLf = /\\blf\\b|low frequency|125\\s*k|134\\s*k|nízkofrekven|nízká frekvence/i.test(text)
+    const wantsHf = /\\bhf\\b|high frequency|nfc|13[,.]?56|vysokofrekven|vysoká frekvence|mifare|desfire|ultralight/i.test(text)
+    const scored = candidates.map((entry, index) => {
+      const haystack = (entry.command + ' ' + entry.description + ' ' + entry.category).toLowerCase()
+      let score = 0
+      if (discovery) {
+        if (entry.command === 'auto') score += 100
+        if (entry.command === 'hf search' || entry.command === 'lf search') score += 80
+        if (['hw status', 'hw tune', 'hf tune'].includes(entry.command)) score += 65
+        if (entry.command.endsWith(' info') || entry.command.endsWith(' list')) score += 10
+      }
+      if (wantsLf && entry.category === 'lf') score += 35
+      if (wantsHf && (entry.category === 'hf' || entry.category === 'nfc')) score += 35
+      if (/mifare|classic/.test(text) && /\\bhf mf\\b|mifare/.test(haystack)) score += 45
+      if (/ultralight|ntag/.test(text) && /mfu|ultralight|ntag/.test(haystack)) score += 45
+      if (/desfire/.test(text) && /desfire/.test(haystack)) score += 45
+      const tokens = text.split(/[^\\p{L}\\p{N}]+/u).filter((token) => token.length > 2)
+      for (const token of tokens) if (haystack.includes(token)) score += 4
+      return { entry, score, index }
+    })
+    scored.sort((a, b) => b.score - a.score || a.index - b.index)
+    const selected = scored.slice(0, 60)
+    let helpBudget = 16000
+    return selected.map(({ entry }) => {
+      const storedHelp = getHelp(entry.command, clientVersion)
+      const help = storedHelp && helpBudget > 0 ? storedHelp.slice(0, Math.min(2000, helpBudget)) : ''
+      helpBudget -= help.length
+      return {
         command: entry.command,
         description: entry.description,
         category: entry.category,
         syntax: entry.syntax,
         examples: entry.examples,
         expectedOutputHints: entry.expectedOutputHints ?? [],
-        help: getHelp(entry.command, clientVersion),
-      }))
+        help,
+      }
+    })
   }
 
   return {
