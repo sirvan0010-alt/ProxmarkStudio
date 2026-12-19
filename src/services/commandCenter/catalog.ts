@@ -1,5 +1,5 @@
 export type CommandCategory = 'general' | 'hardware' | 'lf' | 'hf' | 'nfc' | 'diagnostics' | 'bluetooth' | 'other'
-export type CommandRisk = 'read-only' | 'write' | 'configuration' | 'restricted' | 'unknown'
+export type CommandRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 export type CommandVerification = 'verified' | 'unverified' | 'deprecated'
 
 export interface CommandCatalogEntry {
