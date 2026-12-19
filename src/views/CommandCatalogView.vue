@@ -23,7 +23,7 @@ const selected = computed(() => filtered.value.find((entry) => entry.id === sele
 const selectedVerdict = computed(() => selected.value ? catalog.classify(selected.value.command, connection.clientVersion, connection.device?.firmware ?? '') : null)
 
 function riskLabel(risk: string) {
-  return ({ 'read-only': 'Pouze čtení', write: 'Zápis', configuration: 'Konfigurace', restricted: 'Omezeno', unknown: 'Neověřeno' } as Record<string, string>)[risk] ?? risk
+  return ({ 'read-only': 'Pouze čtení', 'sensitive-read': 'Citlivé čtení', write: 'Zápis', configuration: 'Konfigurace', restricted: 'Omezeno', unknown: 'Neověřeno' } as Record<string, string>)[risk] ?? risk
 }
 
 function categoryLabel(value: string) {
