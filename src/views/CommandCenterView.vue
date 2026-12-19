@@ -50,7 +50,7 @@ async function createPlan() {
   error.value = ''
   proposal.value = null
   try {
-    if (providerKind.value === 'remote' && !window.confirm('Vzdálenému poskytovateli odešleme váš popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Neodesíláme UID, dumpy ani klíče. Pokračovat?')) return
+    if (providerKind.value === 'remote' && !window.confirm('Vzdálenému poskytovateli odešleme popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Výstup zařízení neposíláme; nevkládejte do popisu UID, dumpy, klíče ani jiné citlivé údaje. Pokračovat?')) return
     const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
     const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
     if (providerKind.value === 'local') ai.saveLocalProvider(endpoint.value, model.value)
@@ -182,7 +182,7 @@ function saveProposal() {
           </label>
         </div>
       </div>
-      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle cíl a technický kontext zvolenému poskytovateli. Před odesláním se vždy zobrazí potvrzení; citlivé dumpy, UID a klíče se neposílají.' }}</p>
+      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle popis cíle a technický kontext zvolenému poskytovateli. Výstup zařízení se neposílá. Nevkládejte do popisu UID, dumpy, klíče ani jiné citlivé údaje.' }}</p>
     </section>
 
     <section class="panel command-center__goal">
