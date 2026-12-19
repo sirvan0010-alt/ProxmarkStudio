@@ -1,5 +1,5 @@
 export type CommandCategory = 'general' | 'hardware' | 'lf' | 'hf' | 'nfc' | 'diagnostics' | 'bluetooth' | 'other'
-export type CommandRisk = 'read-only' | 'write' | 'configuration' | 'unknown'
+export type CommandRisk = 'read-only' | 'write' | 'configuration' | 'restricted' | 'unknown'
 export type CommandVerification = 'verified' | 'unverified' | 'deprecated'
 
 export interface CommandCatalogEntry {
@@ -17,6 +17,7 @@ export interface CommandCatalogEntry {
   maxClientVersion?: string
   expectedOutputHints?: string[]
   source: string
+  requiresDevice?: boolean
   validatedAt?: string
 }
 
@@ -44,7 +45,8 @@ export function isVerifiedForClient(
   entry: CommandCatalogEntry | undefined,
   clientCommit: string,
 ): boolean {
-  return Boolean(entry && entry.verification === 'verified' && entry.clientCommit === clientCommit)
+  const normalized = clientCommit.trim().toLowerCase().replace(/^g/, '')
+  return Boolean(entry && normalized.length >= 7 && entry.verification === 'verified' && entry.clientCommit.toLowerCase().startsWith(normalized))
 }
 
 export function classifyCatalogCommand(
@@ -57,14 +59,16 @@ export function classifyCatalogCommand(
   return {
     entry,
     compatible,
-    allowed: compatible && entry?.risk !== 'unknown',
+    allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
     requiresConfirmation: Boolean(entry && entry.risk !== 'read-only'),
     reason: !entry
       ? 'Příkaz není v lokálním katalogu.'
       : !compatible
         ? 'Příkaz není ověřen pro aktuální verzi klienta.'
-        : entry.risk === 'unknown'
-          ? 'Rizikovost příkazu není klasifikována.'
+        : entry.risk === 'restricted'
+          ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
+          : entry.risk === 'unknown'
+            ? 'Rizikovost příkazu není klasifikována.'
           : undefined,
   }
 }
