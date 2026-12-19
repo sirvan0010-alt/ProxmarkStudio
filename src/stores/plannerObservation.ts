@@ -12,11 +12,16 @@ export const usePlannerObservationStore = defineStore('planner-observation', () 
     output.value = nextOutput.slice(-12000)
   }
 
+  function clearObservation() {
+    command.value = ''
+    output.value = ''
+  }
+
   function clear() {
     goal.value = ''
     command.value = ''
     output.value = ''
   }
 
-  return { goal, command, output, setObservation, clear }
+  return { goal, command, output, setObservation, clearObservation, clear }
 })
