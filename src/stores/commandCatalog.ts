@@ -36,8 +36,8 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
     return findCatalogEntry(catalog, command)
   }
 
-  function classify(command: string, clientVersion: string) {
-    return classifyCatalogCommand(catalog, command, clientCommitFromVersion(clientVersion))
+  function classify(command: string, clientVersion: string, firmwareVersion = '') {
+    return classifyCatalogCommand(catalog, command, clientCommitFromVersion(clientVersion), firmwareVersion)
   }
 
   function plannerCommands(clientVersion: string) {
