@@ -380,7 +380,7 @@ jobs:
       # -Ppm3UnsignedBundle keeps the debug certificate out of the bundle: the
       # private signing pipeline signs it with the Play upload key, and a
       # bundle that already carries the debug certificate would end up with two
-      # certificates (Play rejects that).  The APKs above stay debug-signed.
+      # certificates (Play rejects that). Fork APKs may be re-signed by the optional step below.
       - name: Build AAB
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
