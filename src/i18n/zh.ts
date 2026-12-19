@@ -54,6 +54,7 @@ export const zh: Record<TranslationKey, string> = {
   'nav.connected': '已连接',
   'nav.noDevice': '无设备',
   'nav.commandCenter': 'AI 助手',
+  'nav.readerAnalyzer': '读卡器分析',
   'nav.catalog': '命令目录',
   'nav.macros': '宏',
   'nav.history': '运行历史',
