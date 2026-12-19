@@ -139,6 +139,7 @@ function saveProposal() {
         <div class="command-center__context">
           <span><i class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" /> {{ connection.isConnected ? 'Proxmark připojen' : 'Proxmark není připojen' }}</span>
           <span>Klient: {{ connection.clientVersion || 'nezjištěn' }}</span>
+          <span>Firmware: {{ connection.device?.firmware || 'nezjištěn' }}</span>
           <span>Ověřené read-only příkazy: {{ compatibleCommands.length }}</span>
         </div>
         <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
