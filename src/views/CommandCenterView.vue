@@ -48,14 +48,16 @@ async function createPlan() {
       goal: goal.value.trim(),
       context: {
         clientVersion: connection.clientVersion,
-        deviceModel: undefined,
-        firmwareVersion: undefined,
+        deviceModel: connection.device?.target || connection.device?.hardware || undefined,
+        firmwareVersion: connection.device?.firmware || undefined,
         availableCommands: compatibleCommands.value,
         locale: 'cs-CZ',
       },
     })
     const validation = validatePlannerProposal(raw, {
       clientVersion: connection.clientVersion,
+      deviceModel: connection.device?.target || connection.device?.hardware || undefined,
+      firmwareVersion: connection.device?.firmware || undefined,
       availableCommands: compatibleCommands.value,
       locale: 'cs-CZ',
     }, (command, version) => {
