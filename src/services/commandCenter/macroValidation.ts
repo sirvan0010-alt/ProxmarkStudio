@@ -25,6 +25,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
   const errors: string[] = []
   let stepCount = 0
   let commandCount = 0
+  const stepIds = new Set<string>()
 
   if (!isRecord(value)) {
     return { valid: false, errors: ['Makro musí být objekt.'], commandCount, stepCount }
@@ -50,6 +51,10 @@ export function validateMacro(value: unknown): MacroValidationResult {
         continue
       }
       if (!boundedText(raw.id, 100) || !boundedText(raw.title, 120)) errors.push('Krok musí mít ID a název.')
+      if (boundedText(raw.id, 100)) {
+        if (stepIds.has(raw.id)) errors.push(`Duplicitní ID kroku: ${raw.id}.`)
+        stepIds.add(raw.id)
+      }
       switch (raw.type) {
         case 'command':
           commandCount += 1
