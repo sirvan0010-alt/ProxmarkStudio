@@ -1,0 +1,49 @@
+# Cloud AI providers for ProxmarkStudio
+
+The Command Center can use hosted AI APIs without running a model on the laptop. Local inference remains optional.
+
+## Recommended first setup: OpenRouter Free
+
+1. Create an API key at https://openrouter.ai/keys.
+2. In ProxmarkStudio → AI poradce → Poskytovatel AI, select **Vzdálený poskytovatel přes API**.
+3. Select **OpenRouter – bezplatný výběr modelu**.
+4. Paste the API key and request a harmless diagnostic plan.
+
+The preset uses the OpenAI-compatible endpoint `https://openrouter.ai/api/v1` and model `openrouter/free`. OpenRouter routes each request to a currently available free model. Free models are rate-limited; the available pool and model capabilities can change. Some model routes may not support every response-format feature, in which case the app rejects the response rather than executing it.
+
+Official references:
+- https://openrouter.ai/openrouter/free
+- https://openrouter.ai/collections/free-models
+- https://openrouter.ai/docs/api-reference/limits
+
+## Alternative: Groq
+
+1. Create an API key at https://console.groq.com/keys.
+2. Select **Groq – GPT-OSS 120B** in the provider preset.
+3. The preset uses `https://api.groq.com/openai/v1` and `openai/gpt-oss-120b`.
+4. Check the current model and free-plan limits in your own Groq console before use.
+
+Official references:
+- https://console.groq.com/docs/models
+- https://console.groq.com/docs/rate-limits
+
+## Security and privacy
+
+- Use your own API key. It is held in memory only for the request and cleared afterwards; it is not saved in application preferences.
+- The app cannot fully conceal a key from a person who controls or has rooted the phone/computer. Do not reuse a key with broad permissions; revoke it if exposed.
+- Remote requests require HTTPS and explicit consent. The request includes the goal, client/device context and a bounded list of reviewed catalogue commands.
+- Actual Proxmark output, UIDs, dumps, keys, raw RF captures and reader responses are not sent to hosted AI. Real observations are supported only in local mode. If no local model is available, manually provide a non-sensitive summary instead.
+- Free is not synonymous with private, unlimited or guaranteed available. Review each provider's current data-use terms and limits. Avoid entering personal or access-control data.
+- A provider error, quota error, timeout or malformed response never bypasses local validation and never causes raw model text to be executed.
+
+## Troubleshooting
+
+- **401/403:** check the API key and account status.
+- **429:** provider quota/rate limit reached; wait or select another provider manually.
+- **404/model not found:** provider model IDs may have changed; check the provider's current model list.
+- **Invalid JSON/unsupported response format:** choose another model. The application rejects invalid proposals safely.
+- **Network/CORS error:** verify network access and provider's browser-origin/CORS policy. Do not disable HTTPS checks.
+
+## Scope
+
+The initial presets use OpenAI-compatible Chat Completions. Gemini's native API is not yet a supported preset; it requires its own adapter and tests. A custom endpoint is for providers that explicitly support this request format.
