@@ -100,3 +100,12 @@ The cloud-provider integration does not implement RF capture or live tag simulat
 ## Pinned plugin API audit — 2026-12-20
 
 Reviewed `tauri-plugin-proxmark3` tag `v0.2.9` source file `src/commands.rs`. The frontend-facing plugin currently exposes only `connect`, `disconnect`, `execute`, `execute_stream`, `status`, `version` and `input`. The streaming event `proxmark3://output` carries client stdout chunks. This API does not expose a dedicated raw RF capture stream, frame-level reader observation, synthetic fixture transport, or reader-simulator interface. Therefore passive reader-to-tag capture and hardware-correlated fixture tests cannot be truthfully implemented on this pinned adapter without extending/replacing the plugin and verifying the firmware/client support. The current dry-run Reader Analyzer is the only supported implementation until that dependency is resolved.
+
+
+## Identity Lab — 2026-12-20
+
+- Added a separate Identity Lab route for local inventory of synthetic identities and customer-issued test cards. Records intentionally contain labels, technology, source, expected access policy and non-sensitive notes only; no UID, key, credential payload or raw dump field exists.
+- Added bounded local sequence definitions (up to 50 sequences, 100 identities, 10 repeats per identity), explicit expected-versus-simulated outcome comparison, stop-on-mismatch and capped result counts.
+- Added JSON report export containing only the selected test metadata and simulation results.
+- The current implementation is a workflow prototype and simulator, not a live reader test tool. The simulated response is manually selected in the UI and is not measured from RF hardware.
+- Live reader testing must be implemented only after the client/plugin exposes a verified, protocol-specific observation API and the customer supplies approved test identities and a written scope. The software must not generate or enumerate additional valid access credentials.
