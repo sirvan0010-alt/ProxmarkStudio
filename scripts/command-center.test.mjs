@@ -22,9 +22,11 @@ function compile(relativePath, outputName) {
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
+compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
+const { OpenAICompatiblePlanner } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -116,6 +118,46 @@ test('maps the no-git plugin release label to the exact pinned client commit', (
   assert.equal(resolveClientCommit('Iceman/master/release (no_git)'), EMBEDDED_CLIENT_COMMIT)
   assert.equal(resolveClientCommit('Iceman/master/release (git)'), EMBEDDED_CLIENT_COMMIT)
   assert.equal(resolveClientCommit('unrecognized client version'), '')
+})
+
+
+test('requires HTTPS for remote AI endpoints and a key', () => {
+  assert.throws(() => new OpenAICompatiblePlanner({ kind: 'remote', endpoint: 'http://example.com/v1', model: 'test', apiKey: 'secret' }), /HTTPS/)
+  assert.throws(() => new OpenAICompatiblePlanner({ kind: 'remote', endpoint: 'https://example.com/v1', model: 'test' }), /API klíč/)
+})
+
+test('normalizes provider URL and sends only a synthetic probe', async () => {
+  let request
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1/', model: 'test-model', apiKey: 'test-key',
+    fetchImpl: async (url, init) => {
+      request = { url, init }
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 })
+    },
+  })
+  assert.deepEqual(await provider.testConnection(), { model: 'test-model' })
+  assert.equal(request.url, 'https://example.com/v1/chat/completions')
+  assert.equal(request.init.headers.Authorization, 'Bearer test-key')
+  const body = JSON.parse(request.init.body)
+  assert.equal(body.messages[1].content, 'Connection test. Return exactly {"ok":true}.')
+  assert.equal(JSON.stringify(body).includes('Proxmark'), false)
+})
+
+test('maps quota errors without exposing provider response body', async () => {
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test', apiKey: 'test-key',
+    fetchImpl: async () => new Response('private provider detail', { status: 429 }),
+  })
+  await assert.rejects(provider.testConnection(), /HTTP 429.*limit.*kvóta/i)
+  await assert.rejects(provider.testConnection(), (error) => !String(error.message).includes('private provider detail'))
+})
+
+test('rejects malformed JSON returned by a provider connection probe', async () => {
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test', apiKey: 'test-key',
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: 'not-json' } }] }), { status: 200 }),
+  })
+  await assert.rejects(provider.testConnection(), /neplatný JSON/)
 })
 
 test.after(() => {
