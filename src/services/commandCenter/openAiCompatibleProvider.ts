@@ -9,6 +9,16 @@ export interface OpenAICompatibleProviderOptions {
   fetchImpl?: typeof fetch
 }
 
+
+/** Conservative preflight: prevent obvious credential material from entering a hosted prompt. */
+export function containsSensitiveRfidData(value: string): boolean {
+  return /\\bUID\\s*[:=]/i.test(value) ||
+    /\\b(?:KEY[A-Z0-9_]*|PASSWORD|SECRET|HESLO|KL[IÍ]Č)\\s*[:=]/i.test(value) ||
+    /\\b(?:dump|raw\\s+rf|raw\\s+capture|authentication\\s+exchange|auth\\s+exchange|v[yý]pis\\s+blok[uů])\\b/i.test(value) ||
+    /\\b(?:[0-9a-f]{2}[\\s:-]*){6,}\\b/i.test(value) ||
+    /\\b[0-9a-f]{16,}\\b/i.test(value)
+}
+
 function normalizeEndpoint(value: string, kind: 'local' | 'remote'): string {
   const parsed = new URL(value.trim())
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
