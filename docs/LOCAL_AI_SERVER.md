@@ -53,7 +53,7 @@ The response should include the alias `proxmark-ai`. If the server's build does 
 
 - Allow inbound TCP port 8080 only on the Windows **Private** network profile.
 - Do not create a router port-forward and do not expose this port to the public internet.
-- Keep the API key enabled.
+- Keep the API key enabled. Note that HTTP does not encrypt the bearer token; use this only on a trusted private LAN. For untrusted networks, use HTTPS through a trusted reverse proxy or keep the server bound to loopback for desktop-only use.
 - Do not enable llama.cpp `--tools`, `--agent` or MCP integrations for this use case; they are not required and increase the server's exposed capabilities.
 - Current llama.cpp documentation recommends an explicit CORS origin for LAN deployments. If the WebView reports a CORS error, inspect the app's actual origin and add it with `--cors-origins`; do not guess an origin string.
 - Keep the laptop and phone on a trusted network.
