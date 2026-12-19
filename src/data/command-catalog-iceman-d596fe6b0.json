@@ -35,7 +35,7 @@
       "validatedAt": "2026-12-19",
       "riskReview": {
         "reviewedAt": "2026-12-19",
-        "rationale": "Ručně posouzeno jako diagnostická automatická detekce typu tagu; katalogový popis uvádí pouze automatické rozpoznání neznámých tagů. Bez parametrů a bez zápisu."
+        "rationale": "Automatická detekce technologie a typu neznámého tagu; katalogový popis neuvádí zápis ani autentizační pokusy."
       }
     },
     {
@@ -1836,7 +1836,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": false,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Vyhledání a identifikace známých HF tagů; bez zápisu do paměti tagu."
+      }
     },
     {
       "id": "hf-sniff",
@@ -1881,7 +1885,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": false,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zobrazení lokální historie ISO 14443-A; příkaz pouze vypisuje již zaznamenané výsledky."
+      }
     },
     {
       "id": "hf-14a-antifuzz",
@@ -1941,7 +1949,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zjištění základních informací o ISO 14443-A tagu; pouze identifikační čtení, nikoli zápis."
+      }
     },
     {
       "id": "hf-14a-sim",
@@ -2151,7 +2163,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": false,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zobrazení lokální historie ISO 14443-B; příkaz pouze vypisuje již zaznamenané výsledky."
+      }
     },
     {
       "id": "hf-14b-apdu",
@@ -2196,7 +2212,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zjištění základních informací o ISO 14443-B tagu; pouze identifikační čtení, nikoli zápis."
+      }
     },
     {
       "id": "hf-14b-ndefread",
@@ -2421,7 +2441,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": false,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zobrazení lokální historie ISO 15693; příkaz pouze vypisuje již zaznamenané výsledky."
+      }
     },
     {
       "id": "hf-15-demod",
@@ -2466,7 +2490,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Zjištění základních informací o ISO 15693 tagu; pouze identifikační čtení, nikoli zápis."
+      }
     },
     {
       "id": "hf-15-sniff",
@@ -9786,7 +9814,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Pouze zobrazení provozního stavu připojeného zařízení; bez komunikace se zápisem do tagu."
+      }
     },
     {
       "id": "hw-tearoff",
@@ -10146,7 +10178,11 @@
       "clientCommit": "d596fe6b04fb90356f04433eb82ff1ae354ada40",
       "requiresDevice": true,
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/d596fe6b04fb90356f04433eb82ff1ae354ada40/doc/commands.md",
-      "validatedAt": "2026-12-19"
+      "validatedAt": "2026-12-19",
+      "riskReview": {
+        "reviewedAt": "2026-12-19",
+        "rationale": "Měření naladění antény; diagnostická měřicí funkce bez zápisu do tagu."
+      }
     },
     {
       "id": "hw-decay",
