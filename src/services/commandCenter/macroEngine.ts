@@ -1,0 +1,131 @@
+import type {
+  MacroDefinition,
+  MacroExecutionOptions,
+  MacroRunContext,
+  MacroRunEvent,
+  MacroRunResult,
+  MacroStep,
+} from './types'
+import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation'
+
+function makeRunId(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function isAborted(signal?: AbortSignal): boolean {
+  return Boolean(signal?.aborted)
+}
+
+function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context: MacroRunContext): boolean {
+  const source = step.source === 'last-output'
+    ? context.lastOutput
+    : context.variables[step.variable ?? ''] ?? ''
+  switch (step.operator) {
+    case 'contains': return source.includes(step.value ?? '')
+    case 'equals': return source.trim() === (step.value ?? '').trim()
+    case 'not-empty': return source.trim().length > 0
+    case 'is-empty': return source.trim().length === 0
+  }
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new Error('Makro bylo přerušeno.'))
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timer)
+      reject(new Error('Makro bylo přerušeno.'))
+    }, { once: true })
+  })
+}
+
+export async function executeMacro(
+  macro: MacroDefinition,
+  options: MacroExecutionOptions,
+): Promise<MacroRunResult> {
+  assertValidMacro(macro)
+  const runId = makeRunId()
+  const events: MacroRunEvent[] = []
+  const context: MacroRunContext = { variables: {}, lastOutput: '', lastCommand: '', lastResult: null }
+  const maxSteps = Math.min(Math.max(options.maxSteps ?? MACRO_MAX_STEPS, 1), MACRO_MAX_STEPS)
+  let executedSteps = 0
+
+  const emit = (event: Omit<MacroRunEvent, 'runId' | 'timestamp'>) => {
+    const complete: MacroRunEvent = { ...event, runId, timestamp: new Date().toISOString() }
+    events.push(complete)
+    options.onEvent?.(complete)
+  }
+
+  const runSteps = async (steps: MacroStep[]): Promise<void> => {
+    for (const step of steps) {
+      if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
+      executedSteps += 1
+      if (executedSteps > maxSteps) throw new Error('Byl dosažen bezpečnostní limit počtu kroků.')
+
+      emit({ stepId: step.id, stepType: step.type, state: 'running', title: step.title })
+      const started = Date.now()
+      try {
+        switch (step.type) {
+          case 'command': {
+            if (options.dryRun) {
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: `Simulace: ${step.command}` })
+              break
+            }
+            const decision = options.classifyCommand(step.command)
+            if (!decision.allowed) throw new Error(decision.reason || 'Příkaz není povolen.')
+            if (decision.requiresConfirmation) {
+              const approved = await options.confirmCommand?.(step.command, decision)
+              if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
+            }
+            context.lastCommand = step.command
+            const result = await options.executeCommand(step.command)
+            context.lastResult = result
+            context.lastOutput = result.output
+            emit({
+              stepId: step.id,
+              stepType: step.type,
+              state: result.status === 0 ? 'success' : 'error',
+              title: step.title,
+              output: result.output,
+              durationMs: result.durationMs,
+            })
+            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}.`)
+            break
+          }
+          case 'delay':
+            if (!options.dryRun) await delay(step.durationMs, options.signal)
+            emit({ stepId: step.id, stepType: step.type, state: options.dryRun ? 'skipped' : 'success', title: step.title, detail: `${step.durationMs} ms`, durationMs: Date.now() - started })
+            break
+          case 'condition': {
+            if (options.dryRun) {
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: výsledek podmínky zatím není znám.' })
+              break
+            }
+            const passed = checkCondition(step, context)
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: passed ? 'Podmínka splněna – větev ANO.' : 'Podmínka nesplněna – větev NE.', durationMs: Date.now() - started })
+            await runSteps(passed ? step.whenTrue : step.whenFalse)
+            break
+          }
+          case 'set-variable':
+            context.variables[step.name] = step.source === 'last-output' ? context.lastOutput : step.value
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.name, durationMs: Date.now() - started })
+            break
+          case 'output':
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.message, durationMs: Date.now() - started })
+            break
+        }
+      } catch (error) {
+        emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started })
+        throw error
+      }
+    }
+  }
+
+  try {
+    await runSteps(macro.steps)
+    return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: message }
+  }
+}
