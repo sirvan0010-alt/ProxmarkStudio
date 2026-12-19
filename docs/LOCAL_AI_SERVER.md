@@ -72,21 +72,21 @@ In **AI poradce → Poskytovatel AI**:
 
 - Select **Lokální model v síti / na tomto zařízení**.
 - API endpoint: `http://192.168.1.50:8080` (replace the example address with the laptop's real IPv4 address).
-- Model name: the model identifier accepted by the running llama-server. If the server exposes one loaded model, use the model name shown by the server or a simple identifier accepted by its API.
+- Model name: `proxmark-ai` (the alias configured by `-a proxmark-ai`).
 - Local API key: enter the value used for `LLAMA_API_KEY`.
 
-The endpoint may be entered with or without the `/v1` suffix. The application adds the correct `/v1/chat/completions` path.
+The endpoint may be entered with or without the `/v1` suffix. The application adds the correct `/v1/chat/completions` path. For desktop-only use, bind the server to `127.0.0.1` and use `http://127.0.0.1:8080` instead of exposing it to the LAN.
 
 ## 6. First connection test
 
 1. Start llama-server and leave its console open.
-2. Confirm that the laptop can reach `http://127.0.0.1:8080` in a browser.
-3. On the phone, confirm it is on the same LAN and can reach the laptop's address.
+2. Confirm the `/v1/models` PowerShell request succeeds and returns the `proxmark-ai` alias.
+3. On the phone, confirm it is on the same LAN and can reach the laptop's address. An authentication response from the server still confirms network reachability.
 4. In Command Center, enter a short, harmless diagnostic goal and request a plan.
 5. If the model returns invalid JSON or invents a command, the application rejects the proposal; it is not sent to the Proxmark.
 
 ## Notes
 
-- The current planner sends a bounded set of relevant read-only commands rather than the entire 1,039-entry catalogue. Captured command help is included only within a size budget.
+- The current planner sends a bounded set of relevant read-only commands rather than the entire 1,141-entry catalogue. Captured command help is included only within a size budget.
 - Real device output can be supplied to the local model for follow-up planning. It is not sent to remote providers.
 - A small model may fail to follow the JSON schema consistently. The deterministic validator rejects malformed or unsupported proposals; it never falls back to executing raw model text.
