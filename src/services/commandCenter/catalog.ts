@@ -8,7 +8,7 @@ export const EMBEDDED_CLIENT_VERSION_LABEL = 'Iceman/master/release (no_git)'
 export function resolveClientCommit(version: string): string {
   const match = version.match(/g([0-9a-f]{7,40})$/i)
   if (match) return match[1]
-  if (version.trim() === EMBEDDED_CLIENT_VERSION_LABEL) return EMBEDDED_CLIENT_COMMIT
+  if (/^Iceman\\/master\\/release \\(no_git\\)$/.test(version.trim()) || /^Iceman\\/master\\/release \\(git\\)$/.test(version.trim())) return EMBEDDED_CLIENT_COMMIT
   return ''
 }
 
@@ -40,6 +40,7 @@ export interface CommandCatalog {
   schemaVersion: 1
   catalogueVersion: string
   clientCommit: string
+  pluginVersion?: string
   generatedAt: string
   entries: CommandCatalogEntry[]
 }
