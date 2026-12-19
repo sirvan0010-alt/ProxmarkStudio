@@ -84,7 +84,7 @@ export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): Au
   const fallback = verified.some((item) => item.fallbackObserved && item.controllerCorrelated)
   const ids = safeEvidence.map((item) => item.id)
 
-  if (contradictory || (uidOnly && crypto)) {
+  if (contradictory) {
     return {
       mode: 'unknown', confidence: 'conflicting', title: 'Rozporné důkazy – nutná kontrola',
       alert: 'POZOR — podklady si odporují. Nelze bezpečně určit režim ověřování; výsledek musí ručně posoudit technik.',
@@ -93,7 +93,7 @@ export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): Au
       evidenceIds: ids, requiresManualReview: true,
     }
   }
-  if (uidOnly && (crypto || fallback)) {
+  if ((uidOnly && crypto) || (crypto && fallback) || (uidOnly && fallback)) {
     return {
       mode: 'mixed', confidence: 'confirmed', title: 'Smíšený režim / záložní cesta',
       alert: 'POZOR — systém má doloženou cestu ověřování pouze podle identifikátoru nebo záložní režim. Slabší cesta může snížit zabezpečení celého systému.',
