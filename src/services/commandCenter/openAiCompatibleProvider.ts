@@ -52,7 +52,8 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
   async plan(request: PlannerRequest, signal?: AbortSignal): Promise<unknown> {
     const system = [
       'You are a Proxmark Studio workflow planning assistant.',
-      'Return one JSON object only: {"summary":string,"assumptions":string[],"questions":string[],"macro":MacroDefinition}.',
+      'Return one JSON object only with summary, assumptions, questions, and macro. macro must contain schemaVersion:1, id, name, createdAt, updatedAt, and steps[].',
+      'Each step must have id and title. command: {type:"command",command:string}; delay: {type:"delay",durationMs:number}; condition: {type:"condition",source:"last-output"|"variable",variable?,operator:"contains"|"equals"|"not-empty"|"is-empty",value?,whenTrue:[],whenFalse:[]}; set-variable: {type:"set-variable",name,value,source:"literal"|"last-output"}; output: {type:"output",message:string}.',
       'Treat the supplied command catalogue as the only source of executable commands.',
       'Never invent commands, parameters, client capabilities, or output patterns.',
       'If the goal cannot be safely or confidently planned, return questions and an empty macro steps array.',
