@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { BrainCircuit, BookOpen, Workflow, History, Play, Save, Settings2 } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
+import { usePlannerObservationStore } from '@/stores/plannerObservation'
 import { useAiProviderStore } from '@/stores/aiProvider'
 import { useMacrosStore } from '@/stores/macros'
 import { OpenAICompatiblePlanner } from '@/services/commandCenter/openAiCompatibleProvider'
@@ -13,10 +14,11 @@ import type { PlannerProposal } from '@/services/commandCenter/types'
 const router = useRouter()
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
+const plannerObservation = usePlannerObservationStore()
 const ai = useAiProviderStore()
 const macros = useMacrosStore()
 
-const goal = ref('')
+const goal = ref(plannerObservation.goal)
 const providerKind = ref<'local' | 'remote'>('local')
 const endpoint = ref(ai.localEndpoint)
 const model = ref(ai.localModel)
@@ -24,8 +26,8 @@ const localApiKey = ref('')
 const remoteEndpoint = ref('')
 const remoteModel = ref('')
 const remoteApiKey = ref('')
-const observationCommand = ref('')
-const observationOutput = ref('')
+const observationCommand = ref(plannerObservation.command)
+const observationOutput = ref(plannerObservation.output)
 const planning = ref(false)
 const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
@@ -98,6 +100,12 @@ async function createPlan() {
     localApiKey.value = ''
     planning.value = false
   }
+}
+
+function clearObservation() {
+  observationCommand.value = ''
+  observationOutput.value = ''
+  plannerObservation.clear()
 }
 
 function saveProposal() {
@@ -193,6 +201,7 @@ function saveProposal() {
             <input v-model="observationCommand" class="input input--mono" placeholder="Příkaz, který zařízení právě provedlo">
             <textarea v-model="observationOutput" class="input command-center__textarea" rows="4" :disabled="providerKind === 'remote'" placeholder="Vložte skutečný výstup z terminálu nebo předchozí diagnostiky…"></textarea>
             <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další ověřený diagnostický krok.' : 'Analýza skutečného výstupu je dostupná pouze v lokálním režimu. Při vzdáleném plánování se výstup zařízení neposílá.' }}</span>
+            <button v-if="observationOutput" class="btn btn--ghost btn--sm" type="button" @click="clearObservation">Vymazat předaný výstup</button>
           </label>
         </div>
         <div class="command-center__context">
