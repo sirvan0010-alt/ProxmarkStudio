@@ -88,8 +88,9 @@ function saveDraft() {
     return
   }
   try {
+    draft.value.category = draft.value.category.trim() || 'General'
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
-    else store.add({ ...draft.value, name, command, category: draft.value.category.trim() || 'General' })
+    else store.add({ ...draft.value, name, command })
     editorOpen.value = false
     toast.success('Button saved')
   } catch (error) {
@@ -143,7 +144,7 @@ function exportJson() {
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
-  URL.revokeObjectURL(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   toast.success('JSON export prepared')
 }
 function importJson() {
@@ -160,6 +161,9 @@ async function onImportFile(event: Event) {
   }
   try {
     const parsed: unknown = JSON.parse(await file.text())
+    if (!Array.isArray(parsed) && parsed && typeof parsed === 'object' && 'schemaVersion' in parsed && (parsed as { schemaVersion: unknown }).schemaVersion !== QUICK_ACTIONS_SCHEMA_VERSION) {
+      throw new Error('This backup uses an unsupported schema version.')
+    }
     const rawActions = Array.isArray(parsed) ? parsed : (parsed as { actions?: unknown })?.actions
     const actions = validateQuickActions(rawActions)
     if (!window.confirm(`Import ${actions.length} button(s)? This replaces the current button list.`)) return
