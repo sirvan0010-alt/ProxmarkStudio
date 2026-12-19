@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import bundledCatalog from '@/data/command-catalog-iceman-d596fe6b0.json'
+import bundledCatalog from '@/data/command-catalog-iceman-86a854f.json'
 import {
   classifyCatalogCommand,
   findCatalogEntry,
