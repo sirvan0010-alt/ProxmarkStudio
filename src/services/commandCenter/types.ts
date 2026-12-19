@@ -1,0 +1,135 @@
+import type { CommandOutput } from '@/services/pm3'
+
+export type MacroRisk = 'read-only' | 'write' | 'configuration' | 'unknown'
+
+export interface MacroDefinition {
+  schemaVersion: 1
+  id: string
+  name: string
+  description?: string
+  createdAt: string
+  updatedAt: string
+  steps: MacroStep[]
+}
+
+export type MacroStep =
+  | CommandStep
+  | DelayStep
+  | ConditionStep
+  | SetVariableStep
+  | OutputStep
+
+export interface CommandStep {
+  id: string
+  type: 'command'
+  title: string
+  command: string
+  timeoutMs?: number
+}
+
+export interface DelayStep {
+  id: string
+  type: 'delay'
+  title: string
+  durationMs: number
+}
+
+export interface ConditionStep {
+  id: string
+  type: 'condition'
+  title: string
+  source: 'last-output' | 'variable'
+  variable?: string
+  operator: 'contains' | 'equals' | 'not-empty' | 'is-empty'
+  value?: string
+  whenTrue: MacroStep[]
+  whenFalse: MacroStep[]
+}
+
+export interface SetVariableStep {
+  id: string
+  type: 'set-variable'
+  title: string
+  name: string
+  value: string
+  source: 'literal' | 'last-output'
+}
+
+export interface OutputStep {
+  id: string
+  type: 'output'
+  title: string
+  message: string
+}
+
+export interface MacroRunContext {
+  variables: Record<string, string>
+  lastOutput: string
+  lastCommand: string
+  lastResult: CommandOutput | null
+}
+
+export type MacroStepState = 'pending' | 'running' | 'success' | 'error' | 'skipped'
+
+export interface MacroRunEvent {
+  runId: string
+  stepId: string
+  stepType: MacroStep['type']
+  state: MacroStepState
+  title: string
+  detail?: string
+  output?: string
+  durationMs?: number
+  timestamp: string
+}
+
+export interface CommandPolicyDecision {
+  allowed: boolean
+  risk: MacroRisk
+  reason?: string
+  requiresConfirmation: boolean
+}
+
+export interface MacroExecutionOptions {
+  dryRun?: boolean
+  signal?: AbortSignal
+  maxSteps?: number
+  classifyCommand: (command: string) => CommandPolicyDecision
+  confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
+  executeCommand: (command: string) => Promise<CommandOutput>
+  onEvent?: (event: MacroRunEvent) => void
+}
+
+export interface MacroRunResult {
+  runId: string
+  status: 'success' | 'error' | 'cancelled' | 'simulated'
+  context: MacroRunContext
+  events: MacroRunEvent[]
+  error?: string
+}
+
+export interface PlannerContext {
+  clientVersion: string
+  firmwareVersion?: string
+  deviceModel?: string
+  availableCommands: string[]
+  locale: string
+}
+
+export interface PlannerRequest {
+  goal: string
+  context: PlannerContext
+}
+
+export interface PlannerProposal {
+  summary: string
+  assumptions: string[]
+  questions: string[]
+  macro: MacroDefinition
+}
+
+export interface PlannerProvider {
+  readonly id: string
+  readonly label: string
+  plan(request: PlannerRequest, signal?: AbortSignal): Promise<unknown>
+}
