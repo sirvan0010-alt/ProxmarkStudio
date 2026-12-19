@@ -85,3 +85,13 @@ Add a guided, evidence-driven workflow for analysing an RFID/NFC reader using a 
 ## Delivery boundary
 
 The cloud-provider integration does not implement RF capture or live tag simulation. Those features remain blocked on hardware/client API verification and must not be marked complete based only on this plan. No live tag enumeration or credential derivation is permitted.
+
+
+## Implemented software slice — 2026-12-20
+
+- Added a dedicated Reader Analyzer route and navigation entry.
+- Added a deterministic synthetic fixture registry for generic HF/LF protocol states; fixture IDs contain no UID or access credential data.
+- Added a bounded dry-run engine with maximum-attempt, timeout, delay, total-duration and stop-on-authentication-request controls, plus cancellation.
+- Added deterministic response classification, local-only evidence handling and redacted JSON export.
+- Added tests for classification, UID/key redaction, bounded limits, cancellation and dry-run outcomes.
+- This is explicitly a simulation-only implementation. It has no RF/Proxmark transport dependency and does not perform passive capture, tag emulation, live test transmissions or authentication. Those hardware-facing items remain blocked until the pinned plugin/client API is verified against the user's hardware and real authorised captures.
