@@ -83,6 +83,7 @@ export async function executeMacro(
               const approved = await options.confirmCommand?.(step.command, decision)
               if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
             }
+            if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = step.command
             const result = await options.executeCommand(step.command, (chunk) => options.onCommandChunk?.(step.id, chunk))
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
@@ -105,7 +106,9 @@ export async function executeMacro(
             break
           case 'condition': {
             if (options.dryRun) {
-              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: výsledek podmínky zatím není znám.' })
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: výsledek podmínky není znám. Následují obě možné větve pouze jako náhled.' })
+              await runSteps(step.whenTrue)
+              await runSteps(step.whenFalse)
               break
             }
             const passed = checkCondition(step, context)
