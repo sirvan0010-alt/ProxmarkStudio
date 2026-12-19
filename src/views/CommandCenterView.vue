@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { BrainCircuit, BookOpen, Workflow, History, Play, Save, Settings2 } from 'lucide-vue-next'
+import { BrainCircuit, BookOpen, Workflow, History, Play, Save, Settings2, RadioTower } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { usePlannerObservationStore } from '@/stores/plannerObservation'
@@ -166,6 +166,7 @@ function saveProposal() {
         <RouterLink class="btn btn--outline" to="/catalog"><BookOpen :size="14" /> Katalog</RouterLink>
         <RouterLink class="btn btn--outline" to="/macros"><Workflow :size="14" /> Makra</RouterLink>
         <RouterLink class="btn btn--outline" to="/history"><History :size="14" /> Historie</RouterLink>
+        <RouterLink class="btn btn--outline" to="/reader-analyzer"><RadioTower :size="14" /> Reader Analyzer</RouterLink>
       </div>
     </header>
 
