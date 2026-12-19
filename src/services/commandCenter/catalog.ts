@@ -83,7 +83,7 @@ export function classifyCatalogCommand(
     firmwareReviewRequired,
     exact,
     allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || firmwareReviewRequired || parameterReviewRequired)),
+    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
     reason,
   }
 }
