@@ -22,12 +22,12 @@ Google documents an OpenAI-compatible endpoint at `https://generativelanguage.go
 
 Official reference: https://ai.google.dev/gemini-api/docs/openai
 
-## Alternative: Groq
+## Alternative: Groq (ověřte cenu a dostupnost)
 
 1. Create an API key at https://console.groq.com/keys.
 2. Select **Groq – GPT-OSS 120B** in the provider preset.
 3. The preset uses `https://api.groq.com/openai/v1` and `openai/gpt-oss-120b`.
-4. Check the current model and free-plan limits in your own Groq console before use.
+4. Check current pricing and account-specific limits in your Groq console. The published GPT-OSS 120B model page currently lists token pricing; do not assume this preset is free.
 
 Official references:
 - https://console.groq.com/docs/models
