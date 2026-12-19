@@ -8,11 +8,13 @@ import { executeStream } from '@/services/pm3'
 import { useConnectionStore } from '@/stores/connection'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
+import { useSettingsStore } from '@/stores/settings'
 import { errorMessage } from '@/utils/format'
 
 const connection = useConnectionStore()
 const store = useQuickActionsStore()
 const toast = useToastStore()
+const settings = useSettingsStore()
 
 const iconOptions: { value: QuickActionIcon; label: string; component: Component }[] = [
   { value: 'activity', label: 'Activity', component: Activity },
@@ -78,11 +80,11 @@ function saveDraft() {
   const name = draft.value.name.trim()
   const command = draft.value.command.trim()
   if (!name || !command) {
-    toast.warning('Missing information', 'Enter a button name and one command line.')
+    toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
   if (/[\r\n]/.test(command)) {
-    toast.warning('Single command only', 'Use one Proxmark command per button. Multi-step sequences are not enabled yet.')
+    toast.warning(settings.t('qa.singleOnlyTitle'), settings.t('qa.singleOnlyBody'))
     return
   }
   try {
@@ -90,27 +92,27 @@ function saveDraft() {
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
     else store.add({ ...draft.value, name, command })
     editorOpen.value = false
-    toast.success('Button saved')
+    toast.success(settings.t('qa.saved'))
   } catch (error) {
-    toast.error('Could not save button', errorMessage(error))
+    toast.error(settings.t('qa.saveFailed'), errorMessage(error))
   }
 }
 function deleteAction(action: QuickAction) {
-  if (!window.confirm(`Delete the button "${action.name}"?`)) return
+  if (!window.confirm(settings.t('qa.deleteConfirm', { name: action.name }))) return
   store.remove(action.id)
-  toast.success('Button deleted')
+  toast.success(settings.t('qa.deleted'))
 }
 function duplicateAction(action: QuickAction) {
   try {
     store.duplicate(action.id)
-    toast.success('Button duplicated')
+    toast.success(settings.t('qa.duplicated'))
   } catch (error) {
-    toast.error('Could not duplicate button', errorMessage(error))
+    toast.error(settings.t('qa.duplicateFailed'), errorMessage(error))
   }
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
-  if (action.confirm && !window.confirm(`Run this Proxmark command?\n\n${action.command}\n\nOnly run commands on devices and tags you own or are authorized to test.`)) return
+  if (action.confirm && !window.confirm(`${settings.t('qa.runConfirm')}\n\n${action.command}\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.`)) return
   runningId.value = action.id
   outputTitle.value = action.name
   output.value = `> ${action.command}\n\n`
@@ -144,7 +146,7 @@ function exportJson() {
   anchor.click()
   anchor.remove()
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-  toast.success('JSON export prepared')
+  toast.success(settings.t('qa.exportPrepared'))
 }
 function importJson() {
   fileInput.value?.click()
@@ -155,7 +157,7 @@ async function onImportFile(event: Event) {
   input.value = ''
   if (!file) return
   if (file.size > 1024 * 1024) {
-    toast.error('Import failed', 'The JSON file is larger than 1 MB.')
+    toast.error(settings.t('qa.importFailed'), settings.t('qa.importTooLarge'))
     return
   }
   try {
@@ -167,9 +169,9 @@ async function onImportFile(event: Event) {
     const actions = validateQuickActions(rawActions)
     if (!window.confirm(`Import ${actions.length} button(s)? This replaces the current button list.`)) return
     store.replace(actions)
-    toast.success('Import complete', `${actions.length} button(s) imported.`)
+    toast.success(settings.t('qa.importComplete'), `${actions.length} tlačítek importováno.`)
   } catch (error) {
-    toast.error('Import failed', errorMessage(error))
+    toast.error(settings.t('qa.importFailed'), errorMessage(error))
   }
 }
 function iconFor(icon: QuickActionIcon) {
@@ -181,13 +183,13 @@ function iconFor(icon: QuickActionIcon) {
   <div class="page quick-actions">
     <header class="page-head">
       <div>
-        <h1 class="page-title">My buttons</h1>
-        <p class="page-subtitle">Create shortcuts for Proxmark commands you use often. Buttons are stored locally on this device.</p>
+        <h1 class="page-title">{{ settings.t('qa.title') }}</h1>
+        <p class="page-subtitle">{{ settings.t('qa.subtitle') }}</p>
       </div>
       <div class="head-actions quick-actions__head">
-        <button class="btn btn--outline" @click="exportJson"><Download :size="14" /> Export</button>
-        <button class="btn btn--outline" @click="importJson"><Upload :size="14" /> Import</button>
-        <button class="btn btn--primary" :disabled="store.actions.length >= 100" @click="openNew"><Plus :size="14" /> Add button</button>
+        <button class="btn btn--outline" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
+        <button class="btn btn--outline" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
+        <button class="btn btn--primary" :disabled="store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
         <input ref="fileInput" class="quick-actions__file" type="file" accept=".json,application/json" @change="onImportFile">
       </div>
     </header>
@@ -195,25 +197,25 @@ function iconFor(icon: QuickActionIcon) {
     <section class="quick-actions__status panel">
       <div class="quick-actions__connection">
         <span class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" />
-        <span>{{ connection.isConnected ? 'Proxmark connected' : 'Connect a Proxmark to run buttons' }}</span>
+        <span>{{ connection.isConnected ? settings.t('qa.connected') : settings.t('qa.connectHint') }}</span>
       </div>
-      <span class="muted">{{ store.actions.length }} / 100 buttons</span>
+      <span class="muted">{{ settings.t('qa.buttonCount', { count: store.actions.length }) }}</span>
     </section>
 
     <div class="quick-actions__toolbar">
-      <input v-model="filter" class="input quick-actions__filter" type="search" placeholder="Filter by name, command or category…">
-      <span v-if="categories.length" class="muted quick-actions__categories">{{ categories.length }} categories</span>
+      <input v-model="filter" class="input quick-actions__filter" type="search"  :placeholder="settings.t('qa.filter')">
+      <span v-if="categories.length" class="muted quick-actions__categories">{{ settings.t('qa.categories', { count: categories.length }) }}</span>
     </div>
 
     <div v-if="!store.actions.length" class="panel empty-state">
       <div class="empty-icon"><Zap :size="20" /></div>
-      <div class="empty-title">No custom buttons yet</div>
-      <p class="empty-body">Add a button, give it a name and a single Proxmark command. You can edit, duplicate or export it later.</p>
-      <button class="btn btn--primary empty-action" @click="openNew"><Plus :size="14" /> Create first button</button>
+      <div class="empty-title">{{ settings.t('qa.noButtonsTitle') }}</div>
+      <p class="empty-body">{{ settings.t('qa.noButtonsBody') }}</p>
+      <button class="btn btn--primary empty-action" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.createFirst') }}</button>
     </div>
     <div v-else-if="!filteredActions.length" class="panel empty-state">
-      <div class="empty-title">No matching buttons</div>
-      <p class="empty-body">Try a different search term.</p>
+      <div class="empty-title">{{ settings.t('qa.noMatch') }}</div>
+      <p class="empty-body">{{ settings.t('qa.tryOther') }}</p>
     </div>
     <div v-else class="quick-actions__groups">
       <section v-for="[category, actions] in groupedActions" :key="category" class="quick-actions__group">
@@ -223,9 +225,9 @@ function iconFor(icon: QuickActionIcon) {
             <div class="quick-card__top">
               <div class="quick-card__icon"><component :is="iconFor(action.icon)" :size="18" /></div>
               <div class="quick-card__tools">
-                <button class="icon-btn" title="Duplicate" aria-label="Duplicate" @click="duplicateAction(action)"><Copy :size="14" /></button>
-                <button class="icon-btn" title="Edit" aria-label="Edit" @click="openEdit(action)"><Pencil :size="14" /></button>
-                <button class="icon-btn icon-btn--danger" title="Delete" aria-label="Delete" @click="deleteAction(action)"><Trash2 :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.duplicate')" :aria-label="settings.t('qa.duplicate')" @click="duplicateAction(action)"><Copy :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.edit')" :aria-label="settings.t('qa.edit')" @click="openEdit(action)"><Pencil :size="14" /></button>
+                <button class="icon-btn icon-btn--danger" :title="settings.t('qa.delete')" :aria-label="settings.t('qa.delete')" @click="deleteAction(action)"><Trash2 :size="14" /></button>
               </div>
             </div>
             <h3 class="quick-card__name">{{ action.name }}</h3>
@@ -235,7 +237,7 @@ function iconFor(icon: QuickActionIcon) {
               <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null" @click="runAction(action)">
                 <span v-if="runningId === action.id" class="spinner spinner--sm" />
                 <Zap v-else :size="13" />
-                {{ runningId === action.id ? 'Running…' : 'Run' }}
+                {{ runningId === action.id ? settings.t('qa.running') : settings.t('qa.run') }}
               </button>
             </div>
           </article>
@@ -246,7 +248,7 @@ function iconFor(icon: QuickActionIcon) {
     <section v-if="output" class="panel quick-output">
       <header class="panel-head">
         <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatus }}</span></div>
-        <button class="icon-btn" title="Clear output" aria-label="Clear output" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
+        <button class="icon-btn" :title="settings.t('qa.clearOutput')" :aria-label="settings.t('qa.clearOutput')" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
       </header>
       <pre class="quick-output__body">{{ output }}</pre>
     </section>
@@ -255,47 +257,47 @@ function iconFor(icon: QuickActionIcon) {
       <section class="modal quick-editor" role="dialog" aria-modal="true" :aria-label="editingId ? 'Edit button' : 'Add button'">
         <header class="modal__head">
           <div>
-            <h2 class="modal__title">{{ editingId ? 'Edit button' : 'Add button' }}</h2>
-            <p class="modal__subtitle">One button runs one command through the existing Proxmark client session.</p>
+            <h2 class="modal__title">{{ editingId ? settings.t('qa.editTitle') : settings.t('qa.addTitle') }}</h2>
+            <p class="modal__subtitle">{{ settings.t('qa.oneCommandNote') }}</p>
           </div>
           <button class="icon-btn" aria-label="Close" @click="editorOpen = false"><X :size="16" /></button>
         </header>
         <form class="modal__body quick-editor__form" @submit.prevent="saveDraft">
           <label class="field">
-            <span class="field-label">Button name</span>
+            <span class="field-label">{{ settings.t('qa.buttonName') }}</span>
             <input v-model="draft.name" class="input" maxlength="60" required placeholder="e.g. Hardware status">
           </label>
           <label class="field">
-            <span class="field-label">Proxmark command</span>
+            <span class="field-label">{{ settings.t('qa.command') }}</span>
             <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="e.g. hw status">
-            <span class="muted">Single line only. Use commands only on hardware and tags you are authorized to test.</span>
+            <span class="muted">{{ settings.t('qa.singleLine') }}</span>
           </label>
           <div class="quick-editor__row">
             <label class="field">
-              <span class="field-label">Category</span>
+              <span class="field-label">{{ settings.t('qa.category') }}</span>
               <input v-model="draft.category" class="input" maxlength="32" placeholder="General">
             </label>
             <label class="field">
-              <span class="field-label">Icon</span>
+              <span class="field-label">{{ settings.t('qa.icon') }}</span>
               <select v-model="draft.icon" class="select">
                 <option v-for="item in iconOptions" :key="item.value" :value="item.value">{{ item.label }}</option>
               </select>
             </label>
           </div>
           <label class="field">
-            <span class="field-label">Color</span>
+            <span class="field-label">{{ settings.t('qa.color') }}</span>
             <div class="quick-editor__colors">
               <button v-for="item in colorOptions" :key="item.value" type="button" class="quick-editor__color" :class="[`quick-editor__color--${item.value}`, { 'quick-editor__color--selected': draft.color === item.value }]" :aria-label="item.label" :aria-pressed="draft.color === item.value" @click="draft.color = item.value" />
             </div>
           </label>
           <label class="quick-editor__confirm">
             <input v-model="draft.confirm" type="checkbox">
-            <span><strong>Ask before running</strong><small>Recommended, especially for commands that write to a tag or change device state.</small></span>
+            <span><strong>{{ settings.t('qa.askBefore') }}</strong><small>{{ settings.t('qa.askBeforeHint') }}</small></span>
           </label>
         </form>
         <footer class="modal__foot">
-          <button class="btn btn--outline" @click="editorOpen = false">Cancel</button>
-          <button class="btn btn--primary" @click="saveDraft">Save button</button>
+          <button class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
+          <button class="btn btn--primary" @click="saveDraft"> {{ settings.t('qa.save') }}</button>
         </footer>
       </section>
     </div>
