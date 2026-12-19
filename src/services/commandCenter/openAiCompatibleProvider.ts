@@ -66,6 +66,52 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
     if (options.kind === 'remote' && !this.apiKey) throw new Error('Pro vzdáleného poskytovatele chybí API klíč.')
   }
 
+  private async post(messages: Array<{ role: 'system' | 'user'; content: string }>, signal?: AbortSignal): Promise<unknown> {
+    let response: Response
+    try {
+      response = await this.fetchImpl(`${this.endpoint}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
+        },
+        body: JSON.stringify({ model: this.model, temperature: 0.1, response_format: { type: 'json_object' }, messages }),
+        signal,
+      })
+    } catch (cause) {
+      if (signal?.aborted) throw new Error('Požadavek na AI byl zrušen.')
+      throw new Error(`AI API není dostupné: ${cause instanceof Error ? cause.message : String(cause)}`)
+    }
+    if (!response.ok) {
+      const details: Record<number, string> = {
+        400: 'Požadavek nebo formát JSON není podporován tímto modelem.',
+        401: 'API klíč není platný nebo chybí.',
+        403: 'Poskytovatel odmítl přístup. Zkontrolujte oprávnění a stav účtu.',
+        404: 'Endpoint nebo model nebyl nalezen. Zkontrolujte adresu a ID modelu.',
+        408: 'Poskytovatel vypršel časový limit požadavku.',
+        429: 'Byl dosažen limit požadavků nebo kvóta poskytovatele. Zkuste to později nebo ručně zvolte jiného poskytovatele.',
+        500: 'Poskytovatel zaznamenal interní chybu.',
+        502: 'Poskytovatel nebo jeho nadřazená služba není dostupná.',
+        503: 'Model je momentálně nedostupný nebo přetížený.',
+      }
+      throw new Error(`AI API HTTP ${response.status}: ${details[response.status] ?? 'Poskytovatel vrátil chybu.'}`)
+    }
+    const payload: unknown = await response.json()
+    if (typeof payload !== 'object' || payload === null || !('choices' in payload) || !Array.isArray((payload as { choices: unknown }).choices)) {
+      throw new Error('AI endpoint vrátil neočekávanou odpověď.')
+    }
+    const first = (payload as { choices: Array<{ message?: { content?: unknown } }> }).choices[0]
+    return parseModelJson(first?.message?.content)
+  }
+
+  async testConnection(signal?: AbortSignal): Promise<{ model: string }> {
+    await this.post([
+      { role: 'system', content: 'Return one JSON object only.' },
+      { role: 'user', content: 'Connection test. Return exactly {"ok":true}.' },
+    ], signal)
+    return { model: this.model }
+  }
+
   async plan(request: PlannerRequest, signal?: AbortSignal): Promise<unknown> {
     const system = [
       'You are a Proxmark Studio workflow planning assistant.',
@@ -82,39 +128,15 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
       'When an observation is supplied, interpret it before proposing the next safe diagnostic step. State uncertainty and ask a question rather than guessing.'
     ].join('\n')
 
-    const response = await this.fetchImpl(`${this.endpoint}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model: this.model,
-        temperature: 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: JSON.stringify({
-            goal: request.goal,
-            clientContext: request.context,
-            instruction: 'Plan only with commands listed below. Keep the macro bounded and explain unknowns.',
-            availableCommands: request.context.availableCommands,
-            observedDeviceResponse: request.context.observation,
-          }) },
-        ],
-      }),
-      signal,
-    })
-
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 1000)
-      throw new Error(`AI endpoint vrátil HTTP ${response.status}: ${detail}`)
-    }
-    const payload: unknown = await response.json()
-    if (typeof payload !== 'object' || payload === null || !('choices' in payload) || !Array.isArray((payload as { choices: unknown }).choices)) {
-      throw new Error('AI endpoint vrátil neočekávanou odpověď.')
-    }
-    const first = (payload as { choices: Array<{ message?: { content?: unknown } }> }).choices[0]
-    return parseModelJson(first?.message?.content)
+    return this.post([
+      { role: 'system', content: system },
+      { role: 'user', content: JSON.stringify({
+        goal: request.goal,
+        clientContext: request.context,
+        instruction: 'Plan only with commands listed below. Keep the macro bounded and explain unknowns.',
+        availableCommands: request.context.availableCommands,
+        observedDeviceResponse: request.context.observation,
+      }) },
+    ], signal)
   }
 }
