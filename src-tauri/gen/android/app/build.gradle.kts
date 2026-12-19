@@ -24,11 +24,12 @@ android {
     namespace = "com.rfidresearchgroup.proxmarkstudio"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "com.rfidresearchgroup.proxmarkstudio"
+        applicationId = "com.rfidresearchgroup.proxmarkstudio.custom"
         minSdk = 26
         // Google Play requires new apps and app updates to target Android 16
         // (API 36) or higher since 2026-08-31; a lower target is rejected on
-        // upload ("Target SDK of artifact is too low").
+        // upload ("Target SDK of artifact is too low"). Prefer 36 for the
+        // current release pipeline.
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
