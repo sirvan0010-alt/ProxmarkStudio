@@ -20,6 +20,7 @@ const goal = ref('')
 const providerKind = ref<'local' | 'remote'>('local')
 const endpoint = ref(ai.localEndpoint)
 const model = ref(ai.localModel)
+const localApiKey = ref('')
 const remoteEndpoint = ref('')
 const remoteModel = ref('')
 const remoteApiKey = ref('')
@@ -55,7 +56,7 @@ async function createPlan() {
       kind: providerKind.value,
       endpoint: selectedEndpoint,
       model: selectedModel,
-      apiKey: providerKind.value === 'remote' ? remoteApiKey.value : undefined,
+      apiKey: providerKind.value === 'remote' ? remoteApiKey.value : (localApiKey.value || undefined),
     })
     const raw = await provider.plan({
       goal: goal.value.trim(),
@@ -93,7 +94,8 @@ async function createPlan() {
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
-    if (providerKind.value === 'remote') remoteApiKey.value = ''
+    remoteApiKey.value = ''
+    localApiKey.value = ''
     planning.value = false
   }
 }
@@ -149,6 +151,11 @@ function saveProposal() {
           <label class="field">
             <span class="field-label">Název modelu</span>
             <input v-model="model" class="input" placeholder="např. qwen2.5-7b-instruct">
+          </label>
+          <label class="field command-center__remote-key">
+            <span class="field-label">Lokální API klíč (volitelný)</span>
+            <input v-model="localApiKey" class="input" type="password" autocomplete="off" placeholder="Pouze pokud jej server vyžaduje">
+            <span class="muted">Klíč se použije pouze pro tento požadavek a neukládá se.</span>
           </label>
         </div>
         <div v-else class="command-center__provider-grid">
