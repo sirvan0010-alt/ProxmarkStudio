@@ -94,6 +94,10 @@ async function createPlan() {
 
 function saveProposal() {
   if (!proposal.value) return
+  if (proposal.value.questions.length || !proposal.value.macro.steps.length) {
+    error.value = 'Nejprve doplňte chybějící informace. Prázdný nebo neúplný návrh nelze uložit jako spustitelné makro.'
+    return
+  }
   try {
     macros.add(proposal.value.macro)
     void router.push('/macros')
@@ -211,7 +215,7 @@ function saveProposal() {
           </li>
         </ol>
         <p class="muted">Návrh se zatím nespustil. Uložte jej do editoru maker, kde jej můžete zkontrolovat a upravit.</p>
-        <button class="btn btn--primary" @click="saveProposal"><Save :size="14" /> Uložit jako makro</button>
+        <button class="btn btn--primary" :disabled="proposal.questions.length > 0 || !proposal.macro.steps.length" @click="saveProposal"><Save :size="14" /> Uložit jako makro</button>
       </div>
     </section>
   </div>
