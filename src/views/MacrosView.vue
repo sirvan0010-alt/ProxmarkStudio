@@ -1,0 +1,296 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useConnectionStore } from '@/stores/connection'
+import { useCommandCatalogStore } from '@/stores/commandCatalog'
+import { useMacrosStore } from '@/stores/macros'
+import { useMacroHistoryStore } from '@/stores/macroHistory'
+import { executeStream } from '@/services/pm3'
+import { executeMacro } from '@/services/commandCenter/macroEngine'
+import type { MacroDefinition, MacroRunEvent, MacroStep } from '@/services/commandCenter/types'
+
+const connection = useConnectionStore()
+const catalog = useCommandCatalogStore()
+const store = useMacrosStore()
+const history = useMacroHistoryStore()
+
+const selectedId = ref('')
+const draft = ref<MacroDefinition | null>(null)
+const isNew = ref(false)
+const savingError = ref('')
+const runEvents = ref<MacroRunEvent[]>([])
+const runStatus = ref('')
+const running = ref(false)
+let controller: AbortController | null = null
+
+const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
+const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value))
+
+function id() {
+  return globalThis.crypto?.randomUUID?.() ?? `step-${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+function newMacro() {
+  const now = new Date().toISOString()
+  isNew.value = true
+  selectedId.value = ''
+  savingError.value = ''
+  draft.value = {
+    schemaVersion: 1,
+    id: id(),
+    name: 'Nové makro',
+    description: '',
+    createdAt: now,
+    updatedAt: now,
+    steps: [],
+  }
+}
+
+function editMacro(macro: MacroDefinition) {
+  isNew.value = false
+  selectedId.value = macro.id
+  savingError.value = ''
+  draft.value = structuredClone(macro)
+}
+
+function addStep(type: MacroStep['type']) {
+  if (!draft.value) return
+  const base = { id: id(), title: '' }
+  let step: MacroStep
+  if (type === 'command') step = { ...base, type, title: 'Příkaz', command: '' }
+  else if (type === 'delay') step = { ...base, type, title: 'Čekání', durationMs: 1000 }
+  else if (type === 'condition') step = {
+    ...base, type, title: 'Podmínka', source: 'last-output', operator: 'contains', value: '',
+    whenTrue: [], whenFalse: [],
+  }
+  else if (type === 'set-variable') step = { ...base, type, title: 'Uložit výsledek', name: 'result', value: '', source: 'last-output' }
+  else step = { ...base, type: 'output', title: 'Výsledek', message: 'Diagnostika dokončena.' }
+  draft.value.steps.push(step)
+}
+
+function removeStep(stepId: string) {
+  if (!draft.value) return
+  draft.value.steps = draft.value.steps.filter((step) => step.id !== stepId)
+}
+
+function moveStep(index: number, offset: number) {
+  if (!draft.value) return
+  const target = index + offset
+  if (target < 0 || target >= draft.value.steps.length) return
+  const next = [...draft.value.steps]
+  const [item] = next.splice(index, 1)
+  next.splice(target, 0, item)
+  draft.value.steps = next
+}
+
+function saveMacro() {
+  if (!draft.value) return
+  savingError.value = ''
+  try {
+    draft.value.name = draft.value.name.trim()
+    draft.value.updatedAt = new Date().toISOString()
+    if (isNew.value) store.add(draft.value)
+    else store.update(draft.value)
+    selectedId.value = draft.value.id
+    isNew.value = false
+  } catch (error) {
+    savingError.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
+async function run(dryRun: boolean) {
+  const macro = selectedMacro.value
+  if (!macro || running.value || (!dryRun && !connection.isConnected)) return
+  running.value = true
+  runEvents.value = []
+  runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
+  controller = new AbortController()
+  const startedAt = new Date().toISOString()
+  try {
+    const result = await executeMacro(macro, {
+      dryRun,
+      signal: controller.signal,
+      classifyCommand: (command) => {
+        const verdict = catalog.classify(command, connection.clientVersion)
+        return {
+          allowed: verdict.allowed,
+          risk: verdict.entry?.risk ?? 'unknown',
+          reason: verdict.reason,
+          requiresConfirmation: verdict.requiresConfirmation,
+        }
+      },
+      confirmCommand: async (command, decision) => window.confirm(
+        `Povolit příkaz s rizikem ${decision.risk}?\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
+      ),
+      executeCommand: async (command) => executeStream(command, () => {}),
+      onEvent: (event) => { runEvents.value.push(event) },
+    })
+    runStatus.value = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
+    history.add({
+      macroId: macro.id,
+      macroName: macro.name,
+      clientVersion: connection.clientVersion,
+      startedAt,
+      result,
+    })
+  } catch (error) {
+    runStatus.value = error instanceof Error ? error.message : String(error)
+  } finally {
+    controller = null
+    running.value = false
+  }
+}
+
+function stop() {
+  controller?.abort()
+}
+</script>
+
+<template>
+  <div class="page macros-page">
+    <header class="page-head">
+      <div>
+        <h1 class="page-title">Makra</h1>
+        <p class="page-subtitle">Skládejte a upravujte vícekrokové postupy. Každý příkaz se před spuštěním kontroluje podle katalogu a verze klienta.</p>
+      </div>
+      <button class="btn btn--primary" @click="newMacro">+ Nové makro</button>
+    </header>
+
+    <div class="macros-page__layout">
+      <aside class="panel macros-page__list">
+        <header class="panel-head"><strong class="panel-title">Uložená makra · {{ store.macros.length }}</strong></header>
+        <button v-for="macro in store.macros" :key="macro.id" class="macros-page__item" :class="{ 'macros-page__item--active': selectedId === macro.id }" @click="editMacro(macro)">
+          <strong>{{ macro.name }}</strong>
+          <small>{{ macro.steps.length }} kroků</small>
+        </button>
+        <p v-if="!store.macros.length" class="muted macros-page__empty">Zatím nemáte uložená makra. Vytvořte nové nebo si nechte postup navrhnout AI poradcem.</p>
+      </aside>
+
+      <section v-if="draft" class="panel macros-page__editor">
+        <header class="panel-head">
+          <strong class="panel-title">{{ isNew ? 'Nové makro' : 'Editor makra' }}</strong>
+          <button class="btn btn--outline btn--sm" @click="saveMacro">Uložit</button>
+        </header>
+        <div class="panel-body">
+          <label class="field">
+            <span class="field-label">Název makra</span>
+            <input v-model="draft.name" class="input" maxlength="100">
+          </label>
+          <label class="field">
+            <span class="field-label">Popis</span>
+            <input v-model="draft.description" class="input" maxlength="300">
+          </label>
+
+          <div class="macros-page__add">
+            <span class="field-label">Přidat krok</span>
+            <div class="macros-page__add-buttons">
+              <button class="btn btn--outline btn--sm" @click="addStep('command')">+ Příkaz</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('condition')">+ Podmínka</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('delay')">+ Čekání</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('set-variable')">+ Proměnná</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('output')">+ Výstup</button>
+            </div>
+          </div>
+
+          <div class="macros-page__steps">
+            <article v-for="(step, index) in draft.steps" :key="step.id" class="macros-page__step">
+              <div class="macros-page__step-head">
+                <span class="macros-page__step-number">{{ index + 1 }}</span>
+                <input v-model="step.title" class="input" aria-label="Název kroku">
+                <button class="icon-btn" :disabled="index === 0" title="Posunout nahoru" @click="moveStep(index, -1)">↑</button>
+                <button class="icon-btn" :disabled="index === draft.steps.length - 1" title="Posunout dolů" @click="moveStep(index, 1)">↓</button>
+                <button class="icon-btn icon-btn--danger" title="Odstranit krok" @click="removeStep(step.id)">×</button>
+              </div>
+              <label v-if="step.type === 'command'" class="field">
+                <span class="field-label">Příkaz klienta</span>
+                <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz musí být v ověřeném katalogu">
+              </label>
+              <label v-else-if="step.type === 'delay'" class="field">
+                <span class="field-label">Délka čekání (ms)</span>
+                <input v-model.number="step.durationMs" class="input" type="number" min="0" max="60000">
+              </label>
+              <div v-else-if="step.type === 'condition'" class="macros-page__condition">
+                <span class="muted">Podmínka nad výstupem posledního příkazu</span>
+                <select v-model="step.operator" class="select">
+                  <option value="contains">Obsahuje text</option>
+                  <option value="equals">Je přesně rovno</option>
+                  <option value="not-empty">Není prázdný</option>
+                  <option value="is-empty">Je prázdný</option>
+                </select>
+                <input v-if="step.operator === 'contains' || step.operator === 'equals'" v-model="step.value" class="input" placeholder="Hledaný text">
+                <small class="muted">Větve ANO: {{ step.whenTrue.length }} kroků · NE: {{ step.whenFalse.length }} kroků. Úprava vnořených větví bude doplněna v další iteraci editoru.</small>
+              </div>
+              <div v-else-if="step.type === 'set-variable'" class="macros-page__condition">
+                <input v-model="step.name" class="input" placeholder="Název proměnné">
+                <select v-model="step.source" class="select">
+                  <option value="last-output">Výstup posledního příkazu</option>
+                  <option value="literal">Vlastní text</option>
+                </select>
+                <input v-if="step.source === 'literal'" v-model="step.value" class="input" placeholder="Hodnota">
+              </div>
+              <label v-else class="field">
+                <span class="field-label">Zpráva</span>
+                <input v-model="step.message" class="input">
+              </label>
+            </article>
+            <p v-if="!draft.steps.length" class="muted">Makro zatím neobsahuje žádné kroky.</p>
+          </div>
+          <div v-if="savingError" class="notice notice--error">{{ savingError }}</div>
+        </div>
+      </section>
+      <section v-else class="panel macros-page__empty-editor">
+        <h2>Vyberte nebo vytvořte makro</h2>
+        <p class="muted">AI poradce může připravit návrh na základě vašeho cíle a ověřeného katalogu příkazů.</p>
+        <RouterLink class="btn btn--outline" to="/command-center">Otevřít AI poradce</RouterLink>
+      </section>
+    </div>
+
+    <section v-if="selectedMacro" class="panel macros-page__run">
+      <header class="panel-head"><strong class="panel-title">Spuštění a simulace</strong><span class="muted">{{ runStatus }}</span></header>
+      <div class="panel-body">
+        <div class="macros-page__run-actions">
+          <button class="btn btn--outline" :disabled="!canRun" @click="run(true)">Simulovat</button>
+          <button class="btn btn--primary" :disabled="!canRun" @click="run(false)"><Play :size="13"/> Spustit makro</button>
+          <button class="btn btn--outline" :disabled="!running" @click="stop">Zastavit po aktuálním příkazu</button>
+        </div>
+        <p v-if="running" class="muted">Přerušení se projeví po dokončení právě běžícího příkazu. Nativní klient zatím neumí bezpečně přerušit příkaz uprostřed běhu.</p>
+        <div v-if="runEvents.length" class="macros-page__events">
+          <div v-for="event in runEvents" :key="event.stepId + event.timestamp + event.state" class="macros-page__event" :class="'macros-page__event--' + event.state">
+            <span class="macros-page__event-dot" />
+            <strong>{{ event.title }}</strong>
+            <span>{{ event.state }}</span>
+            <small v-if="event.detail">{{ event.detail }}</small>
+            <pre v-if="event.output">{{ event.output }}</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.macros-page { display: flex; flex-direction: column; gap: 16px; }
+.macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.macros-page__list { overflow: hidden; }
+.macros-page__item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 11px 14px; text-align: left; border-top: 1px solid var(--border); color: var(--text-soft); }
+.macros-page__item small { color: var(--muted); font-size: 11px; }
+.macros-page__item--active { background: var(--accent-faint); color: var(--text); }
+.macros-page__empty, .macros-page__empty-editor { padding: 18px; }
+.macros-page__empty-editor { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.macros-page__add { margin: 18px 0; display: flex; flex-direction: column; gap: 8px; }
+.macros-page__add-buttons, .macros-page__run-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.macros-page__steps { display: flex; flex-direction: column; gap: 10px; }
+.macros-page__step { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+.macros-page__step-head { display: flex; align-items: center; gap: 7px; }
+.macros-page__step-head .input { flex: 1; min-width: 0; }
+.macros-page__step-number { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; background: var(--panel-strong); color: var(--muted); font-size: 11px; }
+.macros-page__condition { display: flex; flex-direction: column; gap: 8px; }
+.macros-page__run { margin-top: 2px; }
+.macros-page__events { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.macros-page__event { display: grid; grid-template-columns: 9px minmax(0,1fr) auto; gap: 8px; padding: 9px; border-bottom: 1px solid var(--border); font-size: 12px; }
+.macros-page__event small, .macros-page__event pre { grid-column: 2 / -1; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.macros-page__event-dot { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: var(--muted); }
+.macros-page__event--success .macros-page__event-dot { background: var(--success); }
+.macros-page__event--running .macros-page__event-dot { background: var(--accent); }
+.macros-page__event--error .macros-page__event-dot { background: var(--danger); }
+@media (max-width: 760px) { .macros-page__layout { grid-template-columns: 1fr; } }
+</style>
