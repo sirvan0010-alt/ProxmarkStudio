@@ -72,3 +72,11 @@ Add a guided, evidence-driven workflow for analysing an RFID/NFC reader using a 
 - Review command help and expected-output parsers against real device output; do not invent schemas.
 - Configure persistent Android signing secrets locally; do not send keystore material or passwords to chat.
 - Keep the existing PR as draft until CI, hardware tests, signing migration and code review are complete.
+
+
+## Cloud AI policy — 2026-12-19
+
+- Cloud AI is the default planner when local inference is unavailable. It may help explain redacted protocol metadata and propose only fixture IDs from the reviewed registry; it cannot invent RF frames or live commands.
+- Hosted providers must never receive raw RF captures, UID values, dumps, keys, authentication exchanges or actual reader responses. Cloud requests are limited to the operator's goal, device/client context and reviewed catalogue/fixture metadata after explicit consent.
+- If analysis requires real reader output, keep it local or require the operator to create a redacted, non-sensitive manual summary. Do not silently route observations to a cloud provider.
+- API keys are user-supplied, transient and never stored in app preferences. Free-tier limits and model availability are provider-controlled and can change.
