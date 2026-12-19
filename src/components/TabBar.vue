@@ -6,7 +6,7 @@ import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
 const settings = useSettingsStore()
-const activeName = computed(() => ['catalog', 'macros', 'history', 'reader-analyzer', 'identity-lab'].includes(String(route.name)) ? 'command-center' : route.name)
+const activeName = computed(() => ['catalog', 'macros', 'history', 'reader-analyzer', 'identity-lab', 'security-assessment'].includes(String(route.name)) ? 'command-center' : route.name)
 
 const items = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
