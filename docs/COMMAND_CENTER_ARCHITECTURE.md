@@ -110,3 +110,14 @@ Keep the existing `pm3-studio.quick-actions.v1` key unchanged. Store macros, cat
 - A Node test suite covers sequential execution, true/false branch selection, dry-run traversal, denied commands, declined confirmation, cancellation before execution and duplicate step IDs. CI runs these tests separately from platform builds.
 - Czech locale now has an explicit translation for every one of the 566 English translation keys. New screens are authored in Czech; the existing English and Chinese dictionaries remain unchanged.
 - Fork Android APK builds can optionally be signed with a persistent user-owned keystore supplied through GitHub Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Pull-request builds do not access signing secrets. If these secrets are absent, APKs remain CI debug-signed and are not suitable for reliable in-place updates.
+
+
+## Cloud AI as the default deployment mode — 2026-12-19
+
+- Cloud AI is the default for this fork; local inference is optional and must not be required for first use.
+- The first supported hosted presets use the existing OpenAI-compatible adapter: OpenRouter (`https://openrouter.ai/api/v1`, model `openrouter/free`) and Groq (`https://api.groq.com/openai/v1`, model `openai/gpt-oss-120b`). Keep a custom OpenAI-compatible endpoint option. Provider model IDs, free quotas, availability and terms are volatile; do not promise unlimited or permanently free access.
+- Do not silently fail over to another provider. A provider change is visible and requires the user's choice and API key.
+- API keys are entered by the operator, held only in memory for one request and cleared afterwards. Never commit keys, bake them into APKs, or persist them in localStorage. A mobile client cannot fully protect a user-supplied key from a determined device owner; explain this limitation.
+- Every remote request requires explicit consent and HTTPS. Show provider, model and the exact categories of data sent. Do not send actual device output, UID values, dumps, keys, raw RF captures or reader responses to hosted models. Real observations remain local-only; if no local model is configured, ask the operator to redact and manually summarize observations before cloud planning.
+- Keep deterministic proposal validation, exact reviewed read-only command matching, macro bounds and operator approval unchanged. HTTP 429, 401/403, timeouts, malformed JSON and provider outages must produce actionable errors; never execute partial or raw model output.
+- Initial release supports OpenAI-compatible chat-completions endpoints. Gemini-specific native API support is deferred until a separate adapter and tests exist; do not imply that every provider is compatible merely because it offers an API.
