@@ -121,3 +121,11 @@ Keep the existing `pm3-studio.quick-actions.v1` key unchanged. Store macros, cat
 - Every remote request requires explicit consent and HTTPS. Show provider, model and the exact categories of data sent. Do not send actual device output, UID values, dumps, keys, raw RF captures or reader responses to hosted models. Real observations remain local-only; if no local model is configured, ask the operator to redact and manually summarize observations before cloud planning.
 - Keep deterministic proposal validation, exact reviewed read-only command matching, macro bounds and operator approval unchanged. HTTP 429, 401/403, timeouts, malformed JSON and provider outages must produce actionable errors; never execute partial or raw model output.
 - Initial release supports OpenAI-compatible chat-completions endpoints. Gemini-specific native API support is deferred until a separate adapter and tests exist; do not imply that every provider is compatible merely because it offers an API.
+
+
+## Provider connection verification
+
+- The UI includes an explicit API connectivity probe. It sends a synthetic JSON-only prompt and no device context, RFID metadata, user goal, or command catalogue.
+- The operator must explicitly approve the remote probe. Keys are cleared from the UI after the probe or planner request.
+- Provider errors are mapped to actionable status guidance; raw provider response bodies are not shown.
+- Supported presets: OpenRouter free router, Groq GPT-OSS 120B, and Google Gemini via Google's documented OpenAI-compatible endpoint. Free-tier status is not guaranteed for Gemini or Groq; users must check account terms and quotas.
