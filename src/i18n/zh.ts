@@ -46,6 +46,7 @@ export const zh: Record<TranslationKey, string> = {
 
   'nav.home': '主页',
   'nav.files': '文件',
+  'nav.quickActions': '快捷按钮',
   'nav.settings': '设置',
   'nav.terminal': '终端',
   'nav.main': '主导航',
