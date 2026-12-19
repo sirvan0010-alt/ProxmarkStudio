@@ -1,0 +1,70 @@
+export type CommandCategory = 'general' | 'hardware' | 'lf' | 'hf' | 'nfc' | 'diagnostics' | 'bluetooth' | 'other'
+export type CommandRisk = 'read-only' | 'write' | 'configuration' | 'unknown'
+export type CommandVerification = 'verified' | 'unverified' | 'deprecated'
+
+export interface CommandCatalogEntry {
+  id: string
+  command: string
+  syntax: string
+  category: CommandCategory
+  description: string
+  parameters: Array<{ name: string; description: string; required: boolean }>
+  examples: string[]
+  risk: CommandRisk
+  verification: CommandVerification
+  clientCommit: string
+  minClientVersion?: string
+  maxClientVersion?: string
+  expectedOutputHints?: string[]
+  source: string
+  validatedAt?: string
+}
+
+export interface CommandCatalog {
+  schemaVersion: 1
+  catalogueVersion: string
+  clientCommit: string
+  generatedAt: string
+  entries: CommandCatalogEntry[]
+}
+
+export function normalizeCommand(value: string): string {
+  return value.trim().replace(/\s+/g, ' ')
+}
+
+export function findCatalogEntry(catalog: CommandCatalog, command: string): CommandCatalogEntry | undefined {
+  const normalized = normalizeCommand(command)
+  return catalog.entries.find((entry) => {
+    const root = normalizeCommand(entry.command)
+    return normalized === root || normalized.startsWith(`${root} `)
+  })
+}
+
+export function isVerifiedForClient(
+  entry: CommandCatalogEntry | undefined,
+  clientCommit: string,
+): boolean {
+  return Boolean(entry && entry.verification === 'verified' && entry.clientCommit === clientCommit)
+}
+
+export function classifyCatalogCommand(
+  catalog: CommandCatalog,
+  command: string,
+  clientCommit: string,
+) {
+  const entry = findCatalogEntry(catalog, command)
+  const compatible = isVerifiedForClient(entry, clientCommit)
+  return {
+    entry,
+    compatible,
+    allowed: compatible && entry?.risk !== 'unknown',
+    requiresConfirmation: Boolean(entry && entry.risk !== 'read-only'),
+    reason: !entry
+      ? 'Příkaz není v lokálním katalogu.'
+      : !compatible
+        ? 'Příkaz není ověřen pro aktuální verzi klienta.'
+        : entry.risk === 'unknown'
+          ? 'Rizikovost příkazu není klasifikována.'
+          : undefined,
+  }
+}
