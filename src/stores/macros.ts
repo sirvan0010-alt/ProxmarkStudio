@@ -12,9 +12,15 @@ function readMacros(): MacroDefinition[] {
     const raw = localStorage.getItem(MACROS_STORAGE_KEY)
     if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return []
+    const items = Array.isArray(parsed)
+      ? parsed
+      : typeof parsed === 'object' && parsed !== null && 'schemaVersion' in parsed &&
+          (parsed as { schemaVersion: unknown }).schemaVersion === MACROS_SCHEMA_VERSION &&
+          'macros' in parsed && Array.isArray((parsed as { macros: unknown }).macros)
+        ? (parsed as { macros: unknown[] }).macros
+        : []
     const valid: MacroDefinition[] = []
-    for (const item of parsed.slice(0, MACRO_LIBRARY_LIMIT)) {
+    for (const item of items.slice(0, MACRO_LIBRARY_LIMIT)) {
       try {
         assertValidMacro(item)
         valid.push(item)
