@@ -24,7 +24,7 @@ export function redactSensitiveOutput(value: string): string {
 }
 
 /** Preserve native command results verbatim in local operator history. */
-export function sanitizeMacroRunResult<T>(result: T): T {
+export function preserveMacroRunResult<T>(result: T): T {
   const clone = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(clone)
     if (value && typeof value === 'object') {
@@ -34,3 +34,6 @@ export function sanitizeMacroRunResult<T>(result: T): T {
   }
   return clone(result) as T
 }
+
+/** @deprecated Use preserveMacroRunResult; this compatibility alias does not redact data. */
+export const sanitizeMacroRunResult = preserveMacroRunResult
