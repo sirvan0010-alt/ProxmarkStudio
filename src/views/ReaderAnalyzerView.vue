@@ -22,7 +22,6 @@ const status = ref('')
 const error = ref('')
 const responseText = ref('')
 const responseClassification = ref<ReaderOutcome | null>(null)
-const completeEvidence = ref('')
 const result = ref<ReaderSimulationRun | null>(null)
 let controller: AbortController | null = null
 
@@ -63,7 +62,6 @@ async function runNativeCommand() {
 }
 
 function classifyEvidence() {
-  completeEvidence.value = responseText.value
   responseClassification.value = classifyReaderResponse(responseText.value)
 }
 function exportReport() {
@@ -112,7 +110,7 @@ onBeforeUnmount(stop)
         <div class="reader-analyzer__actions">
           <button class="btn btn--primary" :disabled="!canRun" @click="runSimulation"><Play :size="14" /> Spustit dry-run</button>
           <button v-if="running" class="btn btn--outline" @click="stop"><Square :size="14" /> Zastavit</button>
-          <button v-if="result" class="btn btn--outline" @click="exportReport"><Download :size="14" /> Export redigovaného JSON</button>
+          <button v-if="result" class="btn btn--outline" @click="exportReport"><Download :size="14" /> Exportovat JSON (úplný výstup)</button>
         </div>
         <p v-if="status" class="muted" role="status">{{ status }}</p><p v-if="error" class="notice notice--error">{{ error }}</p>
       </div>
