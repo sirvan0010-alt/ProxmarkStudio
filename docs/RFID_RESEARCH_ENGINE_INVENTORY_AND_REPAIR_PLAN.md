@@ -341,3 +341,22 @@ Regression coverage added for:
 - existing wireless-ledger corruption and backup failure paths.
 
 The automated workflow for the latest branch head must complete before this phase is marked CI-verified. No physical Proxmark5/BWM validation is applicable to these local-storage changes.
+
+
+## 14. Storage integrity expansion — all local evidence and libraries
+
+The Phase 1 audit was expanded beyond work orders and the wireless ledger. The following stores now use explicit load-error/read-only behavior rather than silently dropping invalid entries:
+
+- Identity Lab: malformed JSON, missing collections, invalid identities, duplicate IDs, invalid sequence references and limit violations are backed up and surfaced as load errors. No truncation or partial filtering is used.
+- Installation assessment: invalid schema/checklist data is backed up and rejected; the view blocks edits and exports after a load error.
+- Authentication assessment: invalid or partially invalid evidence is backed up and rejected as a whole; invalid entries are not silently filtered out.
+- Macro library: corrupt/invalid macro collections are backed up; all mutation methods are blocked while load recovery is required.
+- Macro run history: invalid records are backed up and the history becomes read-only; clearing history is blocked until recovery.
+- Custom quick-action library: invalid button records are backed up; edits, imports and deletions are blocked until recovery.
+- Macro and quick-action command definitions reject credential-like UID/key/password/long-hex material before persistence. Macro history and evidence output are sanitized before local storage and export.
+
+All recovery snapshots are exact local-only copies so that restoration is possible. They are not diagnostic logs and must not be exported, displayed, or sent to external services. User-facing evidence, reports and histories remain redacted.
+
+The macro editor also refuses to start a real macro containing a capture step when the work-order store failed to load; it does not run hardware commands first and fail only at the later evidence-write step.
+
+The newest changes require a fresh complete CI run. A CI failure on an earlier intermediate commit was traced to an incomplete test storage fixture and corrected; that earlier failure is not a passing result. No hardware validation is claimed.
