@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import { useConnectionStore } from '@/stores/connection'
 import { executeStream } from '@/services/pm3'
 import { Download, Play, Square, ShieldCheck, RadioTower } from 'lucide-vue-next'
-import { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation, type ReaderOutcome, type ReaderSimulationRun } from '@/services/readerAnalyzer'
+import { READER_FIXTURES, classifyReaderResponse, preserveReaderEvidence, runReaderSimulation, type ReaderOutcome, type ReaderSimulationRun } from '@/services/readerAnalyzer'
 
 const connection = useConnectionStore()
 const nativeCommand = ref('auto')
@@ -22,7 +22,7 @@ const status = ref('')
 const error = ref('')
 const responseText = ref('')
 const responseClassification = ref<ReaderOutcome | null>(null)
-const redactedEvidence = ref('')
+const completeEvidence = ref('')
 const result = ref<ReaderSimulationRun | null>(null)
 let controller: AbortController | null = null
 
