@@ -25,8 +25,9 @@ export function validateWorkOrderWorkspace(value:unknown):string[]{
  for(const site of rows('sites'))if(typeof site.customerId!=='string'||!ids.customers.has(site.customerId))errors.push('Lokalita odkazuje na neexistujícího zákazníka.')
  for(const door of rows('doors'))if(typeof door.siteId!=='string'||!ids.sites.has(door.siteId))errors.push('Dveře odkazují na neexistující lokalitu.')
  for(const reader of rows('readers'))if(typeof reader.doorId!=='string'||!ids.doors.has(reader.doorId))errors.push('Čtečka odkazuje na neexistující dveře.')
+ for(const order of rows('workOrders')){const site=rows('sites').find((item)=>item.id===order.siteId);if(site&&site.customerId!==order.customerId)errors.push('Zakázka musí patřit lokalitě stejného zákazníka.')}
  for(const order of rows('workOrders'))if(typeof order.customerId!=='string'||!ids.customers.has(order.customerId)||typeof order.siteId!=='string'||!ids.sites.has(order.siteId))errors.push('Zakázka odkazuje na neexistujícího zákazníka nebo lokalitu.')
- for(const item of rows('evidence'))if(typeof item.workOrderId!=='string'||!ids.workOrders.has(item.workOrderId)||(item.readerId&& !ids.readers.has(String(item.readerId)))||(item.doorId&& !ids.doors.has(String(item.doorId))))errors.push('Důkaz odkazuje na neexistující zakázku, čtečku nebo dveře.')
+ for(const item of rows('evidence')){if(typeof item.workOrderId!=='string'||!ids.workOrders.has(item.workOrderId)||(item.readerId&& !ids.readers.has(String(item.readerId)))||(item.doorId&& !ids.doors.has(String(item.doorId))))errors.push('Důkaz odkazuje na neexistující zakázku, čtečku nebo dveře.');if(item.readerId&&item.doorId){const reader=rows('readers').find((entry)=>entry.id===item.readerId);if(reader&&reader.doorId!==item.doorId)errors.push('Důkaz nesmí spojovat čtečku s jinými dveřmi.')}}
  return errors
 }
 export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrderWorkspace{
