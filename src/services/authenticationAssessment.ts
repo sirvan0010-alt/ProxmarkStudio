@@ -1,4 +1,4 @@
-export type AuthenticationMode = 'uid-only' | 'cryptographic' | 'mixed' | 'unknown'
+export type AuthenticationMode = 'uid-only' | 'cryptographic' | 'mixed' | 'weak-path-observed' | 'unknown'
 export type EvidenceSource = 'reader-config' | 'controller-config' | 'protocol-observation' | 'vendor-document' | 'customer-statement' | 'controlled-test'
 export type EvidenceQuality = 'verified' | 'customer-declared' | 'inferred' | 'unknown'
 export type AuthenticationPhase = 'card-selected' | 'application-selected' | 'authentication-requested' | 'authentication-succeeded' | 'authentication-failed' | 'controller-granted' | 'controller-denied'
@@ -12,6 +12,9 @@ export interface AuthenticationEvidence {
   component: string
   firmware: string
   credentialProfile: string
+  /** Stable IDs from the work-order workspace; both are optional for legacy evidence. */
+  readerId?: string
+  doorId?: string
   explicitUidOnly: boolean
   controllerCorrelated: boolean
   fallbackObserved: boolean
@@ -33,7 +36,7 @@ export interface AuthenticationAssessment {
 import { backupStorageSnapshot } from './storageMigration'
 
 export const AUTH_ASSESSMENT_STORAGE_KEY = 'pm3-studio.authentication-assessment.v1'
-export const AUTH_ASSESSMENT_LIMITS = { evidence: 100, noteLength: 600, fieldLength: 120 } as const
+export const AUTH_ASSESSMENT_LIMITS = { evidence: 100, noteLength: 600, fieldLength: 120, idLength: 160 } as const
 
 const VERIFIED_SOURCES = new Set<EvidenceSource>(['reader-config', 'controller-config', 'protocol-observation', 'vendor-document', 'controlled-test'])
 
@@ -47,6 +50,10 @@ export function validateAuthenticationEvidence(input: Partial<AuthenticationEvid
   }
   if ((input.firmware ?? '').length > AUTH_ASSESSMENT_LIMITS.fieldLength) errors.push('Verze firmware může mít nejvýše 120 znaků.')
   if ((input.note ?? '').length > AUTH_ASSESSMENT_LIMITS.noteLength) errors.push('Poznámka může mít nejvýše 600 znaků.')
+  for (const [name, value] of [['ID čtečky', input.readerId], ['ID dveří', input.doorId]] as const) {
+    if (value !== undefined && (typeof value !== 'string' || !value.trim() || value.length > AUTH_ASSESSMENT_LIMITS.idLength)) errors.push(name + ' musí mít 1 až 160 znaků.')
+  }
+  if ((input.readerId === undefined) !== (input.doorId === undefined)) errors.push('ID čtečky a dveří musí být uvedena společně.')
   if (typeof input.explicitUidOnly !== 'boolean' || typeof input.controllerCorrelated !== 'boolean' || typeof input.fallbackObserved !== 'boolean') errors.push('Chybí příznaky důkazu.')
   return errors
 }
@@ -59,6 +66,8 @@ export function createAuthenticationEvidence(input: Omit<AuthenticationEvidence,
     component: input.component.trim(),
     firmware: input.firmware.trim(),
     credentialProfile: input.credentialProfile.trim(),
+    readerId: input.readerId?.trim(),
+    doorId: input.doorId?.trim(),
     note: input.note.trim(),
     id: createId(),
     createdAt: now.toISOString(),
@@ -69,68 +78,102 @@ function isVerified(item: AuthenticationEvidence): boolean {
   return item.quality === 'verified' && VERIFIED_SOURCES.has(item.source)
 }
 
-export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): AuthenticationAssessment {
-  const safeEvidence = Array.isArray(evidence) ? evidence.slice(0, AUTH_ASSESSMENT_LIMITS.evidence) : []
-  const verified = safeEvidence.filter(isVerified)
+interface ScopedVerdict {
+  uidOnly: boolean
+  crypto: boolean
+  fallback: boolean
+  contradictory: boolean
+  hasUnclassifiedVerifiedEvidence: boolean
+}
+
+function verdictForScope(items: AuthenticationEvidence[]): ScopedVerdict {
+  const verified = items.filter(isVerified)
   const contradictory = verified.some((item) => item.explicitUidOnly && item.phase === 'authentication-succeeded')
   const uidOnly = verified.some((item) =>
     item.explicitUidOnly &&
-    ['reader-config', 'controller-config', 'vendor-document', 'controlled-test'].includes(item.source) &&
-    item.controllerCorrelated,
+    ['reader-config', 'controller-config', 'vendor-document', 'controlled-test'].includes(item.source),
   )
   const crypto = verified.some((item) =>
     item.phase === 'authentication-succeeded' &&
     item.controllerCorrelated &&
     ['protocol-observation', 'reader-config', 'controller-config', 'controlled-test'].includes(item.source),
   )
-  const fallback = verified.some((item) => item.fallbackObserved && item.controllerCorrelated)
+  const fallback = verified.some((item) => item.fallbackObserved)
+  const hasUnclassifiedVerifiedEvidence = verified.length > 0 && !uidOnly && !crypto && !fallback
+  return { uidOnly, crypto, fallback, contradictory, hasUnclassifiedVerifiedEvidence }
+}
+
+function assessment(
+  mode: AuthenticationMode,
+  confidence: AssessmentConfidence,
+  title: string,
+  alert: string,
+  explanation: string,
+  limitations: string[],
+  ids: string[],
+  requiresManualReview: boolean,
+): AuthenticationAssessment {
+  return { mode, confidence, title, alert, explanation, limitations, evidenceIds: ids, requiresManualReview }
+}
+
+export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): AuthenticationAssessment {
+  const safeEvidence = Array.isArray(evidence) ? evidence.slice(0, AUTH_ASSESSMENT_LIMITS.evidence) : []
   const ids = safeEvidence.map((item) => item.id)
+  const verified = safeEvidence.filter(isVerified)
+
+  // Scope combinations only by stable workspace IDs. Legacy records without IDs are
+  // intentionally isolated; a free-text component name is not a trustworthy join key.
+  const scopes = new Map<string, AuthenticationEvidence[]>()
+  for (const item of verified) {
+    const key = item.readerId && item.doorId ? item.doorId + '\u0000' + item.readerId : 'legacy:' + item.id
+    const group = scopes.get(key) ?? []
+    group.push(item)
+    scopes.set(key, group)
+  }
+  const verdicts = [...scopes.values()].map(verdictForScope)
+  const contradictory = verdicts.some((item) => item.contradictory)
+  const sameReaderMixed = verdicts.some((item) => item.uidOnly && item.crypto)
+  const fallback = verdicts.some((item) => item.fallback)
+  const uidOnly = verdicts.some((item) => item.uidOnly)
+  const crypto = verdicts.length > 0 && verdicts.every((item) => item.crypto && !item.uidOnly && !item.fallback)
+  const unclassified = verdicts.some((item) => item.hasUnclassifiedVerifiedEvidence)
+  const hasUnverifiedClaims = safeEvidence.some((item) => item.quality === 'customer-declared' || item.quality === 'inferred')
 
   if (contradictory) {
-    return {
-      mode: 'unknown', confidence: 'conflicting', title: 'Rozporné důkazy – nutná kontrola',
-      alert: 'POZOR — podklady si odporují. Nelze bezpečně určit režim ověřování; výsledek musí ručně posoudit technik.',
-      explanation: 'Nezávislé ověřené záznamy současně naznačují UID-only a úspěšnou kryptografickou autentizaci.',
-      limitations: ['Nesjednocovat rozporné důkazy automatickým závěrem.', 'Prověřit konkrétní profil karty, čtečku, řídicí jednotku a čas testu.'],
-      evidenceIds: ids, requiresManualReview: true,
-    }
+    return assessment('unknown', 'conflicting', 'Rozporné důkazy – nutná kontrola',
+      'POZOR — podklady pro stejnou čtečku si odporují. Nelze bezpečně určit režim ověřování; výsledek musí ručně posoudit technik.',
+      'V rámci jedné čtečky a dveří jsou současně zaznamenány neslučitelné údaje.',
+      ['Nesjednocovat rozporné důkazy automatickým závěrem.', 'Prověřit konkrétní čtečku, dveře, řídicí jednotku a čas testu.'], ids, true)
   }
-  if ((uidOnly && crypto) || (crypto && fallback) || (uidOnly && fallback)) {
-    return {
-      mode: 'mixed', confidence: 'supported', title: 'Smíšený režim / záložní cesta – vyžaduje ověření',
-      alert: 'POZOR — systém má doloženou cestu ověřování pouze podle identifikátoru nebo záložní režim. Slabší cesta může snížit zabezpečení celého systému.',
-      explanation: 'Důkazy ukazují více režimů nebo fallback. Závěr platí pouze pro uvedené testované profily a komponenty.',
-      limitations: ['Ověřit všechny povolené profily a všechny dveře.', 'Prověřit, zda lze fallback vypnout a zda se změna projeví v řídicí jednotce.'],
-      evidenceIds: ids, requiresManualReview: true,
-    }
+  if (fallback) {
+    return assessment('weak-path-observed', 'supported', 'Byla pozorována slabší záložní cesta',
+      'POZOR — existuje ověřený záznam fallbacku. Zabezpečení systému je nutné posuzovat podle této slabší cesty, nikoli jen podle primární autentizace.',
+      'Nejméně jeden ověřený záznam potvrzuje použití záložní cesty. Samotný tento údaj neurčuje její přesný mechanismus.',
+      ['Zjistit podmínky aktivace fallbacku a zda jej lze vypnout.', 'Ověřit, kterých čteček, dveří a profilů se fallback týká.'], ids, true)
+  }
+  if (sameReaderMixed) {
+    return assessment('mixed', 'supported', 'Smíšený režim na stejné čtečce',
+      'POZOR — pro stejnou čtečku jsou doloženy UID-only i kryptografické cesty. Slabší cesta může snížit zabezpečení.',
+      'Kombinace byla vyhodnocena pouze mezi důkazy se stejným stabilním ID čtečky a dveří.',
+      ['Prověřit, které profily a provozní podmínky volí jednotlivé cesty.', 'Ověřit, zda lze slabší cestu odstranit.'], ids, true)
   }
   if (uidOnly) {
-    return {
-      mode: 'uid-only', confidence: 'supported', title: 'UID-only indikováno podklady – vyžaduje ověření',
-      alert: 'POZOR — podle ověřených podkladů je přístup založen pouze na identifikačním čísle karty. Samotné číslo může být možné napodobit. Doporučujeme přechod na správně nakonfigurované kryptografické karty a ověřit komunikaci čtečka–řídicí jednotka.',
-      explanation: 'Pro testovaný profil nebyla doložena kryptografická autentizace a ověřená konfigurace nebo kontrolovaný test potvrzuje rozhodování podle statického identifikátoru.',
-      limitations: ['Závěr platí pouze pro testovaný profil a komponenty.', 'Samostatně ověřit komunikaci čtečka–řídicí jednotka a správu přístupových práv.'],
-      evidenceIds: ids, requiresManualReview: true,
-    }
+    return assessment('uid-only', 'supported', 'UID-only indikováno podklady – vyžaduje ověření',
+      'POZOR — podle ověřených podkladů je přístup založen pouze na identifikačním čísle karty. Samotné číslo může být možné napodobit.',
+      'Ověřená konfigurace čtečky nebo jiný přijatý důkaz explicitně uvádí UID-only. Korelace s řídicí jednotkou není podmínkou pro samotné zjištění konfigurace čtečky.',
+      ['Závěr platí pouze pro uvedený profil a konkrétní čtečku/dveře.', 'Samostatně ověřit komunikaci čtečka–řídicí jednotka a správu přístupových práv.'], ids, true)
   }
-  if (crypto) {
-    return {
-      mode: 'cryptographic', confidence: 'supported', title: 'Kryptografická autentizace indikována – vyžaduje nezávislé ověření',
-      alert: 'Zadané podklady indikují kryptografickou autentizaci, ale aplikace zatím neumí nezávisle ověřit původ ani integritu protokolového důkazu. Výsledek proto není potvrzený.',
-      explanation: 'Operátor zaznamenal úspěšnou autentizační fázi a její korelaci s řídicí jednotkou. Záznam je ruční a bez automaticky ověřeného artefaktu nemůže získat úroveň confirmed.',
-      limitations: ['Všechny současné důkazy jsou zadávány ručně; bez automaticky ověřeného artefaktu nelze udělit stav confirmed.', 'Nejde o certifikaci celého systému.', 'Kvalita klíčů, jejich úschova, rotace a revokace nejsou tímto výsledkem automaticky ověřeny.'],
-      evidenceIds: ids, requiresManualReview: true,
-    }
+  if (crypto && !unclassified && !hasUnverifiedClaims) {
+    return assessment('cryptographic', 'supported', 'Kryptografická autentizace indikována – vyžaduje nezávislé ověření',
+      'Zadané podklady indikují kryptografickou autentizaci, ale aplikace zatím neumí nezávisle ověřit původ ani integritu protokolového důkazu.',
+      'Úspěšná autentizační fáze je zaznamenána a korelována s řídicí jednotkou. Bez automaticky ověřeného artefaktu nelze udělit úroveň confirmed.',
+      ['Všechny současné důkazy jsou zadávány ručně.', 'Nejde o certifikaci celého systému.', 'Kvalita klíčů, jejich úschova, rotace a revokace nejsou automaticky ověřeny.'], ids, true)
   }
 
-  const supported = safeEvidence.some((item) => item.quality === 'customer-declared' || item.quality === 'inferred')
-  return {
-    mode: 'unknown', confidence: supported ? 'indicative' : 'unknown', title: 'Způsob ověřování nelze potvrdit',
-    alert: 'NELZE POTVRDIT — karta může být přečtena nebo rozpoznána, ale aplikace nemá dostatečný důkaz, jak systém ověřuje její pravost. Přečtení UID není důkazem UID-only ani kryptografické autentizace.',
-    explanation: 'Bez ověřené konfigurace nebo protokolového důkazu korelovaného s řídicí jednotkou nelze bezpečně určit, jak je přístup autorizován.',
-    limitations: ['Vyžádat konfiguraci čtečky a řídicí jednotky.', 'Prověřit dokumentaci přesného modelu a firmware.', 'Použít zákaznické testovací karty a korelovat výsledek s auditním logem.'],
-    evidenceIds: ids, requiresManualReview: false,
-  }
+  return assessment('unknown', hasUnverifiedClaims ? 'indicative' : 'unknown', 'Způsob ověřování nelze potvrdit',
+    'NELZE POTVRDIT — přečtení UID není důkazem UID-only ani kryptografické autentizace.',
+    'Chybí dostatečný ověřený důkaz pro všechny posuzované čtečky a cesty. Neznámý záznam nesmí být nahrazen příznivějším závěrem.',
+    ['Vyžádat konfiguraci konkrétní čtečky a řídicí jednotky.', 'Prověřit dokumentaci přesného modelu a firmware.', 'Korelovat zákaznické testovací karty s auditním logem.'], ids, false)
 }
 
 export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): AuthenticationEvidence[] {
@@ -157,7 +200,7 @@ export function createAuthenticationReport(evidence: AuthenticationEvidence[], n
     exportedAt: now.toISOString(),
     assessment,
     evidence: evidence.map(({ id, source, quality, phase, component, firmware, credentialProfile, explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt }) => ({
-      id, source, quality, phase, component, firmware, credentialProfile,
+      id, source, quality, phase, component, firmware, credentialProfile, readerId, doorId,
       explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt,
     })),
     warning: 'Tento protokol je založen na zaznamenaných důkazech. Nejde o certifikaci ani automatický živý RF test.',
