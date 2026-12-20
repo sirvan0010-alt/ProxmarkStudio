@@ -206,7 +206,7 @@ export async function executeMacro(
               : /\\b(?:tag detected|card detected|found tag|UID present)\\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
             if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
-            const observation = { title: (step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: (context.lastCommand.trim().split(/\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
+            const observation = { title: (step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: context.lastCommand, rawOutput: source, capturedAt: new Date().toISOString() }
             // Persist first. A failed/missing persistence callback must never produce
             // a successful capture event or an in-memory observation that looks saved.
             await options.onCapture(observation)
