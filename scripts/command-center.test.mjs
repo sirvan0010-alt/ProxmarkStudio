@@ -811,6 +811,10 @@ test('wireless ledger rejects duplicate inventory labels and credential-like val
   addTestCredential(ledger, { label: 'TEST-CARD-01', technology: 'ISO14443-A', source: 'customer-issued' })
   assert.throws(() => addTestCredential(ledger, { label: 'test-card-01', technology: 'ISO14443-A', source: 'customer-issued' }), /již existuje/)
   assert.throws(() => addTestCredential(ledger, { label: 'UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+  assert.throws(() => addTestCredential(ledger, { label: 'Evidence UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+  assert.throws(() => addTestCredential(ledger, { label: 'PUPI = 04A1B2C3', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+  assert.throws(() => addTestCredential(ledger, { label: 'Key A: FF FF FF FF FF FF', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+  assert.throws(() => addTestCredential(ledger, { label: 'password=secret', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
 })
 
 test('offline credential profile returns aggregate data only and counts duplicates', () => {
