@@ -79,7 +79,7 @@ export function redactWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWork
 }
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
  const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
- if(!raw)return createWorkOrderWorkspace()
+ if(raw===null)return createWorkOrderWorkspace()
 
  let migrated:WorkOrderWorkspace
  try{
