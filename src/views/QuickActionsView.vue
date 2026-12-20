@@ -320,6 +320,7 @@ function iconFor(icon: QuickActionIcon) {
         <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatusLabel(outputStatus) }}</span></div>
         <button class="icon-btn" :title="settings.t('qa.clearOutput')" :aria-label="settings.t('qa.clearOutput')" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
       </header>
+      <button v-if="macroActionController" class="btn btn--outline btn--sm" @click="macroActionController?.abort()">Zastavit po aktuálním příkazu</button>
       <pre class="quick-output__body">{{ output }}</pre>
     </section>
 
