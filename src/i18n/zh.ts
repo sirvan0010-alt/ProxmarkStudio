@@ -57,6 +57,7 @@ export const zh: Record<TranslationKey, string> = {
   'nav.noDevice': '无设备',
   'nav.commandCenter': 'AI 助手',
   'nav.readerAnalyzer': '读卡器分析',
+  'nav.identityLab': '身份研究室',
   'nav.securityAssessment': '安全评估',
   'nav.installationAssessment': '系统安装评估',
   'nav.workOrders': '工单与证据',
