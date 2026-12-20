@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { useConnectionStore } from '@/stores/connection'
+import { executeStream } from '@/services/pm3'
 import { Download, Play, Square, ShieldCheck, RadioTower } from 'lucide-vue-next'
 import { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation, type ReaderOutcome, type ReaderSimulationRun } from '@/services/readerAnalyzer'
 
-const authorised = ref(false)
+const connection = useConnectionStore()
+const nativeCommand = ref('auto')
+const nativeOutput = ref('')
+const nativeBusy = ref(false)
+const nativeError = ref('')
 const referenceDescription = ref('')
 const selectedFixtures = ref<string[]>(READER_FIXTURES.map((fixture) => fixture.id))
 const maxAttempts = ref(10)
@@ -20,7 +26,7 @@ const redactedEvidence = ref('')
 const result = ref<ReaderSimulationRun | null>(null)
 let controller: AbortController | null = null
 
-const canRun = computed(() => authorised.value && selectedFixtures.value.length > 0 && !running.value)
+const canRun = computed(() => selectedFixtures.value.length > 0 && !running.value)
 const outcomeLabels: Record<ReaderOutcome, string> = {
   recognized: 'Rozpoznáno – nikoliv autorizováno',
   'further-negotiation': 'Další vyjednávání',
@@ -43,22 +49,35 @@ async function runSimulation() {
   } finally { controller = null; running.value = false }
 }
 function stop() { controller?.abort() }
+
+async function runNativeCommand() {
+  if (!connection.isConnected || nativeBusy.value || !nativeCommand.value.trim()) return
+  nativeBusy.value = true; nativeError.value = ''; nativeOutput.value = ''
+  try {
+    const result = await executeStream(nativeCommand.value, (chunk) => { nativeOutput.value += chunk })
+    if (!nativeOutput.value) nativeOutput.value = result.output
+    if (result.status !== 0) nativeError.value = `Nativní klient vrátil kód ${result.status}.`
+  } catch (cause) {
+    nativeError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally { nativeBusy.value = false }
+}
+
 function classifyEvidence() {
-  redactedEvidence.value = redactReaderEvidence(responseText.value)
+  redactedEvidence.value = responseText.value
   responseClassification.value = classifyReaderResponse(responseText.value)
 }
 function exportReport() {
   const report = {
-    schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'dry-run-only',
-    scopeConfirmed: authorised.value, referenceTagDescription: referenceDescription.value.slice(0, 200),
-    evidence: responseClassification.value ? { classification: responseClassification.value, redactedSummary: redactedEvidence.value } : null,
+    schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'operator-assisted-native-client',
+    referenceTagDescription: referenceDescription.value,
+    evidence: responseClassification.value ? { classification: responseClassification.value, rawOutput: responseText.value } : null,
     simulation: result.value,
-    warning: 'Protocol recognition is not proof of access authorisation. No RF transmission or authentication was performed.',
+    warning: 'Report includes the operator-selected native command output. Protocol recognition is not proof of access authorization.',
   }
   const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
-  anchor.href = url; anchor.download = 'proxmark-reader-analyzer-redacted.json'; anchor.click()
+  anchor.href = url; anchor.download = 'proxmark-reader-analyzer-report.json'; anchor.click()
   URL.revokeObjectURL(url)
 }
 onBeforeUnmount(stop)
@@ -67,15 +86,14 @@ onBeforeUnmount(stop)
 <template>
   <div class="page reader-analyzer">
     <header class="page-head">
-      <div><h1 class="page-title"><RadioTower :size="22" /> Reader Analyzer</h1><p class="page-subtitle">Analýza čtečky a syntetické testovací profily. Aktuální verze pracuje výhradně v režimu dry-run.</p></div>
-      <div class="reader-analyzer__head-actions"><RouterLink to="/identity-lab" class="btn btn--outline">Otevřít Identity Lab</RouterLink><span class="badge badge--warning">Bez RF vysílání</span></div>
+      <div><h1 class="page-title"><RadioTower :size="22" /> Reader Analyzer</h1><p class="page-subtitle">Analýza výstupu nativního Proxmark klienta a syntetické testovací profily.</p></div>
+      <div class="reader-analyzer__head-actions"><RouterLink to="/identity-lab" class="btn btn--outline">Otevřít Identity Lab</RouterLink><span class="badge">Nativní klient + simulátor</span></div>
     </header>
-    <div class="notice notice--warning"><strong>Omezení aktuální verze:</strong> připnutý Proxmark klient zatím nemá ověřené API pro pasivní reader capture ani řízení testovacích profilů. Nejsou dostupné živé RF testy, emulace tagu ani hledání UID.</div>
+    <section class="panel"><header class="panel-head"><strong class="panel-title">Přímé ovládání Proxmark klienta</strong><span class="badge">{{ connection.isConnected ? 'Připojeno' : 'Nepřipojeno' }}</span></header><div class="panel-body reader-analyzer__stack"><p class="muted">Zadej libovolný příkaz podporovaný připojeným nativním klientem. Výstup se zachová celý, bez katalogového filtrování a redakce.</p><label class="field"><span class="field-label">Příkaz Proxmark</span><input v-model="nativeCommand" class="input" placeholder="auto, hf search, lf search, hf 14a info…" spellcheck="false" autocomplete="off"></label><button class="btn btn--primary" :disabled="!connection.isConnected || nativeBusy || !nativeCommand.trim()" @click="runNativeCommand"><Play :size="14" /> {{ nativeBusy ? 'Probíhá…' : 'Spustit příkaz' }}</button><p v-if="nativeError" class="notice notice--error">{{ nativeError }}</p><pre v-if="nativeOutput" class="reader-analyzer__evidence">{{ nativeOutput }}</pre></div></section>
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ShieldCheck :size="15" /> Rozsah a oprávnění</strong></header>
       <div class="panel-body reader-analyzer__stack">
-        <label class="check-row"><input v-model="authorised" type="checkbox"><span>Potvrzuji, že čtečka i referenční tag jsou moje nebo mám výslovné oprávnění k jejich testování.</span></label>
-        <label class="field"><span class="field-label">Popis referenčního tagu (bez UID, klíčů a přístupových údajů)</span><input v-model="referenceDescription" class="input" maxlength="200" placeholder="Např. vlastní laboratorní testovací karta"></label>
+        <label class="field"><span class="field-label">Popis referenčního tagu / testu</span><input v-model="referenceDescription" class="input" maxlength="100000" placeholder="Poznámka k laboratornímu testu"></label>
       </div>
     </section>
     <section class="panel">
@@ -109,9 +127,9 @@ onBeforeUnmount(stop)
     <section class="panel">
       <header class="panel-head"><strong class="panel-title">Lokální klasifikace ručně vložené odpovědi</strong></header>
       <div class="panel-body reader-analyzer__stack">
-        <label class="field"><span class="field-label">Text odpovědi čtečky</span><textarea v-model="responseText" class="input" rows="4" placeholder="Volitelně vložte ne-citlivé pozorování. Zůstane pouze v paměti této obrazovky."></textarea></label>
-        <button class="btn btn--outline" :disabled="!responseText.trim()" @click="classifyEvidence">Klasifikovat a redigovat lokálně</button>
-        <div v-if="responseClassification" class="notice"><strong>{{ outcomeLabels[responseClassification] }}</strong><pre class="reader-analyzer__evidence">{{ redactedEvidence }}</pre><small>UID, klíčové hodnoty a dlouhé hexadecimální sekvence jsou v souhrnu redigovány. Surový text se nikam neodesílá ani neukládá.</small></div>
+        <label class="field"><span class="field-label">Kompletní text odpovědi čtečky / Proxmarku</span><textarea v-model="responseText" class="input" rows="4" placeholder="Vlož celý výstup nativního klienta nebo protokolový záznam."></textarea></label>
+        <button class="btn btn--outline" :disabled="!responseText.trim()" @click="classifyEvidence">Klasifikovat bez úprav</button>
+        <div v-if="responseClassification" class="notice"><strong>{{ outcomeLabels[responseClassification] }}</strong><pre class="reader-analyzer__evidence">{{ responseText }}</pre><small>Výstup zůstává beze změny v této relaci a v exportu reportu.</small></div>
       </div>
     </section>
   </div>
