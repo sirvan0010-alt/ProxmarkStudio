@@ -82,7 +82,11 @@ function recordOutcome(attemptId: string, outcome: 'allowed' | 'denied' | 'incon
 
 async function safeShutdown() {
   errorMessage.value = ''
-  if (!wirelessConnected.value) {
+  if (connection.transport === 'usb' || connection.transport === 'spp') {
+    errorMessage.value = 'Aktivní spojení není bezdrátové. Bezpečné ukončení proveď na obrazovce daného připojení.'
+    return
+  }
+  if (!wirelessConnected.value && connection.transport !== 'ble' && connection.transport !== 'tcp') {
     shutdownPrompt.value = true
     return
   }
