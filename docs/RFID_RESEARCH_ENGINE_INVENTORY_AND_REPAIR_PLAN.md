@@ -224,7 +224,7 @@ The following work is now present on \`feature/wireless-workbench\`:
 
 The service and adapter tests have been added to \`scripts/command-center.test.mjs\`. They cover all six strategies, deterministic output, bounds, protocol-scoped equality, fixed-width analysis, score range, manufacturer/checksum uncertainty, evidence redaction, real-session adapter gating, read-only command allowlisting, stream redaction, and uncertain attempts after disconnect.
 
-**Test status update (20 December 2026):** the Command Center engine suite passed 77/77 tests on the implementation head used for this follow-up. The cross-platform build matrix was still running when this note was prepared; do not treat the whole branch as fully CI-green until every platform job completes. No physical Proxmark5/BWM hardware validation has been performed by CI.
+**Historical test status (20 December 2026):** the Command Center engine suite passed 77/77 tests on the implementation head used for that earlier follow-up. This was not the final Phase 1 CI result. The later Phase 1 run `50641207474` completed successfully across Android, iOS, Windows x86/x64, Linux, macOS x64/arm64 and Command Center engine tests. No physical Proxmark5/BWM hardware validation has been performed by CI.
 
 ### Remaining gaps
 
@@ -360,3 +360,26 @@ All recovery snapshots are exact local-only copies so that restoration is possib
 The macro editor also refuses to start a real macro containing a capture step when the work-order store failed to load; it does not run hardware commands first and fail only at the later evidence-write step.
 
 The newest changes require a fresh complete CI run. A CI failure on an earlier intermediate commit was traced to an incomplete test storage fixture and corrected; that earlier failure is not a passing result. No hardware validation is claimed.
+
+
+## 15. Execution engine hardening — Phase 2 (20 December 2026)
+
+The first Phase 2 review found several correctness gaps in the macro execution contract:
+
+- **Simulation policy parity:** dry-run previously skipped command classification entirely. It could therefore display an unapproved or non-allowlisted command as a harmless simulated step. The engine now runs the same `allowed` and `automationAllowed` checks before skipping transport execution. A simulated command is never sent to the device.
+- **Finite step budget:** `maxSteps` is now normalized to a finite integer and clamped to the engine's hard maximum. Fractional values cannot produce ambiguous step accounting; non-finite runtime input falls back to the hard maximum.
+- **Credential material in macro text:** validation now checks macro names/descriptions, step titles, condition values, variable names, operator questions, capture titles and output messages in addition to command strings and literal variable values. This closes persistence paths where a credential could previously be placed in a non-command field.
+- **Unsupported command timeout:** the schema previously accepted `timeoutMs`, but the runtime did not and cannot safely interrupt an in-flight native command. Validation now rejects this field with an explicit explanation. Do not implement a JavaScript `Promise.race()` timeout: it would stop waiting without stopping the native command or releasing its queue.
+- **Empty contains condition:** a whitespace-only `contains` value previously evaluated as always true. Validation now rejects it; `equals` may still intentionally compare an empty string.
+
+Regression tests have been added for simulation allowlist enforcement, no transport execution in simulation, finite step limits, sensitive content in all persisted free-text fields, unsupported command timeouts, and empty `contains` conditions.
+
+**Current validation:** Phase 2 changes are committed on `feature/wireless-workbench`; CI run `50643609318` is queued for commit `c045f875b16818c62dd36e8afa76597947402f82`. Do not mark Phase 2 complete until that run succeeds and the remaining engine review items below are resolved. No physical PM5/BWM test has been performed.
+
+### Remaining Phase 2 review items
+
+- Bound the amount of streamed output retained while waiting for a complete line, without ever emitting a truncated fragment that could contain a credential split across transport chunks.
+- Add explicit tests for abort during a delay, app-background waiting, command completion, and asynchronous capture persistence; preserve the rule that an in-flight native command is not replayed.
+- Review event-callback failure behavior so UI observers cannot accidentally leave a run in an ambiguous state.
+- Confirm that command execution and macro history persistence have a single clear terminal outcome when the history write fails.
+- Keep the Stop label and help text explicit: it stops between commands, not inside a running native command.
