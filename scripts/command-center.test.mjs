@@ -1402,8 +1402,12 @@ test('wireless ledger allows technical hex evidence and rejects duplicate labels
     technology: 'ISO14443-A',
     source: 'customer-issued',
     notes: 'UID: 04 A1 B2 C3; Key A: FF FF FF FF FF FF',
+    identifier: '04 A1 B2 C3',
+    rawData: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\nRAW: 01020304',
   })
   assert.match(technical.notes, /04 A1 B2 C3/)
+  assert.equal(technical.identifier, '04 A1 B2 C3')
+  assert.match(technical.rawData, /01020304/)
   const reader = addReader(ledger, 'Čtečka test', 'RFID 04 A1 B2 C3')
   addTestCredential(ledger, { label: 'TEST-CARD-03', technology: 'ISO14443-A', source: 'customer-issued' })
   const [attempt] = reserveNextCustomerBatch(ledger, reader.id)
