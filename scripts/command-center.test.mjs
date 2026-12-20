@@ -1032,3 +1032,14 @@ test('firmware commit matching requires a valid Proxmark version shape', () => {
   assert.equal(forged.firmwareReviewRequired, true)
   assert.equal(forged.requiresConfirmation, true)
 })
+
+
+test('real command catalogue does not classify the auto command as safe read-only', () => {
+  const catalogue = JSON.parse(fs.readFileSync(path.join(root, 'src/data/command-catalog-iceman-86a854f.json'), 'utf8'))
+  const entry = catalogue.entries.find((item) => item.command === 'auto')
+  assert.ok(entry)
+  assert.equal(entry.risk, 'restricted')
+  assert.equal(entry.riskReview, undefined)
+  assert.equal(isDangerousForAutomation('auto'), true)
+  assert.equal(isDangerousForAutomation('hf mf autopwn'), true)
+})
