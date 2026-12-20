@@ -1,0 +1,477 @@
+# RFID Research Engine — Phase 5 Architecture and Implementation Plan
+
+Status: **planned specification; not an implementation claim**  
+Target branch: `feature/wireless-workbench`  
+Related source inventory: [RFID Research Engine inventory and repair plan](./RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md)  
+Related port note: [RFID Research Engine port](./RFID_RESEARCH_ENGINE_PORT.md)
+
+## 1. Purpose and non-regression contract
+
+Phase 5 evolves the existing RFID Research Engine from a bounded synthetic research/analysis component into a protocol-aware, reproducible, transport-independent research subsystem. It must preserve the useful existing feature inventory and must not turn the analytical panel into a replacement for the engine.
+
+The following six strategy identifiers are part of the compatibility contract and must not be silently renamed, removed or reinterpreted:
+
+- `BitFlip`
+- `NibbleByteMutation`
+- `IncrementalDecremental`
+- `PatternBased`
+- `ChecksumBrute`
+- `ManufacturerPrefix`
+
+Their current implementation is a **synthetic simulator**. This plan does not authorize connecting generated guesses to live access-control readers. Protocol transformations and validation are intended for offline analysis, synthetic fixtures, owner-provided laboratory samples and explicitly authorized defensive engagements. The engine must not provide unattended credential guessing, key recovery, cloning, replay, bypass or automated attempts against third-party access systems.
+
+Any new behavior is additive and versioned. Existing TypeScript core behavior must not be rewritten for a hypothetical performance gain. First measure it, add regression fixtures, then optimize only the demonstrated bottleneck.
+
+## 2. Target architecture
+
+```
+ResearchEngine (transport-independent TypeScript core)
+├── Strategies
+│   ├── BitFlip
+│   ├── NibbleByteMutation
+│   ├── IncrementalDecremental
+│   ├── PatternBased
+│   ├── ChecksumBrute
+│   └── ManufacturerPrefix
+├── Analyzers
+│   ├── UidPatternAnalyzer
+│   ├── ChecksumAnalyzer (XOR/LRC + versioned CRC/BCC/parity validators)
+│   ├── ProtocolStructureAnalyzer
+│   ├── IdentifierFieldDecoder
+│   └── EntropyMetrics
+├── Profiles
+│   ├── ProtocolProfileRegistry
+│   ├── ProfileDescriptor (including unknown)
+│   └── DeviceCapabilities
+├── Scoring
+│   ├── CandidateScorer (deterministic baseScore + breakdown)
+│   └── SessionWeightPolicy (separate adaptive policy)
+├── Evidence
+│   ├── EvidenceLog (redacted, provenance-aware)
+│   ├── CorrelationSnapshot (time/RF/device observations)
+│   └── RunManifest / ManifestCodec
+└── adapters
+    ├── Proxmark transport adapter (separate package/service boundary)
+    ├── future CLI adapter
+    └── future C#/.NET or Python bridge
+             |
+       read-only projections
+       SummaryDto + paged events
+             |
+       Android / desktop / CLI presentation
+```
+
+The engine owns its complete run state, strategy metadata, deterministic scoring, profile references and audit history. UI panels are projections only. UI components must not implement protocol logic or mutate engine-owned state through presentation DTOs.
+
+### 2.1 Responsibilities and boundaries
+
+- **ResearchEngine:** orchestration of offline analysis, deterministic fixture processing, strategy provenance, limits and run lifecycle.
+- **ProtocolProfileRegistry:** versioned descriptors and references to validators; it does not infer a confirmed protocol from a weak prefix or one matching checksum.
+- **Analyzers:** pure, bounded functions. They do not open transports, issue Proxmark commands or persist raw credentials.
+- **CandidateScorer:** computes reproducible base metrics only.
+- **SessionWeightPolicy:** optionally computes a separate session-specific ordering adjustment and records every change and reason. It never overwrites base scores.
+- **EvidenceLog:** stores redacted metadata, validation results, provenance and uncertainty. Raw credential material is not copied into ordinary persistent history.
+- **Transport adapter:** owns framing, flow control, buffering, disconnect handling and device capability observations. It does not own research strategy, scoring or retry policy.
+- **UI/CLI:** consumes DTOs and paged events. It may request an explicitly permitted operation but cannot bypass service/adapter policy.
+
+## 3. P0 — Stable contracts, reproducibility and safe import/export
+
+P0 is the compatibility foundation. It must be delivered before P1 protocol expansion so that P1 can add validators without breaking stored runs.
+
+### 3.1 Minimal protocol profile contract in P0
+
+Every manifest contains at least one profile descriptor. If no profile can be established, it contains the explicit `unknown` profile. Do not omit profiles or invent a default protocol.
+
+Conceptual TypeScript contract:
+
+```ts
+type TransportKind = 'usb' | 'ble' | 'wifi' | 'tcp' | 'unknown';
+type RfBand = 'LF' | 'HF' | 'UNKNOWN';
+type ConfidenceLevel = 'confirmed' | 'heuristic' | 'unknown';
+
+interface ProfileDescriptor {
+  profileId: string;                 // stable ID; P0 includes "unknown"
+  version: string;                   // profile semantic version
+  band: RfBand;
+  technology: string;                // e.g. ISO14443A, EM410x or unknown
+  expectedByteLengths: number[];
+  bitOrder: 'msb' | 'lsb' | 'unknown';
+  byteOrder: 'big' | 'little' | 'mixed' | 'unknown';
+  confidence: ConfidenceLevel;
+  validationRules: string[];          // declarative, versioned rule IDs
+}
+
+interface CapabilityAvailability<T = boolean> {
+  supported: boolean;
+  value: T | null;
+  unavailableReason?:
+    | 'not_supported_by_hardware'
+    | 'not_supported_by_transport'
+    | 'firmware_too_old'
+    | 'not_measured';
+}
+
+interface DeviceCapabilities {
+  device: string;
+  firmware: string | null;
+  transport: TransportKind;
+  supportsRssi: CapabilityAvailability<boolean>;
+  supportsSnr: CapabilityAvailability<boolean>;
+  supportsFrameDelay: CapabilityAvailability<boolean>;
+  supportedProfiles?: string[];
+}
+```
+
+For an unavailable measurement, retain `value: null` and an explicit reason where known. Do not synthesize RSSI, SNR, frame delay or antenna state. A capability is not considered supported merely because a generic device family might support it; it must be confirmed for the connected hardware, firmware and transport combination.
+
+### 3.2 Run manifest
+
+The P0 manifest is versioned and captures enough context to reproduce or explain a run:
+
+- `schemaVersion`, `runId`, `createdAtIso`, `seed`, `engineVersion`;
+- exact `strategyVersions` for all six preserved strategies;
+- data `classification`: `synthetic`, `lab_authorized` or `sensitive_material`;
+- manifest `trustLevel`: `synthetic`, `lab_authorized` or `unverified`;
+- `containsSensitiveMaterial`;
+- explicit `limits` (candidate cap, duration cap and deduplication mode);
+- input snapshot SHA-256, sample count and encoding;
+- profile descriptors and device capabilities;
+- candidate and validation summaries appropriate to the classification;
+- optional telemetry snapshots;
+- integrity metadata and reproducibility scope.
+
+A manifest must never claim `synthetic` merely because its values look synthetic. Classification comes from the trusted run origin and explicit operator/context declaration. An imported manifest defaults to `unverified` unless its integrity and provenance can be established.
+
+### 3.3 Deterministic scoring contract
+
+`CandidateScorer` returns:
+
+- `baseScore`: deterministic for the same engine version, profile version, input snapshot and configuration;
+- `breakdown[]`: metric ID, raw value, fixed base weight, contribution and human-readable explanation.
+
+The base score must not depend on session hit-rate, adaptive policy, UI ordering or a random value.
+
+`SessionWeightPolicy` is separate and may return an adjusted ranking value. Every adjustment records:
+
+- policy version;
+- affected metric/strategy;
+- `weightDelta`;
+- reason such as `hit-rate` or `manual-override`;
+- timestamp and session/run reference.
+
+Adaptive policy is disabled by default for golden reproducibility tests. It cannot change `baseScore`, erase a breakdown item or silently rewrite prior results.
+
+### 3.4 Canonicalization and exact deduplication
+
+Introduce a versioned `CanonicalKey` before deduplication. It must include the identity context needed to avoid false equivalence:
+
+- protocol/profile ID and profile version;
+- technology/band where known;
+- declared bit length;
+- explicit bit order and byte order;
+- canonical bytes under that profile's documented representation.
+
+Hex case and harmless display separators may be normalized. Trimming is allowed only for textual framing whitespace, not for meaningful bits or bytes. Endian conversion is **not** a global normalization rule: two byte sequences must not be merged merely because one is a reversal of the other. Endian interpretation is profile-specific and must remain visible in provenance.
+
+An exact hash set/map is the source of truth. A Bloom filter may be an optional pre-filter for large sets, but a Bloom-positive result must be checked against the exact set. A Bloom filter must never independently discard a candidate because false positives are possible. Cross-strategy duplicate accounting must retain the contributing strategy IDs for audit.
+
+### 3.5 Manifest import/export security
+
+The import/export codec must:
+
+- validate schema version, required fields, types, bounds, profile references and strategy identifiers;
+- reject unsupported schema versions rather than partially loading them;
+- canonicalize JSON deterministically before calculating integrity hashes;
+- calculate `manifestSha256` over the canonical manifest with the hash field itself excluded;
+- compare the hash on import and mark a mismatch `unverified` with `INTEGRITY_MISMATCH`;
+- preserve unknown profile descriptors as unknown/unverified instead of coercing them to a known profile;
+- support redacted export and preserve `containsSensitiveMaterial` even after redaction;
+- keep raw sensitive material out of ordinary logs, UI summaries, cloud-AI prompts and non-encrypted exports;
+- validate imported counts and payload sizes before allocating large arrays.
+
+Import result contract includes `canExecuteHardwareActions: false` as a constant. Import is a data operation only. It never populates a hardware command queue, starts emulation, writes to a tag, or replays a previous operation. Any separately supported hardware workflow requires a new, explicit, scoped operator action and its own policy checks; an imported manifest alone can never authorize it.
+
+Recommended issue codes include `UNSUPPORTED_SCHEMA`, `SCHEMA_INVALID`, `INTEGRITY_MISMATCH`, `SENSITIVE_MATERIAL_FLAGGED` and `UNKNOWN_PROFILE`.
+
+### 3.6 Golden dataset starts in P0
+
+Freeze a small, reviewed golden dataset before adding P1 validators. It must contain only generated synthetic vectors and documented test vectors that contain no real credentials. Include positive and negative cases, malformed inputs, unknown profiles, deduplication overlap, deterministic seeds, import tampering and redaction.
+
+Required initial fixtures:
+
+- cross-strategy duplicate overlap;
+- Bloom-filter false-positive simulation proving exact-set verification;
+- same seed + same versions produces identical canonical output;
+- unknown profile remains unknown/unverified;
+- malformed and negative XOR/LRC baseline cases;
+- manifest tampering, hash mismatch and redacted export;
+- all six legacy strategy identifiers remain present.
+
+The golden dataset is immutable by default. A fixture change requires a documented reason, reviewer approval and explicit fixture/version update; do not casually regenerate expected scores to make a failing test pass.
+
+## 4. P1 — Protocol-aware analysis and evidence
+
+P1 adds protocol intelligence as independently versioned analyzers and profile rules. It does not change the P0 manifest's required fields; new fields are optional or introduced through a documented schema-version migration.
+
+### 4.1 Checksum, parity and encoding validators
+
+Extend the existing `ChecksumAnalyzer` without implying that a generic checksum match proves protocol identity or authentication.
+
+Planned validation families:
+
+- CRC-8 and CRC-16 variants, with explicit polynomial, reflected input/output, initial value, final XOR, coverage range and byte order;
+- protocol-specific BCC;
+- parity validation, including the distinction between bit-level and byte-level parity;
+- existing XOR and LRC checks, clearly labelled as heuristic unless tied to a documented profile;
+- BCD and Luhn validation only where the selected profile actually defines those encodings.
+
+Every validator must be a pure offline function with a stable rule ID/version, a documented parameter set and positive **and negative** test vectors. A result is `valid`, `invalid` or `unverified`; unsupported parameters or unknown framing are not silently treated as valid.
+
+CRC is an error-detection mechanism, not cryptographic authentication. A passing CRC/BCC/parity check must never be described as proof that a card is genuine, authorized or accepted by a reader.
+
+### 4.2 Bit order, byte order and structural interpretation
+
+Add explicit analysis support for:
+
+- MSB-first and LSB-first interpretation;
+- big-endian, little-endian and documented mixed-field byte order;
+- word/byte swaps only when a profile defines the operation;
+- bit rotation and bounded bit-shift views for comparing synthetic or authorized offline samples;
+- fixed-width parsing with explicit bit length, padding and truncation rules.
+
+These are alternative interpretations for analysis and test-vector validation, not a universal normalization step. The original observation and the selected interpretation must both remain traceable. Never silently rewrite a supplied sample into a different representation.
+
+### 4.3 Structured identifier fields
+
+Add a declarative `IdentifierFieldDecoder` driven by a versioned profile. It may describe documented fields such as:
+
+- Facility/Site Code;
+- Card Number;
+- format/version bits;
+- parity positions;
+- reserved or manufacturer-defined fields.
+
+The decoder must report field offsets, widths, bit order, decoded value type, source rule and confidence. It must not infer a Facility/Site Code or Card Number from arbitrary bytes without a known format. Unknown, overlapping or out-of-range fields return an explicit validation issue.
+
+This capability is for interpreting known documented formats and owner-provided laboratory samples. It must not become a generator of guessed facility codes or card numbers for live reader probing.
+
+### 4.4 HF protocol profile validation
+
+Introduce versioned, technology-specific validators for ATQA, SAK and ATS where supported by authoritative standards/vendor documentation.
+
+- ATQA checks must be tied to the relevant technology/profile and account for documented interpretation and bit-order details.
+- SAK checks must use a versioned compatibility table; a generic bit mask alone is not sufficient to assert a card family.
+- ATS parsing must validate framing, length and the fields actually defined by the selected ISO14443-4 profile.
+- Compatibility checks must distinguish `confirmed`, `heuristic` and `unknown`.
+- Missing, truncated or unsupported fields remain `unverified`; do not manufacture a complete ATS or infer support from a partial response.
+
+No profile should claim that a combination is impossible unless the rule is supported by a cited primary specification or a reproducible authoritative test vector.
+
+### 4.5 ProtocolProfileRegistry
+
+The registry must:
+
+- provide stable profile IDs and semantic versions;
+- always include `unknown`;
+- register immutable profile descriptors and versioned rule IDs;
+- resolve only with sufficient evidence; ambiguous matches remain unknown/heuristic;
+- expose profile source, revision/date, applicable technology, expected lengths, bit/byte order, validation rules and known limitations;
+- support old descriptors during manifest import;
+- never silently change the meaning of an existing profile version.
+
+A profile update that changes interpretation requires a new version and regression fixtures.
+
+### 4.6 Entropy and sample-quality metrics
+
+Create a separate `EntropyMetrics` analyzer. Do not overload Shannon entropy as a single quality score.
+
+Metrics include:
+
+- Shannon entropy with clearly stated sample space and sample count;
+- per-position entropy across a dataset;
+- Hamming distance/distribution between samples;
+- zero-bit and one-bit counts;
+- frequency of `0x00` and `0xFF` bytes;
+- constant-bit/constant-byte masks;
+- duplicate rate and sample-size warnings.
+
+Every metric reports its input population and limitations. Short identifiers and small datasets can produce misleading entropy estimates; report confidence/sample-size warnings. Metrics are descriptive only and must not be interpreted as cryptographic strength or a prediction of access validity.
+
+### 4.7 RF/time correlation and evidence provenance
+
+Extend evidence with optional `CorrelationSnapshot` records:
+
+- timestamp;
+- frame delay/response latency;
+- RSSI and SNR when actually available;
+- NACK and timeout counters/ratios;
+- connection state;
+- antenna state when exposed by the device;
+- device identity, firmware, client version and transport;
+- source and availability reason for every optional measurement.
+
+Unsupported or unmeasured values are `null`, accompanied by an explicit reason such as `not_supported_by_hardware`, `not_supported_by_transport`, `firmware_too_old` or `not_measured`. Never use zero as a substitute for missing telemetry.
+
+The engine must distinguish device-observed values, operator-supplied values, synthetic fixture values and inferred values. A measurement without provenance is not promoted to confirmed evidence. The adapter may report raw device status codes such as `TIMEOUT`, `NACK` or `HF_FIELD_OFF`; interpretation and session statistics belong to the analysis/control layer, not the byte transport queue.
+
+## 5. P2 — Performance and transport resilience
+
+P2 follows measured correctness, not speculation. It must not change semantics established by P0/P1.
+
+### 5.1 Bounded streaming and two-stage analysis
+
+- Prefer bounded iterators/generators and byte-oriented representations internally; avoid materializing large intermediate arrays of formatted hex strings.
+- Apply candidate/time/sample limits before expensive work.
+- Run cheap shape/profile/length checks first; run expensive analysis only on the bounded subset selected by an explicit policy.
+- Keep output caps, cancellation and memory limits observable in run metadata.
+- Benchmark before introducing `Span<byte>`, native code or a C#/Python rewrite. TypeScript remains the current source of truth until a measured bottleneck justifies a separately reviewed bridge or port.
+- A future C#/.NET or Python consumer uses the versioned manifest/DTO contract; it must not fork protocol semantics independently.
+
+### 5.2 Queue prioritization
+
+A future priority queue may order offline analysis work using profile validation and deterministic evidence. Adaptive strategy weights remain in `SessionWeightPolicy` and are logged separately.
+
+No priority policy may turn the engine into a live credential-guessing queue. The labels `hit-rate` or `success` must not be used to adapt guesses against real access credentials. For permitted laboratory workflows, session outcomes are operator-reviewed evidence and are not an authorization oracle.
+
+### 5.3 Proxmark transport adapter and backpressure
+
+The transport adapter is a separate boundary. A bounded ring buffer/queue handles:
+
+- framing and chunk reassembly;
+- bounded buffering and backpressure;
+- flow-control and producer/consumer pacing;
+- partial-frame detection;
+- disconnect/reconnect state;
+- transport diagnostics and raw transport metadata.
+
+The ring buffer does **not** decide retries, candidate ranking, protocol validity or whether a hardware operation should be repeated. PM5 return states such as `TIMEOUT`, `NACK` and `HF_FIELD_OFF` are delivered as typed observations to the analysis/control layer.
+
+An in-flight operation whose completion is unknown becomes `uncertain`. It is never automatically replayed after timeout, disconnect or reconnect. Retry policy, if a particular read-only diagnostic operation is ever eligible, must be explicit, command-specific, bounded and reviewed outside the transport queue. No generic retry is permitted.
+
+### 5.4 Audit log versus UI metrics
+
+- Keep the durable, redacted audit/evidence stream separate from UI refresh events.
+- Use append-only JSONL or SQLite as a future local persistence option, selected only after storage and migration requirements are reviewed.
+- UI metrics are throttled/coalesced and may be dropped under load; audit records may not be silently dropped.
+- Raw RF or transport bytes must not be persisted by default. Any exceptional capture requires explicit scope, data classification, retention and redaction rules.
+- Storage failure must be visible and fail closed; it must not silently replace an evidence log with an empty one.
+
+## 6. Read-only projections and export/import portability
+
+The UI consumes a stable summary and paged event API:
+
+- `SummaryDto`: counts, profile labels, validation status distribution, quality warnings, capability availability, run state and redaction status;
+- paged event query: stable cursor, bounded page size, event type/time filters and redacted event payloads;
+- no UI-owned copy of mutable engine state;
+- no requirement that the engine run inside the Android view lifecycle.
+
+Full run export includes the versioned manifest, profile descriptors, engine/strategy versions, seed, limits, input snapshot hash, deterministic scoring breakdown, validation results, evidence metadata and reproducibility scope. Sensitive raw material is excluded or separately protected by an explicit future secure-storage design. Export/import must preserve provenance and uncertainty.
+
+A CLI, desktop client or C#/Python pipeline must be able to consume the same versioned artifacts without depending on Vue, Pinia or Android UI types.
+
+## 7. Golden tests and CI acceptance criteria
+
+The golden suite is the compatibility gate for all refactors, including an analytical-panel redesign.
+
+Required test groups:
+
+1. All six legacy strategy IDs and versions remain represented.
+2. Same seed + same engine/profile/strategy versions + same inputs/configuration produces the same canonical output, base scores, breakdown and manifest hash.
+3. Exact deduplication works across strategies and display formats without cross-profile/endian false merges.
+4. Bloom false positives never discard a candidate because exact-set lookup remains authoritative.
+5. Unknown profile and unsupported capability stay unknown/unverified; optional telemetry remains null with a reason.
+6. CRC8/CRC16 variants cover reflected/non-reflected forms, init/xorout, coverage boundaries and invalid vectors.
+7. BCC and parity tests include valid and invalid vectors for each supported profile.
+8. BCD/Luhn and structured field decoders reject malformed, truncated and out-of-range data.
+9. ATQA/SAK/ATS profile validators include confirmed, heuristic, unknown and negative cases.
+10. Entropy/Hamming/zero/one/constant-mask metrics use hand-calculated small fixtures and sample-size warnings.
+11. Adaptive weight changes never alter `baseScore` or its breakdown and always record `weightDelta` plus reason.
+12. Manifest schema/version/hash/tamper/redaction/import tests; imported manifests always have `canExecuteHardwareActions === false`.
+13. Transport tests cover chunk boundaries, backpressure, queue limits, disconnect, uncertain completion and no automatic replay.
+14. Audit persistence failures are visible; UI throttling cannot drop durable evidence.
+15. SummaryDto/UI refactors do not change engine outputs or golden manifest hashes.
+
+Canonicalization or profile rule changes require a version bump and an explicit golden fixture review. Do not update golden expected values automatically as part of ordinary CI.
+
+## 8. Suggested repository layout
+
+This is a target layout, not a claim that these files already exist:
+
+```
+src/services/research/
+  contracts/
+    research-p0.ts
+    run-manifest.ts
+    profile-descriptor.ts
+  profiles/
+    protocolProfileRegistry.ts
+    unknownProfile.ts
+  analyzers/
+    checksumAnalyzer.ts
+    protocolStructureAnalyzer.ts
+    identifierFieldDecoder.ts
+    entropyMetrics.ts
+  scoring/
+    candidateScorer.ts
+    sessionWeightPolicy.ts
+  evidence/
+    evidenceLog.ts
+    correlationSnapshot.ts
+    manifestCodec.ts
+  transport/
+    researchTransportAdapter.ts
+    boundedFrameBuffer.ts
+
+schemas/
+  run-manifest-p0.schema.json
+
+tests/golden/
+  README.md
+  fixtures/
+  runner/
+```
+
+Do not create duplicate implementations if an equivalent, reviewed module already exists. Before implementation, map each contract to current source files and identify reuse, migration and ownership.
+
+## 9. Phased delivery and gates
+
+| Phase | Deliverable | Exit gate |
+|---|---|---|
+| P0.1 | Freeze synthetic golden fixtures and inventory current contracts | Fixtures reviewed; baseline CI captured |
+| P0.2 | Add minimal `ProfileDescriptor` including `unknown`, `DeviceCapabilities`, versioned manifest | Old data behavior and schema tests pass |
+| P0.3 | Exact `CanonicalKey`, exact-set dedup, deterministic seed/version capture | Cross-strategy and false-positive tests pass |
+| P0.4 | Deterministic `baseScore`/breakdown and separate `SessionWeightPolicy` | Golden scores stable; policy tests isolated |
+| P0.5 | Safe manifest codec, canonical hash, trust/classification/redaction, import guard | Tamper tests pass; hardware actions impossible on import |
+| P1.1 | CRC/BCC/parity and encoding validators | Primary-source-backed positive/negative vectors |
+| P1.2 | Bit/byte interpretation and structured profile decoders | Profile-specific tests and unknown fallbacks |
+| P1.3 | ATQA/SAK/ATS validation profiles | Standards-backed tests; no unsupported inference |
+| P1.4 | Entropy/Hamming/sample-quality metrics | Hand-calculated fixtures and caveat tests |
+| P1.5 | RF/time correlation and provenance | Null/reason handling; no fabricated telemetry |
+| P2.1 | Bounded streaming, iterator path and benchmarks | Measured improvement with unchanged golden results |
+| P2.2 | Transport ring buffer/backpressure and typed status observations | Disconnect/uncertain/no-replay tests |
+| P2.3 | JSONL/SQLite audit option and read-only SummaryDto/paging | Storage-failure and UI-projection tests |
+| P2.4 | CLI/C#/Python contract consumer | Cross-client manifest compatibility tests |
+
+A phase is complete only when implementation, automated tests, documentation and required review gates are complete. A passing unit test is not a physical Proxmark5/BWM test. Hardware testing remains separate and uses only explicitly authorized lab media and reviewed read-only operations.
+
+## 10. Explicit decisions from independent review
+
+The following corrections are accepted into this plan:
+
+1. **P0 depends on a minimal P0 profile contract.** `ProfileDescriptor` and `DeviceCapabilities` exist in the first manifest version, including an explicit `unknown` profile. P1 adds rule detail without silently breaking P0.
+2. **Deterministic and adaptive scores are separate.** `CandidateScorer` owns `baseScore` and `breakdown[]`; `SessionWeightPolicy` owns logged `weightDelta` and reason.
+3. **Import is never execution authorization.** Imported manifests are validated data only; `canExecuteHardwareActions` is always false.
+4. **Canonicalization is protocol-scoped.** No global endian reversal or trimming that could merge distinct identifiers.
+5. **Exact dedup is authoritative.** Bloom filters are optional pre-filters only; exact set/map remains the source of truth.
+6. **Unavailable telemetry is null with a reason.** Missing measurements are never replaced with fabricated zeros or estimates.
+7. **Transport does not own retry policy.** Ring buffers handle framing/flow-control/disconnects; command result semantics and any reviewed retry decision belong to a higher control layer.
+8. **No speculative rewrite.** The TypeScript core remains the source of truth until profiling proves a bottleneck and a separate migration is justified.
+
+## 11. Implementation status
+
+At the time this specification is added:
+
+- This document is a design/implementation plan, not an implementation.
+- Existing six-strategy simulator and existing offline analysis must be preserved.
+- The P0 contracts, profile registry, manifest codec, protocol validators, metrics, transport backpressure and golden suite must each be checked against the actual branch before coding.
+- CI status and physical PM5/BWM validation are separate gates; this document does not claim either has passed.
