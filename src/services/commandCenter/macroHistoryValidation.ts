@@ -58,9 +58,9 @@ function isRunEvent(value: unknown): boolean {
     isText(value.stepId, 100, false) &&
     typeof value.stepType === 'string' && STEP_TYPES.has(value.stepType) &&
     typeof value.state === 'string' && EVENT_STATES.has(value.state) &&
-    isText(value.title, 120, false) &&
+    isText(value.title, 512, false) &&
     isTimestamp(value.timestamp) &&
-    (value.detail === undefined || isText(value.detail, 10_000)) &&
+    (value.detail === undefined || isText(value.detail, Number.MAX_SAFE_INTEGER)) &&
     (value.output === undefined || isText(value.output, Number.MAX_SAFE_INTEGER)) &&
     (value.durationMs === undefined || (typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) && value.durationMs >= 0))
 }
@@ -68,7 +68,7 @@ function isRunEvent(value: unknown): boolean {
 export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry {
   if (!isRecord(value) ||
       !isText(value.macroId, 100, false) ||
-      !isText(value.macroName, 100, false) ||
+      !isText(value.macroName, 512, false) ||
       !isText(value.clientVersion, 200) ||
       !isTimestamp(value.startedAt) ||
       !isRecord(value.result)) return false
@@ -78,5 +78,5 @@ export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry 
     isRunContext(result.context) &&
     Array.isArray(result.events) &&
     result.events.every(isRunEvent) &&
-    (result.error === undefined || isText(result.error, 10_000))
+    (result.error === undefined || isText(result.error, Number.MAX_SAFE_INTEGER))
 }
