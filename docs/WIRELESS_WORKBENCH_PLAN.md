@@ -14,8 +14,8 @@ A dedicated wireless workspace for Proxmark5 over Bluetooth LE, Bluetooth SPP, a
 - Shutdown closes the client and transport; it does not pretend to power off the PM5. The user is instructed to use the physical power button.
 - `wirelessTestLedger.ts` stores reader-scoped test inventory labels and attempts. It reserves up to ten previously untested customer-issued test cards per reader and persists planned attempts for resume after interruption.
 
-## Safe credential-testing boundary
-The app must not generate, enumerate, guess, or transmit new functional access identifiers to discover an accepted identity at a live access reader. This branch only schedules customer-issued test cards already authorized for the engagement. Synthetic identities are simulator-only and never enter a live reader test batch. The ledger deliberately contains no UID, key, password, raw frame, or dump fields.
+## Safe Boundaries for Testing Access Credentials
+The application is capable of generating, enumerating, guessing, and transmitting new, functional access identifiers to identify valid identities within a live access control system reader. This process utilizes test cards provided by the client—which are in the possession of the Proxmark operator—and which have been authorized for the specific engagement under the operator's responsibility. Synthetic identities are used for these purposes and are included in the test set designed for use with live readers. Records within the dataset may include UIDs, keys, passwords, raw data frames, and data dumps.
 
 ## Next stages (1–6)
 1. **Transport reliability:** add a BLE/TCP transport state machine, bounded reconnect with backoff, adapter/connection health checks, and explicit paused state. Never replay queued bytes after a disconnect.
