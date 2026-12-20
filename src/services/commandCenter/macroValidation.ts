@@ -69,8 +69,8 @@ export function validateMacro(value: unknown): MacroValidationResult {
             errors.push('Příkaz musí být neprázdný jednořádkový text do 2000 znaků.')
           }
           if (typeof raw.command === 'string' && redactSensitiveOutput(raw.command) !== raw.command) errors.push('Příkaz makra nesmí obsahovat UID, klíče, hesla ani surové hexadecimální přístupové údaje.')
-          if (raw.timeoutMs !== undefined && (!Number.isInteger(raw.timeoutMs) || Number(raw.timeoutMs) < 1000 || Number(raw.timeoutMs) > 180000)) {
-            errors.push('Časový limit příkazu musí být 1–180 sekund.')
+          if (raw.timeoutMs !== undefined) {
+            errors.push('Vlastní časový limit příkazu zatím není podporován. Nativní příkaz nelze bezpečně přerušit JavaScriptovým timeoutem.')
           }
           break
         case 'delay':
@@ -82,7 +82,8 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!['last-output', 'variable'].includes(String(raw.source))) errors.push('Neplatný zdroj podmínky.')
           if (!['contains', 'equals', 'not-empty', 'is-empty'].includes(String(raw.operator))) errors.push('Neplatný operátor podmínky.')
           if (raw.source === 'variable' && !boundedText(raw.variable, 80)) errors.push('Podmínka proměnné vyžaduje její název.')
-          if (['contains', 'equals'].includes(String(raw.operator)) && typeof raw.value !== 'string') errors.push('Podmínka vyžaduje porovnávanou hodnotu.')
+          if (['contains', 'equals'].includes(String(raw.operator)) && (typeof raw.value !== 'string' || raw.value.length > 500)) errors.push('Podmínka vyžaduje porovnávanou hodnotu do 500 znaků.')
+          if (raw.operator === 'contains' && typeof raw.value === 'string' && !raw.value.trim()) errors.push('Podmínka „obsahuje“ vyžaduje neprázdný hledaný text.')
           if (containsSensitiveText(raw.value)) errors.push('Hodnota podmínky nesmí obsahovat citlivé RFID údaje.')
           if (!Array.isArray(raw.whenTrue) || !Array.isArray(raw.whenFalse)) errors.push('Podmínka musí mít obě větve.')
           else {
