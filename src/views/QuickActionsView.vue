@@ -44,7 +44,7 @@ const colorOptions: { value: QuickActionColor; label: string }[] = [
   { value: 'red', label: 'Červená' }, { value: 'cyan', label: 'Tyrkysová' }, { value: 'gray', label: 'Šedá' },
 ]
 const blank = (): Omit<QuickAction, 'id'> => ({
-  name: '', command: '', actionType: 'command', macroId: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: true,
+  name: '', command: '', actionType: 'command', macroId: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: false,
 })
 
 const editorOpen = ref(false)
@@ -357,10 +357,6 @@ function iconFor(icon: QuickActionIcon) {
               <button v-for="item in colorOptions" :key="item.value" type="button" class="quick-editor__color" :class="[`quick-editor__color--${item.value}`, { 'quick-editor__color--selected': draft.color === item.value }]" :aria-label="item.label" :aria-pressed="draft.color === item.value" @click="draft.color = item.value" />
             </div>
           </label>
-          <label class="quick-editor__confirm">
-            <input v-model="draft.confirm" type="checkbox">
-            <span><strong>{{ settings.t('qa.askBefore') }}</strong><small>{{ settings.t('qa.askBeforeHint') }}</small></span>
-          </label>
         </form>
         <footer class="modal__foot">
           <button class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
@@ -412,10 +408,6 @@ function iconFor(icon: QuickActionIcon) {
 .quick-editor__color--red { background: #e06c75; }
 .quick-editor__color--cyan { background: #55b9c7; }
 .quick-editor__color--gray { background: #89919d; }
-.quick-editor__confirm { display: flex; align-items: flex-start; gap: 10px; color: var(--text-soft); font-size: 12px; }
-.quick-editor__confirm input { margin-top: 3px; accent-color: var(--accent); }
-.quick-editor__confirm span { display: flex; flex-direction: column; gap: 3px; }
-.quick-editor__confirm small { color: var(--muted); line-height: 1.45; }
 @media (max-width: 860px) {
   .quick-actions { padding: 20px 16px calc(var(--tabbar-height) + 30px); }
   .quick-actions__head { width: 100%; }
