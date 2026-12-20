@@ -211,6 +211,27 @@ function assertParityKind(parity: ParityKind): void {
   if (parity !== 'even' && parity !== 'odd') throw new Error('Parity kind must be even or odd.')
 }
 
+/** Counts asserted bits in an explicit bit sequence. */
+export function countBits(bits: readonly number[]): number {
+  if (!Array.isArray(bits)) throw new Error('Bit input must be an array.')
+  return bits.reduce((count, bit, index) => {
+    if (bit !== 0 && bit !== 1) throw new Error(`bits[${index}] must be 0 or 1.`)
+    return count + bit
+  }, 0)
+}
+
+/** Computes a parity bit for an arbitrary-length bit sequence. */
+export function computeParityBit(bits: readonly number[], parity: ParityKind): 0 | 1 {
+  assertParityKind(parity)
+  const isOdd = (countBits(bits) & 1) === 1
+  return (parity === 'even' ? isOdd : !isOdd) ? 1 : 0
+}
+
+/** ISO14443-A uses odd parity for each transmitted data byte. */
+export function computeIso14443AParityBit(value: number): 0 | 1 {
+  return computeByteParityBit(value, 'odd')
+}
+
 export function countByteBits(value: number): number {
   assertByte(value, 'value')
   let current = value
