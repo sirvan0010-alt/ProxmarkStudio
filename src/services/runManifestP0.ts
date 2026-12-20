@@ -155,6 +155,8 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   const issue = (message: string, path?: string, code: ManifestIssue['code'] = 'SCHEMA_INVALID') =>
     issues.push({ code, message, ...(path ? { path } : {}) })
   if (!isRecord(value)) return [{ code: 'SCHEMA_INVALID', message: 'Manifest root must be an object.' }]
+  const allowedRoot = new Set(['schemaVersion', 'runId', 'createdAtIso', 'seed', 'engineVersion', 'strategyVersions', 'classification', 'trustLevel', 'containsSensitiveMaterial', 'limits', 'inputSnapshot', 'profiles', 'deviceCapabilities', 'candidates', 'validationResults', 'telemetry', 'integrity'])
+  for (const key of Object.keys(value)) if (!allowedRoot.has(key)) issue('Unexpected top-level property.', key)
 
   if (value.schemaVersion !== RUN_MANIFEST_P0_SCHEMA_VERSION) issue('Unsupported manifest schema version.', 'schemaVersion', 'UNSUPPORTED_SCHEMA')
   if (typeof value.runId !== 'string' || !value.runId.trim() || value.runId.length > 160) issue('runId must be a non-empty string up to 160 characters.', 'runId')
@@ -164,6 +166,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   if (!['synthetic', 'lab_authorized', 'sensitive_material'].includes(String(value.classification))) issue('Unknown data classification.', 'classification')
   if (!['synthetic', 'lab_authorized', 'unverified'].includes(String(value.trustLevel))) issue('Unknown trust level.', 'trustLevel')
   if (typeof value.containsSensitiveMaterial !== 'boolean') issue('containsSensitiveMaterial must be boolean.', 'containsSensitiveMaterial')
+  if (value.classification === 'sensitive_material' && value.containsSensitiveMaterial !== true) issue('sensitive_material classification must set containsSensitiveMaterial=true.', 'containsSensitiveMaterial')
 
   const strategies = value.strategyVersions
   if (!isRecord(strategies)) issue('strategyVersions must be an object.', 'strategyVersions')
@@ -202,13 +205,15 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
           !['msb', 'lsb', 'unknown'].includes(String(profile.bitOrder)) ||
           !['big', 'little', 'mixed', 'unknown'].includes(String(profile.byteOrder)) ||
           !['confirmed', 'heuristic', 'unknown'].includes(String(profile.confidence)) ||
-          !Array.isArray(profile.validationRules) || profile.validationRules.some((rule) => typeof rule !== 'string' || !rule.trim())) {
+          !Array.isArray(profile.validationRules) || profile.validationRules.length > 256 || profile.validationRules.some((rule) => typeof rule !== 'string' || !rule.trim() || rule.length > 128) ||
+          profile.expectedByteLengths.length > 64 || new Set(profile.expectedByteLengths).size !== profile.expectedByteLengths.length) {
         issue('Profile descriptor is invalid.', `profiles[${index}]`)
         continue
       }
       if (profileIds.has(profile.profileId)) issue('Duplicate profileId.', `profiles[${index}].profileId`)
       profileIds.add(profile.profileId)
       if (profile.expectedByteLengths.some((length) => !Number.isInteger(length) || length < 0 || length > 4096)) issue('Invalid expected byte length.', `profiles[${index}].expectedByteLengths`)
+      if (profile.profileId === 'unknown' && (profile.band !== 'UNKNOWN' || profile.confidence !== 'unknown' || profile.bitOrder !== 'unknown' || profile.byteOrder !== 'unknown')) issue('The unknown profile must retain unknown band, confidence and bit/byte order.', `profiles[${index}]`, 'UNKNOWN_PROFILE')
     }
     if (!profileIds.has('unknown')) issue('An explicit unknown profile is mandatory.', 'profiles', 'UNKNOWN_PROFILE')
   }
@@ -229,15 +234,17 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
         issue('Capability availability is invalid.', `deviceCapabilities.${key}`)
       }
     }
+    if (capabilities.supportedProfiles !== undefined && (!Array.isArray(capabilities.supportedProfiles) || capabilities.supportedProfiles.length > 256 || capabilities.supportedProfiles.some((id) => typeof id !== 'string' || !profileIds.has(id)) || new Set(capabilities.supportedProfiles).size !== capabilities.supportedProfiles.length)) issue('supportedProfiles must contain unique known profile IDs.', 'deviceCapabilities.supportedProfiles')
   }
 
+  const candidateProfiles = new Map<string, string>()
   const candidates = value.candidates
   if (!Array.isArray(candidates) || candidates.length > RUN_MANIFEST_P0_MAX_CANDIDATES) {
     issue('candidates must be an array within the P0 hard cap.', 'candidates')
   } else {
     if (isRecord(limits) && candidates.length > Number(limits.maxCandidates)) issue('Candidate count exceeds declared run limit.', 'candidates')
     for (const [index, candidate] of candidates.entries()) {
-      if (!isRecord(candidate) || typeof candidate.canonicalKey !== 'string' || !candidate.canonicalKey ||
+      if (!isRecord(candidate) || typeof candidate.canonicalKey !== 'string' || !candidate.canonicalKey || candidate.canonicalKey.length > 512 ||
           typeof candidate.valueDigestSha256 !== 'string' || !SHA256_PATTERN.test(candidate.valueDigestSha256) ||
           !RUN_MANIFEST_P0_STRATEGIES.includes(candidate.sourceStrategy as StrategyId) ||
           !isFiniteNumber(candidate.baseScore) || !Array.isArray(candidate.breakdown) ||
@@ -246,9 +253,19 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
         continue
       }
       if (candidate.syntheticValueHex !== undefined &&
-          (value.classification !== 'synthetic' || typeof candidate.syntheticValueHex !== 'string' ||
+          (value.classification !== 'synthetic' || typeof candidate.syntheticValueHex !== 'string' || candidate.syntheticValueHex.length > 8192 ||
            !/^(?:[0-9a-fA-F]{2})*$/.test(candidate.syntheticValueHex))) {
         issue('syntheticValueHex is permitted only for synthetic runs and must be even-length hex.', `candidates[${index}].syntheticValueHex`)
+      }
+      if (candidateProfiles.has(candidate.canonicalKey)) issue('Duplicate canonicalKey; exact-set deduplication must be authoritative.', `candidates[${index}].canonicalKey`)
+      candidateProfiles.set(candidate.canonicalKey, candidate.profileId)
+      for (const [partIndex, part] of candidate.breakdown.entries()) {
+        if (!isRecord(part) || typeof part.metric !== 'string' || !part.metric.trim() || part.metric.length > 128 ||
+            !(part.rawValue === null || typeof part.rawValue === 'boolean' || isFiniteNumber(part.rawValue)) ||
+            !isFiniteNumber(part.weight) || !isFiniteNumber(part.contribution) ||
+            typeof part.explanation !== 'string' || part.explanation.length > 2000) {
+          issue('Candidate score breakdown item is invalid.', `candidates[${index}].breakdown[${partIndex}]`)
+        }
       }
     }
   }
@@ -259,14 +276,37 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
     for (const [index, result] of value.validationResults.entries()) {
       if (!isRecord(result) || typeof result.candidateKey !== 'string' || !result.candidateKey ||
           typeof result.profileId !== 'string' || !profileIds.has(result.profileId) ||
-          !['valid', 'invalid', 'unverified'].includes(String(result.status)) || !Array.isArray(result.checks)) {
+          !['valid', 'invalid', 'unverified'].includes(String(result.status)) || !Array.isArray(result.checks) || result.checks.length > 256) {
         issue('Validation result is invalid.', `validationResults[${index}]`)
+        continue
+      }
+      if (candidateProfiles.get(result.candidateKey) !== result.profileId) issue('Validation result must reference an existing candidate with the same profile.', `validationResults[${index}]`)
+      for (const [checkIndex, check] of result.checks.entries()) {
+        if (!isRecord(check) || typeof check.name !== 'string' || !check.name.trim() || check.name.length > 128 ||
+            !(typeof check.passed === 'boolean' || check.passed === null) ||
+            (check.reason !== undefined && (typeof check.reason !== 'string' || check.reason.length > 2000))) {
+          issue('Validation check is invalid.', `validationResults[${index}].checks[${checkIndex}]`)
+        }
       }
     }
   }
 
-  if (value.telemetry !== undefined && (!Array.isArray(value.telemetry) || value.telemetry.length > RUN_MANIFEST_P0_MAX_CANDIDATES)) {
-    issue('telemetry must be an array within the P0 hard cap.', 'telemetry')
+  if (value.telemetry !== undefined) {
+    if (!Array.isArray(value.telemetry) || value.telemetry.length > RUN_MANIFEST_P0_MAX_CANDIDATES) {
+      issue('telemetry must be an array within the P0 hard cap.', 'telemetry')
+    } else {
+      for (const [index, item] of value.telemetry.entries()) {
+        if (!isRecord(item) || !isIsoDate(item.timestampIso) ||
+            !(item.frameDelayMs === null || (isFiniteNumber(item.frameDelayMs) && item.frameDelayMs >= 0)) ||
+            !(item.rssiDbm === null || isFiniteNumber(item.rssiDbm)) || !(item.snrDb === null || isFiniteNumber(item.snrDb)) ||
+            !Number.isInteger(item.nackCount) || (item.nackCount as number) < 0 ||
+            !Number.isInteger(item.timeoutCount) || (item.timeoutCount as number) < 0 ||
+            !['connected', 'degraded', 'disconnected', 'offline'].includes(String(item.connectionState)) ||
+            ![item.antennaState, item.deviceId, item.firmware].every((field) => field === null || (typeof field === 'string' && field.length <= 128))) {
+          issue('Telemetry record is invalid.', `telemetry[${index}]`)
+        }
+      }
+    }
   }
 
   const integrity = value.integrity
@@ -308,7 +348,7 @@ export function canonicalizeFrameKey(input: CanonicalFrameInput): string {
     throw new Error('Canonical frame bitLength must be within the supplied byte array.')
   }
   const bytesHex = input.bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  return 'rfid-key:v1:' + canonicalizeManifestJson({
+  const key = 'rfid-key:v1:' + canonicalizeManifestJson({
     profileId: input.profileId,
     profileVersion: input.profileVersion,
     bitLength: input.bitLength,
@@ -316,6 +356,8 @@ export function canonicalizeFrameKey(input: CanonicalFrameInput): string {
     byteOrder: input.byteOrder,
     bytesHex,
   })
+  if (key.length > 512) throw new Error('Canonical frame key exceeds the 512-character manifest limit.')
+  return key
 }
 
 /** Exact Set is authoritative; a Bloom hit is only a hint and can never drop a new key. */
