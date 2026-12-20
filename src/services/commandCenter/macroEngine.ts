@@ -224,8 +224,27 @@ export async function executeMacro(
           case 'condition': {
             if (options.dryRun) {
               emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: výsledek podmínky není znám. Následují obě možné větve pouze jako náhled.' })
+              // Each hypothetical branch must start from the same state.
+              // Otherwise set-variable steps in the YES branch can influence
+              // conditions in the NO branch and make the dry-run misleading.
+              const branchBaseline = {
+                variables: { ...context.variables },
+                lastOutput: context.lastOutput,
+                lastCommand: context.lastCommand,
+                lastResult: context.lastResult,
+                observations: [...context.observations],
+              }
+              const restoreBranchBaseline = () => {
+                context.variables = { ...branchBaseline.variables }
+                context.lastOutput = branchBaseline.lastOutput
+                context.lastCommand = branchBaseline.lastCommand
+                context.lastResult = branchBaseline.lastResult
+                context.observations = [...branchBaseline.observations]
+              }
               await runSteps(step.whenTrue)
+              restoreBranchBaseline()
               await runSteps(step.whenFalse)
+              restoreBranchBaseline()
               break
             }
             const passed = checkCondition(step, context)
