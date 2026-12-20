@@ -1,3 +1,5 @@
+import { backupStorageSnapshot } from './storageMigration'
+
 export type CredentialSource = 'customer-issued' | 'simulator-only'
 export type AttemptOutcome = 'planned' | 'allowed' | 'denied' | 'inconclusive' | 'error'
 
@@ -132,15 +134,15 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   return true
 }
 
-export function loadWirelessLedger(storage: Pick<Storage, 'getItem'> = localStorage): WirelessTestLedger {
+export function loadWirelessLedger(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): WirelessTestLedger {
+  const raw = storage.getItem(WIRELESS_LEDGER_KEY)
+  if (!raw) return emptyWirelessLedger()
   try {
-    const raw = storage.getItem(WIRELESS_LEDGER_KEY)
-    if (!raw) return emptyWirelessLedger()
     const parsed: unknown = JSON.parse(raw)
-    return validateWirelessLedger(parsed) ? parsed : emptyWirelessLedger()
-  } catch {
-    return emptyWirelessLedger()
-  }
+    if (validateWirelessLedger(parsed)) return parsed
+  } catch { /* malformed legacy data is backed up below */ }
+  backupStorageSnapshot(storage, WIRELESS_LEDGER_KEY, raw)
+  return emptyWirelessLedger()
 }
 
 export function saveWirelessLedger(ledger: WirelessTestLedger, storage: Pick<Storage, 'setItem'> = localStorage): void {
