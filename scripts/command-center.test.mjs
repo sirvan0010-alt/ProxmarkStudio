@@ -754,7 +754,7 @@ test('work-order persistence redacts credential material from narrative fields',
   workspace.workOrders.push({ id: 'wo-1', number: 'WO-1', customerId: 'customer-1', siteId: 'site-1', status: 'draft', title: 'Inspection', scope: 'Key: FF FF FF FF FF FF', createdAt: '', updatedAt: '' })
   workspace.evidence.push({ id: 'ev-1', workOrderId: 'wo-1', readerId: '', doorId: '', kind: 'note', title: 'UID: 01 02 03 04', description: 'Observed card', source: 'KEY: AABBCCDDEEFF0011', createdAt: '' })
   const map = new Map()
-  const storage = { setItem: (key, value) => map.set(key, value) }
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
   const saved = saveWorkOrderWorkspace(workspace, storage)
   const serialized = storage.getItem(WORK_ORDERS_STORAGE_KEY)
   assert.match(serialized, /REDACTED/i)
