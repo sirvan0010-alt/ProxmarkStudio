@@ -50,7 +50,7 @@ const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQ
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
-const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
+const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
@@ -313,6 +313,20 @@ test('macro abort during asynchronous capture preserves the completed evidence w
   assert.equal(persisted, true)
   assert.ok(result.events.some((event) => event.stepId === 'capture' && event.state === 'success'))
   assert.ok(!result.events.some((event) => event.stepId === 'must-not-run'))
+})
+
+test('macro step inspection finds capture steps nested in either condition branch', () => {
+  const nested = [{
+    id: 'outer', type: 'condition', title: 'Outer', source: 'last-output',
+    operator: 'not-empty', whenTrue: [{
+      id: 'inner', type: 'condition', title: 'Inner', source: 'last-output',
+      operator: 'is-empty', whenTrue: [], whenFalse: [
+        { id: 'capture', type: 'capture', title: 'Capture', observationTitle: 'Evidence' },
+      ],
+    }], whenFalse: [],
+  }]
+  assert.equal(macroContainsStep(nested, 'capture'), true)
+  assert.equal(macroContainsStep(nested, 'ask'), false)
 })
 
 test('macro validation rejects unsupported native command timeouts', () => {
