@@ -1,0 +1,174 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2 } from 'lucide-vue-next'
+import {
+  createLabIdentity, createLabSequence, loadIdentityLab, runLabSequence, saveIdentityLab,
+  type ExpectedAccess, type SimulatedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
+} from '@/services/identityLab'
+
+const identities = ref<LabIdentity[]>([])
+const sequences = ref<LabSequence[]>([])
+const selectedIds = ref<string[]>([])
+const identityLabel = ref('')
+const technology = ref('ISO/IEC 14443-A')
+const identityKind = ref<'synthetic' | 'customer-test'>('synthetic')
+const expectedAccess = ref<ExpectedAccess>('deny')
+const simulatedAccess = ref<SimulatedAccess>('simulated-deny')
+const notes = ref('')
+const sequenceName = ref('Kontrolní test přístupových pravidel')
+const repeatEach = ref(1)
+const stopOnMismatch = ref(true)
+const selectedSequenceId = ref('')
+const run = ref<LabSequenceRun | null>(null)
+const message = ref('')
+const error = ref('')
+
+const selectedSequence = computed(() => sequences.value.find((item) => item.id === selectedSequenceId.value) ?? null)
+
+onMounted(() => {
+  const saved = loadIdentityLab()
+  identities.value = saved.identities
+  sequences.value = saved.sequences
+})
+
+function persist() {
+  saveIdentityLab({ identities: identities.value, sequences: sequences.value })
+}
+
+function addIdentity() {
+  error.value = ''; message.value = ''
+  try {
+    if (identities.value.length >= 100) throw new Error('Je dosažen limit 100 identit.')
+    const identity = createLabIdentity({ label: identityLabel.value, technology: technology.value, kind: identityKind.value, expectedAccess: expectedAccess.value, simulatedAccess: simulatedAccess.value, notes: notes.value })
+    identities.value.push(identity)
+    selectedIds.value.push(identity.id)
+    identityLabel.value = ''; notes.value = ''
+    persist()
+    message.value = 'Testovací identita byla uložena lokálně.'
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
+}
+
+function removeIdentity(id: string) {
+  identities.value = identities.value.filter((item) => item.id !== id)
+  sequences.value = sequences.value.map((item) => ({ ...item, identityIds: item.identityIds.filter((identityId) => identityId !== id) })).filter((item) => item.identityIds.length > 0)
+  selectedIds.value = selectedIds.value.filter((item) => item !== id)
+  run.value = null
+  persist()
+}
+
+function addSequence() {
+  error.value = ''; message.value = ''
+  try {
+    if (sequences.value.length >= 50) throw new Error('Je dosažen limit 50 scénářů.')
+    const sequence = createLabSequence({ name: sequenceName.value, identityIds: selectedIds.value, repeatEach: repeatEach.value, stopOnMismatch: stopOnMismatch.value }, identities.value)
+    sequences.value.push(sequence)
+    selectedSequenceId.value = sequence.id
+    persist()
+    message.value = 'Testovací scénář byl uložen.'
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
+}
+
+function executeSequence() {
+  if (!selectedSequence.value) return
+  error.value = ''
+  try {
+    run.value = runLabSequence(selectedSequence.value, identities.value)
+    message.value = 'Simulace dokončena. Skutečná čtečka nebyla kontaktována.'
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
+}
+
+function exportReport() {
+  if (!run.value) return
+  const report = { schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'simulation-only', run: run.value, identities: identities.value.filter((item) => run.value?.results.some((result) => result.identityId === item.id)).map(({ id, label, technology: tech, kind, expectedAccess, simulatedAccess }) => ({ id, label, technology: tech, kind, expectedAccess })) }
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url; anchor.download = 'proxmark-identity-lab-report.json'; anchor.click()
+  URL.revokeObjectURL(url)
+}
+</script>
+
+<template>
+  <div class="page identity-lab">
+    <header class="page-head">
+      <div>
+        <h1 class="page-title"><ClipboardList :size="22" /> Identity Lab</h1>
+        <p class="page-subtitle">Evidence zákaznických testovacích identit, opakovatelné scénáře a protokol výsledků.</p>
+      </div>
+      <span class="badge badge--warning">SIMULACE – bez RF</span>
+    </header>
+
+    <div class="notice notice--warning">
+      <strong>Provozní omezení:</strong> tato verze pouze eviduje testovací profily a simuluje očekávané výsledky. Nečte, nekopíruje ani nevysílá UID či přístupové údaje a nekomunikuje se skutečnou čtečkou. Pro fyzické testy používej zákazníkem vydané testovací karty a předem schválený rozsah.
+    </div>
+
+    <section class="panel">
+      <header class="panel-head"><strong class="panel-title"><ShieldCheck :size="15" /> Evidence testovacích identit</strong><span class="muted">{{ identities.length }} / 100</span></header>
+      <div class="panel-body identity-lab__stack">
+        <div class="identity-lab__form">
+          <label class="field"><span class="field-label">Název / označení</span><input v-model="identityLabel" class="input" maxlength="80" placeholder="Např. TEST-ZAMESTNANEC-01"></label>
+          <label class="field"><span class="field-label">Technologie</span><select v-model="technology" class="input"><option>ISO/IEC 14443-A</option><option>ISO/IEC 14443-B</option><option>ISO/IEC 15693</option><option>LF 125 kHz</option><option>Jiná / neurčeno</option></select></label>
+          <label class="field"><span class="field-label">Původ</span><select v-model="identityKind" class="input"><option value="synthetic">Syntetická / laboratorní</option><option value="customer-test">Testovací karta zákazníka</option></select></label>
+          <label class="field"><span class="field-label">Očekávané oprávnění</span><select v-model="expectedAccess" class="input"><option value="allow">Má být povoleno</option><option value="deny">Má být odmítnuto</option><option value="unknown">Zatím neurčeno</option></select></label>
+          <label class="field"><span class="field-label">Simulovaná reakce (jen ukázka)</span><select v-model="simulatedAccess" class="input"><option value="simulated-allow">Povoleno</option><option value="simulated-deny">Odmítnuto</option><option value="simulated-unknown">Bez jednoznačné odpovědi</option></select></label>
+          <label class="field identity-lab__wide"><span class="field-label">Poznámka (bez UID, klíčů a tajných údajů)</span><input v-model="notes" class="input" maxlength="500" placeholder="Např. karta pro testovací skupinu recepce"></label>
+        </div>
+        <button class="btn btn--primary" :disabled="!identityLabel.trim()" @click="addIdentity"><Plus :size="14" /> Přidat identitu</button>
+        <div v-if="!identities.length" class="muted">Zatím nejsou přidány žádné testovací identity.</div>
+        <article v-for="identity in identities" :key="identity.id" class="identity-lab__identity">
+          <label class="identity-lab__identity-main"><input v-model="selectedIds" type="checkbox" :value="identity.id"><span><strong>{{ identity.label }}</strong><small>{{ identity.technology }} · {{ identity.kind === 'synthetic' ? 'syntetická' : 'zákaznická testovací' }} · {{ identity.expectedAccess === 'allow' ? 'očekáváno povolení' : identity.expectedAccess === 'deny' ? 'očekáváno odmítnutí' : 'neurčeno' }} · simulace: {{ identity.simulatedAccess }}</small><small v-if="identity.notes">{{ identity.notes }}</small></span></label>
+          <button class="btn btn--icon btn--outline" :aria-label="'Odebrat ' + identity.label" @click="removeIdentity(identity.id)"><Trash2 :size="14" /></button>
+        </article>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><strong class="panel-title">Testovací scénáře</strong><span class="muted">{{ sequences.length }} / 50</span></header>
+      <div class="panel-body identity-lab__stack">
+        <label class="field"><span class="field-label">Název scénáře</span><input v-model="sequenceName" class="input" maxlength="80"></label>
+        <div class="identity-lab__form">
+          <label class="field"><span class="field-label">Opakování každé identity (1–10)</span><input v-model.number="repeatEach" class="input" type="number" min="1" max="10"></label>
+          <label class="check-row"><input v-model="stopOnMismatch" type="checkbox"><span>Zastavit při odchylce od očekávání</span></label>
+        </div>
+        <p class="muted">Vyber identity výše a vytvoř scénář. Simulovanou reakci nastavuješ ručně u každé identity. Scénář porovná očekávání s touto modelovou odpovědí; nejde o skutečné rozhodnutí čtečky.</p>
+        <div class="identity-lab__actions">
+          <button class="btn btn--primary" :disabled="!selectedIds.length" @click="addSequence"><Plus :size="14" /> Uložit scénář</button>
+          <select v-model="selectedSequenceId" class="input identity-lab__select"><option value="">Vyber scénář…</option><option v-for="sequence in sequences" :key="sequence.id" :value="sequence.id">{{ sequence.name }}</option></select>
+          <button class="btn btn--outline" :disabled="!selectedSequence" @click="executeSequence"><Play :size="14" /> Spustit simulaci</button>
+        </div>
+        <div v-if="message" class="notice">{{ message }}</div>
+        <div v-if="error" class="notice notice--error">{{ error }}</div>
+      </div>
+    </section>
+
+    <section v-if="run" class="panel">
+      <header class="panel-head"><strong class="panel-title">Výsledky scénáře</strong><button class="btn btn--outline" @click="exportReport"><Download :size="14" /> Export JSON</button></header>
+      <div class="panel-body identity-lab__stack">
+        <p class="muted">{{ run.note }}</p>
+        <div class="identity-lab__summary">Stav: <strong>{{ run.status }}</strong> · Počet výsledků: {{ run.results.length }}</div>
+        <article v-for="(item, index) in run.results" :key="item.identityId + '-' + item.attempt + '-' + index" class="identity-lab__result">
+          <strong>{{ item.identityLabel }} · pokus {{ item.attempt }}</strong>
+          <span>Očekávání: {{ item.expected }} · simulovaná odpověď: {{ item.observed }} · <b>{{ item.verdict }}</b></span>
+          <small>{{ new Date(item.timestamp).toLocaleString() }}</small>
+        </article>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.identity-lab { display: flex; flex-direction: column; gap: 14px; }
+.identity-lab__stack { display: flex; flex-direction: column; gap: 12px; }
+.identity-lab__form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.identity-lab__wide { grid-column: 1 / -1; }
+.identity-lab__identity { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.identity-lab__identity-main { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.identity-lab__identity-main span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.identity-lab__identity small, .identity-lab__result small { color: var(--text-muted); font-size: 11px; }
+.identity-lab__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.identity-lab__select { max-width: 280px; }
+.identity-lab__result { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-bottom: 1px solid var(--border); }
+.identity-lab__summary { padding: 8px 0; }
+.check-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+@media (max-width: 700px) { .identity-lab__form { grid-template-columns: 1fr; } .identity-lab__wide { grid-column: auto; } }
+</style>

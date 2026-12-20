@@ -1,0 +1,524 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pm3-command-center-'))
+const require = createRequire(import.meta.url)
+
+function compile(relativePath, outputName) {
+  const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
+  const result = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  const outputPath = path.join(temp, outputName)
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true })
+  fs.writeFileSync(outputPath, result.outputText)
+}
+
+compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
+compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
+compile('src/services/commandCenter/catalog.ts', 'catalog.js')
+compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
+compile('src/services/commandCenter/redaction.ts', 'redaction.js')
+compile('src/services/commandCenter/redaction.ts', 'commandCenter/redaction.js')
+compile('src/services/storageMigration.ts', 'storageMigration.js')
+compile('src/services/workOrders.ts', 'workOrders.js')
+compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
+compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
+compile('src/services/identityLab.ts', 'identityLab.js')
+compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
+compile('src/services/installationAssessment.ts', 'installationAssessment.js')
+const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
+const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
+const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
+const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
+const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
+const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
+const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace } = require(path.join(temp, 'workOrders.js'))
+const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
+const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
+const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
+const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence } = require(path.join(temp, 'authenticationAssessment.js'))
+const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment } = require(path.join(temp, 'installationAssessment.js'))
+
+const command = (id, value) => ({ id, type: 'command', title: id, command: value })
+const output = (id) => ({ id, type: 'output', title: id, message: id })
+const macro = (steps) => ({
+  schemaVersion: 1, id: 'test-macro', name: 'Test macro',
+  createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), steps,
+})
+const baseOptions = (calls) => ({
+  classifyCommand: () => ({ allowed: true, automationAllowed: true, risk: 'read-only', requiresConfirmation: false }),
+  executeCommand: async (value) => {
+    calls.push(value)
+    return { status: 0, output: value === 'detect' ? 'Detected ISO14443-A' : 'OK', durationMs: 1 }
+  },
+})
+
+test('runs commands sequentially and takes only the matching output branch', async () => {
+  const calls = []
+  const definition = macro([
+    command('detect', 'detect'),
+    {
+      id: 'branch', type: 'condition', title: 'Protocol?',
+      source: 'last-output', operator: 'contains', value: 'ISO14443-A',
+      whenTrue: [command('a-info', 'hf 14a info')],
+      whenFalse: [command('fallback', 'hf search')],
+    },
+  ])
+  const result = await executeMacro(definition, baseOptions(calls))
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['detect', 'hf 14a info'])
+})
+
+
+test('macro redacts command output from context, events and returned errors', async () => {
+  const result = await executeMacro(macro([command('sensitive-output', 'hf search')]), {
+    ...baseOptions([]),
+    executeCommand: async () => ({ status: 1, output: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF', durationMs: 1 }),
+  })
+  assert.equal(result.status, 'error')
+  assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.doesNotMatch(JSON.stringify(result.events), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.doesNotMatch(result.error ?? '', /04 A1 B2 C3|FF FF FF FF FF FF/i)
+})
+
+test('simulation traverses both condition branches without executing commands', async () => {
+  const calls = []
+  const definition = macro([
+    command('detect', 'detect'),
+    {
+      id: 'branch', type: 'condition', title: 'Protocol?',
+      source: 'last-output', operator: 'contains', value: 'ISO14443-A',
+      whenTrue: [command('a-info', 'hf 14a info')],
+      whenFalse: [output('fallback-output')],
+    },
+  ])
+  const result = await executeMacro(definition, { ...baseOptions(calls), dryRun: true })
+  assert.equal(result.status, 'simulated')
+  assert.deepEqual(calls, [])
+  assert.ok(result.events.some((event) => event.stepId === 'a-info' && event.state === 'skipped'))
+  assert.ok(result.events.some((event) => event.stepId === 'fallback-output' && event.state === 'success'))
+})
+
+test('blocks a command rejected by the runtime policy', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
+    ...baseOptions(calls),
+    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
+  })
+  assert.equal(result.status, 'error')
+  assert.deepEqual(calls, [])
+})
+
+test('does not execute a command when confirmation is declined', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('confirm', 'sensitive command')]), {
+    ...baseOptions(calls),
+    classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
+    confirmCommand: async () => false,
+  })
+  assert.equal(result.status, 'error')
+  assert.deepEqual(calls, [])
+})
+
+test('refuses non-allowlisted macro commands even if the user confirms', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('danger', 'hf 15 slixwritepwd')]), {
+    ...baseOptions(calls),
+    classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
+    confirmCommand: async () => true,
+  })
+  assert.equal(result.status, 'error')
+  assert.deepEqual(calls, [])
+})
+
+test('honours cancellation before the first step', async () => {
+  const calls = []
+  const controller = new AbortController()
+  controller.abort()
+  const result = await executeMacro(macro([command('first', 'detect')]), {
+    ...baseOptions(calls), signal: controller.signal,
+  })
+  assert.equal(result.status, 'cancelled')
+  assert.deepEqual(calls, [])
+})
+
+test('rejects duplicate step IDs, including unsafe imported definitions', () => {
+  const result = validateMacro(macro([output('duplicate'), output('duplicate')]))
+  assert.equal(result.valid, false)
+  assert.ok(result.errors.some((message) => message.includes('Duplicitní ID kroku')))
+})
+
+test('maps the no-git plugin release label to the exact pinned client commit', () => {
+  assert.equal(resolveClientCommit('Iceman/master/release (no_git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('Iceman/master/release (git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('unrecognized client version'), '')
+})
+
+
+
+test('blocks obvious RFID credentials and raw dumps from hosted AI goals', () => {
+  assert.equal(containsSensitiveRfidData('Check my tag UID: A1 B2 C3 D4'), true)
+  assert.equal(containsSensitiveRfidData('Unlabelled UID bytes 04 A1 B2 C3'), true)
+  assert.equal(containsSensitiveRfidData('CSN=04A1B2C3'), true)
+  assert.equal(containsSensitiveRfidData('Use KEY A: AABBCCDDEEFF0011'), true)
+  assert.equal(containsSensitiveRfidData('Please analyze this dump'), true)
+  assert.equal(containsSensitiveRfidData('Explain ISO14443-A protocol selection'), false)
+})
+
+test('requires HTTPS for remote AI endpoints and a key', () => {
+  assert.throws(() => new OpenAICompatiblePlanner({ kind: 'remote', endpoint: 'http://example.com/v1', model: 'test', apiKey: 'secret' }), /HTTPS/)
+  assert.throws(() => new OpenAICompatiblePlanner({ kind: 'remote', endpoint: 'https://example.com/v1', model: 'test' }), /API klíč/)
+})
+
+test('normalizes provider URL and sends only a synthetic probe', async () => {
+  let request
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1/', model: 'test-model', apiKey: 'test-key',
+    fetchImpl: async (url, init) => {
+      request = { url, init }
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 })
+    },
+  })
+  assert.deepEqual(await provider.testConnection(), { model: 'test-model' })
+  assert.equal(request.url, 'https://example.com/v1/chat/completions')
+  assert.equal(request.init.headers.Authorization, 'Bearer test-key')
+  const body = JSON.parse(request.init.body)
+  assert.equal(body.messages[1].content, 'Connection test. Return exactly {"ok":true}.')
+  assert.equal(JSON.stringify(body).includes('Proxmark'), false)
+})
+
+test('maps quota errors without exposing provider response body', async () => {
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test', apiKey: 'test-key',
+    fetchImpl: async () => new Response('private provider detail', { status: 429 }),
+  })
+  await assert.rejects(provider.testConnection(), /HTTP 429.*limit.*kvóta/i)
+  await assert.rejects(provider.testConnection(), (error) => !String(error.message).includes('private provider detail'))
+})
+
+test('rejects malformed JSON returned by a provider connection probe', async () => {
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test', apiKey: 'test-key',
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: 'not-json' } }] }), { status: 200 }),
+  })
+  await assert.rejects(provider.testConnection(), /neplatný JSON/)
+})
+
+
+
+test('hosted planner excludes observation at the provider boundary and rejects sensitive goals', async () => {
+  let requestBody
+  let calls = 0
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test-model', apiKey: 'test-key',
+    fetchImpl: async (_url, init) => {
+      calls += 1
+      requestBody = JSON.parse(init.body)
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 })
+    },
+  })
+  const request = {
+    goal: 'Inspect the reader protocol safely',
+    context: {
+      clientVersion: 'Iceman',
+      firmwareVersion: 'test-fw',
+      deviceModel: 'Proxmark',
+      locale: 'cs',
+      availableCommands: [],
+      observation: { lastCommand: 'hf search', output: 'UID: 04 A1 B2 C3' },
+    },
+  }
+  assert.deepEqual(await provider.plan(request), { ok: true })
+  const userPayload = requestBody.messages.find((message) => message.role === 'user')?.content ?? ''
+  assert.doesNotMatch(userPayload, /04 A1 B2 C3|observation|lastCommand/i)
+  await assert.rejects(provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), /citlivé RFID údaje/i)
+  assert.equal(calls, 1)
+})
+
+test('Reader Analyzer classifies common reader response categories', () => {
+  assert.equal(classifyReaderResponse('Authentication required'), 'authentication-requested')
+  assert.equal(classifyReaderResponse('Collision detected'), 'collision')
+  assert.equal(classifyReaderResponse('No response - timeout'), 'timeout')
+  assert.equal(classifyReaderResponse('Valid ISO14443-A tag detected'), 'recognized')
+  assert.equal(classifyReaderResponse('Unknown protocol'), 'unsupported')
+})
+
+test('Reader Analyzer redacts UID and key material from report evidence', () => {
+  const redacted = redactReaderEvidence('UID: A1 B2 C3 D4 E5 F6\nKEY: AABBCCDDEEFF0011')
+  assert.match(redacted, /UID: \[REDACTED\]/)
+  assert.match(redacted, /KEY: \[REDACTED\]/)
+  assert.equal(redacted.includes('A1 B2 C3'), false)
+  assert.equal(redacted.includes('AABBCCDDEEFF0011'), false)
+})
+
+test('Reader Analyzer dry-run only returns registry fixtures and never invokes hardware', async () => {
+  const ids = READER_FIXTURES.map((fixture) => fixture.id)
+  const result = await runReaderSimulation(ids, { maxAttempts: 20, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true })
+  assert.equal(result.status, 'stopped')
+  assert.equal(result.results.length, 5)
+  assert.equal(result.results[4].outcome, 'authentication-requested')
+  assert.match(result.note, /žádné RF rámce nebyly vyslány/)
+  assert.equal(result.results.every((item) => item.state === 'simulated'), true)
+})
+
+test('Reader Analyzer enforces finite limits and stops on cancellation', async () => {
+  await assert.rejects(runReaderSimulation(['synthetic-iso14443a-select'], { maxAttempts: 21, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true }), /1 až 20/)
+  const controller = new AbortController()
+  controller.abort()
+  const result = await runReaderSimulation(['synthetic-iso14443a-select'], { maxAttempts: 1, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true }, controller.signal)
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.results.length, 0)
+})
+
+test.after(() => {
+  fs.rmSync(temp, { recursive: true, force: true })
+})
+
+
+test('Identity Lab validates and creates non-secret test identity records', () => {
+  const identity = createLabIdentity({
+    label: 'TEST-ALLOW-01', technology: 'ISO/IEC 14443-A', kind: 'customer-test',
+    expectedAccess: 'allow', simulatedAccess: 'simulated-allow', notes: 'Customer-issued lab card',
+  }, new Date('2026-01-01T00:00:00.000Z'))
+  assert.equal(identity.label, 'TEST-ALLOW-01')
+  assert.equal(identity.createdAt, '2026-01-01T00:00:00.000Z')
+  assert.deepEqual(validateLabIdentity({ label: '', technology: '', kind: 'synthetic', expectedAccess: 'allow', simulatedAccess: 'simulated-allow' }).length > 0, true)
+})
+
+test('Identity Lab compares expected access with simulated response and stops on mismatch', () => {
+  const allowed = createLabIdentity({
+    label: 'TEST-ALLOW', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'allow', simulatedAccess: 'simulated-allow', notes: '',
+  })
+  const denied = createLabIdentity({
+    label: 'TEST-DENY', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'deny', simulatedAccess: 'simulated-allow', notes: '',
+  })
+  const sequence = createLabSequence({
+    name: 'Access policy regression', identityIds: [allowed.id, denied.id],
+    repeatEach: 1, stopOnMismatch: true,
+  }, [allowed, denied])
+  assert.equal(validateLabSequence(sequence, [allowed, denied]).length, 0)
+  const result = runLabSequence(sequence, [allowed, denied])
+  assert.equal(result.status, 'stopped')
+  assert.equal(result.results.length, 2)
+  assert.equal(result.results[0].verdict, 'match')
+  assert.equal(result.results[1].verdict, 'mismatch')
+  assert.match(result.note, /Pouze lokální simulace/)
+})
+
+test('Identity Lab honours cancellation and caps the result count', () => {
+  const identity = createLabIdentity({
+    label: 'TEST', technology: 'ISO14443-A', kind: 'synthetic',
+    expectedAccess: 'unknown', simulatedAccess: 'simulated-unknown', notes: '',
+  })
+  const sequence = createLabSequence({
+    name: 'Bounded run', identityIds: [identity.id], repeatEach: 10, stopOnMismatch: false,
+  }, [identity])
+  const controller = new AbortController()
+  controller.abort()
+  assert.equal(runLabSequence(sequence, [identity], { signal: controller.signal }).status, 'cancelled')
+  const capped = runLabSequence(sequence, [identity], { maxResults: 2 })
+  assert.equal(capped.status, 'stopped')
+  assert.equal(capped.results.length, 2)
+})
+
+
+const evidence = (overrides = {}) => ({
+  source: 'protocol-observation', quality: 'verified', phase: 'card-selected',
+  component: 'Reader test model', firmware: '1.0', credentialProfile: 'Customer test profile',
+  explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false,
+  note: '', id: 'evidence-' + Math.random().toString(36).slice(2), createdAt: new Date(0).toISOString(),
+  ...overrides,
+})
+
+test('UID read alone never proves UID-only or cryptographic authentication', () => {
+  const result = assessAuthenticationMode([evidence()])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'unknown')
+})
+
+test('authentication request without verified success remains unknown', () => {
+  const result = assessAuthenticationMode([evidence({ phase: 'authentication-requested' })])
+  assert.equal(result.mode, 'unknown')
+})
+
+test('verified UID-only evidence requires explicit mode and controller correlation', () => {
+  const incomplete = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true })])
+  assert.equal(incomplete.mode, 'unknown')
+  const confirmed = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true })])
+  assert.equal(confirmed.mode, 'uid-only')
+  assert.equal(confirmed.confidence, 'supported')
+  assert.equal(confirmed.requiresManualReview, true)
+})
+
+test('cryptographic mode requires verified authentication success correlated to controller', () => {
+  const uncorrelated = assessAuthenticationMode([evidence({ phase: 'authentication-succeeded' })])
+  assert.equal(uncorrelated.mode, 'unknown')
+  const confirmed = assessAuthenticationMode([evidence({ phase: 'authentication-succeeded', controllerCorrelated: true })])
+  assert.equal(confirmed.mode, 'cryptographic')
+  assert.equal(confirmed.confidence, 'supported')
+  assert.equal(confirmed.requiresManualReview, true)
+})
+
+test('separate UID-only and cryptographic paths are classified as mixed', () => {
+  const result = assessAuthenticationMode([
+    evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true }),
+    evidence({ source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
+  ])
+  assert.equal(result.mode, 'mixed')
+  assert.notEqual(result.confidence, 'confirmed')
+})
+
+test('contradictory claims inside one verified evidence record require manual review', () => {
+  const result = assessAuthenticationMode([evidence({
+    source: 'controlled-test', phase: 'authentication-succeeded',
+    explicitUidOnly: true, controllerCorrelated: true,
+  })])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'conflicting')
+  assert.equal(result.requiresManualReview, true)
+})
+
+test('customer statements and inferred evidence cannot confirm a security mode', () => {
+  const result = assessAuthenticationMode([evidence({
+    source: 'customer-statement', quality: 'customer-declared',
+    phase: 'authentication-succeeded', controllerCorrelated: true,
+  })])
+  assert.equal(result.mode, 'unknown')
+  assert.equal(result.confidence, 'indicative')
+})
+
+test('authentication evidence validation rejects missing component and profile', () => {
+  assert.ok(validateAuthenticationEvidence({}).length > 0)
+  assert.equal(validateAuthenticationEvidence(evidence()).length, 0)
+})
+
+test('authentication evidence creation trims fields and generates timestamped id', () => {
+  const item = createAuthenticationEvidence({
+    source: 'reader-config', quality: 'verified', phase: 'card-selected',
+    component: ' Reader X ', firmware: '', credentialProfile: ' Profile A ',
+    explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false, note: ' note ',
+  })
+  assert.equal(item.component, 'Reader X')
+  assert.equal(item.credentialProfile, 'Profile A')
+  assert.equal(item.note, 'note')
+  assert.ok(item.id.startsWith('auth-'))
+})
+
+test('whole-installation assessment covers card, keys, OSDP/Wiegand, controller, physical and resilience controls', () => {
+  const assessment = createInstallationAssessment(new Date('2026-01-01T00:00:00.000Z'))
+  const ids = new Set(assessment.checks.map((item) => item.id))
+  for (const id of ['reader-auth','key-management','osdp-sc','wiegand','controller-admin','tamper','cabling','environment','power','backup']) assert.ok(ids.has(id), id)
+  assert.equal(assessment.checks.length, INSTALLATION_CHECKS.length)
+  assert.equal(validateInstallationAssessment(assessment).length, 0)
+})
+test('unknown installation controls prevent a satisfactory security conclusion', () => {
+  const report = buildInstallationReport(createInstallationAssessment())
+  assert.equal(report.overall, 'insufficient-evidence')
+  assert.equal(report.findings.length, 0)
+  assert.ok(report.limitations.some((item) => item.includes('Neznámý stav')))
+})
+test('critical installation findings are prioritised and lead to unsatisfactory status', () => {
+  const assessment = createInstallationAssessment()
+  assessment.checks.find((item) => item.id === 'key-management').status = 'issue'
+  assessment.checks.find((item) => item.id === 'tamper').status = 'issue'
+  const report = buildInstallationReport(assessment)
+  assert.equal(report.overall, 'unsatisfactory')
+  assert.equal(report.findings[0].id, 'key-management')
+  assert.match(report.findings[0].recommendation, /diverzifikované klíče/)
+})
+test('installation assessment rejects malformed or duplicate checklist entries', () => {
+  const assessment = createInstallationAssessment()
+  assessment.checks[1] = { ...assessment.checks[0] }
+  assert.ok(validateInstallationAssessment(assessment).length > 0)
+})
+
+
+
+test('catalogue classification blocks automation even when upstream marks a write command sensitive-read', () => {
+  const entry = {
+    id: 'misclassified-write', command: 'hf 15 slixwritepwd', syntax: 'hf 15 slixwritepwd',
+    category: 'hf', description: 'writes a password', parameters: [], examples: [],
+    risk: 'sensitive-read', verification: 'verified', clientCommit: EMBEDDED_CLIENT_COMMIT,
+    riskReview: { reviewedAt: '2026-12-20', rationale: 'upstream risk label fixture' }, source: 'test',
+  }
+  const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
+  const verdict = classifyCatalogCommand(catalog, entry.command, EMBEDDED_CLIENT_COMMIT)
+  assert.equal(verdict.allowed, true)
+  assert.equal(verdict.automationAllowed, false)
+  assert.equal(verdict.requiresConfirmation, true)
+})
+
+test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
+  for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim', 'hf mfu otptear', 'hf 15 passprotecteas']) {
+    assert.equal(isDangerousForAutomation(commandText), true, commandText)
+  }
+  assert.equal(isDangerousForAutomation('hf 14a info'), false)
+})
+
+test('central command gate requires confirmation for non-automation commands', async () => {
+  let called = false
+  const classify = () => ({ allowed: true, automationAllowed: false, requiresConfirmation: true, reason: 'sensitive' })
+  await assert.rejects(() => executeCommandWithPolicy('danger', classify, async () => false, async () => { called = true }), /nebyl uživatelem potvrzen/i)
+  assert.equal(called, false)
+  const result = await executeCommandWithPolicy('safe', () => ({ allowed: true, automationAllowed: true, requiresConfirmation: false }), async () => true, async () => 'ok')
+  assert.equal(result, 'ok')
+})
+
+
+test('redaction masks short UID values, keys and unlabelled hexadecimal credentials', () => {
+  const safe = redactSensitiveOutput('UID: 04 A1 B2 C3\nKey A: FF FF FF FF FF FF\n04A1B2C3')
+  assert.doesNotMatch(safe, /04 A1 B2 C3|FF FF FF FF FF FF|04A1B2C3/i)
+  assert.match(safe, /REDACTED/i)
+})
+
+test('installation report refuses satisfactory status when critical controls lack evidence', () => {
+  const assessment = createInstallationAssessment()
+  for (const item of assessment.checks) { item.status = 'good'; item.evidence = 'Checked against customer configuration and recorded test.' }
+  assessment.checks.find((item) => item.id === 'key-management').evidence = ''
+  assert.equal(buildInstallationReport(assessment).overall, 'insufficient-evidence')
+  assessment.checks.find((item) => item.id === 'key-management').status = 'unknown'
+  assert.equal(buildInstallationReport(assessment).overall, 'insufficient-evidence')
+})
+
+test('complete installation assessment can be satisfactory only with evidence for every positive control', () => {
+  const assessment = createInstallationAssessment()
+  for (const item of assessment.checks) { item.status = 'good'; item.evidence = 'Verified in documented inspection.' }
+  assert.equal(buildInstallationReport(assessment).overall, 'satisfactory')
+})
+
+test('work order workspace keeps customers, sites, doors, readers and evidence relationally separate', () => {
+  const workspace = createWorkOrderWorkspace()
+  assert.equal(validateWorkOrderWorkspace(workspace).length, 0)
+  workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: '', createdAt: '', updatedAt: '' })
+  workspace.sites.push({ id: 'site-1', customerId: 'missing', name: 'Site', address: '', notes: '' })
+  assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('zákazníka')))
+  workspace.sites[0].customerId = 'customer-1'
+  workspace.workOrders.push({ id: 'wo-1', number: 'WO-1', customerId: 'customer-1', siteId: 'site-1', status: 'draft', title: 'Test', scope: '', createdAt: '', updatedAt: '' })
+  workspace.sites[0].customerId = 'another-customer'
+  assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('stejného zákazníka')))
+})
+
+test('work order migration preserves valid legacy records and rejects unknown future schemas', () => {
+  const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
+  assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
+  assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
+})
+
+test('invalid local-storage snapshots are copied to a backup without overwriting the source', () => {
+  const map = new Map([['legacy', 'UID: A1 B2 C3 D4']])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  const backupKey = backupStorageSnapshot(storage, 'legacy', storage.getItem('legacy'))
+  assert.ok(backupKey.startsWith('legacy.backup.'))
+  assert.equal(storage.getItem('legacy'), 'UID: A1 B2 C3 D4')
+  assert.match(storage.getItem(backupKey), /REDACTED/i)
+})

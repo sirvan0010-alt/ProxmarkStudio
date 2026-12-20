@@ -4,6 +4,15 @@ import { useRoute } from 'vue-router'
 import {
   Check,
   ChevronRight,
+  BrainCircuit,
+  BookOpen,
+  Workflow,
+  History,
+  RadioTower,
+  IdCard,
+  ShieldCheck,
+  ClipboardCheck,
+  ClipboardList,
   FolderOpen,
   Github,
   Home,
@@ -31,6 +40,15 @@ const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
+  { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
+  { name: 'reader-analyzer', to: '/reader-analyzer', label: settings.t('nav.readerAnalyzer'), icon: RadioTower },
+  { name: 'identity-lab', to: '/identity-lab', label: settings.t('nav.identityLab'), icon: IdCard },
+  { name: 'security-assessment', to: '/security-assessment', label: settings.t('nav.securityAssessment'), icon: ShieldCheck },
+  { name: 'installation-assessment', to: '/installation-assessment', label: settings.t('nav.installationAssessment'), icon: ClipboardCheck },
+  { name: 'work-orders', to: '/work-orders', label: settings.t('nav.workOrders'), icon: ClipboardList },
+  { name: 'catalog', to: '/catalog', label: settings.t('nav.catalog'), icon: BookOpen },
+  { name: 'macros', to: '/macros', label: settings.t('nav.macros'), icon: Workflow },
+  { name: 'history', to: '/history', label: settings.t('nav.history'), icon: History },
   { name: 'settings', to: '/settings', label: settings.t('nav.settings'), icon: Settings },
 ])
 
@@ -58,6 +76,7 @@ const languageOptions = computed(() => [
   { id: 'system' as const, label: settings.t('settings.followSystem') },
   { id: 'en' as const, label: settings.t('settings.english') },
   { id: 'zh' as const, label: settings.t('settings.chinese') },
+  { id: 'cs' as const, label: settings.t('settings.czech') },
 ])
 
 function cycleTheme() {
@@ -65,7 +84,7 @@ function cycleTheme() {
   settings.setTheme(themes[(index + 1) % themes.length])
 }
 
-function selectLocale(locale: 'system' | 'en' | 'zh') {
+function selectLocale(locale: 'system' | 'en' | 'zh' | 'cs') {
   settings.setLocale(locale)
   languageOpen.value = false
 }
@@ -189,7 +208,7 @@ function openRepository() {
       <div class="foot-meta">
         <span class="mono">{{ settings.t('shell.version', { version }) }}</span>
         <span class="foot-dot" />
-        <span>{{ settings.resolvedLocale === 'zh' ? '中文' : 'EN' }}</span>
+        <span>{{ settings.resolvedLocale === 'zh' ? '中文' : settings.resolvedLocale === 'cs' ? 'CZ' : 'EN' }}</span>
       </div>
     </footer>
   </aside>

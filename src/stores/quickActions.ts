@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { backupStorageSnapshot } from '@/services/storageMigration'
 
 export type QuickActionIcon = 'activity' | 'antenna' | 'book-open' | 'bug' | 'cpu' | 'database' | 'download' | 'file-search' | 'fingerprint' | 'radio' | 'scan' | 'shield' | 'terminal' | 'zap'
 export type QuickActionColor = 'blue' | 'green' | 'amber' | 'violet' | 'red' | 'cyan' | 'gray'
@@ -54,14 +55,20 @@ export function validateQuickActions(value: unknown): QuickAction[] {
 }
 
 function loadActions(): QuickAction[] {
+  const raw = localStorage.getItem(QUICK_ACTIONS_STORAGE_KEY)
+  if (!raw) return []
   try {
-    const raw = localStorage.getItem(QUICK_ACTIONS_STORAGE_KEY)
-    if (!raw) return []
     const parsed: unknown = JSON.parse(raw)
     if (isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION) return validateQuickActions(parsed.actions)
-    // Migrate the first simple array format if one is ever encountered.
-    return validateQuickActions(parsed)
+    if (Array.isArray(parsed)) {
+      const migrated = validateQuickActions(parsed)
+      localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify({ version: QUICK_ACTIONS_SCHEMA_VERSION, actions: migrated }))
+      return migrated
+    }
+    backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw)
+    return []
   } catch {
+    backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw)
     return []
   }
 }

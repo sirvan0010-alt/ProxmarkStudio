@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { FolderOpen, Home, Settings, Zap } from 'lucide-vue-next'
+import { BrainCircuit, FolderOpen, Home, Settings, Zap } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
 const settings = useSettingsStore()
+const activeName = computed(() => ['catalog', 'macros', 'history', 'reader-analyzer', 'identity-lab', 'security-assessment', 'installation-assessment', 'work-orders'].includes(String(route.name)) ? 'command-center' : route.name)
 
 const items = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
+  { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
   { name: 'settings', to: '/settings', label: settings.t('nav.settings'), icon: Settings },
 ])
 </script>
@@ -24,7 +26,7 @@ const items = computed(() => [
         :to="item.to"
         replace
         class="tab"
-        :class="{ 'tab--active': route.name === item.name }"
+        :class="{ 'tab--active': activeName === item.name }"
       >
         <component :is="item.icon" :size="19" :stroke-width="1.8" class="tab__icon" />
         <span class="tab__label">{{ item.label }}</span>

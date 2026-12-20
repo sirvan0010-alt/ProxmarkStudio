@@ -3093,6 +3093,7 @@ dependencies = [
  "base64 0.22.1",
  "cc",
  "get_if_addrs",
+ "getrandom 0.2.17",
  "hex",
  "reqwest 0.12.28",
  "rfd",

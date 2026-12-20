@@ -1,6 +1,11 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
+import CommandCenterView from '@/views/CommandCenterView.vue'
+import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
+import IdentityLabView from '@/views/IdentityLabView.vue'
+import SecurityAssessmentView from '@/views/SecurityAssessmentView.vue'
+import InstallationAssessmentView from '@/views/InstallationAssessmentView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -34,6 +39,60 @@ export const router = createRouter({
       meta: { title: 'nav.quickActions' },
     },
     {
+      path: '/command-center',
+      name: 'command-center',
+      component: CommandCenterView,
+      meta: { title: 'nav.commandCenter' },
+    },
+    {
+      path: '/reader-analyzer',
+      name: 'reader-analyzer',
+      component: ReaderAnalyzerView,
+      meta: { title: 'nav.readerAnalyzer' },
+    },
+    {
+      path: '/identity-lab',
+      name: 'identity-lab',
+      component: IdentityLabView,
+      meta: { title: 'nav.identityLab' },
+    },
+    {
+      path: '/security-assessment',
+      name: 'security-assessment',
+      component: SecurityAssessmentView,
+      meta: { title: 'nav.securityAssessment' },
+    },
+    {
+      path: '/installation-assessment',
+      name: 'installation-assessment',
+      component: InstallationAssessmentView,
+      meta: { title: 'nav.installationAssessment' },
+    },
+    {
+      path: '/work-orders',
+      name: 'work-orders',
+      component: () => import('@/views/WorkOrdersView.vue'),
+      meta: { title: 'nav.workOrders' },
+    },
+    {
+      path: '/catalog',
+      name: 'catalog',
+      component: () => import('@/views/CommandCatalogView.vue'),
+      meta: { title: 'nav.catalog' },
+    },
+    {
+      path: '/macros',
+      name: 'macros',
+      component: () => import('@/views/MacrosView.vue'),
+      meta: { title: 'nav.macros' },
+    },
+    {
+      path: '/history',
+      name: 'history',
+      component: () => import('@/views/MacroHistoryView.vue'),
+      meta: { title: 'nav.history' },
+    },
+    {
       path: '/terminal',
       name: 'terminal',
       component: () => import('@/views/TerminalView.vue'),
@@ -65,9 +124,9 @@ router.beforeEach((to) => {
   return false
 })
 
-export type TabRoute = 'home' | 'files' | 'settings' | 'quick-actions'
+export type TabRoute = 'home' | 'files' | 'settings' | 'quick-actions' | 'command-center'
 
-const tabRoutes = new Set<string>(['home', 'files', 'settings', 'quick-actions'])
+const tabRoutes = new Set<string>(['home', 'files', 'settings', 'quick-actions', 'command-center'])
 let lastTab: TabRoute = 'home'
 let lastBackAt = 0
 const EXIT_WINDOW_MS = 2000
@@ -126,6 +185,11 @@ const viewPreloaders = [
   () => import('@/views/FilesView.vue'),
   () => import('@/views/SettingsView.vue'),
   () => import('@/views/QuickActionsView.vue'),
+  () => import('@/views/CommandCenterView.vue'),
+  () => import('@/views/ReaderAnalyzerView.vue'),
+  () => import('@/views/SecurityAssessmentView.vue'),
+  () => import('@/views/InstallationAssessmentView.vue'),
+  () => import('@/views/WorkOrdersView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]

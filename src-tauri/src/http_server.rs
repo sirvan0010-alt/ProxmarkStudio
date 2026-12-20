@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Read;
-use std::net::UdpSocket;
+use std::net::{IpAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -142,15 +142,17 @@ fn json_header() -> Header {
 
 fn html_response() -> Response<std::io::Cursor<Vec<u8>>> {
     let mut response = Response::from_string(HTML);
-    response.add_header(
-        Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
-    );
+    response.add_header(Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"Referrer-Policy"[..], &b"no-referrer"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]).unwrap());
     response
 }
 
 fn json_response(value: serde_json::Value, status: u16) -> Response<std::io::Cursor<Vec<u8>>> {
     let mut response = Response::from_string(value.to_string()).with_status_code(StatusCode(status));
     response.add_header(json_header());
+    response.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap());
     response
 }
 
@@ -209,13 +211,36 @@ fn parse_multipart(body: &[u8], content_type: &str) -> Vec<(String, Vec<u8>)> {
     files
 }
 
+fn resolve_bind_address(bind_address: Option<String>) -> Result<(IpAddr, String), String> {
+    let host = bind_address.filter(|value| !value.trim().is_empty()).unwrap_or_else(|| "127.0.0.1".to_string());
+    let parsed: IpAddr = host.parse().map_err(|_| "Bind adresa musí být explicitní IP adresa.".to_string())?;
+    if !parsed.is_loopback() {
+        return Err("Vzdálený HTTP přístup není povolen bez TLS. Použijte localhost; vzdálený přístup vyžaduje HTTPS reverzní proxy.".to_string());
+    }
+    Ok((parsed, host))
+}
+
+fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() { return false; }
+    left.iter().zip(right).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
+}
+
+fn has_bearer_token(request: &Request, expected: &str) -> bool {
+    let supplied = request.headers().iter()
+        .find(|header| header.field.equiv("Authorization"))
+        .map(|header| header.value.as_str())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    match supplied { Some(value) => constant_time_eq(value.as_bytes(), expected.as_bytes()), None => false }
+}
+
 fn handle(mut request: Request, root: PathBuf, token: &str) {
     let url = request.url().to_string();
-    if query_value(&url, "token").as_deref() != Some(token) {
-        let _ = request.respond(error_response("Invalid or missing access token.", 403));
+    let path = url.split('?').next().unwrap_or("/");
+    // The static shell is public; every API endpoint requires an Authorization header.
+    if !((request.method().as_str() == "GET") && (path == "/" || path == "/index.html")) && !has_bearer_token(&request, token) {
+        let _ = request.respond(error_response("Invalid or missing bearer token.", 403));
         return;
     }
-    let path = url.split('?').next().unwrap_or("/");
     let result: Response<std::io::Cursor<Vec<u8>>> = match (request.method().as_str(), path) {
         ("GET", "/") | ("GET", "/index.html") => html_response(),
         ("GET", "/api/list") => {
@@ -385,27 +410,28 @@ fn handle(mut request: Request, root: PathBuf, token: &str) {
 pub async fn start_http_server(
     state: State<'_, AppState>,
     bind_address: Option<String>,
-    password: String,
+    password: Option<String>,
 ) -> Result<HttpInfo, String> {
-    if password.len() < 4 || password.len() > 12 || !password.chars().all(|ch| ch.is_ascii_alphanumeric()) {
-        return Err("The password must be 4-12 letters or digits.".to_string());
-    }
+    // Kept optional for command compatibility only; caller-supplied passwords are ignored.
+    // The server always creates a fresh OS-random bearer token.
+    let _ = password;
     {
         let mut current = state.http.lock().map_err(|error| error.to_string())?;
         if let Some(handle) = current.take() {
             handle.stop.store(true, Ordering::SeqCst);
-            let _ = std::net::TcpStream::connect(("127.0.0.1", handle.port));
+
         }
     }
-    let bind_host = bind_address
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "0.0.0.0".to_string());
-    let server = match Server::http(format!("{}:8787", bind_host)) {
+    let (parsed_bind, bind_host) = resolve_bind_address(bind_address)?;
+    let socket_host = match parsed_bind { IpAddr::V4(_) => bind_host.clone(), IpAddr::V6(_) => format!("[{}]", bind_host) };
+    let server = match Server::http(format!("{}:8787", socket_host)) {
         Ok(server) => server,
-        Err(_) => Server::http(format!("{}:0", bind_host)).map_err(|error| error.to_string())?,
+        Err(_) => Server::http(format!("{}:0", socket_host)).map_err(|error| error.to_string())?,
     };
     let port = server.server_addr().to_ip().map(|addr| addr.port()).unwrap_or(8787);
-    let token = password;
+    let mut random_token = [0u8; 32];
+    getrandom::getrandom(&mut random_token).map_err(|error| format!("Nepodařilo se vytvořit bezpečný přístupový token: {error}"))?;
+    let token = hex::encode(random_token);
     let stop = Arc::new(AtomicBool::new(false));
     let root = state.pm3_dir.clone();
     let thread_stop = stop.clone();
@@ -423,20 +449,12 @@ pub async fn start_http_server(
             }
         }
     });
-    let mut addresses = local_addresses();
-    if !addresses.contains(&bind_host) && bind_host != "0.0.0.0" {
-        addresses.insert(0, bind_host.clone());
-    }
-    let host = if bind_host == "0.0.0.0" {
-        addresses
-            .iter()
-            .find(|address| !address.starts_with("127."))
-            .cloned()
-            .unwrap_or_else(|| "127.0.0.1".to_string())
-    } else {
-        bind_host
-    };
-    let url = format!("http://{}:{}/?token={}", host, port, token);
+    let addresses = if parsed_bind.is_unspecified() { local_addresses() } else { vec![bind_host.clone()] };
+    let host = if parsed_bind.is_unspecified() {
+        addresses.iter().find(|address| !address.starts_with("127.") && *address != "::1").cloned().unwrap_or_else(|| "127.0.0.1".to_string())
+    } else { bind_host.clone() };
+    let display_host = if host.contains(':') { format!("[{}]", host) } else { host };
+    let url = format!("http://{}:{}/", display_host, port);
     let info = HttpInfo {
         url,
         port,
@@ -452,8 +470,6 @@ pub async fn stop_http_server(state: State<'_, AppState>) -> Result<(), String> 
     let mut current = state.http.lock().map_err(|error| error.to_string())?;
     if let Some(handle) = current.take() {
         handle.stop.store(true, Ordering::SeqCst);
-        let _ = std::net::TcpStream::connect(("127.0.0.1", handle.port));
-        let _ = handle.token;
     }
     Ok(())
 }
@@ -462,4 +478,31 @@ pub async fn stop_http_server(state: State<'_, AppState>) -> Result<(), String> 
 pub async fn http_server_status(state: State<'_, AppState>) -> Result<Option<String>, String> {
     let current = state.http.lock().map_err(|error| error.to_string())?;
     Ok(current.as_ref().map(|handle| format!("http://127.0.0.1:{}/", handle.port)))
+}
+
+
+#[cfg(test)]
+mod security_tests {
+    use super::{constant_time_eq, resolve_bind_address};
+    use std::net::{IpAddr, Ipv4Addr};
+
+    #[test]
+    fn http_server_defaults_to_loopback_only() {
+        let (ip, host) = resolve_bind_address(None).expect("default bind address");
+        assert_eq!(ip, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(host, "127.0.0.1");
+    }
+
+    #[test]
+    fn http_server_rejects_non_loopback_bind_without_tls() {
+        assert!(resolve_bind_address(Some("0.0.0.0".into())).is_err());
+        assert!(resolve_bind_address(Some("192.168.1.10".into())).is_err());
+    }
+
+    #[test]
+    fn bearer_token_comparison_checks_full_value() {
+        assert!(constant_time_eq(b"a-long-random-token", b"a-long-random-token"));
+        assert!(!constant_time_eq(b"a-long-random-token", b"a-long-random-tokeN"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+    }
 }

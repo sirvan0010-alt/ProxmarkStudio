@@ -1,0 +1,203 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import {
+  createCustomer, createSiteRecord, createDoorRecord, createReaderRecord,
+  createWorkOrder, createEvidenceRecord, createWorkOrderWorkspace,
+  loadWorkOrderWorkspace, saveWorkOrderWorkspace,
+  type EvidenceKind, type WorkOrderStatus,
+} from '@/services/workOrders'
+
+const loadError = ref('')
+const workspace = ref(createWorkOrderWorkspace())
+try { workspace.value = loadWorkOrderWorkspace() } catch (error) {
+  loadError.value = error instanceof Error ? error.message : String(error)
+}
+const selectedCustomerId = ref('')
+const selectedSiteId = ref('')
+const selectedDoorId = ref('')
+const selectedWorkOrderId = ref('')
+const customerName = ref('')
+const customerContact = ref('')
+const customerEmail = ref('')
+const customerPhone = ref('')
+const siteName = ref('')
+const siteAddress = ref('')
+const doorName = ref('')
+const doorLocation = ref('')
+const readerManufacturer = ref('')
+const readerModel = ref('')
+const readerSerial = ref('')
+const readerFirmware = ref('')
+const readerTechnology = ref('')
+const readerController = ref('')
+const workOrderTitle = ref('')
+const workOrderScope = ref('')
+const evidenceTitle = ref('')
+const evidenceDescription = ref('')
+const evidenceSource = ref('')
+const evidenceKind = ref<EvidenceKind>('note')
+const evidenceReaderId = ref('')
+const evidenceDoorId = ref('')
+const statusMessage = ref('')
+
+const sitesForCustomer = computed(() => workspace.value.sites.filter((item) => item.customerId === selectedCustomerId.value))
+const doorsForSite = computed(() => workspace.value.doors.filter((item) => item.siteId === selectedSiteId.value))
+const evidenceReaders = computed(() => evidenceDoorId.value ? workspace.value.readers.filter((item) => item.doorId === evidenceDoorId.value) : workspace.value.readers)
+watch(selectedCustomerId, (id) => { if (!workspace.value.sites.some((site) => site.id === selectedSiteId.value && site.customerId === id)) selectedSiteId.value = '' })
+watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.id === selectedDoorId.value && door.siteId === id)) selectedDoorId.value = '' })
+
+function persist() {
+  try {
+    saveWorkOrderWorkspace(workspace.value)
+    statusMessage.value = 'Změny jsou uloženy lokálně v tomto zařízení.'
+  } catch (error) {
+    statusMessage.value = error instanceof Error ? error.message : String(error)
+  }
+}
+function addCustomer() {
+  if (!customerName.value.trim()) return
+  const item = createCustomer({ name: customerName.value.trim(), contactName: customerContact.value.trim(), email: customerEmail.value.trim(), phone: customerPhone.value.trim(), notes: '' })
+  workspace.value.customers.push(item); selectedCustomerId.value = item.id
+  customerName.value = ''; customerContact.value = ''; customerEmail.value = ''; customerPhone.value = ''; persist()
+}
+function addSite() {
+  if (!selectedCustomerId.value || !siteName.value.trim()) return
+  const item = createSiteRecord({ customerId: selectedCustomerId.value, name: siteName.value.trim(), address: siteAddress.value.trim(), notes: '' })
+  workspace.value.sites.push(item); selectedSiteId.value = item.id
+  siteName.value = ''; siteAddress.value = ''; persist()
+}
+function addDoor() {
+  if (!selectedSiteId.value || !doorName.value.trim()) return
+  const item = createDoorRecord({ siteId: selectedSiteId.value, name: doorName.value.trim(), location: doorLocation.value.trim(), expectedBehavior: '' })
+  workspace.value.doors.push(item); selectedDoorId.value = item.id
+  doorName.value = ''; doorLocation.value = ''; persist()
+}
+function addReader() {
+  if (!selectedDoorId.value || !readerModel.value.trim()) return
+  workspace.value.readers.push(createReaderRecord({ doorId: selectedDoorId.value, manufacturer: readerManufacturer.value.trim(), model: readerModel.value.trim(), serialNumber: readerSerial.value.trim(), firmware: readerFirmware.value.trim(), technology: readerTechnology.value.trim(), controllerId: readerController.value.trim(), notes: '' }))
+  readerManufacturer.value = ''; readerModel.value = ''; readerSerial.value = ''; readerFirmware.value = ''; readerTechnology.value = ''; readerController.value = ''; persist()
+}
+function addWorkOrder() {
+  if (!selectedCustomerId.value || !selectedSiteId.value || !workOrderTitle.value.trim()) return
+  const number = 'WO-' + new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + String(workspace.value.workOrders.length + 1).padStart(3, '0')
+  const item = createWorkOrder({ number, customerId: selectedCustomerId.value, siteId: selectedSiteId.value, status: 'draft' as WorkOrderStatus, title: workOrderTitle.value.trim(), scope: workOrderScope.value.trim() })
+  workspace.value.workOrders.push(item); selectedWorkOrderId.value = item.id
+  workOrderTitle.value = ''; workOrderScope.value = ''; persist()
+}
+function addEvidence() {
+  if (!selectedWorkOrderId.value || !evidenceTitle.value.trim()) return
+  workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim() }))
+  evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; persist()
+}
+function customerNameOf(id: string) { return workspace.value.customers.find((item) => item.id === id)?.name ?? 'Neznámý zákazník' }
+function siteNameOf(id: string) { return workspace.value.sites.find((item) => item.id === id)?.name ?? 'Neznámá lokalita' }
+function doorNameOf(id: string) { return workspace.value.doors.find((item) => item.id === id)?.name ?? 'Neznámé dveře' }
+</script>
+
+<template>
+  <main class="work-orders">
+    <header class="page-head">
+      <div>
+        <h1>Zakázky a evidence instalací</h1>
+        <p>Oddělené záznamy zákazníků, lokalit, dveří, čteček, zakázek a důkazů.</p>
+      </div>
+      <span class="local-badge">Pouze lokální úložiště</span>
+    </header>
+
+    <div v-if="loadError" class="notice warning">{{ loadError }}</div>
+    <div class="notice">Každá čtečka patří ke konkrétním dveřím a lokalitě. Důkaz je navázán na zakázku a volitelně na dveře nebo čtečku. Záznamy zatím neobsahují binární přílohy; ukládají metadata a popis důkazu.</div>
+
+    <section class="panel">
+      <h2>1. Zákazníci</h2>
+      <form @submit.prevent="addCustomer">
+        <label>Název zákazníka<input v-model="customerName" required maxlength="200" /></label>
+        <label>Kontaktní osoba<input v-model="customerContact" maxlength="200" /></label>
+        <label>E-mail<input v-model="customerEmail" type="email" maxlength="200" /></label>
+        <label>Telefon<input v-model="customerPhone" maxlength="80" /></label>
+        <button type="submit" :disabled="!customerName.trim()">Přidat zákazníka</button>
+      </form>
+      <ul><li v-for="customer in workspace.customers" :key="customer.id"><strong>{{ customer.name }}</strong><span>{{ customer.contactName }} {{ customer.email }} {{ customer.phone }}</span></li></ul>
+    </section>
+
+    <section class="panel">
+      <h2>2. Lokalita a dveře</h2>
+      <form @submit.prevent="addSite">
+        <label>Zákazník<select v-model="selectedCustomerId" required><option value="" disabled>Vyberte zákazníka</option><option v-for="item in workspace.customers" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <label>Název lokality<input v-model="siteName" required maxlength="200" /></label>
+        <label>Adresa<input v-model="siteAddress" maxlength="300" /></label>
+        <button type="submit" :disabled="!selectedCustomerId || !siteName.trim()">Přidat lokalitu</button>
+      </form>
+      <form @submit.prevent="addDoor">
+        <label>Lokalita<select v-model="selectedSiteId" required><option value="" disabled>Vyberte lokalitu</option><option v-for="item in sitesForCustomer" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <label>Označení dveří<input v-model="doorName" required maxlength="160" /></label>
+        <label>Umístění<input v-model="doorLocation" maxlength="200" /></label>
+        <button type="submit" :disabled="!selectedSiteId || !doorName.trim()">Přidat dveře</button>
+      </form>
+      <ul><li v-for="site in workspace.sites" :key="site.id"><strong>{{ customerNameOf(site.customerId) }} / {{ site.name }}</strong><span>{{ site.address }} · {{ workspace.doors.filter(d => d.siteId === site.id).length }} dveří</span></li></ul>
+    </section>
+
+    <section class="panel">
+      <h2>3. Čtečky</h2>
+      <form @submit.prevent="addReader">
+        <label>Dveře<select v-model="selectedDoorId" required><option value="" disabled>Vyberte dveře</option><option v-for="item in workspace.doors" :key="item.id" :value="item.id">{{ doorNameOf(item.id) }} — {{ siteNameOf(item.siteId) }}</option></select></label>
+        <label>Výrobce<input v-model="readerManufacturer" maxlength="160" /></label>
+        <label>Model čtečky<input v-model="readerModel" required maxlength="160" /></label>
+        <label>Sériové číslo<input v-model="readerSerial" maxlength="160" /></label>
+        <label>Firmware<input v-model="readerFirmware" maxlength="100" /></label>
+        <label>Technologie / karta<input v-model="readerTechnology" maxlength="160" /></label>
+        <label>Řídicí jednotka<input v-model="readerController" maxlength="160" /></label>
+        <button type="submit" :disabled="!selectedDoorId || !readerModel.trim()">Přidat čtečku</button>
+      </form>
+      <ul><li v-for="reader in workspace.readers" :key="reader.id"><strong>{{ reader.manufacturer }} {{ reader.model }}</strong><span>{{ doorNameOf(reader.doorId) }} · {{ reader.technology }} · FW {{ reader.firmware }}</span></li></ul>
+    </section>
+
+    <section class="panel">
+      <h2>4. Zakázky</h2>
+      <form @submit.prevent="addWorkOrder">
+        <label>Zákazník<select v-model="selectedCustomerId" required><option value="" disabled>Vyberte zákazníka</option><option v-for="item in workspace.customers" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <label>Lokalita<select v-model="selectedSiteId" required><option value="" disabled>Vyberte lokalitu</option><option v-for="item in sitesForCustomer" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <label>Název zakázky<input v-model="workOrderTitle" required maxlength="200" /></label>
+        <label>Rozsah a zadání<textarea v-model="workOrderScope" rows="3" maxlength="2000" /></label>
+        <button type="submit" :disabled="!selectedCustomerId || !selectedSiteId || !workOrderTitle.trim()">Vytvořit zakázku</button>
+      </form>
+      <ul><li v-for="order in workspace.workOrders" :key="order.id"><strong>{{ order.number }} — {{ order.title }}</strong><span>{{ customerNameOf(order.customerId) }} / {{ siteNameOf(order.siteId) }} · {{ order.status }}</span></li></ul>
+    </section>
+
+    <section class="panel">
+      <h2>5. Důkazy a výsledky</h2>
+      <form @submit.prevent="addEvidence">
+        <label>Zakázka<select v-model="selectedWorkOrderId" required><option value="" disabled>Vyberte zakázku</option><option v-for="item in workspace.workOrders" :key="item.id" :value="item.id">{{ item.number }} — {{ item.title }}</option></select></label>
+        <label>Typ důkazu<select v-model="evidenceKind"><option value="note">Poznámka</option><option value="photo-reference">Odkaz na fotografii</option><option value="configuration">Konfigurace</option><option value="protocol-observation">Pozorování protokolu</option><option value="test-result">Výsledek testu</option><option value="document">Dokument</option></select></label>
+        <label>Čtečka (volitelné)<select v-model="evidenceReaderId"><option value="">Bez vazby na čtečku</option><option v-for="item in evidenceReaders" :key="item.id" :value="item.id">{{ item.model }}</option></select></label>
+        <label>Dveře (volitelné)<select v-model="evidenceDoorId"><option value="">Bez vazby na dveře</option><option v-for="item in workspace.doors" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
+        <label>Název důkazu<input v-model="evidenceTitle" required maxlength="200" /></label>
+        <label>Popis<textarea v-model="evidenceDescription" rows="3" maxlength="2000" /></label>
+        <label>Zdroj / původ<input v-model="evidenceSource" maxlength="300" /></label>
+        <button type="submit" :disabled="!selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
+      </form>
+      <ul><li v-for="item in workspace.evidence" :key="item.id"><strong>{{ item.title }}</strong><span>{{ item.kind }} · {{ item.source }} · {{ item.description }}</span></li></ul>
+    </section>
+    <footer><span role="status">{{ statusMessage }}</span><button type="button" class="secondary" @click="persist">Uložit vše</button></footer>
+  </main>
+</template>
+
+<style scoped>
+.work-orders{display:grid;gap:16px;max-width:1100px;margin:0 auto;padding:20px;color:var(--text-primary)}
+.page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+h1{font-size:1.45rem;margin:0 0 6px}h2{font-size:1.05rem;margin:0 0 14px}
+p{margin:0;color:var(--text-secondary)}
+.local-badge{font-size:.78rem;border:1px solid var(--border-color);border-radius:20px;padding:5px 10px}
+.panel{border:1px solid var(--border-color);border-radius:12px;padding:16px;background:var(--bg-secondary)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;align-items:end;margin-bottom:14px}
+label{display:grid;gap:6px;font-size:.85rem;color:var(--text-secondary)}
+input,select,textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--border-color);border-radius:8px;background:var(--bg-primary);color:var(--text-primary);font:inherit}
+button{border:0;border-radius:8px;padding:10px 14px;background:var(--accent-color);color:white;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}.secondary{background:var(--bg-tertiary);color:var(--text-primary)}
+ul{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+li{display:grid;gap:3px;padding:9px 10px;border-radius:8px;background:var(--bg-primary);font-size:.88rem}
+li span{color:var(--text-secondary);font-size:.8rem}
+.notice{padding:12px;border:1px solid var(--border-color);border-radius:10px;color:var(--text-secondary);font-size:.88rem}
+.warning{border-color:var(--status-warning,#b7791f);color:var(--text-primary)}
+footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;color:var(--text-secondary)}
+@media(max-width:600px){.work-orders{padding:12px}.panel{padding:12px}}
+</style>

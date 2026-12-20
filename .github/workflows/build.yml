@@ -21,6 +21,26 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+  command-center-tests:
+    name: Command Center / engine tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Test macro engine
+        run: pnpm test:command-center
+
   desktop:
     name: Desktop / ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -360,7 +380,7 @@ jobs:
       # -Ppm3UnsignedBundle keeps the debug certificate out of the bundle: the
       # private signing pipeline signs it with the Play upload key, and a
       # bundle that already carries the debug certificate would end up with two
-      # certificates (Play rejects that).  The APKs above stay debug-signed.
+      # certificates (Play rejects that). Fork APKs may be re-signed by the optional step below.
       - name: Build AAB
         if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
@@ -397,6 +417,47 @@ jobs:
             test -f "$AAB"
             cp "$AAB" artifacts/ProxmarkStudio-android-universal.aab
           fi
+
+      # Fork builds can use a stable, user-owned Android signing key.
+      # Secrets are never needed for PR validation; without them the workflow
+      # keeps the upstream debug-signed artifacts and reports the limitation.
+      - name: Sign Android APKs with persistent fork key
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ANDROID_KEYSTORE_BASE64}" ]]; then
+            echo "::warning::No persistent Android signing key configured. APKs retain the CI debug signature and cannot be relied on for in-place updates."
+            exit 0
+          fi
+          test -n "${ANDROID_KEYSTORE_PASSWORD}"
+          test -n "${ANDROID_KEY_ALIAS}"
+          test -n "${ANDROID_KEY_PASSWORD}"
+          key_store="$RUNNER_TEMP/proxmarkstudio-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key_store"
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          test -x "$build_tools/zipalign"
+          test -x "$build_tools/apksigner"
+          for apk in artifacts/ProxmarkStudio-android-arm64.apk artifacts/ProxmarkStudio-android-universal.apk; do
+            aligned="$RUNNER_TEMP/$(basename "$apk").aligned"
+            signed="$RUNNER_TEMP/$(basename "$apk").signed"
+            "$build_tools/zipalign" -f -p 4 "$apk" "$aligned"
+            "$build_tools/apksigner" sign \
+              --ks "$key_store" \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$signed" "$aligned"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$signed"
+            mv "$signed" "$apk"
+            rm -f "$aligned"
+          done
+          rm -f "$key_store"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v6

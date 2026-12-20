@@ -23,7 +23,8 @@
     "tauri:build:all": "tauri build",
     "icons": "tauri icon assets/app-icon.json",
     "test:signing": "node --test scripts/request-signing.test.mjs",
-    "test:compliance": "node --test scripts/check-prohibited-links.test.mjs"
+    "test:compliance": "node --test scripts/check-prohibited-links.test.mjs",
+    "test:command-center": "node --test scripts/command-center.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",

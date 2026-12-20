@@ -169,9 +169,13 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;max-widt
   let lang = localStorage.getItem('pm3-http-lang') || ((navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en');
   if (!messages[lang]) lang = 'en';
   const $ = (id) => document.getElementById(id);
-  const token = new URLSearchParams(location.search).get('token') || '';
+  let token = sessionStorage.getItem('pm3-http-bearer') || '';
+  if (!token) {
+    token = window.prompt('Vložte přístupový token z aplikace Proxmark Studio (token se neposílá v URL):') || '';
+    if (token) sessionStorage.setItem('pm3-http-bearer', token);
+  }
   const t = (key, vars) => { let text = messages[lang][key] || messages.en[key] || key; if (vars) for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, value); return text; };
-  const api = (path, options) => { const url = new URL(path, location.origin); url.searchParams.set('token', token); return fetch(url, options); };
+  const api = (path, options = {}) => { const url = new URL(path, location.origin); return fetch(url, { ...options, headers: { ...(options.headers || {}), Authorization: 'Bearer ' + token } }); };
   const fmt = (n) => { if (n < 1024) return n + ' B'; if (n < 1048576) return (n / 1024).toFixed(1) + ' KB'; return (n / 1048576).toFixed(1) + ' MB'; };
   const ICON_FOLDER = '<svg viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>';
   const ICON_FILE = '<svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>';
@@ -360,7 +364,7 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;max-widt
     files.append(uploadTile());
     syncChrome();
   }
-  function download(entry) { const a = document.createElement('a'); a.href = '/api/download?path=' + encodeURIComponent(entry.path) + '&token=' + encodeURIComponent(token); a.download = entry.name; document.body.append(a); a.click(); a.remove(); }
+  async function download(entry) { const response = await api('/api/download?path=' + encodeURIComponent(entry.path)); if (!response.ok) throw new Error('Download failed: ' + response.status); const blob = await response.blob(); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = entry.name; document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url); }
   async function remove(entry) {
     const entries = entry ? [entry] : [...state.selected].map((path) => ({ path, name: path.split('/').pop() }));
     if (!entries.length) return;
@@ -416,7 +420,8 @@ main{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;max-widt
   function uploadRequest(file, allowOverwrite, target) {
     return new Promise((resolve) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', '/api/upload?path=' + encodeURIComponent(target) + '&overwrite=' + (allowOverwrite ? '1' : '0') + '&token=' + encodeURIComponent(token));
+      xhr.open('POST', '/api/upload?path=' + encodeURIComponent(target) + '&overwrite=' + (allowOverwrite ? '1' : '0'));
+      xhr.setRequestHeader('Authorization', 'Bearer ' + token);
       xhr.upload.onprogress = (event) => {
         if (!event.lengthComputable) return;
         uploadState.loaded = event.loaded;
