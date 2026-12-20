@@ -160,7 +160,7 @@ async function runMacroAction(action: QuickAction) {
       signal: controller.signal,
       classifyCommand: () => ({ allowed: true, automationAllowed: true, risk: 'read-only', requiresConfirmation: false }),
       executeCommand: (command, onChunk) => executeStream(command, onChunk),
-      onCommandChunk: (_stepId, chunk) => { output.value = (output.value + (chunk)).slice(-100000) },
+      onCommandChunk: (_stepId, chunk) => { output.value = output.value + chunk },
     })
     try {
       macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
