@@ -21,6 +21,7 @@ const credentialLabel = ref('')
 const technology = ref('ISO/IEC 14443-A')
 const statusMessage = ref('')
 const errorMessage = ref('')
+const ledgerLoadBlocked = ref(false)
 const shutdownBusy = ref(false)
 const shutdownPrompt = ref(false)
 const diagnosticCommand = ref<ResearchDiagnosticCommand>('hw status')
@@ -43,12 +44,17 @@ const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdow
 const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp || (connection.transport === 'spp' && connection.lastSerial)))
 
 onMounted(() => {
-  ledger.value = loadWirelessLedger()
-  selectedReaderId.value = ledger.value.readers[0]?.id ?? ''
+  try {
+    ledger.value = loadWirelessLedger()
+    selectedReaderId.value = ledger.value.readers[0]?.id ?? ''
+  } catch (error) {
+    ledgerLoadBlocked.value = true
+    errorMessage.value = error instanceof Error ? error.message : String(error)
+  }
 })
 
 watch(wirelessConnected, (connected, previous) => {
-  if (previous && !connected) {
+  if (previous && !connected && !ledgerLoadBlocked.value) {
     const uncertain = ledger.value.readers.flatMap((reader) => markPendingCredentialAttemptsUncertain(ledger.value, reader.id))
     if (uncertain.length) {
       persist()
@@ -58,12 +64,14 @@ watch(wirelessConnected, (connected, previous) => {
 })
 
 function persist() {
+  if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
   saveWirelessLedger(ledger.value)
 }
 
 function createReader() {
   errorMessage.value = ''
   try {
+    if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
     const record = addReader(ledger.value, readerLabel.value, siteLabel.value)
     selectedReaderId.value = record.id
     readerLabel.value = ''
@@ -76,6 +84,7 @@ function createReader() {
 function createCredential() {
   errorMessage.value = ''
   try {
+    if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
     addTestCredential(ledger.value, { label: credentialLabel.value, technology: technology.value, source: 'customer-issued' })
     credentialLabel.value = ''
     persist()
@@ -86,6 +95,7 @@ function createCredential() {
 function planNextBatch() {
   errorMessage.value = ''
   try {
+    if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
     if (!selectedReaderId.value) throw new Error('Nejprve vyber nebo založ čtečku.')
     const batch = reserveNextCustomerBatch(ledger.value, selectedReaderId.value, 10)
     persist()
@@ -97,6 +107,7 @@ function planNextBatch() {
 
 function recordOutcome(attemptId: string, outcome: 'allowed' | 'denied' | 'inconclusive' | 'error') {
   try {
+    if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
     completeCredentialAttempt(ledger.value, attemptId, outcome)
     persist()
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
@@ -219,20 +230,21 @@ function openHome() { void router.push({ name: 'home' }) }
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ClipboardList :size="16" /> Evidence testovacích karet podle čtečky</strong></header>
       <div class="panel-body">
+        <div v-if="ledgerLoadBlocked" class="notice notice--error">Evidence je v režimu pouze pro čtení. Dokud nebude původní záznam obnoven nebo prověřen, nelze přidávat karty, plánovat testy ani ukládat změny.</div>
         <div class="notice notice--warning">Pořadník obsahuje pouze zákazníkem vydané a schválené testovací karty. Aplikace negeneruje nové použitelné RFID identifikátory a nevysílá je do čtečky. Syntetické identity patří pouze do simulátoru.</div>
         <div class="wireless-workbench__form">
           <label class="field"><span class="field-label">Čtečka / dveře</span><select v-model="selectedReaderId" class="input"><option value="">Vyber čtečku</option><option v-for="reader in readers" :key="reader.id" :value="reader.id">{{ reader.label }}{{ reader.siteLabel ? ' · ' + reader.siteLabel : '' }}</option></select></label>
           <label class="field"><span class="field-label">Nová čtečka</span><input v-model="readerLabel" class="input" maxlength="100" placeholder="Např. Hlavní vstup"></label>
           <label class="field"><span class="field-label">Objekt / místo</span><input v-model="siteLabel" class="input" maxlength="100" placeholder="Např. Recepce"></label>
-          <button class="btn btn--outline" @click="createReader">Přidat čtečku</button>
+          <button class="btn btn--outline" :disabled="ledgerLoadBlocked" @click="createReader">Přidat čtečku</button>
         </div>
         <div class="wireless-workbench__form">
           <label class="field"><span class="field-label">Označení zákaznické testovací karty</span><input v-model="credentialLabel" class="input" maxlength="100" placeholder="Např. TEST-RECEPCE-01"></label>
           <label class="field"><span class="field-label">Technologie</span><select v-model="technology" class="input"><option>ISO/IEC 14443-A</option><option>ISO/IEC 14443-B</option><option>ISO/IEC 15693</option><option>LF 125 kHz</option><option>Jiná / neurčeno</option></select></label>
-          <button class="btn btn--outline" @click="createCredential">Přidat kartu</button>
+          <button class="btn btn--outline" :disabled="ledgerLoadBlocked" @click="createCredential">Přidat kartu</button>
         </div>
         <div class="actions-row">
-          <button class="btn btn--primary" :disabled="!selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat dalších až 10 netestovaných karet</button>
+          <button class="btn btn--primary" :disabled="ledgerLoadBlocked || !selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat dalších až 10 netestovaných karet</button>
         </div>
         <p class="muted">{{ credentials.length }} karet v evidenci · {{ pending.length }} čeká na výsledek pro vybranou čtečku.</p>
         <div v-if="selectedReaderId" class="wireless-workbench__attempts">
@@ -247,10 +259,10 @@ function openHome() { void router.push({ name: 'home' }) }
             <strong>{{ credentials.find(item => item.id === attempt.credentialId)?.label || 'Neznámá karta' }}</strong>
             <span class="muted">{{ credentials.find(item => item.id === attempt.credentialId)?.technology }}</span>
             <div class="actions-row">
-              <button class="btn btn--sm btn--outline" @click="recordOutcome(attempt.id, 'allowed')">Povoleno</button>
-              <button class="btn btn--sm btn--outline" @click="recordOutcome(attempt.id, 'denied')">Odmítnuto</button>
-              <button class="btn btn--sm btn--outline" @click="recordOutcome(attempt.id, 'inconclusive')">Nejasné</button>
-              <button class="btn btn--sm btn--outline" @click="recordOutcome(attempt.id, 'error')">Chyba</button>
+              <button class="btn btn--sm btn--outline" :disabled="ledgerLoadBlocked" @click="recordOutcome(attempt.id, 'allowed')">Povoleno</button>
+              <button class="btn btn--sm btn--outline" :disabled="ledgerLoadBlocked" @click="recordOutcome(attempt.id, 'denied')">Odmítnuto</button>
+              <button class="btn btn--sm btn--outline" :disabled="ledgerLoadBlocked" @click="recordOutcome(attempt.id, 'inconclusive')">Nejasné</button>
+              <button class="btn btn--sm btn--outline" :disabled="ledgerLoadBlocked" @click="recordOutcome(attempt.id, 'error')">Chyba</button>
             </div>
           </div>
         </div>
