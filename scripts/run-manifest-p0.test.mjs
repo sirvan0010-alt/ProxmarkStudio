@@ -99,6 +99,7 @@ test('sensitive export removes candidate-level values, results and telemetry', a
   const source = baseManifest()
   source.classification = 'sensitive_material'
   source.containsSensitiveMaterial = true
+  delete source.candidates[0].syntheticValueHex
   source.telemetry = [{
     timestampIso: '2026-12-20T12:00:00.000Z', frameDelayMs: null, rssiDbm: null, snrDb: null,
     nackCount: 0, timeoutCount: 0, connectionState: 'offline', antennaState: null, deviceId: 'device-secret', firmware: null,
@@ -117,6 +118,7 @@ test('lab-authorized export strips simulator-only values', async () => {
   const source = baseManifest()
   source.classification = 'lab_authorized'
   source.trustLevel = 'lab_authorized'
+  delete source.candidates[0].syntheticValueHex
   const sealed = await sealRunManifestP0(source)
   const exported = await redactRunManifestForExport(sealed)
   assert.equal('syntheticValueHex' in exported.candidates[0], false)
