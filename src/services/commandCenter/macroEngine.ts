@@ -176,7 +176,9 @@ export async function executeMacro(
             }
             if (!options.askOperator) throw new Error('Pro krok dotazu není dostupné potvrzení technika.')
             const answer = await options.askOperator(step.question)
-            if (!answer) throw new Error('Technik dotaz zrušil; makro bylo zastaveno.')
+            if (answer !== 'allowed' && answer !== 'denied' && answer !== 'inconclusive') {
+              throw new Error('Technik dotaz zrušil nebo zadal neplatný výsledek; makro bylo zastaveno.')
+            }
             context.variables[step.variable] = answer
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zadáno technikem: ${answer}` })
             break
@@ -199,8 +201,11 @@ export async function executeMacro(
               : /authentication\s+(?:succeeded|successful)|\bauthenticated\b/i.test(source) ? 'authentication-observed'
               : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
+            if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
             const observation = { title: redactSensitiveOutput(step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: redactSensitiveOutput(context.lastCommand.trim().split(/\\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
-            await options.onCapture?.(observation)
+            // Persist first. A failed/missing persistence callback must never produce
+            // a successful capture event or an in-memory observation that looks saved.
+            await options.onCapture(observation)
             context.observations.push(observation)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Surový výstup ani identifikátor karty nebyl uložen.` })
             break
