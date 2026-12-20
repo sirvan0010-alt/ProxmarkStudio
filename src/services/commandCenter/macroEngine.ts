@@ -78,7 +78,11 @@ function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
         pendingCarriageReturn = false
         flushLine('\r')
       } else if (pending.length || discardingOversizedLine) {
-        flushLine('')
+        // An unterminated final fragment may be only the first half of a
+        // credential split by the transport. Never forward it as a full line.
+        onSafeLine('[Neúplný konec streamu byl potlačen; úplný redigovaný výstup je uveden ve výsledku příkazu.]')
+        pending = ''
+        discardingOversizedLine = false
       }
     },
   }
