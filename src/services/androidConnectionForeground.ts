@@ -1,12 +1,16 @@
 import { invoke } from '@tauri-apps/api/core'
-import { isAndroid } from '@/services/backend'
+import { isAndroid, isTauri } from '@/services/backend'
+import { isAppForeground } from '@/services/appLifecycle'
 
 /**
  * Keep the Android process at foreground-service priority while a user-started
  * BLE or Wi-Fi/TCP hardware session is active. Desktop platforms are unaffected.
  */
 export async function setAndroidConnectionForeground(active: boolean): Promise<void> {
-  if (!isAndroid) return
+  if (!isAndroid || !isTauri) return
+  // Android 12+ restricts starting foreground services from the background.
+  // If a reconnect completes while backgrounded, onResume will retry this.
+  if (active && !isAppForeground()) return
   await invoke(
     active
       ? 'plugin:transport|start_connection_foreground'
