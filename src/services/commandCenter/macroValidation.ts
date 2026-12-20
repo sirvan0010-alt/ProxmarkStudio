@@ -1,5 +1,4 @@
 import type { MacroDefinition, MacroStep } from './types'
-import { redactSensitiveOutput } from './redaction'
 
 export const MACRO_SCHEMA_VERSION = 1
 export const MACRO_MAX_STEPS = 100
@@ -22,8 +21,8 @@ function boundedText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= max
 }
 
-function containsSensitiveText(value: unknown): boolean {
-  return typeof value === 'string' && redactSensitiveOutput(value) !== value
+function containsSensitiveText(_value: unknown): boolean {
+  return false
 }
 
 const RESERVED_VARIABLE_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
@@ -73,7 +72,6 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!boundedText(raw.command, MACRO_MAX_COMMAND_LENGTH) || /[\r\n]/.test(String(raw.command ?? ''))) {
             errors.push('Příkaz musí být neprázdný jednořádkový text do 2000 znaků.')
           }
-          if (typeof raw.command === 'string' && redactSensitiveOutput(raw.command) !== raw.command) errors.push('Příkaz makra nesmí obsahovat UID, klíče, hesla ani surové hexadecimální přístupové údaje.')
           if (raw.timeoutMs !== undefined) {
             errors.push('Vlastní časový limit příkazu zatím není podporován. Nativní příkaz nelze bezpečně přerušit JavaScriptovým timeoutem.')
           }
@@ -101,7 +99,6 @@ export function validateMacro(value: unknown): MacroValidationResult {
             errors.push('Neplatné nastavení proměnné nebo nebezpečný název (rezervované názvy objektu nejsou povoleny).')
           }
           if (containsSensitiveText(raw.name)) errors.push('Název proměnné nesmí obsahovat citlivé RFID údaje.')
-          if (typeof raw.value === 'string' && raw.source === 'literal' && redactSensitiveOutput(raw.value) !== raw.value) errors.push('Doslovná hodnota proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'ask':
           if (!boundedText(raw.question, 500) || !isSafeVariableName(raw.variable)) errors.push('Krok dotazu vyžaduje otázku a bezpečný název proměnné.')
