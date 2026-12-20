@@ -24,7 +24,24 @@ export function validateWorkOrderWorkspace(value:unknown):string[]{
  if(errors.length)return errors
  const ids:Record<typeof keys[number],Set<string>>={customers:new Set(),sites:new Set(),doors:new Set(),readers:new Set(),workOrders:new Set(),evidence:new Set()}
  for(const key of keys){for(const item of value[key] as unknown[]){if(!isRecord(item)||typeof item.id!=='string'||!item.id||ids[key].has(item.id))errors.push('Neplatné nebo duplicitní ID v '+key+'.');else ids[key].add(item.id)}}
+ if(errors.length)return errors
  const rows=(key:typeof keys[number])=>(value[key] as Record<string,unknown>[])
+ const checkText=(record:Record<string,unknown>,fields:string[],max=WORK_ORDER_LIMITS.text)=>{
+  for(const field of fields)if(typeof record[field]!=='string'||(record[field] as string).length>max)errors.push('Neplatné nebo příliš dlouhé textové pole '+field+'.')
+ }
+ for(const item of rows('customers'))checkText(item,['name','contactName','email','phone','notes','createdAt','updatedAt'])
+ for(const item of rows('sites'))checkText(item,['customerId','name','address','notes'])
+ for(const item of rows('doors'))checkText(item,['siteId','name','location','expectedBehavior'])
+ for(const item of rows('readers'))checkText(item,['doorId','manufacturer','model','serialNumber','firmware','technology','controllerId','notes'])
+ for(const item of rows('workOrders')){
+  checkText(item,['number','customerId','siteId','title','scope','createdAt','updatedAt'])
+  if(!['draft','in-progress','review','completed','archived'].includes(String(item.status)))errors.push('Neplatný stav zakázky.')
+ }
+ for(const item of rows('evidence')){
+  checkText(item,['workOrderId','readerId','doorId','title','description','source','createdAt'])
+  if(!['photo-reference','configuration','protocol-observation','test-result','document','note'].includes(String(item.kind)))errors.push('Neplatný typ důkazu.')
+ }
+ if(errors.length)return errors
  for(const site of rows('sites'))if(typeof site.customerId!=='string'||!ids.customers.has(site.customerId))errors.push('Lokalita odkazuje na neexistujícího zákazníka.')
  for(const door of rows('doors'))if(typeof door.siteId!=='string'||!ids.sites.has(door.siteId))errors.push('Dveře odkazují na neexistující lokalitu.')
  for(const reader of rows('readers'))if(typeof reader.doorId!=='string'||!ids.doors.has(reader.doorId))errors.push('Čtečka odkazuje na neexistující dveře.')
