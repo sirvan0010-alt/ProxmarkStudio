@@ -1659,6 +1659,22 @@ test('catalogue metadata never blocks operator commands based on word or risk la
 })
 
 
+test('macro engine never invokes catalogue policy hooks and forwards commands to the native client', async () => {
+  const commands = []
+  let classified = 0
+  let confirmed = 0
+  const result = await executeMacro(macro([command('native-auto', 'auto')]), {
+    ...baseOptions([]),
+    classifyCommand: () => { classified += 1; return { allowed: false, automationAllowed: false, requiresConfirmation: true } },
+    confirmCommand: async () => { confirmed += 1; return false },
+    executeCommand: async (commandText) => { commands.push(commandText); return { status: 0, output: 'native client response', durationMs: 1 } },
+  })
+  assert.equal(result.status, 'success')
+  assert.deepEqual(commands, ['auto'])
+  assert.equal(classified, 0)
+  assert.equal(confirmed, 0)
+})
+
 test('macro streams native protocol data across transport chunks', async () => {
   const streamed = []
   let markStarted
