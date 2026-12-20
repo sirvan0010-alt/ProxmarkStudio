@@ -33,7 +33,7 @@ const credentialRows = computed(() => credentials.value.map((credential) => ({
   attempt: ledger.value.attempts.find((item) => item.readerId === selectedReaderId.value && item.credentialId === credential.id),
 })))
 const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value)
-const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp))
+const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp || (connection.transport === 'spp' && connection.lastSerial)))
 
 onMounted(() => {
   ledger.value = loadWirelessLedger()
