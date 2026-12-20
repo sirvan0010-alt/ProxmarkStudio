@@ -18,6 +18,8 @@ export function createWorkOrderWorkspace(now=new Date()):WorkOrderWorkspace { re
 function isRecord(value:unknown):value is Record<string,unknown>{return typeof value==='object'&&value!==null&&!Array.isArray(value)}
 export function validateWorkOrderWorkspace(value:unknown):string[]{
  const errors:string[]=[];if(!isRecord(value))return ['Neplatná struktura zakázek.']
+ if(value.schemaVersion!==1)errors.push('Nepodporovaná verze evidence zakázek.')
+ if(typeof value.updatedAt!=='string')errors.push('Chybí datum aktualizace evidence zakázek.')
  const keys=['customers','sites','doors','readers','workOrders','evidence'] as const
  const limits:Record<typeof keys[number],number>={customers:500,sites:1000,doors:5000,readers:5000,workOrders:2000,evidence:20000}
  for(const key of keys){if(!Array.isArray(value[key])||(value[key] as unknown[]).length>limits[key])errors.push('Neplatný seznam '+key+'.')}
