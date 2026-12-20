@@ -14,7 +14,7 @@ export interface MacroHistoryEntry {
 }
 
 export const MACRO_HISTORY_STORAGE_KEY = 'pm3-studio.macro-history.v1'
-export const MACRO_HISTORY_LIMIT = 100
+export const MACRO_HISTORY_LIMIT = 1000
 export const MACRO_HISTORY_SCHEMA_VERSION = 2
 
 
