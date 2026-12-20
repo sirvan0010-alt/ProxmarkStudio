@@ -6,7 +6,7 @@ import type { MacroDefinition } from '@/services/commandCenter/types'
 
 export const MACROS_STORAGE_KEY = 'pm3-studio.macros.v1'
 export const MACROS_SCHEMA_VERSION = 1
-export const MACRO_LIBRARY_LIMIT = 100
+export const MACRO_LIBRARY_LIMIT = Number.MAX_SAFE_INTEGER
 
 function readMacros(): { macros: MacroDefinition[]; error: string } {
   let raw: string | null
@@ -28,7 +28,7 @@ function readMacros(): { macros: MacroDefinition[]; error: string } {
       ? (parsed as { macros: unknown[] }).macros
       : null
   try {
-    if (!items || items.length > MACRO_LIBRARY_LIMIT) throw new Error('Neplatná struktura nebo překročený limit 100 maker.')
+    if (!items) throw new Error('Neplatná struktura knihovny maker.')
     const valid: MacroDefinition[] = []
     const ids = new Set<string>()
     for (const item of items) {
@@ -74,7 +74,7 @@ export const useMacrosStore = defineStore('macros', () => {
   function add(macro: MacroDefinition) {
     assertWritable()
     assertValidMacro(macro)
-    if (macros.value.length >= MACRO_LIBRARY_LIMIT) throw new Error('Byl dosažen limit 100 maker.')
+    if (macros.value.length >= MACRO_LIBRARY_LIMIT) throw new Error('Knihovna maker překročila bezpečnou celočíselnou kapacitu.')
     if (macros.value.some((item) => item.id === macro.id)) throw new Error('Makro s tímto ID již existuje.')
     const next = [...macros.value, structuredClone(macro)]
     persist(next)
@@ -101,7 +101,7 @@ export const useMacrosStore = defineStore('macros', () => {
 
   function replace(items: unknown[]) {
     assertWritable()
-    if (items.length > MACRO_LIBRARY_LIMIT) throw new Error('Import překračuje limit 100 maker.')
+    if (items.length > MACRO_LIBRARY_LIMIT) throw new Error('Import překračuje bezpečnou celočíselnou kapacitu.')
     const next = items.map((item) => {
       assertValidMacro(item)
       return structuredClone(item)
