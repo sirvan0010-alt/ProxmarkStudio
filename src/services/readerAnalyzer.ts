@@ -57,12 +57,9 @@ export function classifyReaderResponse(value: string): ReaderOutcome {
   return 'unknown'
 }
 
+/** Retain the complete native response; this helper is kept for API compatibility. */
 export function redactReaderEvidence(value: string): string {
   return value
-    .replace(/(\bUID\s*[:=]\s*)[0-9a-f:\s-]{4,}/gi, '$1[REDACTED]')
-    .replace(/(\b(?:KEY|KEY[A-Z0-9_]*|PASSWORD|SECRET)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
-    .replace(/\b(?:[0-9a-f]{2}[:-]){5,}[0-9a-f]{2}\b/gi, '[HEX-DATA-REDACTED]')
-    .slice(0, 4000)
 }
 
 function validateLimits(limits: ReaderRunLimits) {
