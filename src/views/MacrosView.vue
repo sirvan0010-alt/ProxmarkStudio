@@ -8,7 +8,7 @@ import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream } from '@/services/pm3'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
-import { validateMacro } from '@/services/commandCenter/macroValidation'
+import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation } from '@/services/commandQueue'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
@@ -187,7 +187,7 @@ async function run(dryRun: boolean) {
     runStatus.value = 'Nelze spustit: historie běhů není bezpečně načtena.'
     return
   }
-  if (!dryRun && workOrderLoadError.value && macro.steps.some((step) => step.type === 'capture')) {
+  if (!dryRun && workOrderLoadError.value && macroContainsStep(macro.steps, 'capture')) {
     runStatus.value = 'Nelze spustit: zakázková evidence není bezpečně načtena.'
     return
   }
@@ -229,8 +229,9 @@ async function run(dryRun: boolean) {
           'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
           'Uloženo pouze strukturované pozorování; surový výstup, UID/CSN/PUPI a klíče se neukládají.'
         ].join('\\n'), source: 'ProxmarkStudio macro capture' })
-        workOrders.value.evidence.push(evidence)
-        workOrders.value = saveWorkOrderWorkspace(workOrders.value)
+        const nextWorkspace = structuredClone(workOrders.value)
+        nextWorkspace.evidence.push(evidence)
+        workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
       },
       onCommandChunk: (stepId, chunk) => {
         runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
@@ -248,7 +249,7 @@ async function run(dryRun: boolean) {
         result,
       })
     } catch (historyError) {
-      runStatus.value += ' · Běh proběhl, ale jeho historii se nepodařilo uložit: ' + (historyError instanceof Error ? historyError.message : String(historyError))
+      runStatus.value += ' · Výsledek běhu se nepodařilo uložit do historie: ' + (historyError instanceof Error ? historyError.message : String(historyError))
     }
   } catch (error) {
     runStatus.value = error instanceof Error ? error.message : String(error)
