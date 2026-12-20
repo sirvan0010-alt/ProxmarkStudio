@@ -2,11 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   computeCrc,
+  computeCrcBits,
   crcToBytes,
   validateCrc,
   computeXorLrc,
   computeAdditiveLrc,
   computeIso14443ABcc,
+  buildIso14443ACascadeBlock,
   computeByteParityBit,
   validateByteParity,
 } from '../src/services/protocolPrimitives.ts'
@@ -33,6 +35,35 @@ test('CRC-16/X-25 reflected convention and little-endian wire order are explicit
   assert.equal(value, 0x906e)
   assert.deepEqual(crcToBytes(value, 16, 'little-endian'), [0x6e, 0x90])
   assert.equal(validateCrc(bytes('123456789'), [0x6e, 0x90], params, 'little-endian').valid, true)
+})
+
+test('bit-oriented CRC preserves a partial final byte without padding', () => {
+  const params = { id: 'CRC-8/SMBUS', version: '1', width: 8, polynomial: 0x07, init: 0, refin: false, refout: false, xorout: 0 }
+  assert.equal(computeCrcBits([1, 0, 1], params), 0x23)
+  assert.throws(() => computeCrcBits([1, 0, 2], params), /must be 0 or 1/)
+})
+
+test('bit-oriented CRC agrees with byte CRC when bits are supplied in algorithm order', () => {
+  const data = [0x12, 0xa5, 0x00]
+  const msb = { id: 'CRC-16/CCITT-FALSE', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: false, refout: false, xorout: 0 }
+  const lsb = { id: 'CRC-16/X-25', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: true, refout: true, xorout: 0xffff }
+  const toBits = (values, reflected) => values.flatMap(value =>
+    Array.from({ length: 8 }, (_, index) => (value >>> (reflected ? index : 7 - index)) & 1))
+  assert.equal(computeCrcBits(toBits(data, false), msb), computeCrc(data, msb))
+  assert.equal(computeCrcBits(toBits(data, true), lsb), computeCrc(data, lsb))
+})
+
+test('ISO14443-A cascade blocks insert Cascade Tag only for continuing UIDs', () => {
+  const uid4 = [0x04, 0x11, 0x22, 0x33]
+  const uid7 = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66]
+  const uid10 = [0x04, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99]
+  assert.deepEqual(buildIso14443ACascadeBlock(uid4, 1), uid4)
+  assert.deepEqual(buildIso14443ACascadeBlock(uid7, 1), [0x88, 0x04, 0x11, 0x22])
+  assert.deepEqual(buildIso14443ACascadeBlock(uid7, 2), [0x33, 0x44, 0x55, 0x66])
+  assert.deepEqual(buildIso14443ACascadeBlock(uid10, 2), [0x88, 0x33, 0x44, 0x55])
+  assert.deepEqual(buildIso14443ACascadeBlock(uid10, 3), [0x66, 0x77, 0x88, 0x99])
+  assert.throws(() => buildIso14443ACascadeBlock(uid4, 2), /not valid/)
+  assert.throws(() => buildIso14443ACascadeBlock([1, 2, 3, 4, 5], 1), /4, 7 or 10/)
 })
 
 test('XOR-LRC and additive two-complement LRC are distinct', () => {
