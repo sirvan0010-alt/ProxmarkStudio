@@ -104,6 +104,19 @@ At the same time, preserve strict type and workflow boundaries:
 
 Keep these distinctions explicit in APIs and types; do not rely only on UI warnings.
 
+## 5A. Operator control and native Proxmark command parity
+
+Canonical policy and audit plan: [Operator Control and Application Restrictions](./docs/OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md).
+
+- The operator is responsible for customer authorization, engagement scope and selecting the operation. ProxmarkStudio is not a legal authorization gate and must not repeatedly demand proof of a contract for ordinary work.
+- The manual terminal must preserve parity with the native Proxmark client: pass the operator's command to the native client without requiring a local catalogue entry and without applying an app-specific word blacklist.
+- Unknown, new or unverified commands must still reach the native client. The client/device response determines whether the command is supported; the app may label catalogue metadata as unknown or unverified but must not convert that status into a manual execution denial.
+- The command catalogue is a help, syntax, provenance and compatibility aid, not the source of truth for the device's command surface.
+- Do not use a single policy gate for manual terminal, quick actions and automation. Keep their execution paths distinct. Quick actions should use the same native command service as the terminal.
+- Macros and automated workflows must remain explicit, visible, sequential, cancellable and auditable. Never replay a command with an uncertain outcome after a disconnect. Do not silently run analysis output as hardware commands.
+- Preserve reliability controls (serialization, bounded buffers, cancellation, timeout handling, transport cleanup and clear state reporting). These controls must not be used as a pretext for a broad command denylist.
+- Do not add a blanket manual-command restriction unless the native client or actual device/transport capability requires it.
+
 ## 6. Reliability and data handling
 
 - All long-running operations need cancellation and bounded resource use.
