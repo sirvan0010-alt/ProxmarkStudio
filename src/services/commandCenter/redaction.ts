@@ -23,14 +23,14 @@ export function redactSensitiveOutput(value: string): string {
     .replace(DUMP_LINE, '[REDACTED SENSITIVE OUTPUT]')
 }
 
+/** Preserve native command results verbatim in local operator history. */
 export function sanitizeMacroRunResult<T>(result: T): T {
-  const visit = (value: unknown): unknown => {
-    if (typeof value === 'string') return redactSensitiveOutput(value)
-    if (Array.isArray(value)) return value.map(visit)
+  const clone = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(clone)
     if (value && typeof value === 'object') {
-      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, visit(item)]))
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, clone(item)]))
     }
     return value
   }
-  return visit(result) as T
+  return clone(result) as T
 }
