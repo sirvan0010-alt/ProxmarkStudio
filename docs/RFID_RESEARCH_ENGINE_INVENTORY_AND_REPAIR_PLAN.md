@@ -397,3 +397,19 @@ Regression tests were added for branch isolation, prototype-sensitive variable n
 - Complete green CI for the final branch head, including Command Center tests and all supported platform builds.
 - Physical PM5/BWM smoke test covering connection, a safe read-only command, streamed output with split chunks, stop between commands, and history persistence.
 - Verify on the physical device that the UI does not claim to interrupt an already-running native command and that reconnect never replays the last uncertain command.
+
+## 16. Phase 5 — protocol-aware Research Engine architecture and delivery plan
+
+The expanded Phase 5 specification is maintained in [RFID Research Engine — Phase 5 Architecture and Implementation Plan](./RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md). It is the detailed design authority for the next Research Engine work and supplements, rather than replaces, this source inventory.
+
+Phase 5 explicitly preserves the six existing strategy identifiers and the current synthetic-only boundary. It adds a staged plan for:
+
+- P0 stable contracts: `ProfileDescriptor` including `unknown`, `DeviceCapabilities`, versioned run manifests, deterministic seeds/strategy versions, profile-scoped `CanonicalKey`, exact-set deduplication, deterministic `baseScore`/breakdown, separate adaptive `SessionWeightPolicy`, safe import/export and golden fixtures.
+- P1 protocol-aware analysis: CRC8/CRC16 parameterized variants, BCC, parity, BCD/Luhn where defined by a profile, bit/byte order and endian interpretation, rotations/shifts as offline analysis views, structured identifier field decoding, documented Facility/Site Code and Card Number field parsing, versioned ATQA/SAK/ATS validators, entropy/Hamming/sample-quality metrics and provenance-aware RF/time correlation.
+- P2 measured optimization and portability: bounded iterators and two-stage analysis, benchmark-led optimization, transport ring buffer/backpressure, explicit uncertain/no-replay semantics, separated durable evidence and throttled UI metrics, read-only `SummaryDto`/paged events, and versioned CLI/C#/.NET/Python interoperability.
+
+Accepted independent-review corrections are mandatory: P0 includes a minimal profile descriptor before P1; deterministic base scoring is independent from adaptive session weights; exact hash-set/map deduplication remains authoritative and Bloom filters are only optional pre-filters; missing telemetry is `null` with an availability reason; manifest import is data-only and can never authorize hardware actions; transport framing/flow control is separate from command retry/interpretation.
+
+The plan also defines golden-fixture and CI acceptance gates, manifest integrity/redaction rules, profile versioning, unknown/unverified fallbacks and explicit non-goals. Protocol parsing and transformations are for synthetic data, owner-provided laboratory samples and explicitly authorized offline analysis. They must not be connected to unattended live credential guessing, key recovery, cloning, replay, bypass or third-party access attempts.
+
+**Status:** specification recorded; implementation has not been claimed. Each P0/P1/P2 item must be mapped to the current source before coding to avoid duplicate modules. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
