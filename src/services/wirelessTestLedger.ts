@@ -158,7 +158,7 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
       !validText(item.technology, 60) || !validText(item.notes, 300, true) ||
       !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
   if (data.attempts.some((item) => !item ||
-      !validText(item.id, 150, false, false) || !validText(item.readerId, 150) ||
+      !validText(item.id, 150) || !validText(item.readerId, 150) ||
       !validText(item.credentialId, 150) || !validDate(item.plannedAt) ||
       (item.completedAt !== undefined && !validDate(item.completedAt)) ||
       (item.note !== undefined && !validText(item.note, 300, true)) ||
