@@ -137,3 +137,7 @@ Golden tests now include bit/byte equivalence for reflected and non-reflected CR
 Added `src/services/em410xFrameValidator.ts` with full 64-bit structural validation (9 header bits, 10 data rows with row parity, four column parity bits, zero stop bit). It returns only integrity metadata and error positions; it intentionally does not expose the identifier payload. Golden tests were added to `scripts/protocol-primitives.test.mjs`.
 
 This is an initial LF parser slice, not yet a complete capture/import pipeline or a general LF protocol registry. CI and hardware verification remain pending.
+
+
+### CI wiring update
+A focused workflow, `.github/workflows/rfid-primitives.yml`, now runs the protocol golden tests and `vue-tsc --noEmit` under Node 22. The workflow is committed, but no run/check result is currently visible for the latest branch commit. Tests are therefore not marked as passing.
