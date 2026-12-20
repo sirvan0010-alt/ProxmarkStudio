@@ -982,3 +982,31 @@ test('manual command policy blocks emulation, tear and password-protection opera
     assert.equal(classifyCatalogCommand(catalog, commandText, EMBEDDED_CLIENT_COMMIT).allowed, false, commandText)
   }
 })
+
+
+test('macro streams complete redacted lines without leaking secrets across chunks', async () => {
+  const streamed = []
+  let markStarted
+  let releaseCommand
+  const started = new Promise((resolve) => { markStarted = resolve })
+  const blocked = new Promise((resolve) => { releaseCommand = resolve })
+  const running = executeMacro(macro([command('stream', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('Key A: FF FF ')
+      onChunk('FF FF FF\\r\\n')
+      markStarted()
+      await blocked
+      onChunk('Ready\\n')
+      return { status: 0, output: 'Key A: FF FF FF FF FF FF\\r\\nReady\\n', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => streamed.push(chunk),
+  })
+  await started
+  assert.match(streamed.join(''), /Key A: \\[REDACTED\\]/i)
+  assert.doesNotMatch(streamed.join(''), /FF FF FF FF FF FF/i)
+  releaseCommand()
+  const result = await running
+  assert.equal(result.status, 'success')
+  assert.doesNotMatch(JSON.stringify(result), /FF FF FF FF FF FF/i)
+})
