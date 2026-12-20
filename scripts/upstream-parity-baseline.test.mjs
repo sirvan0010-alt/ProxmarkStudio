@@ -9,7 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const baseline = JSON.parse(fs.readFileSync(path.join(root, 'docs/UPSTREAM_PARITY_BASELINE.json'), 'utf8'))
 
 function gitBlobSha(bytes) {
-  return createHash('sha1').update(`blob ${bytes.length}\\0`).update(bytes).digest('hex')
+  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
 }
 
 test('pinned upstream baseline contains every original file exactly once', () => {
