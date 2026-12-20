@@ -63,6 +63,7 @@ const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenti
 const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment } = require(path.join(temp, 'installationAssessment.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
+const storageKeys = (storage) => [...storage.map.keys()]
 const output = (id) => ({ id, type: 'output', title: id, message: id })
 const macro = (steps) => ({
   schemaVersion: 1, id: 'test-macro', name: 'Test macro',
@@ -734,6 +735,18 @@ test('work order migration preserves valid legacy records and rejects incomplete
   assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
 })
 
+test('successful work-order migration snapshots the exact source before replacing it', () => {
+  const raw = JSON.stringify({ customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
+  const map = new Map([[WORK_ORDERS_STORAGE_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  const migrated = loadWorkOrderWorkspace(storage)
+  assert.equal(migrated.schemaVersion, 1)
+  const backup = [...map.keys()].find((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.'))
+  assert.ok(backup, 'legacy source should be backed up before migration')
+  assert.equal(storage.getItem(backup), raw)
+  assert.equal(JSON.parse(storage.getItem(WORK_ORDERS_STORAGE_KEY)).schemaVersion, 1)
+})
+
 test('work-order persistence redacts credential material from narrative fields', () => {
   const workspace = createWorkOrderWorkspace()
   workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: 'UID: 04 A1 B2 C3' , createdAt: '', updatedAt: '' })
@@ -776,10 +789,11 @@ test('valid legacy work-order migration does not overwrite the source when stora
   const raw = JSON.stringify({ customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
   const storage = {
     getItem: (key) => key === WORK_ORDERS_STORAGE_KEY ? raw : null,
-    setItem: () => { throw new Error('quota exceeded') },
+    setItem: (key, value) => { if (key === WORK_ORDERS_STORAGE_KEY) throw new Error('quota exceeded') },
   }
   assert.throws(() => loadWorkOrderWorkspace(storage), /migraci se nepodařilo uložit.*Původní záznam zůstal zachován/i)
   assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
+  assert.ok([...storageKeys(storage)].some((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.')))
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
@@ -790,7 +804,7 @@ test('invalid wireless ledger is backed up and blocks loading instead of silentl
   assert.equal(storage.getItem(WIRELESS_LEDGER_KEY), raw)
   const backup = [...map.keys()].find((key) => key.startsWith(WIRELESS_LEDGER_KEY + '.backup.'))
   assert.ok(backup, 'invalid source should have a backup')
-  assert.match(storage.getItem(backup), /REDACTED/i)
+  assert.equal(storage.getItem(backup), raw, 'recovery backup must remain byte-for-byte restorable')
 })
 
 test('malformed wireless ledger is backed up and never replaced with an empty ledger', () => {
@@ -812,7 +826,7 @@ test('invalid local-storage snapshots are copied to a backup without overwriting
   const backupKey = backupStorageSnapshot(storage, 'legacy', storage.getItem('legacy'))
   assert.ok(backupKey.startsWith('legacy.backup.'))
   assert.equal(storage.getItem('legacy'), 'UID: A1 B2 C3 D4')
-  assert.match(storage.getItem(backupKey), /REDACTED/i)
+  assert.equal(storage.getItem(backupKey), 'UID: A1 B2 C3 D4', 'recovery backup must preserve the exact source')
 })
 
 
