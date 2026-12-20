@@ -46,6 +46,8 @@ jobs:
         run: pnpm test:run-manifest-p0
       - name: Test RFID golden fixtures
         run: pnpm test:rfid-golden
+      - name: Test RFID protocol profile registry
+        run: pnpm test:protocol-profiles
 
   desktop:
     name: Desktop / ${{ matrix.name }}
