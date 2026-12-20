@@ -131,3 +131,9 @@ The primitive module now also provides:
 - runtime rejection of unsupported parity modes.
 
 Golden tests now include bit/byte equivalence for reflected and non-reflected CRC processing and cascade-block vectors. This still does not implement a complete ISO14443-A frame parser or RF capture. CI is pending; no local build or hardware test has been claimed.
+
+
+## P2 initial implementation — EM410x frame integrity
+Added `src/services/em410xFrameValidator.ts` with full 64-bit structural validation (9 header bits, 10 data rows with row parity, four column parity bits, zero stop bit). It returns only integrity metadata and error positions; it intentionally does not expose the identifier payload. Golden tests were added to `scripts/protocol-primitives.test.mjs`.
+
+This is an initial LF parser slice, not yet a complete capture/import pipeline or a general LF protocol registry. CI and hardware verification remain pending.
