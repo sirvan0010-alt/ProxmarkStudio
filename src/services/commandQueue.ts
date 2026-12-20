@@ -32,6 +32,7 @@ export function beginAutomation(): () => void {
 }
 
 export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
+  if (!isAppForeground()) return Promise.reject(new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.'))
   if (!acceptingCommands) return Promise.reject(new Error('Příkazový kanál se bezpečně odpojuje.'))
   pending += 1
   const run = tail.then(async () => {
