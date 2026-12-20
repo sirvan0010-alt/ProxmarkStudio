@@ -816,5 +816,6 @@ test('wireless automatic reconnect uses bounded exponential backoff and respects
   assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: 3 }), false)
   assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: true, hasSavedTarget: true, attempts: 0 }), false)
   assert.equal(canAutoReconnect({ transport: 'tcp', intentionalDisconnect: false, hasSavedTarget: false, attempts: 0 }), false)
+  assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: -1 }), false)
   assert.throws(() => getAutoReconnectDelayMs(0), /positive integer/)
 })

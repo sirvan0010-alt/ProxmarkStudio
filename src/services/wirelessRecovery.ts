@@ -28,5 +28,8 @@ export function canAutoReconnect(input: ReconnectEligibility): boolean {
     !input.intentionalDisconnect &&
     input.hasSavedTarget &&
     Number.isInteger(input.attempts) &&
+    input.attempts >= 0 &&
+    Number.isInteger(maxAttempts) &&
+    maxAttempts > 0 &&
     input.attempts < maxAttempts
 }
