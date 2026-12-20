@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   computeCrc,
+  ISO14443A_CRC_A,
   computeCrcBits,
   crcToBytes,
   validateCrc,
@@ -23,6 +24,13 @@ test('CRC-16/CCITT-FALSE matches the canonical check value', () => {
   assert.deepEqual(crcToBytes(0x29b1, 16, 'big-endian'), [0x29, 0xb1])
   assert.equal(validateCrc(bytes('123456789'), [0x29, 0xb1], params, 'big-endian').valid, true)
   assert.equal(validateCrc(bytes('123456789'), [0x29, 0xb0], params, 'big-endian').valid, false)
+})
+
+test('ISO14443-A CRC-A uses the documented 0x6363 reflected convention', () => {
+  const value = computeCrc([0x50, 0x00], ISO14443A_CRC_A)
+  assert.equal(value, 0xcd57)
+  assert.deepEqual(crcToBytes(value, 16, 'little-endian'), [0x57, 0xcd])
+  assert.equal(validateCrc([0x50, 0x00], [0x57, 0xcd], ISO14443A_CRC_A, 'little-endian').valid, true)
 })
 
 test('CRC-8/MAXIM validates reflected input/output', () => {
