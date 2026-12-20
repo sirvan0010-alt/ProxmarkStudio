@@ -59,7 +59,7 @@ const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
 const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
-const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
+const { READER_FIXTURES, classifyReaderResponse, preserveReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence, loadIdentityLab, saveIdentityLab, IDENTITY_LAB_STORAGE_KEY } = require(path.join(temp, 'identityLab.js'))
 const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence, loadAuthenticationEvidence, saveAuthenticationEvidence, AUTH_ASSESSMENT_STORAGE_KEY, createAuthenticationReport } = require(path.join(temp, 'authenticationAssessment.js'))
 const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment, loadInstallationAssessment, saveInstallationAssessment, INSTALLATION_STORAGE_KEY } = require(path.join(temp, 'installationAssessment.js'))
@@ -692,7 +692,7 @@ test('Reader Analyzer classifies common reader response categories', () => {
 })
 
 test('Reader Analyzer preserves UID and key material in operator evidence', () => {
-  const output = redactReaderEvidence('UID: A1 B2 C3 D4 E5 F6\\nKEY: AABBCCDDEEFF0011')
+  const output = preserveReaderEvidence('UID: A1 B2 C3 D4 E5 F6\\nKEY: AABBCCDDEEFF0011')
   assert.match(output, /UID: A1 B2 C3 D4 E5 F6/)
   assert.match(output, /KEY: AABBCCDDEEFF0011/)
 })
