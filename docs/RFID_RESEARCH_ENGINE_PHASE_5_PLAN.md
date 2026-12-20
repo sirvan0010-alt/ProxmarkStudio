@@ -730,3 +730,17 @@ The six workstreams below are the execution plan for completing the protocol-awa
 
 ### Initial implementation slice
 The first code slice is the protocol-primitives module: generic parameterized CRC calculation/validation, explicit XOR and additive LRC variants, ISO14443-A cascade-block BCC primitive, and separately typed bit-parity helpers. It is an offline library and does not issue device commands or infer protocol identity.
+
+
+## 10. Current workstream status — 20 December 2026
+
+| Workstream | Status | Evidence / next exit gate |
+|---|---|---|
+| P0 Contracts, evidence and golden tests | in-progress | Versioned manifest schema and plan exist; complete production-backed golden fixture runner remains outstanding. |
+| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, bit-level CRC, XOR/additive LRC, cascade BCC, and parity helpers committed; focused CI result still pending. |
+| P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed; broader LF decoding and protocol registry remain outstanding. |
+| P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
+| P4 RF frame evidence / PM5 integration | not-started | Existing adapter is diagnostics-oriented; raw-frame capture capability must be proven against actual PM5/BWM APIs. |
+| P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
+
+Do not promote a workstream to `tests-passing` until the corresponding CI run is green. Do not promote P4 to `hardware-verified` until a physical PM5/BWM test is recorded.
