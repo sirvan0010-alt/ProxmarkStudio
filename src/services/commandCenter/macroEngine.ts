@@ -179,7 +179,7 @@ export async function executeMacro(
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const redactedOutput = redactSensitiveOutput(result.output)
             const safeOutput = redactedOutput.length > MAX_COMMAND_OUTPUT_CHARS
-              ? '[Výstup byl zkrácen po redakci; zachováno posledních ' + MAX_COMMAND_OUTPUT_CHARS + ' znaků.]\\n' + redactedOutput.slice(-MAX_COMMAND_OUTPUT_CHARS)
+              ? '[Výstup byl zkrácen po redakci; zachováno posledních ' + MAX_COMMAND_OUTPUT_CHARS + ' znaků.]\n' + redactedOutput.slice(-MAX_COMMAND_OUTPUT_CHARS)
               : redactedOutput
             const safeResult = { ...result, output: safeOutput }
             context.lastCommand = redactSensitiveOutput(step.command)
