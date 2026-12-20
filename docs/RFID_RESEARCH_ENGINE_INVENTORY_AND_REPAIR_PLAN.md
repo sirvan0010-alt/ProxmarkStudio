@@ -233,3 +233,15 @@ The service and adapter tests have been added to \`scripts/command-center.test.m
 - BCC/CRC support requires protocol-specific definitions and known-good vectors.
 - Diagnostic observations need integration into work-order evidence with explicit provenance and confidence.
 - Android BLE reconnect/background lifecycle and real hardware smoke testing remain outstanding.
+
+
+## 10. Follow-up code audit — 20 December 2026
+
+A direct review of the target TypeScript implementation found two additional input-hardening gaps beyond R-01–R-10:
+
+| ID | Area | Finding | Correction | Validation |
+|---|---|---|---|---|
+| R-11 | Synthetic scoring limits | `scoreSyntheticFixtures` validated the minimum sample count and scope but did not enforce the engine's 500-item hard cap. A caller could submit an arbitrarily large array for parsing, frequency counting and sorting. | Apply the same 500-item ceiling used by generation and analysis before processing. | Test rejects 501 items and mixed scenario/protocol scopes. |
+| R-12 | Evidence input validation | `SyntheticEvidenceLog.add` accepted invalid timestamps, non-integer/NaN fixture counts and unknown strategy values; this could create malformed audit records or fail at runtime on malformed input. | Validate event, ISO-parseable timestamp, strategy array and members, integer fixture count in range, and note type before storing. Normalize timestamp to ISO. | Negative tests cover invalid date, NaN count and unknown strategy. |
+
+These are metadata and resource-boundary fixes only. They do not add live credential generation, RF transmission, UID guessing or hardware execution paths.

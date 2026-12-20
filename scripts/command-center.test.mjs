@@ -421,6 +421,16 @@ test('synthetic scorer uses the same per-position sample space and returns bound
   assert.ok(scores.every((item) => item.token.startsWith('PM3-SIMFIX-V1:')))
 })
 
+test('synthetic scoring enforces the same hard sample cap and a single simulator scope', () => {
+  const seed = createSyntheticSeed('score-bounds', 'seed')
+  const fixtures = generateSyntheticFixtures(seed, ['bit-changes'], 40)
+  assert.throws(() => scoreSyntheticFixtures(Array.from({ length: 501 }, () => fixtures[0])), /nejvýše 500/)
+  const otherScope = generateSyntheticFixtures(createSyntheticSeed('other-scope', 'seed'), ['bit-changes'], 1)[0]
+  assert.throws(() => scoreSyntheticFixtures([fixtures[0], otherScope]), /jeden scénář/)
+  const otherProtocol = generateSyntheticFixtures(createSyntheticSeed('score-bounds', 'seed', 'other-simulator'), ['bit-changes'], 1)[0]
+  assert.throws(() => scoreSyntheticFixtures([fixtures[0], otherProtocol]), /jeden scénář/)
+})
+
 test('manufacturer and checksum analyzers state unsupported evidence honestly', () => {
   const item = generateSyntheticFixtures(createSyntheticSeed('evidence', 'seed'), ['bit-changes'], 1)[0]
   assert.equal(identifySyntheticManufacturer(item).confidence, 'unknown')
@@ -442,6 +452,9 @@ test('synthetic evidence log stores metadata only, redacts byte-like values and 
   assert.doesNotMatch(serialized, new RegExp(fixture.token))
   for (let i = 0; i < 510; i++) log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: 0, note: '' })
   assert.equal(log.list().length, 500)
+  assert.throws(() => log.add({ at: 'not-a-date', event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: 0, note: '' }), /Neplatná evidence/)
+  assert.throws(() => log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: Number.NaN, note: '' }), /Neplatná evidence/)
+  assert.throws(() => log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: ['invalid'], fixtureCount: 0, note: '' }), /Neplatná evidence/)
 })
 
 test.after(() => {

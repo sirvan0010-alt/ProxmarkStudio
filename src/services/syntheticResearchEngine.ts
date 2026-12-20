@@ -273,6 +273,7 @@ export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): Syntheti
 /** Scores only synthetic fixtures, using per-position frequencies from the same sample space as the report entropy. */
 export function scoreSyntheticFixtures(fixtures: SyntheticFixture[]): Array<{ token: string; score: number }> {
   if (!Array.isArray(fixtures) || fixtures.length < 2) throw new Error('Skórování vyžaduje alespoň dva syntetické vzorky.')
+  if (fixtures.length > MAX_FIXTURES) throw new Error(`Skórování přijímá nejvýše ${MAX_FIXTURES} syntetických vzorků.`)
   const scopes = new Set(fixtures.map((item) => item.scope))
   const protocolScopes = new Set(fixtures.map((item) => item.protocolScope))
   if (scopes.size !== 1 || protocolScopes.size !== 1) throw new Error('Skórování vyžaduje jeden scénář a jeden profil simulátoru.')
@@ -303,14 +304,20 @@ export function inspectSyntheticChecksum(_fixture: SyntheticFixture) {
 export class SyntheticEvidenceLog {
   private entries: SyntheticEvidenceEntry[] = []
   add(entry: SyntheticEvidenceEntry): void {
-    if (!entry || !['generation', 'analysis'].includes(entry.event)) throw new Error('Neplatná evidence simulace.')
+    if (!entry || !['generation', 'analysis'].includes(entry.event) ||
+        typeof entry.at !== 'string' || !Number.isFinite(Date.parse(entry.at)) ||
+        !Array.isArray(entry.strategies) || entry.strategies.some((item) => !SYNTHETIC_STRATEGIES.includes(item)) ||
+        !Number.isInteger(entry.fixtureCount) || entry.fixtureCount < 0 || entry.fixtureCount > MAX_FIXTURES ||
+        typeof entry.note !== 'string') {
+      throw new Error('Neplatná evidence simulace.')
+    }
     const clean: SyntheticEvidenceEntry = {
-      at: entry.at,
+      at: new Date(entry.at).toISOString(),
       event: entry.event,
       scope: normalizeScope(entry.scope),
-      strategies: entry.strategies.filter((item) => SYNTHETIC_STRATEGIES.includes(item)),
-      fixtureCount: Math.max(0, Math.min(MAX_FIXTURES, Math.floor(entry.fixtureCount))),
-      note: String(entry.note ?? '').replace(/(?:[A-F0-9]{2}[: -]?){4,}/gi, '[REDACTED]').slice(0, 240),
+      strategies: [...entry.strategies],
+      fixtureCount: entry.fixtureCount,
+      note: entry.note.replace(/(?:[A-F0-9]{2}[: -]?){4,}/gi, '[REDACTED]').slice(0, 240),
     }
     this.entries.push(clean)
     if (this.entries.length > MAX_EVIDENCE) this.entries.splice(0, this.entries.length - MAX_EVIDENCE)
