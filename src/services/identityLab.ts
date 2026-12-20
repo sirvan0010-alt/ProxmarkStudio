@@ -1,5 +1,4 @@
 import { backupStorageSnapshot } from './storageMigration'
-import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export type LabIdentityKind = 'synthetic' | 'customer-test'
 export type ExpectedAccess = 'allow' | 'deny' | 'unknown'
@@ -139,8 +138,8 @@ function validateIdentityLabData(value: unknown): string[] {
 
 function redactIdentityLab(data: IdentityLabData): IdentityLabData {
   return {
-    identities: data.identities.map((item) => ({ ...item, label: redactSensitiveOutput(item.label), notes: redactSensitiveOutput(item.notes) })),
-    sequences: data.sequences.map((item) => ({ ...item, name: redactSensitiveOutput(item.name) })),
+    identities: data.identities.map((item) => ({ ...item })),
+    sequences: data.sequences.map((item) => ({ ...item })),
   }
 }
 
