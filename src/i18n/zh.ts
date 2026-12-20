@@ -45,6 +45,7 @@ export const zh: Record<TranslationKey, string> = {
   'common.seconds': '秒',
 
   'nav.home': '主页',
+  'nav.wirelessWorkbench': '无线工作台',
   'nav.files': '文件',
   'nav.quickActions': '快捷按钮',
   'nav.settings': '设置',
