@@ -8,7 +8,6 @@ import {
 } from '@/services/workOrders'
 
 const loadError = ref('')
-const saved = ref(false)
 const workspace = ref(createWorkOrderWorkspace())
 try { workspace.value = loadWorkOrderWorkspace() } catch (error) {
   loadError.value = error instanceof Error ? error.message : String(error)
@@ -43,7 +42,6 @@ const statusMessage = ref('')
 
 const sitesForCustomer = computed(() => workspace.value.sites.filter((item) => item.customerId === selectedCustomerId.value))
 const doorsForSite = computed(() => workspace.value.doors.filter((item) => item.siteId === selectedSiteId.value))
-const readersForDoor = computed(() => workspace.value.readers.filter((item) => item.doorId === selectedDoorId.value))
 const evidenceReaders = computed(() => evidenceDoorId.value ? workspace.value.readers.filter((item) => item.doorId === evidenceDoorId.value) : workspace.value.readers)
 watch(selectedCustomerId, (id) => { if (!workspace.value.sites.some((site) => site.id === selectedSiteId.value && site.customerId === id)) selectedSiteId.value = '' })
 watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.id === selectedDoorId.value && door.siteId === id)) selectedDoorId.value = '' })
@@ -51,10 +49,8 @@ watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.i
 function persist() {
   try {
     saveWorkOrderWorkspace(workspace.value)
-    saved.value = true
     statusMessage.value = 'Změny jsou uloženy lokálně v tomto zařízení.'
   } catch (error) {
-    saved.value = false
     statusMessage.value = error instanceof Error ? error.message : String(error)
   }
 }
