@@ -23,6 +23,7 @@ function isAborted(signal?: AbortSignal): boolean {
 const MAX_STREAM_LINE_CHARS = 64_000
 const MAX_COMMAND_OUTPUT_CHARS = 100_000
 const MAX_STREAM_FORWARD_CHARS = 100_000
+const MAX_ERROR_CHARS = 10_000
 
 function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
   let pending = ''
@@ -312,8 +313,9 @@ export async function executeMacro(
             break
         }
       } catch (error) {
-        emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail: redactSensitiveOutput(error instanceof Error ? error.message : String(error)), durationMs: Date.now() - started })
-        throw error
+        const detail = redactSensitiveOutput(error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_CHARS)
+        emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail, durationMs: Date.now() - started })
+        throw new Error(detail)
       }
     }
   }
@@ -324,6 +326,6 @@ export async function executeMacro(
     return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: redactSensitiveOutput(message) }
+    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: redactSensitiveOutput(message).slice(0, MAX_ERROR_CHARS) }
   }
 }
