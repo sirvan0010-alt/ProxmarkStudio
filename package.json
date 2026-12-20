@@ -27,7 +27,8 @@
     "test:command-center": "node --test scripts/command-center.test.mjs",
     "test:protocol-primitives": "node --experimental-strip-types --test scripts/protocol-primitives.test.mjs",
     "test:run-manifest-p0": "node --experimental-strip-types --test scripts/run-manifest-p0.test.mjs",
-    "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs"
+    "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs",
+    "test:protocol-profiles": "node --experimental-strip-types --test scripts/protocol-profile-registry.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
