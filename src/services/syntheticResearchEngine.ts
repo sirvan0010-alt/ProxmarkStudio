@@ -151,45 +151,49 @@ export function generateSyntheticFixtures(
   const base = seedBytes(seed)
   const result: SyntheticFixture[] = []
   const seen = new Set<string>()
+  const enabled = new Set(strategies)
+  const perStrategyLimit = Math.ceil(maxCandidates / Math.max(1, enabled.size))
+  const strategyCounts = new Map<SyntheticStrategy, number>()
+  const canEmit = (strategy: SyntheticStrategy) => result.length < maxCandidates && (strategyCounts.get(strategy) ?? 0) < perStrategyLimit
   const emit = (strategy: SyntheticStrategy, bytes: number[]) => {
-    if (result.length >= maxCandidates) return false
+    if (!canEmit(strategy)) return false
     const item = fixture(seed, strategy, bytes)
     const key = item.token
     if (!seen.has(key)) {
       seen.add(key)
       result.push(item)
+      strategyCounts.set(strategy, (strategyCounts.get(strategy) ?? 0) + 1)
     }
-    return result.length < maxCandidates
+    return canEmit(strategy)
   }
-  const enabled = new Set(strategies)
 
   if (enabled.has('bit-changes')) {
-    for (let index = 0; index < BYTE_LENGTH && result.length < maxCandidates; index++) {
-      for (let bit = 0; bit < 8 && result.length < maxCandidates; bit++) {
+    for (let index = 0; index < BYTE_LENGTH && canEmit('bit-changes'); index++) {
+      for (let bit = 0; bit < 8 && canEmit('bit-changes'); bit++) {
         const changed = [...base]; changed[index] ^= 1 << bit
         emit('bit-changes', changed)
       }
     }
   }
   if (enabled.has('nibble-changes')) {
-    for (let index = 0; index < BYTE_LENGTH && result.length < maxCandidates; index++) {
-      for (let nibble = 0; nibble < 16 && result.length < maxCandidates; nibble++) {
+    for (let index = 0; index < BYTE_LENGTH && canEmit('nibble-changes'); index++) {
+      for (let nibble = 0; nibble < 16 && canEmit('nibble-changes'); nibble++) {
         const high = [...base]; high[index] = (high[index] & 0x0f) | (nibble << 4)
         emit('nibble-changes', high)
-        if (result.length >= maxCandidates) break
+        if (!canEmit('nibble-changes')) break
         const low = [...base]; low[index] = (low[index] & 0xf0) | nibble
         emit('nibble-changes', low)
       }
     }
   }
   if (enabled.has('sequential-changes')) {
-    for (let offset = -10; offset <= 10 && result.length < maxCandidates; offset++) {
+    for (let offset = -10; offset <= 10 && canEmit('sequential-changes'); offset++) {
       if (!offset) continue
       const changed = addOffset(base, offset)
       if (changed) emit('sequential-changes', changed)
     }
   }
-  if (enabled.has('pattern-values') && result.length < maxCandidates) {
+  if (enabled.has('pattern-values') && canEmit('pattern-values')) {
     const patterns = [
       [...base].reverse(),
       Array(BYTE_LENGTH).fill(base[0]),
@@ -197,19 +201,19 @@ export function generateSyntheticFixtures(
       Array.from({ length: BYTE_LENGTH }, (_, i) => i % 2 ? 0x00 : 0xff),
     ]
     for (const value of patterns) {
-      if (result.length >= maxCandidates) break
+      if (!canEmit('pattern-values')) break
       emit('pattern-values', value)
     }
   }
   if (enabled.has('checksum-variants')) {
-    for (let checksum = 0; checksum < 256 && result.length < maxCandidates; checksum++) {
+    for (let checksum = 0; checksum < 256 && canEmit('checksum-variants'); checksum++) {
       const changed = [...base]; changed[BYTE_LENGTH - 1] = checksum
       emit('checksum-variants', changed)
     }
   }
   if (enabled.has('manufacturer-prefix-variants')) {
     const state = { value: seedBytes({ ...seed, seedMaterial: seed.seedMaterial + ':manufacturer' }).reduce((a, b) => ((a << 5) - a + b) >>> 0, 0) || 1 }
-    for (let count = 0; count < 100 && result.length < maxCandidates; count++) {
+    for (let count = 0; count < 100 && canEmit('manufacturer-prefix-variants'); count++) {
       const changed = [...base]
       for (let i = 1; i < BYTE_LENGTH; i++) changed[i] = nextRandom(state)
       emit('manufacturer-prefix-variants', changed)
