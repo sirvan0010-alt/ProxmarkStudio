@@ -1777,7 +1777,7 @@ test('catalogue metadata does not block manual execution of commands with state-
   }
 })
 
-test('macro ask records only an explicit operator verdict and capture stores redacted structured evidence', async () => {
+test('macro ask records operator verdict and capture stores native structured evidence', async () => {
   const captured = []
   const result = await executeMacro(macro([
     { id: 'ask', type: 'ask', title: 'Výsledek testu', question: 'Výsledek?', variable: 'door_test' },
