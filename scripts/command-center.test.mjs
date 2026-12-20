@@ -472,8 +472,13 @@ test('complete installation assessment can be satisfactory only with evidence fo
 test('work order workspace keeps customers, sites, doors, readers and evidence relationally separate', () => {
   const workspace = createWorkOrderWorkspace()
   assert.equal(validateWorkOrderWorkspace(workspace).length, 0)
+  workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: '', createdAt: '', updatedAt: '' })
   workspace.sites.push({ id: 'site-1', customerId: 'missing', name: 'Site', address: '', notes: '' })
   assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('zákazníka')))
+  workspace.sites[0].customerId = 'customer-1'
+  workspace.workOrders.push({ id: 'wo-1', number: 'WO-1', customerId: 'customer-1', siteId: 'site-1', status: 'draft', title: 'Test', scope: '', createdAt: '', updatedAt: '' })
+  workspace.sites[0].customerId = 'another-customer'
+  assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('stejného zákazníka')))
 })
 
 test('work order migration preserves valid legacy records and rejects unknown future schemas', () => {
