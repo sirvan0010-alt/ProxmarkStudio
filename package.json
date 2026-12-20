@@ -25,7 +25,8 @@
     "test:signing": "node --test scripts/request-signing.test.mjs",
     "test:compliance": "node --test scripts/check-prohibited-links.test.mjs",
     "test:command-center": "node --test scripts/command-center.test.mjs",
-    "test:protocol-primitives": "node --experimental-strip-types --test scripts/protocol-primitives.test.mjs"
+    "test:protocol-primitives": "node --experimental-strip-types --test scripts/protocol-primitives.test.mjs",
+    "test:run-manifest-p0": "node --experimental-strip-types --test scripts/run-manifest-p0.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
