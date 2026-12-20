@@ -23,6 +23,9 @@ compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
+compile('src/services/commandCenter/redaction.ts', 'redaction.js')
+compile('src/services/storageMigration.ts', 'storageMigration.js')
+compile('src/services/workOrders.ts', 'workOrders.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
@@ -32,6 +35,9 @@ const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
+const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
+const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
+const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
@@ -303,7 +309,8 @@ test('verified UID-only evidence requires explicit mode and controller correlati
   assert.equal(incomplete.mode, 'unknown')
   const confirmed = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true })])
   assert.equal(confirmed.mode, 'uid-only')
-  assert.equal(confirmed.confidence, 'confirmed')
+  assert.equal(confirmed.confidence, 'supported')
+  assert.equal(confirmed.requiresManualReview, true)
 })
 
 test('cryptographic mode requires verified authentication success correlated to controller', () => {
@@ -311,6 +318,8 @@ test('cryptographic mode requires verified authentication success correlated to 
   assert.equal(uncorrelated.mode, 'unknown')
   const confirmed = assessAuthenticationMode([evidence({ phase: 'authentication-succeeded', controllerCorrelated: true })])
   assert.equal(confirmed.mode, 'cryptographic')
+  assert.equal(confirmed.confidence, 'supported')
+  assert.equal(confirmed.requiresManualReview, true)
 })
 
 test('separate UID-only and cryptographic paths are classified as mixed', () => {
@@ -319,6 +328,7 @@ test('separate UID-only and cryptographic paths are classified as mixed', () => 
     evidence({ source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
   ])
   assert.equal(result.mode, 'mixed')
+  assert.notEqual(result.confidence, 'confirmed')
 })
 
 test('contradictory claims inside one verified evidence record require manual review', () => {
@@ -386,7 +396,7 @@ test('installation assessment rejects malformed or duplicate checklist entries',
 })
 
 
-test('catalogue blocks dangerous write, recovery and emulation operations from automation') {
+test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
   for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim']) {
     assert.equal(isDangerousForAutomation(commandText), true, commandText)
   }
@@ -400,4 +410,48 @@ test('central command gate requires confirmation for non-automation commands') {
   assert.equal(called, false)
   const result = await executeCommandWithPolicy('safe', () => ({ allowed: true, automationAllowed: true, requiresConfirmation: false }), async () => true, async () => 'ok')
   assert.equal(result, 'ok')
+})
+
+
+test('redaction masks short UID values, keys and unlabelled hexadecimal credentials', () => {
+  const safe = redactSensitiveOutput('UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\n04A1B2C3')
+  assert.doesNotMatch(safe, /04 A1 B2 C3|FF FF FF FF FF FF|04A1B2C3/i)
+  assert.match(safe, /REDACTED/i)
+})
+
+test('installation report refuses satisfactory status when critical controls lack evidence', () => {
+  const assessment = createInstallationAssessment()
+  for (const item of assessment.checks) { item.status = 'good'; item.evidence = 'Checked against customer configuration and recorded test.' }
+  assessment.checks.find((item) => item.id === 'key-management').evidence = ''
+  assert.equal(buildInstallationReport(assessment).overall, 'insufficient-evidence')
+  assessment.checks.find((item) => item.id === 'key-management').status = 'unknown'
+  assert.equal(buildInstallationReport(assessment).overall, 'insufficient-evidence')
+})
+
+test('complete installation assessment can be satisfactory only with evidence for every positive control', () => {
+  const assessment = createInstallationAssessment()
+  for (const item of assessment.checks) { item.status = 'good'; item.evidence = 'Verified in documented inspection.' }
+  assert.equal(buildInstallationReport(assessment).overall, 'satisfactory')
+})
+
+test('work order workspace keeps customers, sites, doors, readers and evidence relationally separate', () => {
+  const workspace = createWorkOrderWorkspace()
+  assert.equal(validateWorkOrderWorkspace(workspace).length, 0)
+  workspace.sites.push({ id: 'site-1', customerId: 'missing', name: 'Site', address: '', notes: '' })
+  assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('zákazníka')))
+})
+
+test('work order migration preserves valid legacy records and rejects unknown future schemas', () => {
+  const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
+  assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
+  assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
+})
+
+test('invalid local-storage snapshots are copied to a backup without overwriting the source', () => {
+  const map = new Map([['legacy', 'UID: A1 B2 C3 D4']])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  const backupKey = backupStorageSnapshot(storage, 'legacy', storage.getItem('legacy'))
+  assert.ok(backupKey.startsWith('legacy.backup.'))
+  assert.equal(storage.getItem('legacy'), 'UID: A1 B2 C3 D4')
+  assert.match(storage.getItem(backupKey), /REDACTED/i)
 })
