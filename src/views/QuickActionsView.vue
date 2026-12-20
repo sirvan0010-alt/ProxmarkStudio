@@ -118,17 +118,17 @@ async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
   runningId.value = action.id
   outputTitle.value = action.name
-  output.value = `> ${redactSensitiveOutput(action.command)}\\n\\n`
+  output.value = `> ${redactSensitiveOutput(action.command)}\n\n`
   outputStatus.value = 'running'
   try {
     const result = await executeCommandWithPolicy(
       action.command,
       (command) => { const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''); return { ...verdict, requiresConfirmation: verdict.requiresConfirmation || action.confirm } },
       async (command, verdict) => window.confirm(
-        settings.t('qa.runConfirm') + '\\n\\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
-        '\\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
-        '\\n\\n' + redactSensitiveOutput(command) +
-        '\\n\\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
+        settings.t('qa.runConfirm') + '\n\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
+        '\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
+        '\n\n' + redactSensitiveOutput(command) +
+        '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
       ),
       (command) => executeStream(command, (chunk) => {
         output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000)
@@ -136,11 +136,11 @@ async function runAction(action: QuickAction) {
     )
     outputStatus.value = result.status === 0 ? 'success' : 'error'
     if (!output.value.trimEnd().endsWith(redactSensitiveOutput(result.output).trimEnd())) {
-      if (output.value === `> ${redactSensitiveOutput(action.command)}\\n\\n` && result.output) output.value += redactSensitiveOutput(result.output)
+      if (output.value === `> ${redactSensitiveOutput(action.command)}\n\n` && result.output) output.value += redactSensitiveOutput(result.output)
     }
   } catch (error) {
     outputStatus.value = 'error'
-    output.value += `\\n[!] ${redactSensitiveOutput(errorMessage(error))}`
+    output.value += `\n[!] ${redactSensitiveOutput(errorMessage(error))}`
     if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
     runningId.value = null
