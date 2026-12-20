@@ -25,8 +25,8 @@ function isTimestamp(value: unknown): value is string {
 }
 
 function isCommandOutput(value: unknown): boolean {
-  return isRecord(value) && Number.isFinite(value.status) &&
-    isText(value.output, 100_000) && Number.isFinite(value.durationMs) &&
+  return isRecord(value) && typeof value.status === 'number' && Number.isFinite(value.status) &&
+    isText(value.output, 100_000) && typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) &&
     Number(value.durationMs) >= 0
 }
 
@@ -60,7 +60,7 @@ function isRunEvent(value: unknown): boolean {
     isTimestamp(value.timestamp) &&
     (value.detail === undefined || isText(value.detail, 10_000)) &&
     (value.output === undefined || isText(value.output, 100_000)) &&
-    (value.durationMs === undefined || (Number.isFinite(value.durationMs) && Number(value.durationMs) >= 0))
+    (value.durationMs === undefined || (typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) && value.durationMs >= 0))
 }
 
 export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry {
