@@ -98,7 +98,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
           break
         case 'set-variable':
           if (!isSafeVariableName(raw.name) || typeof raw.value !== 'string' || !['literal', 'last-output'].includes(String(raw.source))) {
-            errors.push('Neplatné nastavení proměnné.')
+            errors.push('Neplatné nastavení proměnné nebo nebezpečný název (rezervované názvy objektu nejsou povoleny).')
           }
           if (containsSensitiveText(raw.name)) errors.push('Název proměnné nesmí obsahovat citlivé RFID údaje.')
           if (typeof raw.value === 'string' && raw.source === 'literal' && redactSensitiveOutput(raw.value) !== raw.value) errors.push('Doslovná hodnota proměnné nesmí obsahovat citlivé RFID údaje.')
