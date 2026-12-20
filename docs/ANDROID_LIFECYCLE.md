@@ -11,7 +11,8 @@ Udržet bezdrátovou relaci co nejstabilnější, ale nikdy neobětovat bezpečn
 - Ve stavu background se zastaví periodické kontroly přítomnosti USB/SPP a stavové dotazy BLE/TCP. Tím se zabrání tomu, aby WebView soutěžil o jediný proud klienta během systémového uspání.
 - Transport se při běžném přechodu do pozadí úmyslně nezavírá.
 - Při návratu se znovu spustí odpovídající monitor a jednorázově ověří stav klientské relace.
-- Přímý nový hardwarový příkaz ve stavu background je odmítnut.
+- Přímý nový hardwarový příkaz ve stavu background je odmítnut okamžitě při zadání; nesmí zůstat čekat ve frontě na pozdější spuštění.
+- Druhá kontrola probíhá i při vyzvednutí položky z fronty, takže příkaz zablokuje také přechod do background během čekání na předchozí operaci.
 - Makro čeká mezi kroky na návrat do foreground. Již běžící nativní příkaz se nepovažuje za přerušený a není automaticky opakován.
 - Uživatel může makro během čekání stále zastavit; abort signál ukončí čekání.
 - Pokud Android proces ukončí, není garantováno zachování BLE socketu ani rozpracovaného makra. Po novém spuštění se relace ověří, ale žádný starý příkaz se nepřehraje.
