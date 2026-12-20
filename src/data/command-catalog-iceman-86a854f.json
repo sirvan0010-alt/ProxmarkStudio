@@ -25,19 +25,15 @@
       "command": "auto",
       "syntax": "auto",
       "category": "general",
-      "description": "Automated detection process for unknown tags",
+      "description": "Automated LF/HF detection may invoke MIFARE Classic key-recovery (hf mf autopwn); blocked from manual quick actions and macros.",
       "parameters": [],
       "examples": [],
-      "risk": "read-only",
+      "risk": "restricted",
       "verification": "verified",
       "clientCommit": "86a854f88975fe39fcbea6e852518edbb53e2d74",
       "source": "https://github.com/RfidResearchGroup/proxmark3/blob/86a854f88975fe39fcbea6e852518edbb53e2d74/doc/commands.md",
       "requiresDevice": true,
-      "validatedAt": "2026-12-19",
-      "riskReview": {
-        "reviewedAt": "2026-12-19",
-        "rationale": "Automatická detekce technologie a typu neznámého tagu; katalogový popis neuvádí zápis ani autentizační pokusy."
-      }
+      "validatedAt": "2026-12-19"
     },
     {
       "id": "clear",
