@@ -170,15 +170,15 @@ test('runs commands sequentially and takes only the matching output branch', asy
 })
 
 
-test('macro redacts command output from context, events and returned errors', async () => {
+test('macro preserves command output in context, events and returned errors', async () => {
   const result = await executeMacro(macro([command('sensitive-output', 'hf search')]), {
     ...baseOptions([]),
     executeCommand: async () => ({ status: 1, output: 'UID: 04 A1 B2 C3\nKey A: FF FF FF FF FF FF', durationMs: 1 }),
   })
   assert.equal(result.status, 'error')
-  assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3|FF FF FF FF FF FF/i)
-  assert.doesNotMatch(JSON.stringify(result.events), /04 A1 B2 C3|FF FF FF FF FF FF/i)
-  assert.doesNotMatch(result.error ?? '', /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.match(JSON.stringify(result.context), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.match(JSON.stringify(result.events), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.match(result.error ?? '', /04 A1 B2 C3|FF FF FF FF FF FF/i)
 })
 
 test('simulation traverses both condition branches without executing commands', async () => {
@@ -360,7 +360,7 @@ test('macro stream bounds aggregate forwarded output across many short lines', a
   assert.ok(forwarded.length < 101_000)
 })
 
-test('macro stream suppresses an unterminated partial credential fragment', async () => {
+test('macro stream reports incomplete chunk boundary while retaining complete native result', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('partial-secret', 'hw status')]), {
     ...baseOptions([]),
@@ -373,7 +373,7 @@ test('macro stream suppresses an unterminated partial credential fragment', asyn
   assert.equal(result.status, 'success')
   assert.match(forwarded, /Neúplný konec streamu byl potlačen/)
   assert.doesNotMatch(forwarded, /04 A1/)
-  assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3/)
+  assert.match(JSON.stringify(result.context), /04 A1 B2 C3/)
 })
 
 test('macro stream suppresses an oversized line as a whole before forwarding it', async () => {
@@ -554,26 +554,26 @@ test('blocks a command rejected by the runtime policy', async () => {
   assert.deepEqual(calls, [])
 })
 
-test('does not execute a command when confirmation is declined', async () => {
+test('does not apply an app-level confirmation gate to operator-authored macro commands', async () => {
   const calls = []
   const result = await executeMacro(macro([command('confirm', 'sensitive command')]), {
     ...baseOptions(calls),
     classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
     confirmCommand: async () => false,
   })
-  assert.equal(result.status, 'error')
-  assert.deepEqual(calls, [])
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['sensitive command'])
 })
 
-test('refuses non-allowlisted macro commands even if the user confirms', async () => {
+test('forwards commands marked unverified by the local catalogue', async () => {
   const calls = []
-  const result = await executeMacro(macro([command('danger', 'hf 15 slixwritepwd')]), {
+  const result = await executeMacro(macro([command('unverified', 'hf 15 slixwritepwd')]), {
     ...baseOptions(calls),
     classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
-    confirmCommand: async () => true,
+    confirmCommand: async () => false,
   })
-  assert.equal(result.status, 'error')
-  assert.deepEqual(calls, [])
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['hf 15 slixwritepwd'])
 })
 
 test('honours cancellation before the first step', async () => {
@@ -1670,7 +1670,7 @@ test('manual quick actions do not apply a word blacklist; automation remains sep
 })
 
 
-test('macro streams complete redacted lines without leaking secrets across chunks', async () => {
+test('macro streams complete native protocol lines across chunks', async () => {
   const streamed = []
   let markStarted
   let releaseCommand
