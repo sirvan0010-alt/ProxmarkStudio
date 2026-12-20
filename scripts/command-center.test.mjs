@@ -202,6 +202,43 @@ test('macro validation rejects credential material in every persisted free-text 
   }
 })
 
+test('macro stream suppresses an oversized line as a whole before forwarding it', async () => {
+  let forwarded = ''
+  const secret = 'UID: 04 A1 B2 C3 D4'
+  const result = await executeMacro(macro([command('large-output', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('X'.repeat(64_100) + secret + '\\r\\n')
+      onChunk('safe diagnostic line\\r\\n')
+      return { status: 0, output: '', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
+  })
+  assert.equal(result.status, 'success')
+  assert.match(forwarded, /Řádek výstupu byl potlačen/)
+  assert.match(forwarded, /safe diagnostic line/)
+  assert.doesNotMatch(forwarded, /04 A1 B2 C3 D4/)
+  assert.doesNotMatch(forwarded, /X{100}/)
+})
+
+test('macro stream redacts secrets split across transport chunks', async () => {
+  let forwarded = ''
+  const result = await executeMacro(macro([command('split-secret', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('UID: 04 A1 ')
+      onChunk('B2 C3 D4\\r')
+      onChunk('\\nnext line\\n')
+      return { status: 0, output: 'UID: 04 A1 B2 C3 D4\\nnext line\\n', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
+  })
+  assert.equal(result.status, 'success')
+  assert.doesNotMatch(forwarded, /04 A1 B2 C3 D4/)
+  assert.match(forwarded, /REDACTED/)
+  assert.match(forwarded, /next line/)
+})
+
 test('macro validation rejects unsupported native command timeouts', () => {
   const result = validateMacro(macro([{ ...command('timeout', 'hw status'), timeoutMs: 5000 }]))
   assert.equal(result.valid, false)
