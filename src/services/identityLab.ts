@@ -47,7 +47,7 @@ export interface LabSequenceRun {
 }
 
 export const IDENTITY_LAB_STORAGE_KEY = 'pm3-studio.identity-lab.v1'
-export const IDENTITY_LAB_LIMITS = { identities: 100, sequences: 50, repeatEach: 10 } as const
+export const IDENTITY_LAB_LIMITS = { identities: Number.MAX_SAFE_INTEGER, sequences: Number.MAX_SAFE_INTEGER, repeatEach: Number.MAX_SAFE_INTEGER } as const
 
 export function validateLabIdentity(input: Partial<LabIdentity>): string[] {
   const errors: string[] = []
@@ -89,7 +89,8 @@ export function runLabSequence(
 ): LabSequenceRun {
   const startedAt = (options.now?.() ?? new Date()).toISOString()
   const byId = new Map(identities.map((identity) => [identity.id, identity]))
-  const maxResults = Math.min(Math.max(options.maxResults ?? 100, 1), 100)
+  const maxResults = options.maxResults ?? Number.MAX_SAFE_INTEGER
+  if (!Number.isSafeInteger(maxResults) || maxResults < 1) throw new Error('Limit výsledků musí být kladné bezpečné celé číslo.')
   const results: LabSequenceResult[] = []
   let status: LabSequenceStatus = 'completed'
 
