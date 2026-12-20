@@ -423,4 +423,4 @@ Initial P1 implementation:
 - Added `src/services/protocolPrimitives.ts` with parameterized CRC-8/CRC-16 calculation and validation, explicit XOR-LRC and additive two's-complement LRC, ISO14443-A four-byte cascade-block BCC, and byte parity helpers.
 - The module is pure/offline and does not issue Proxmark commands or infer a protocol from a checksum match.
 - CRC parameter representation, byte coverage and transmitted CRC byte order must be supplied by a versioned profile. Partial-bit frame CRC is not yet implemented.
-- Status: implementation committed; TypeScript build/CI and golden-vector tests pending. Do not mark hardware-verified.
+- Status: implementation and golden-test harness committed; GitHub Actions result pending. Local build was not run. Do not mark hardware-verified.
