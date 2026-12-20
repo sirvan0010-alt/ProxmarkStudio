@@ -167,6 +167,8 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
       availableCommands: safeContext.availableCommands,
     }
     const serialized = JSON.stringify(payload)
+    // Hosted mode is deny-by-default: no observations or arbitrary extra context
+    // are serialized, and the complete outgoing body is checked immediately here.
     if (this.kind === 'remote' && containsSensitiveRfidData(serialized)) {
       throw new Error('Vzdálený AI požadavek obsahuje citlivé RFID údaje nebo výstup. Data nebyla odeslána; odstraňte UID, klíče, dumpy, hex řetězce a osobní údaje.')
     }
