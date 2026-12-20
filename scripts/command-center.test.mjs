@@ -1669,7 +1669,7 @@ test('macro streams native protocol data across transport chunks', async () => {
     ...baseOptions([]),
     executeCommand: async (_value, onChunk) => {
       onChunk('\x1b[32mKey A: FF FF ')
-      onChunk('FF FF FF\x1b[0m\r\n')
+      onChunk('FF FF FF FF\x1b[0m\r\n')
       markStarted()
       await blocked
       onChunk('Ready\n')
