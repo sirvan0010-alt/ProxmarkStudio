@@ -787,9 +787,11 @@ test('work-order backup failure is explicit and leaves the original record untou
 
 test('valid legacy work-order migration does not overwrite the source when storage write fails', () => {
   const raw = JSON.stringify({ customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
+  const map = new Map([[WORK_ORDERS_STORAGE_KEY, raw]])
   const storage = {
-    getItem: (key) => key === WORK_ORDERS_STORAGE_KEY ? raw : null,
-    setItem: (key, value) => { if (key === WORK_ORDERS_STORAGE_KEY) throw new Error('quota exceeded') },
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => { if (key === WORK_ORDERS_STORAGE_KEY) throw new Error('quota exceeded'); map.set(key, value) },
+    map,
   }
   assert.throws(() => loadWorkOrderWorkspace(storage), /migraci se nepodařilo uložit.*Původní záznam zůstal zachován/i)
   assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
