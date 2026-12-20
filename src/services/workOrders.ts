@@ -34,8 +34,15 @@ export function validateWorkOrderWorkspace(value:unknown):string[]{
  return errors
 }
 export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrderWorkspace{
- if(isRecord(input)&&input.schemaVersion===1){const candidate={...input,customers:Array.isArray(input.customers)?input.customers:[],sites:Array.isArray(input.sites)?input.sites:[],doors:Array.isArray(input.doors)?input.doors:[],readers:Array.isArray(input.readers)?input.readers:[],workOrders:Array.isArray(input.workOrders)?input.workOrders:[],evidence:Array.isArray(input.evidence)?input.evidence:[]} as unknown as WorkOrderWorkspace;const errors=validateWorkOrderWorkspace(candidate);if(errors.length)throw new Error(errors.join(' '));return candidate}
- if(isRecord(input)&&!('schemaVersion' in input)){const empty=createWorkOrderWorkspace(now);const candidate={...empty,...input,schemaVersion:1} as WorkOrderWorkspace;const errors=validateWorkOrderWorkspace(candidate);if(errors.length)throw new Error(errors.join(' '));return candidate}
+ const collections=['customers','sites','doors','readers','workOrders','evidence'] as const
+ if(isRecord(input)&&(input.schemaVersion===1||!('schemaVersion' in input))){
+  const missing=collections.filter((key)=>!Array.isArray(input[key]))
+  if(missing.length)throw new Error('Data zakázek jsou neúplná; chybí kolekce '+missing.join(', ')+'. Původní obsah nesmí být nahrazen prázdnou evidencí.')
+  const candidate={...createWorkOrderWorkspace(now),...input,schemaVersion:1} as WorkOrderWorkspace
+  const errors=validateWorkOrderWorkspace(candidate)
+  if(errors.length)throw new Error(errors.join(' '))
+  return candidate
+ }
  throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
 }
 /** Redact credential-like material from free-text fields before local persistence. */
