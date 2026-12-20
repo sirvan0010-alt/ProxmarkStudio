@@ -6,13 +6,13 @@
  * An in-flight native command is not cancelled or replayed by this module.
  */
 let foreground = true;
-const foregroundWaiters = new Set();
+const foregroundWaiters = new Set<() => void>();
 
 export function isAppForeground() {
   return foreground;
 }
 
-export function setAppForeground(value) {
+export function setAppForeground(value: boolean): void {
   foreground = Boolean(value);
   if (foreground) {
     const waiters = [...foregroundWaiters];
@@ -21,11 +21,11 @@ export function setAppForeground(value) {
   }
 }
 
-export function waitForAppForeground(signal) {
+export function waitForAppForeground(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(new Error('Makro bylo přerušeno.'));
   if (foreground) return Promise.resolve();
 
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const finish = () => {
       foregroundWaiters.delete(onForeground);
       signal?.removeEventListener('abort', onAbort);

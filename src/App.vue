@@ -6,9 +6,8 @@ import ResizeHandles from '@/components/ResizeHandles.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { usePlatformStore } from '@/stores/platform'
 import { useConnectionStore } from '@/stores/connection'
-import { isTauri } from '@/services/backend'
+import { isAndroid, isTauri } from '@/services/backend'
 import { preloadViews } from '@/router'
-import { isAndroid } from '@/services/backend'
 import { setAppForeground } from '@/services/appLifecycle'
 
 const platform = usePlatformStore()
