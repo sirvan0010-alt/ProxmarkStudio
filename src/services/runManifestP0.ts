@@ -402,20 +402,33 @@ export async function sealRunManifestP0(manifest: RunManifestP0): Promise<RunMan
   return draft
 }
 
-/** Exports without synthetic values in lab runs and without candidate-level material in sensitive runs. */
-export async function redactRunManifestForExport(manifest: RunManifestP0): Promise<RunManifestP0> {
+/**
+ * Export a manifest without altering technical evidence by default.
+ * Redaction is a separate, explicit operator-selected presentation/export option.
+ */
+export async function exportRunManifestP0(
+  manifest: RunManifestP0,
+  options: { redactSensitive?: boolean } = {},
+): Promise<RunManifestP0> {
   const copy = JSON.parse(JSON.stringify(manifest)) as RunManifestP0
-  if (copy.classification === 'sensitive_material' || copy.containsSensitiveMaterial) {
-    copy.candidates = []
-    copy.validationResults = []
-    delete copy.telemetry
-    copy.deviceCapabilities.device = 'redacted'
-    copy.deviceCapabilities.firmware = null
-    copy.integrity.reproducibilityScope = 'profile_or_version_shifted'
-  } else if (copy.classification !== 'synthetic') {
-    copy.candidates = copy.candidates.map(({ syntheticValueHex: _discard, ...candidate }) => candidate)
+  if (options.redactSensitive === true) {
+    if (copy.classification === 'sensitive_material' || copy.containsSensitiveMaterial) {
+      copy.candidates = []
+      copy.validationResults = []
+      delete copy.telemetry
+      copy.deviceCapabilities.device = 'redacted'
+      copy.deviceCapabilities.firmware = null
+      copy.integrity.reproducibilityScope = 'profile_or_version_shifted'
+    } else if (copy.classification !== 'synthetic') {
+      copy.candidates = copy.candidates.map(({ syntheticValueHex: _discard, ...candidate }) => candidate)
+    }
   }
   return sealRunManifestP0(copy)
+}
+
+/** @deprecated Use exportRunManifestP0(manifest, { redactSensitive: true }) for an explicitly redacted export. */
+export async function redactRunManifestForExport(manifest: RunManifestP0): Promise<RunManifestP0> {
+  return exportRunManifestP0(manifest)
 }
 
 /** Imported manifests are always downgraded to unverified; imports can never authorize hardware actions. */
