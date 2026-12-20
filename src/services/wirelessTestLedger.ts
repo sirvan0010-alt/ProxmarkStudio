@@ -84,8 +84,8 @@ export function addTestCredential(
 }
 
 /**
- * Reserves up to ten previously untested customer-issued test cards for one
- * reader. No UID, key, credential bytes or RF identity is generated or stored.
+ * Reserves the requested number of previously untested customer-issued test cards
+ * for one reader. Actual identifiers and capture data remain in the credential record.
  * A reservation survives app restart and can be resumed instead of duplicated.
  */
 export function reserveNextCustomerBatch(
