@@ -52,7 +52,7 @@ function statusLabel(status: string) {
         <span class="badge" :class="entry.result.status === 'success' ? 'badge--accent' : 'badge--neutral'">{{ statusLabel(entry.result.status) }}</span>
       </header>
       <div class="panel-body">
-        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v lokální AI</button>
+        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v AI</button>
         <p v-if="entry.result.error" class="history-page__error">{{ entry.result.error }}</p>
         <details>
           <summary>Průběh · {{ entry.result.events.length }} událostí</summary>
