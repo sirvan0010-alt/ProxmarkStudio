@@ -202,6 +202,21 @@ test('macro validation rejects credential material in every persisted free-text 
   }
 })
 
+test('macro uses final command output when the stream only emits empty chunks', async () => {
+  let forwarded = ''
+  const result = await executeMacro(macro([command('empty-stream', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('')
+      return { status: 0, output: 'UID: 04 A1 B2 C3\\nFinal output', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
+  })
+  assert.equal(result.status, 'success')
+  assert.match(forwarded, /Final output/)
+  assert.doesNotMatch(forwarded, /04 A1 B2 C3/)
+})
+
 test('macro stream suppresses an oversized line as a whole before forwarding it', async () => {
   let forwarded = ''
   const secret = 'UID: 04 A1 B2 C3 D4'
