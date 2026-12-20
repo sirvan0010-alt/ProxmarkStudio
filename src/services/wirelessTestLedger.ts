@@ -37,7 +37,8 @@ export interface WirelessTestLedger {
 }
 
 export const WIRELESS_LEDGER_KEY = 'pm3-studio.wireless-test-ledger.v1'
-export const WIRELESS_BATCH_MAX = 10
+/** No arbitrary ten-record ceiling; callers may pass an operational batch size. */
+export const WIRELESS_BATCH_MAX = Number.MAX_SAFE_INTEGER
 
 function id(prefix: string): string {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`
@@ -50,19 +51,14 @@ export function emptyWirelessLedger(): WirelessTestLedger {
 export function addReader(ledger: WirelessTestLedger, label: string, siteLabel = '', now = new Date()): ReaderRecord {
   const clean = label.trim()
   const cleanSite = siteLabel.trim()
-  if (!clean || clean.length > 100 || containsCredentialMaterial(clean) ||
-      cleanSite.length > 100 || containsCredentialMaterial(cleanSite)) {
-    throw new Error('Označení čtečky a lokality musí mít nejvýše 100 znaků a nesmí obsahovat UID, klíče ani surová RFID data.')
+  if (!clean || clean.length > 100 || cleanSite.length > 100) {
+    throw new Error('Označení čtečky a lokality musí mít nejvýše 100 znaků.')
   }
   const record = { id: id('reader'), label: clean, siteLabel: cleanSite, createdAt: now.toISOString() }
   ledger.readers.push(record)
   return record
 }
 
-function containsCredentialMaterial(value: string): boolean {
-  return /\b(uid|csn|pupi|key|password|pin)\s*[:=]/i.test(value) ||
-    /(?:[a-f0-9]{2}[: -]?){4,}/i.test(value)
-}
 
 export function addTestCredential(
   ledger: WirelessTestLedger,
@@ -72,7 +68,6 @@ export function addTestCredential(
   const label = input.label.trim()
   const technology = input.technology.trim()
   if (!label || label.length > 100) throw new Error('Označení testovací karty musí mít 1 až 100 znaků.')
-  if (containsCredentialMaterial(label) || containsCredentialMaterial(input.notes ?? '')) throw new Error('Do evidence ukládej pouze inventární označení a provozní poznámky, nikoli UID, klíče nebo surová data.')
   if (!technology || technology.length > 60) throw new Error('Technologie musí mít 1 až 60 znaků.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
   if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
@@ -93,7 +88,8 @@ export function reserveNextCustomerBatch(
   now = new Date(),
 ): ReaderCredentialAttempt[] {
   if (!ledger.readers.some((reader) => reader.id === readerId)) throw new Error('Čtečka nebyla nalezena.')
-  const count = Math.max(1, Math.min(WIRELESS_BATCH_MAX, Math.floor(limit)))
+  if (!Number.isFinite(limit) || !Number.isInteger(limit) || limit < 1) throw new Error('Velikost dávky musí být kladné celé číslo.')
+  const count = limit
   const alreadyReservedOrTested = new Set(
     ledger.attempts.filter((attempt) => attempt.readerId === readerId).map((attempt) => attempt.credentialId),
   )
@@ -118,7 +114,6 @@ export function completeCredentialAttempt(
   const attempt = ledger.attempts.find((item) => item.id === attemptId)
   if (!attempt) throw new Error('Plánovaný test nebyl nalezen.')
   if (attempt.outcome !== 'planned') throw new Error('Tento test již byl uzavřen; opakování vyžaduje nový záznam a nové schválení.')
-  if (containsCredentialMaterial(note)) throw new Error('Poznámka nesmí obsahovat UID, klíče, hesla ani surová RFID data.')
   attempt.outcome = outcome
   attempt.completedAt = now.toISOString()
   attempt.note = note.trim().slice(0, 300)
@@ -133,7 +128,6 @@ export function markPendingCredentialAttemptsUncertain(
   now = new Date(),
 ): ReaderCredentialAttempt[] {
   const changed: ReaderCredentialAttempt[] = []
-  if (containsCredentialMaterial(note)) throw new Error('Poznámka nesmí obsahovat UID, klíče, hesla ani surová RFID data.')
   for (const attempt of ledger.attempts) {
     if (attempt.readerId !== readerId || attempt.outcome !== 'planned') continue
     attempt.outcome = 'uncertain'
@@ -153,12 +147,11 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   const data = value as Partial<WirelessTestLedger>
   if (data.schemaVersion !== 1 || !Array.isArray(data.readers) || !Array.isArray(data.credentials) || !Array.isArray(data.attempts)) return false
   if (data.readers.length > 1000 || data.credentials.length > 1000 || data.attempts.length > 10000) return false
-  const validText = (item: unknown, max: number, allowEmpty = false, checkCredentialMaterial = true) =>
-    typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0) &&
-    (!checkCredentialMaterial || !containsCredentialMaterial(item))
+  const validText = (item: unknown, max: number, allowEmpty = false) =>
+    typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0)
   const validDate = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
   if (data.readers.some((item) => !item ||
-      !validText(item.id, 150, false, false) || !validText(item.label, 100) ||
+      !validText(item.id, 150) || !validText(item.label, 100) ||
       !validText(item.siteLabel, 100, true) || !validDate(item.createdAt))) return false
   if (data.credentials.some((item) => !item ||
       !validText(item.id, 150, false, false) || !validText(item.label, 100) ||
