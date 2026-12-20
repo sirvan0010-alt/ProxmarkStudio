@@ -17,7 +17,6 @@ function isAborted(signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted)
 }
 
-const MAX_COMMAND_OUTPUT_CHARS = 10_000_000
 const MAX_ERROR_CHARS = 10_000
 
 function createVariableMap(source: Record<string, string> = {}): Record<string, string> {
@@ -110,12 +109,8 @@ export async function executeMacro(
               try { options.onCommandChunk?.(step.id, result.output) } catch { /* observer failure is non-fatal */ }
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
-            const nativeOutput = result.output
-            const truncationNotice = '[Výstup překročil maximální velikost uloženého výsledku; zobrazen je pouze konec.]\n'
-            const safeOutput = nativeOutput.length > MAX_COMMAND_OUTPUT_CHARS
-              ? truncationNotice + nativeOutput.slice(-(MAX_COMMAND_OUTPUT_CHARS - truncationNotice.length))
-              : nativeOutput
-            const safeResult = { ...result, output: safeOutput }
+            const safeOutput = result.output
+            const safeResult = result
             context.lastCommand = (step.command)
             context.lastResult = safeResult
             context.lastOutput = safeOutput
