@@ -39,6 +39,7 @@ compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
+const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
@@ -286,11 +287,49 @@ test('Reader Analyzer enforces finite limits and stops on cancellation', async (
 
 
 compile('src/services/syntheticResearchEngine.ts', 'syntheticResearchEngine.js')
+compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
 const {
   SYNTHETIC_STRATEGIES, createSyntheticSeed, generateSyntheticFixtures,
   analyzeSyntheticFixtures, scoreSyntheticFixtures, sameSyntheticFixture,
   identifySyntheticManufacturer, inspectSyntheticChecksum, SyntheticEvidenceLog,
 } = require(path.join(temp, 'syntheticResearchEngine.js'))
+
+
+test('Proxmark research adapter uses the active client session and only verified read-only commands', async () => {
+  const calls = []
+  const adapter = createResearchDeviceAdapter({
+    status: async () => ({ open: true, offline: false, port: 'tcp:127.0.0.1:4567', version: 'session' }),
+    version: async () => 'Iceman/master/release (no_git)',
+    executeStream: async (command, onChunk) => {
+      calls.push(command)
+      onChunk('UID: 04 A1 ')
+      onChunk('B2 C3 D4')
+      return { status: 0, output: 'UID: 04 A1 B2 C3 D4', durationMs: 12 }
+    },
+  }, redactSensitiveOutput, () => new Date('2026-12-20T00:00:00.000Z'))
+  assert.deepEqual(adapter.listCommands(), [...RESEARCH_DIAGNOSTIC_COMMANDS])
+  await assert.rejects(adapter.runDiagnostic('hf mf autopwn'), /ověřených read-only/)
+  assert.deepEqual(calls, [])
+  let emitted = ''
+  const result = await adapter.runDiagnostic('hf search', (chunk) => { emitted += chunk })
+  assert.deepEqual(calls, ['hf search'])
+  assert.equal(result.sessionPort, 'tcp:127.0.0.1:4567')
+  assert.equal(result.clientVersion, 'Iceman/master/release (no_git)')
+  assert.equal(result.rawCredentialDataRetained, false)
+  assert.doesNotMatch(result.redactedOutput, /04 A1 B2 C3 D4/)
+  assert.doesNotMatch(emitted, /04 A1 B2 C3 D4/)
+})
+
+test('Proxmark research adapter refuses closed and offline sessions before executing', async () => {
+  let executed = false
+  const adapter = createResearchDeviceAdapter({
+    status: async () => ({ open: false, offline: false, port: '', version: '' }),
+    version: async () => 'test',
+    executeStream: async () => { executed = true; return { status: 0, output: '', durationMs: 0 } },
+  }, (value) => value)
+  await assert.rejects(adapter.runDiagnostic('hw status'), /aktivní hardwarové relaci/)
+  assert.equal(executed, false)
+})
 
 test('RFID research engine exposes all six bounded simulator strategies', () => {
   assert.equal(SYNTHETIC_STRATEGIES.length, 6)
