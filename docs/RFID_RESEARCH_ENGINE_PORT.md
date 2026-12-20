@@ -121,4 +121,4 @@ The first P1 code slice is present at `src/services/protocolPrimitives.ts`:
 - ISO14443-A BCC over exactly one four-byte cascade block;
 - even/odd byte-parity calculation and validation.
 
-Limitations are intentional and must remain visible: no partial-bit CRC, no frame capture, no complete ISO14443-A anticollision parser, no EM410x frame decoder, and no claim that a passing error-detection check authenticates a credential. The module has not yet been hardware-tested. CI and protocol golden-vector coverage are pending.
+Limitations are intentional and must remain visible: no partial-bit CRC, no frame capture, no complete ISO14443-A anticollision parser, no EM410x frame decoder, and no claim that a passing error-detection check authenticates a credential. The module has not yet been hardware-tested. Golden-vector tests are now present in `scripts/protocol-primitives.test.mjs` and wired into the Build workflow as `test:protocol-primitives`; CI result is pending. Local build was not run.
