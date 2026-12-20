@@ -110,3 +110,15 @@ The AI collaboration and implementation contract is:
 - [AI Working Rules](../AI_WORKING_RULES.md)
 
 The inventory is the canonical feature-preservation checklist. Update it whenever a source feature is ported, corrected, deferred or intentionally redesigned. This shorter port note remains the summary of what is currently present in ProxmarkStudio.
+
+
+## Protocol primitives implementation update — 20 December 2026
+
+The first P1 code slice is present at `src/services/protocolPrimitives.ts`:
+- parameterized CRC-8/CRC-16 over whole-byte input, including explicit polynomial, init, refin/refout and xorout;
+- explicit transmitted CRC byte order and validation result;
+- separate XOR-LRC and additive two's-complement LRC functions;
+- ISO14443-A BCC over exactly one four-byte cascade block;
+- even/odd byte-parity calculation and validation.
+
+Limitations are intentional and must remain visible: no partial-bit CRC, no frame capture, no complete ISO14443-A anticollision parser, no EM410x frame decoder, and no claim that a passing error-detection check authenticates a credential. The module has not yet been hardware-tested. CI and protocol golden-vector coverage are pending.
