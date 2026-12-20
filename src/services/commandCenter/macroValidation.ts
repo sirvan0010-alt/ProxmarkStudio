@@ -64,7 +64,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
         case 'command':
           commandCount += 1
           if (!boundedText(raw.command, MACRO_MAX_COMMAND_LENGTH) || /[\r\n]/.test(String(raw.command ?? ''))) {
-            errors.push('Příkaz musí být neprázdný jednořádkový text do 2000 znaků.')
+            errors.push('Příkaz musí být neprázdný jednořádkový text do 65 536 znaků.')
           }
           if (raw.timeoutMs !== undefined) {
             errors.push('Vlastní časový limit příkazu zatím není podporován. Nativní příkaz nelze bezpečně přerušit JavaScriptovým timeoutem.')
