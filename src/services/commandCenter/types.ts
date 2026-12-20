@@ -18,6 +18,8 @@ export type MacroStep =
   | ConditionStep
   | SetVariableStep
   | OutputStep
+  | AskStep
+  | CaptureStep
 
 export interface CommandStep {
   id: string
@@ -55,6 +57,12 @@ export interface SetVariableStep {
   source: 'literal' | 'last-output'
 }
 
+export interface AskStep { id:string; type:'ask'; title:string; question:string; variable:string }
+
+export interface CaptureStep { id:string; type:'capture'; title:string; observationTitle:string }
+
+export interface CapturedObservation { title:string; protocol:string; outcome:string; sourceCommand:string; capturedAt:string }
+
 export interface OutputStep {
   id: string
   type: 'output'
@@ -67,6 +75,7 @@ export interface MacroRunContext {
   lastOutput: string
   lastCommand: string
   lastResult: CommandOutput | null
+  observations: CapturedObservation[]
 }
 
 export type MacroStepState = 'pending' | 'running' | 'success' | 'error' | 'skipped'
@@ -99,6 +108,8 @@ export interface MacroExecutionOptions {
   confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
   executeCommand: (command: string, onChunk: (chunk: string) => void) => Promise<CommandOutput>
   onCommandChunk?: (stepId: string, chunk: string) => void
+  askOperator?: (question:string) => Promise<'allowed'|'denied'|'inconclusive'|null>
+  onCapture?: (observation:CapturedObservation) => Promise<void> | void
   onEvent?: (event: MacroRunEvent) => void
 }
 

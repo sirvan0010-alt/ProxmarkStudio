@@ -86,6 +86,12 @@ export function validateMacro(value: unknown): MacroValidationResult {
             errors.push('Neplatné nastavení proměnné.')
           }
           break
+        case 'ask':
+          if (!boundedText(raw.question, 500) || !boundedText(raw.variable, 80)) errors.push('Krok dotazu vyžaduje otázku a název proměnné.')
+          break
+        case 'capture':
+          if (!boundedText(raw.observationTitle, 120)) errors.push('Záznam pozorování vyžaduje název do 120 znaků.')
+          break
         case 'output':
           if (!boundedText(raw.message, 2000)) errors.push('Výstupní zpráva nesmí být prázdná.')
           break

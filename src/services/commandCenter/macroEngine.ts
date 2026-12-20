@@ -82,7 +82,7 @@ export async function executeMacro(
   assertValidMacro(macro)
   const runId = makeRunId()
   const events: MacroRunEvent[] = []
-  const context: MacroRunContext = { variables: {}, lastOutput: '', lastCommand: '', lastResult: null }
+  const context: MacroRunContext = { variables: {}, lastOutput: '', lastCommand: '', lastResult: null, observations: [] }
   const maxSteps = Math.min(Math.max(options.maxSteps ?? MACRO_MAX_STEPS, 1), MACRO_MAX_STEPS)
   let executedSteps = 0
 
@@ -169,6 +169,42 @@ export async function executeMacro(
             context.variables[step.name] = redactSensitiveOutput(step.source === 'last-output' ? context.lastOutput : step.value)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.name, durationMs: Date.now() - started })
             break
+          case 'ask': {
+            if (options.dryRun) {
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: odpověď technika se nevyžaduje.' })
+              break
+            }
+            if (!options.askOperator) throw new Error('Pro krok dotazu není dostupné potvrzení technika.')
+            const answer = await options.askOperator(step.question)
+            if (!answer) throw new Error('Technik dotaz zrušil; makro bylo zastaveno.')
+            context.variables[step.variable] = answer
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zadáno technikem: ${answer}` })
+            break
+          }
+          case 'capture': {
+            if (options.dryRun) {
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: pozorování nebylo uloženo.' })
+              break
+            }
+            if (!context.lastOutput.trim()) throw new Error('Není k dispozici výstup příkazu pro záznam pozorování.')
+            // Whitelist only protocol labels and a coarse outcome. Never persist raw output,
+            // UID/CSN/PUPI, keys, passwords, or arbitrary terminal lines.
+            const source = context.lastOutput
+            const protocol = /\bISO\s*14443(?:-[A-Z])?\b/i.test(source) ? 'ISO 14443'
+              : /\bISO\s*15693\b/i.test(source) ? 'ISO 15693'
+              : /\bHID\s+Prox\b/i.test(source) ? 'HID Prox'
+              : /\bEM410x\b/i.test(source) ? 'EM410x'
+              : 'Neurčeno'
+            const outcome = /authentication\s+(?:failed|denied|rejected)|\bdenied\b/i.test(source) ? 'rejected'
+              : /authentication\s+(?:succeeded|successful)|\bauthenticated\b/i.test(source) ? 'authentication-observed'
+              : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
+              : 'inconclusive'
+            const observation = { title: redactSensitiveOutput(step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: redactSensitiveOutput(context.lastCommand).slice(0,200), capturedAt: new Date().toISOString() }
+            await options.onCapture?.(observation)
+            context.observations.push(observation)
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Surový výstup ani identifikátor karty nebyl uložen.` })
+            break
+          }
           case 'output':
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.message, durationMs: Date.now() - started })
             break

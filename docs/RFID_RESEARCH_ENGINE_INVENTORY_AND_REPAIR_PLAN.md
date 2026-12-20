@@ -304,3 +304,14 @@ Kontrola připnutého upstream zdroje `RfidResearchGroup/proxmark3` na revizi `8
 - Příkazy s rizikem změny konfigurace nejsou povoleny v automatických makrech.
 
 Validace: nové regresní testy jsou přidány; čeká se na CI pro výsledný commit. Žádné příkazy z této revize nebyly spuštěny na fyzickém zařízení.
+
+
+## Sprint B — makro kroky ask/capture (20 December 2026)
+
+- Added `ask`: macro pauses for a technician-entered `allowed`, `denied` or `inconclusive` verdict and stores only that explicit operator input in a named macro variable. Cancel/invalid input stops the macro; it does not silently choose a positive result.
+- Added `capture`: consumes the last command output and extracts only a protocol label from a small allowlist plus a coarse outcome. It never stores raw terminal output, UID/CSN/PUPI, keys, passwords or arbitrary lines.
+- Capture writes a `protocol-observation` evidence record to the selected local work order and optionally links the selected reader and its door. Missing work order stops the step instead of silently discarding evidence.
+- Dry-run skips both steps and does not prompt or write evidence.
+- Added engine tests for operator input, cancellation, capture redaction, and dry-run behavior.
+- The operator verdict is an attestation entered by a technician, not an automatic access-control authorization result. Capture classification is heuristic and requires review.
+- No physical reader/controller test has been performed; no real card identity is persisted.

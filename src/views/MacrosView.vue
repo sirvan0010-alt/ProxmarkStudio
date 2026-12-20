@@ -10,11 +10,18 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation } from '@/services/commandQueue'
+import { createEvidenceRecord, loadWorkOrderWorkspace, saveWorkOrderWorkspace } from '@/services/workOrders'
+import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
 const store = useMacrosStore()
 const history = useMacroHistoryStore()
+const workOrders = ref(loadWorkOrderWorkspace())
+const captureWorkOrderId = ref('')
+const captureReaderId = ref('')
+const captureDoorId = computed(() => workOrders.value.readers.find((item) => item.id === captureReaderId.value)?.doorId ?? '')
+const availableCaptureOrders = computed(() => workOrders.value.workOrders.filter((item) => item.status !== 'archived'))
 
 const selectedId = ref('')
 const draft = ref<MacroDefinition | null>(null)
@@ -73,6 +80,8 @@ function addStep(type: MacroStep['type']) {
     ...base, type, title: 'Podmínka', source: 'last-output', operator: 'contains', value: '',
     whenTrue: [], whenFalse: [],
   }
+  else if (type === 'ask') step = { ...base, type, title: 'Dotaz technikovi', question: 'Jaký je výsledek testu?', variable: 'operator_result' }
+  else if (type === 'capture') step = { ...base, type, title: 'Zachytit pozorování', observationTitle: 'Pozorování protokolu' }
   else if (type === 'set-variable') step = { ...base, type, title: 'Uložit výsledek', name: 'result', value: '', source: 'last-output' }
   else step = { ...base, type: 'output', title: 'Výsledek', message: 'Diagnostika dokončena.' }
   draft.value.steps.push(step)
@@ -194,6 +203,20 @@ async function run(dryRun: boolean) {
         `Povolit příkaz s rizikem ${decision.risk}?\n${decision.reason ?? ''}\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
       ),
       executeCommand: async (command, onChunk) => executeStream(command, onChunk),
+      askOperator: async (question) => {
+        const answer = window.prompt(question + '\\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
+        return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
+      },
+      onCapture: async (observation: CapturedObservation) => {
+        if (!captureWorkOrderId.value) throw new Error('Před spuštěním kroku capture vyberte pracovní zakázku.')
+        const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
+          'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
+          'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
+          'Uloženo pouze strukturované pozorování; surový výstup, UID/CSN/PUPI a klíče se neukládají.'
+        ].join('\\n'), source: 'ProxmarkStudio macro capture' })
+        workOrders.value.evidence.push(evidence)
+        saveWorkOrderWorkspace(workOrders.value)
+      },
       onCommandChunk: (stepId, chunk) => {
         runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
         runOutputByStep.value[stepId] = runOutputByStep.value[stepId].slice(-20000)
@@ -280,6 +303,8 @@ function stop() {
               <button class="btn btn--outline btn--sm" @click="addStep('command')">+ Příkaz</button>
               <button class="btn btn--outline btn--sm" @click="addStep('condition')">+ Podmínka</button>
               <button class="btn btn--outline btn--sm" @click="addStep('delay')">+ Čekání</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('ask')">+ Dotaz technikovi</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('capture')">+ Zachytit pozorování</button>
               <button class="btn btn--outline btn--sm" @click="addStep('set-variable')">+ Proměnná</button>
               <button class="btn btn--outline btn--sm" @click="addStep('output')">+ Výstup</button>
             </div>
@@ -298,6 +323,12 @@ function stop() {
                 <span class="field-label">Příkaz klienta</span>
                 <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz musí být v ověřeném katalogu">
               </label>
+              <div v-else-if="step.type === 'ask'" class="macros-page__condition">
+                <label class="field"><span class="field-label">Otázka pro technika</span><input v-model="step.question" class="input" maxlength="500"></label>
+                <label class="field"><span class="field-label">Název proměnné pro výsledek</span><input v-model="step.variable" class="input" maxlength="80"></label>
+                <small class="muted">Technik zadá allowed, denied nebo inconclusive. Jde o ručně zaznamenaný výsledek, ne automatické ověření čtečky.</small>
+              </div>
+              <label v-else-if="step.type === 'capture'" class="field"><span class="field-label">Název pozorování</span><input v-model="step.observationTitle" class="input" maxlength="120"></label>
               <label v-else-if="step.type === 'delay'" class="field">
                 <span class="field-label">Délka čekání (ms)</span>
                 <input v-model.number="step.durationMs" class="input" type="number" min="0" max="60000">

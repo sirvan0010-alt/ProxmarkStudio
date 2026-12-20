@@ -1097,3 +1097,42 @@ test('catalogue blocks commands with destructive or ambiguous source-confirmed b
     assert.equal(classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT).automationAllowed, false)
   }
 })
+
+test('macro ask records only an explicit operator verdict and capture stores redacted structured evidence', async () => {
+  const captured = []
+  const result = await executeMacro(macro([
+    { id: 'ask', type: 'ask', title: 'Výsledek testu', question: 'Výsledek?', variable: 'door_test' },
+    command('status', 'hw status'),
+    { id: 'capture', type: 'capture', title: 'Záznam', observationTitle: 'Test dveří' },
+  ]), {
+    ...baseOptions([]),
+    askOperator: async () => 'denied',
+    executeCommand: async (_command, onChunk) => {
+      const output = 'ISO 14443 tag detected\\nUID: 04 A1 B2 C3\\nAuthentication failed\\n'
+      onChunk(output)
+      return { status: 0, output, durationMs: 1 }
+    },
+    onCapture: (item) => captured.push(item),
+  })
+  assert.equal(result.status, 'success')
+  assert.equal(result.context.variables.door_test, 'denied')
+  assert.equal(captured.length, 1)
+  assert.equal(captured[0].protocol, 'ISO 14443')
+  assert.equal(captured[0].outcome, 'rejected')
+  assert.doesNotMatch(JSON.stringify(captured), /04 A1 B2 C3|UID/i)
+  assert.equal(result.context.observations.length, 1)
+})
+test('macro ask cancellation stops subsequent steps and dry-run never asks or captures', async () => {
+  let executed = false
+  const steps = [
+    { id: 'ask', type: 'ask', title: 'Otázka', question: 'Test?', variable: 'answer' },
+    command('later', 'hw status'),
+    { id: 'capture', type: 'capture', title: 'Záznam', observationTitle: 'Pozorování' },
+  ]
+  const cancelled = await executeMacro(macro(steps), { ...baseOptions([]), askOperator: async () => null, executeCommand: async () => { executed = true; return { status: 0, output: '', durationMs: 1 } } })
+  assert.equal(cancelled.status, 'error')
+  assert.equal(executed, false)
+  const simulated = await executeMacro(macro(steps), { ...baseOptions([]), dryRun: true, askOperator: async () => { throw new Error('must not ask') }, onCapture: () => { throw new Error('must not capture') } })
+  assert.equal(simulated.status, 'simulated')
+  assert.ok(simulated.events.filter((event) => event.stepType === 'ask' || event.stepType === 'capture').every((event) => event.state === 'skipped'))
+})
