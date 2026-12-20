@@ -1,6 +1,6 @@
 # Porovnání s originální ProxmarkStudio a plán rozšíření
 
-Revize auditu: 20. 12. 2026  
+Revize auditu: 21. 12. 2026  
 Originál: [RfidResearchGroup/ProxmarkStudio](https://github.com/RfidResearchGroup/ProxmarkStudio)  
 Pracovní větev: `feature/wireless-workbench`  
 Srovnávací základ originálu: `690dae2adc2742665436486a52092771b6698605`
@@ -11,19 +11,19 @@ Porovnání bylo provedeno proti skutečnému upstream repozitáři, nikoli prot
 
 | Metrika | Originál | Naše větev |
 |---|---:|---:|
-| Soubory ve stromu | 299 | 385 |
+| Soubory ve stromu | 299 | 391 |
 | Soubory společné s originálem | 299 | 299 |
 | Původní soubory chybějící v naší větvi | 0 | 0 |
-| Nové soubory přidané do naší větve | — | 86 |
-| Commity nad upstream základnou | — | 795 |
+| Nové soubory přidané do naší větve | — | 92 |
+| Commity nad upstream základnou | — | 882 |
 
-**Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 86 souborů a upravuje vybrané společné soubory.
+**Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 92 souborů a upravuje vybrané společné soubory.
 
 Základní originální obrazovky `HomeView.vue`, `FilesView.vue`, `FlashView.vue`, `TerminalView.vue` a původní soubory backendu zůstávají zachovány. Terminál zůstává nativní cestou k Proxmark klientovi.
 
 ## 2. Změny společných souborů
 
-Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 86 nových souborů, 22 upravených původních souborů, 795 commitů napřed a 0 commitů pozadu.
+Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 92 nových souborů, 22 upravených původních souborů, 882 commitů napřed a 0 commitů pozadu.
 
 ### Připojení a transport
 
@@ -267,3 +267,12 @@ Zůstávají pouze zdokumentované technické hranice: bezpečná celočíselná
 ## 10. Pinned upstream regression baseline
 
 `docs/UPSTREAM_PARITY_BASELINE.json` freezes all 299 files from upstream commit `690dae2adc2742665436486a52092771b6698605`, including Git blob hashes and the reviewed current hash/reason for each intentional fork modification. `pnpm test:upstream-parity` fails if an original file disappears or its content changes without a baseline update. The test also checks that the key Research Engine and workbench modules remain present. `.github/CODEOWNERS` assigns this baseline and the capability guardrails to `@sirvan0010-alt`; GitHub branch protection must require Code Owner approval for this to be an enforced human gate.
+
+
+### Doplňky od poslední revize
+
+- `.github/CODEOWNERS` — vlastník repozitáře pro kontrolu kritických změn.
+- `docs/AI_CHANGE_GUARDRAILS.md` — povinná pravidla pro AI a lidské přispěvatele.
+- `docs/UPSTREAM_PARITY_BASELINE.json` a `scripts/upstream-parity-baseline.test.mjs` — SHA baseline všech 299 původních souborů.
+- `scripts/operator-parity-contract.test.mjs` — regresní test příkazového pass-through, zachování dat a nepřítomnosti skrytých limitů.
+- `src/services/proxmarkTraceEvidence.ts`, `scripts/proxmark-trace-evidence.test.mjs` a `src/views/TraceAnalysisView.vue` — P4 import/export nativních trace souborů.
