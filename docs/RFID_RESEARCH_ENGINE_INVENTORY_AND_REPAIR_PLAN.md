@@ -431,16 +431,16 @@ Initial P1 implementation:
 - Added ISO14443-A cascade block construction for 4-, 7- and 10-byte UIDs, including Cascade Tag 0x88 only on cascade levels where UID continuation is present.
 - Extended golden tests for partial-bit CRC, equivalence between byte and bit paths for reflected and non-reflected CRC conventions, CL1/CL2/CL3 block vectors, invalid UID lengths and invalid parity modes.
 - These are protocol primitives only; this does not yet parse REQA/anticollision exchanges or capture RF frames.
-- Status remains implementation/test-harness committed; CI result pending and no hardware verification.
+- Status: implementation and test harness committed; 14/14 golden tests and application type-check passed in focused CI run 50666929324. No hardware verification.
 
 
 ### P2 initial slice — EM410x complete-frame validation
 - Added `src/services/em410xFrameValidator.ts` for the complete 64-bit EM410x frame structure: 9-bit header, ten 4+1 row groups, four column parity bits and stop bit.
 - Validator reports framing/parity integrity only. It deliberately does not return or retain the 40-bit identifier payload.
 - Golden tests cover a valid complete frame, independent row/column parity faults, malformed header, stop bit, invalid length and non-binary input.
-- Status: initial parser slice committed; CI pending. This is not yet a full LF capture/decode pipeline.
+- Status: initial parser slice committed; included in the 14/14 passing golden suite and application type-check in CI run 50666929324. This is not yet a full LF capture/decode pipeline.
 
 
 ### CI wiring update
 - Added `.github/workflows/rfid-primitives.yml`, a focused Node 22 workflow for protocol golden tests and application type-checking on the working branch and relevant pull-request changes.
-- The workflow file and test command are present on the branch. GitHub has not yet exposed a run or check result for the latest commit; treat CI as pending, not passed.
+- The workflow file and test command are present on the branch. Focused CI run 50666929324 passed both protocol golden tests and application type-check. No hardware verification is implied.
