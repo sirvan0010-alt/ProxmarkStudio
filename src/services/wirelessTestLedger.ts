@@ -1,7 +1,7 @@
 import { backupStorageSnapshot } from './storageMigration'
 
 export type CredentialSource = 'customer-issued' | 'simulator-only'
-export type AttemptOutcome = 'planned' | 'allowed' | 'denied' | 'inconclusive' | 'error'
+export type AttemptOutcome = 'planned' | 'allowed' | 'denied' | 'inconclusive' | 'error' | 'uncertain'
 
 export interface ReaderRecord {
   id: string
@@ -115,6 +115,24 @@ export function completeCredentialAttempt(
   return attempt
 }
 
+/** Mark in-flight planned attempts uncertain after a link loss; never auto-replay them. */
+export function markPendingCredentialAttemptsUncertain(
+  ledger: WirelessTestLedger,
+  readerId: string,
+  note = 'Spojení se přerušilo; výsledek je nutné ověřit ručně.',
+  now = new Date(),
+): ReaderCredentialAttempt[] {
+  const changed: ReaderCredentialAttempt[] = []
+  for (const attempt of ledger.attempts) {
+    if (attempt.readerId !== readerId || attempt.outcome !== 'planned') continue
+    attempt.outcome = 'uncertain'
+    attempt.completedAt = now.toISOString()
+    attempt.note = note.trim().slice(0, 300)
+    changed.push(attempt)
+  }
+  return changed
+}
+
 export function pendingCredentialAttempts(ledger: WirelessTestLedger, readerId: string): ReaderCredentialAttempt[] {
   return ledger.attempts.filter((attempt) => attempt.readerId === readerId && attempt.outcome === 'planned')
 }
@@ -126,7 +144,7 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   if (data.readers.length > 1000 || data.credentials.length > 1000 || data.attempts.length > 10000) return false
   if (data.readers.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string') ||
       data.credentials.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string' || !['customer-issued', 'simulator-only'].includes(item.source)) ||
-      data.attempts.some((item) => !item || typeof item.id !== 'string' || !['planned', 'allowed', 'denied', 'inconclusive', 'error'].includes(item.outcome))) return false
+      data.attempts.some((item) => !item || typeof item.id !== 'string' || !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
   const readerIds = new Set(data.readers.map((item) => item.id))
   const credentialIds = new Set(data.credentials.map((item) => item.id))
   if (readerIds.size !== data.readers.length || credentialIds.size !== data.credentials.length) return false
