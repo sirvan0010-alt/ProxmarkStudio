@@ -741,7 +741,7 @@ test('Proxmark research adapter forwards arbitrary native commands and preserves
       onChunk('B2 C3 D4')
       return { status: 0, output: 'UID: 04 A1 B2 C3 D4', durationMs: 12 }
     },
-  }, () => '[redacted]', () => new Date('2026-12-20T00:00:00.000Z'))
+  }, () => new Date('2026-12-20T00:00:00.000Z'))
   const command = 'hf mf autopwn --1k'
   const result = await adapter.runCommand(command, (chunk) => chunks.push(chunk))
   assert.deepEqual(calls, [command])
@@ -762,7 +762,7 @@ test('Proxmark research adapter forwards output without app-level credential red
       onChunk(payload)
       return { status: 0, output: payload, durationMs: 1 }
     },
-  }, () => '[redacted]')
+  })
   const result = await adapter.runCommand('hf 14a info')
   assert.equal(result.output, payload)
 })
