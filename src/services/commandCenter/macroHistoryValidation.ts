@@ -27,7 +27,7 @@ function isTimestamp(value: unknown): value is string {
 
 function isCommandOutput(value: unknown): boolean {
   return isRecord(value) && typeof value.status === 'number' && Number.isFinite(value.status) &&
-    isText(value.output, 10_000_000) && typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) &&
+    isText(value.output, Number.MAX_SAFE_INTEGER) && typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) &&
     Number(value.durationMs) >= 0
 }
 
@@ -36,18 +36,18 @@ function isObservation(value: unknown): boolean {
     isText(value.title, 120, false) &&
     isText(value.protocol, 80, false) &&
     isText(value.outcome, 80, false) &&
-    isText(value.sourceCommand, 65_536, false) &&
-    (value.rawOutput === undefined || isText(value.rawOutput, 10_000_000)) &&
+    isText(value.sourceCommand, Number.MAX_SAFE_INTEGER, false) &&
+    (value.rawOutput === undefined || isText(value.rawOutput, Number.MAX_SAFE_INTEGER)) &&
     isTimestamp(value.capturedAt)
 }
 
 function isRunContext(value: unknown): boolean {
   if (!isRecord(value) || !isRecord(value.variables) ||
-      !isText(value.lastOutput, 10_000_000) || !isText(value.lastCommand, 65_536) ||
-      !Array.isArray(value.observations) || value.observations.length > 10000) return false
+      !isText(value.lastOutput, Number.MAX_SAFE_INTEGER) || !isText(value.lastCommand, Number.MAX_SAFE_INTEGER) ||
+      !Array.isArray(value.observations) || value.observations.length > Number.MAX_SAFE_INTEGER) return false
   const variableEntries = Object.entries(value.variables)
-  if (variableEntries.length > 10000 || variableEntries.some(([key, item]) =>
-    !isText(key, 80, false) || RESERVED_OBJECT_KEYS.has(key.toLowerCase()) || !isText(item, 10_000_000))) return false
+  if (variableEntries.length > Number.MAX_SAFE_INTEGER || variableEntries.some(([key, item]) =>
+    !isText(key, 80, false) || RESERVED_OBJECT_KEYS.has(key.toLowerCase()) || !isText(item, Number.MAX_SAFE_INTEGER))) return false
   if (value.lastResult !== null && !isCommandOutput(value.lastResult)) return false
   return value.observations.every(isObservation)
 }
@@ -61,7 +61,7 @@ function isRunEvent(value: unknown): boolean {
     isText(value.title, 120, false) &&
     isTimestamp(value.timestamp) &&
     (value.detail === undefined || isText(value.detail, 10_000)) &&
-    (value.output === undefined || isText(value.output, 10_000_000)) &&
+    (value.output === undefined || isText(value.output, Number.MAX_SAFE_INTEGER)) &&
     (value.durationMs === undefined || (typeof value.durationMs === 'number' && Number.isFinite(value.durationMs) && value.durationMs >= 0))
 }
 
@@ -76,7 +76,7 @@ export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry 
   return isText(result.runId, 200, false) &&
     typeof result.status === 'string' && RUN_STATES.has(result.status) &&
     isRunContext(result.context) &&
-    Array.isArray(result.events) && result.events.length <= 10000 &&
+    Array.isArray(result.events) && result.events.length <= Number.MAX_SAFE_INTEGER &&
     result.events.every(isRunEvent) &&
     (result.error === undefined || isText(result.error, 10_000))
 }
