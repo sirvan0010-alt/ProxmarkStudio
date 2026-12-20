@@ -783,6 +783,38 @@ test('invalid work-order data is backed up and never replaced with an empty work
   assert.equal(storage.getItem(backup), raw)
 })
 
+test('empty but present work-order storage is treated as corruption, not as a new empty workspace', () => {
+  const map = new Map([[WORK_ORDERS_STORAGE_KEY, '']])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadWorkOrderWorkspace(storage), /Data zakázek se nepodařilo načíst/)
+  assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), '')
+  const backup = [...map.keys()].find((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.'))
+  assert.ok(backup)
+  assert.equal(storage.getItem(backup), '')
+})
+
+test('Identity Lab loads its supported legacy shape without dropping records', () => {
+  const identity = createLabIdentity({ label: 'Legacy test', technology: 'ISO14443-A', kind: 'synthetic', expectedAccess: 'deny', simulatedAccess: 'simulated-deny', notes: '' })
+  const raw = JSON.stringify({ identities: [identity], sequences: [] })
+  const map = new Map([[IDENTITY_LAB_STORAGE_KEY, raw]])
+  const loaded = loadIdentityLab({ getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) })
+  assert.equal(loaded.identities.length, 1)
+  assert.equal(loaded.identities[0].id, identity.id)
+})
+
+test('authentication evidence loads the supported legacy array format', () => {
+  const item = createAuthenticationEvidence({
+    source: 'controlled-test', quality: 'verified', phase: 'authentication-failed',
+    component: 'Reader model', firmware: '1.0', credentialProfile: 'Legacy profile',
+    explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false, note: '',
+  })
+  const raw = JSON.stringify([item])
+  const map = new Map([[AUTH_ASSESSMENT_STORAGE_KEY, raw]])
+  const loaded = loadAuthenticationEvidence({ getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) })
+  assert.equal(loaded.length, 1)
+  assert.equal(loaded[0].id, item.id)
+})
+
 test('work-order backup failure is explicit and leaves the original record untouched', () => {
   const raw = JSON.stringify({ schemaVersion: 99, customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
   const storage = {
