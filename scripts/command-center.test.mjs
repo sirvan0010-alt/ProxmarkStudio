@@ -272,6 +272,7 @@ test('Reader Analyzer classifies common reader response categories', () => {
   assert.equal(classifyReaderResponse('SAK: 08'), 'further-negotiation')
   assert.equal(classifyReaderResponse('This documentation mentions SAK but no protocol data'), 'unknown')
   assert.equal(classifyReaderResponse('A challenge is discussed in this paragraph'), 'unknown')
+  assert.equal(classifyReaderResponse('Diagnostic note: challenge requested in an unrelated section'), 'unknown')
 })
 
 test('Reader Analyzer redacts UID and key material from report evidence', () => {

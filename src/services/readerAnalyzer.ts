@@ -46,7 +46,7 @@ export function classifyReaderResponse(value: string): ReaderOutcome {
   if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:authentication|auth|challenge)\s*(?::|=|-)?\s*(?:failed|failure|denied|rejected)\b/i)) return 'rejected'
   if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:no|without)\s+(?:authentication|auth(?:entication)? request|challenge)\b/i) ||
       any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:authentication|auth)\s+(?:not required|not requested|not present)\b/i)) return 'unknown'
-  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:authentication|auth)\s+(?:required|requested|request)|challenge\s+(?:requested|sent)\b.*$/i)) return 'authentication-requested'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:(?:authentication|auth)\s+(?:required|requested|request)|challenge\s+(?:requested|sent))\b.*$/i)) return 'authentication-requested'
   if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:collision(?: detected)?|multiple tags(?: detected)?)\b.*$/i)) return 'collision'
   if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:timeout|no response|timed out)\b.*$/i)) return 'timeout'
   if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:reject(?:ed)?|denied|not recognised|not recognized|invalid tag)\b.*$/i)) return 'rejected'
