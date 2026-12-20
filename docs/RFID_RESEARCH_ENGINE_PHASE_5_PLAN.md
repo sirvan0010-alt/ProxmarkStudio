@@ -773,7 +773,7 @@ Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d
 ### Remaining P4 tasks
 
 1. Run `pnpm test:proxmark-trace` in CI and keep the upstream fixture round-trip green.
-2. Add a file-picker/import UI for native `.trace` files and preserve original source filename/provenance.
-3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes.
-4. Audit the pinned Tauri plugin: current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. A future live capture integration requires an explicit plugin API or a native `trace save` file workflow.
+2. **Implemented in source:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export. CI/type-check still pending for this view.
+3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes (next P4 task).
+4. **Audited:** current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. Saved native `.trace` files can be imported now; a direct live capture integration still requires an explicit plugin API.
 5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests are software verification only, not hardware verification.
