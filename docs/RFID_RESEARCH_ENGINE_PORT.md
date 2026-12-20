@@ -112,6 +112,18 @@ The AI collaboration and implementation contract is:
 The inventory is the canonical feature-preservation checklist. Update it whenever a source feature is ported, corrected, deferred or intentionally redesigned. This shorter port note remains the summary of what is currently present in ProxmarkStudio.
 
 
+## P0 run-manifest codec implementation — 20 December 2026
+
+Added `src/services/runManifestP0.ts` with:
+- deterministic canonical JSON serialization and SHA-256 integrity sealing;
+- semantic validation for mandatory six strategy versions, explicit `unknown` profile, core profile/candidate references, run limits, timestamps and capability availability;
+- privacy-aware export: lab-authorized exports omit simulator-only values; sensitive exports remove candidate-level records, validation results and telemetry;
+- import validation that verifies the canonical digest, downgrades accepted data to `unverified` and always returns `canExecuteHardwareActions: false`.
+
+Added `scripts/run-manifest-p0.test.mjs` with seven tests for canonicalization, missing strategy/profile requirements, limits, valid import, tampering and redaction. CI run 50667231279 passed the P0 tests, P1 protocol tests and application type-check.
+
+This is an initial runtime codec, not yet full JSON Schema conformance. The six immutable static golden fixtures, production-backed exact canonical-key/dedup runner and Bloom false-positive guard remain outstanding. A SHA-256 digest detects accidental or deliberate content changes relative to the stored digest; it is not a digital signature or proof of author identity.
+
 ## Protocol primitives implementation update — 20 December 2026
 
 The first P1 code slice is present at `src/services/protocolPrimitives.ts`:
@@ -140,4 +152,4 @@ This is an initial LF parser slice, not yet a complete capture/import pipeline o
 
 
 ### CI wiring update
-A focused workflow, `.github/workflows/rfid-primitives.yml`, now runs the protocol golden tests and `vue-tsc --noEmit` under Node 22. The workflow is committed, but no run/check result is currently visible for the latest branch commit. Tests are therefore not marked as passing.
+A focused workflow, `.github/workflows/rfid-primitives.yml`, now runs the protocol golden tests and `vue-tsc --noEmit` under Node 22. The focused workflow now runs both P0 manifest contract tests and P1 protocol vectors plus application type-check. CI run 50667231279 passed. No hardware verification is implied.
