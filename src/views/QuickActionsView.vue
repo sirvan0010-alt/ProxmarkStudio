@@ -59,6 +59,7 @@ const runningId = ref<string | null>(null)
 const output = ref('')
 const outputTitle = ref('')
 const outputStatus = ref<'idle' | 'running' | 'success' | 'error'>('idle')
+let macroActionController: AbortController | null = null
 const fileInput = ref<HTMLInputElement | null>(null)
 const categories = computed(() => [...new Set(store.actions.map((item) => item.category))].sort())
 const filteredActions = computed(() => {
@@ -160,6 +161,8 @@ async function runAction(action: QuickAction) {
 async function runMacroAction(action: QuickAction) {
   const macro = macroStore.macros.find((item) => item.id === action.macroId)
   if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
+  if (action.confirm && !window.confirm('Spustit automatizaci ' + macro.name + '? Příkazy budou jednotlivě kontrolovány bezpečnostní politikou.')) return
+  macroActionController = new AbortController()
   runningId.value = action.id
   outputTitle.value = action.name
   output.value = '> Makro · ' + macro.name + '\n\n'
@@ -168,6 +171,7 @@ async function runMacroAction(action: QuickAction) {
   const releaseAutomation = beginAutomation()
   try {
     const result = await executeMacro(macro, {
+      signal: macroActionController.signal,
       classifyCommand: (command) => {
         const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
         return { allowed: verdict.automationAllowed, automationAllowed: verdict.automationAllowed, risk: verdict.entry?.risk ?? 'unknown', reason: verdict.reason, requiresConfirmation: verdict.requiresConfirmation }
@@ -184,6 +188,7 @@ async function runMacroAction(action: QuickAction) {
     output.value += '\n[!] ' + redactSensitiveOutput(errorMessage(error))
   } finally {
     releaseAutomation()
+    macroActionController = null
     runningId.value = null
   }
 }
