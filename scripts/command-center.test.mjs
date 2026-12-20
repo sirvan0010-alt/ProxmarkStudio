@@ -993,8 +993,8 @@ test('macro streams complete redacted lines without leaking secrets across chunk
   const running = executeMacro(macro([command('stream', 'hw status')]), {
     ...baseOptions([]),
     executeCommand: async (_value, onChunk) => {
-      onChunk('Key A: FF FF ')
-      onChunk('FF FF FF\r\n')
+      onChunk('\x1b[32mKey A: FF FF ')
+      onChunk('FF FF FF\x1b[0m\r\n')
       markStarted()
       await blocked
       onChunk('Ready\n')
