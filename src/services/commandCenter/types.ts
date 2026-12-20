@@ -61,7 +61,7 @@ export interface AskStep { id:string; type:'ask'; title:string; question:string;
 
 export interface CaptureStep { id:string; type:'capture'; title:string; observationTitle:string }
 
-export interface CapturedObservation { title:string; protocol:string; outcome:string; sourceCommand:string; capturedAt:string }
+export interface CapturedObservation { title:string; protocol:string; outcome:string; sourceCommand:string; rawOutput:string; capturedAt:string }
 
 export interface OutputStep {
   id: string
