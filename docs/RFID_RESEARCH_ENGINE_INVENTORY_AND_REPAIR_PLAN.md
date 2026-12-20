@@ -432,3 +432,10 @@ Initial P1 implementation:
 - Extended golden tests for partial-bit CRC, equivalence between byte and bit paths for reflected and non-reflected CRC conventions, CL1/CL2/CL3 block vectors, invalid UID lengths and invalid parity modes.
 - These are protocol primitives only; this does not yet parse REQA/anticollision exchanges or capture RF frames.
 - Status remains implementation/test-harness committed; CI result pending and no hardware verification.
+
+
+### P2 initial slice — EM410x complete-frame validation
+- Added `src/services/em410xFrameValidator.ts` for the complete 64-bit EM410x frame structure: 9-bit header, ten 4+1 row groups, four column parity bits and stop bit.
+- Validator reports framing/parity integrity only. It deliberately does not return or retain the 40-bit identifier payload.
+- Golden tests cover a valid complete frame, independent row/column parity faults, malformed header, stop bit, invalid length and non-binary input.
+- Status: initial parser slice committed; CI pending. This is not yet a full LF capture/decode pipeline.
