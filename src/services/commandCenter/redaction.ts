@@ -5,8 +5,8 @@
  */
 const SECRET_LABEL = /\b(?:KEY(?:\s*[AB])?|PASSWORD|PASS(?:WORD)?|SECRET|HESLO|KL[IÍ]Č|PIN|SCBK|TOKEN)\s*[:=]\s*[^\r\n,;]+/gi
 const ID_LABEL = /\b(?:UID|CSN|PUPI|IDm|TAG\s*ID|CARD\s*ID)\s*[:=]\s*(?:0x)?(?:[0-9a-f]{2}[\s:-]*){4,10}/gi
-const HEX_BYTES = /\b(?:[0-9a-f]{2}[\s:-]+){5,}[0-9a-f]{2}\b/gi
-const LONG_HEX = /\b(?:0x)?[0-9a-f]{12,}\b/gi
+const HEX_BYTES = /\b(?:0x)?(?:[0-9a-f]{2}[\s:-]+){3,}[0-9a-f]{2}\b/gi
+const LONG_HEX = /\b(?:0x)?[0-9a-f]{8,}\b/gi
 const DUMP_LINE = /^(.*\b(?:dump|raw\s*capture|key\s*table|klíče)\b.*)$/gim
 
 export function redactSensitiveOutput(value: string): string {
