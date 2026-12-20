@@ -794,8 +794,8 @@ test('synthetic generation is deterministic, bounded before allocation and valid
   assert.ok(a.length <= 37)
   assert.throws(() => generateSyntheticFixtures(seed, ['invalid'], 10), /strategie/)
   assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 0), /1 až 100000/)
-  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 501), /1 až 500/)
-  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 1.5), /1 až 500/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 100_001), /1 až 100000/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 1.5), /1 až 100000/)
 })
 
 test('synthetic fixture identity includes namespace and scenario scope', () => {
