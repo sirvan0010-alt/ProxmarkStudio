@@ -252,15 +252,16 @@ function iconFor(icon: QuickActionIcon) {
 
 <template>
   <div class="page quick-actions">
+    <div v-if="store.loadError" class="notice notice--error" role="alert">Knihovna vlastních tlačítek nebyla bezpečně načtena. Import, úpravy a mazání jsou zablokovány. {{ store.loadError }}</div>
     <header class="page-head">
       <div>
         <h1 class="page-title">{{ settings.t('qa.title') }}</h1>
         <p class="page-subtitle">{{ settings.t('qa.subtitle') }}</p>
       </div>
       <div class="head-actions quick-actions__head">
-        <button class="btn btn--outline" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
-        <button class="btn btn--outline" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
-        <button class="btn btn--primary" :disabled="store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
+        <button class="btn btn--outline" :disabled="!!store.loadError" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
+        <button class="btn btn--outline" :disabled="!!store.loadError" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
+        <button class="btn btn--primary" :disabled="!!store.loadError || store.actions.length >= 100" :disabled="!!store.loadError" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
         <input ref="fileInput" class="quick-actions__file" type="file" accept=".json,application/json" @change="onImportFile">
       </div>
     </header>
@@ -296,9 +297,9 @@ function iconFor(icon: QuickActionIcon) {
             <div class="quick-card__top">
               <div class="quick-card__icon"><component :is="iconFor(action.icon)" :size="18" /></div>
               <div class="quick-card__tools">
-                <button class="icon-btn" :title="settings.t('qa.duplicate')" :aria-label="settings.t('qa.duplicate')" @click="duplicateAction(action)"><Copy :size="14" /></button>
-                <button class="icon-btn" :title="settings.t('qa.edit')" :aria-label="settings.t('qa.edit')" @click="openEdit(action)"><Pencil :size="14" /></button>
-                <button class="icon-btn icon-btn--danger" :title="settings.t('qa.delete')" :aria-label="settings.t('qa.delete')" @click="deleteAction(action)"><Trash2 :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.duplicate')" :aria-label="settings.t('qa.duplicate')" :disabled="!!store.loadError" @click="duplicateAction(action)"><Copy :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.edit')" :aria-label="settings.t('qa.edit')" :disabled="!!store.loadError" @click="openEdit(action)"><Pencil :size="14" /></button>
+                <button class="icon-btn icon-btn--danger" :title="settings.t('qa.delete')" :aria-label="settings.t('qa.delete')" :disabled="!!store.loadError" @click="deleteAction(action)"><Trash2 :size="14" /></button>
               </div>
             </div>
             <h3 class="quick-card__name">{{ action.name }}</h3>
@@ -378,7 +379,7 @@ function iconFor(icon: QuickActionIcon) {
         </form>
         <footer class="modal__foot">
           <button class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
-          <button class="btn btn--primary" @click="saveDraft"> {{ settings.t('qa.save') }}</button>
+          <button class="btn btn--primary" :disabled="!!store.loadError" @click="saveDraft"> {{ settings.t('qa.save') }}</button>
         </footer>
       </section>
     </div>
