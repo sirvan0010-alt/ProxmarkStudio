@@ -11,7 +11,13 @@ const DUMP_LINE = /^(.*\b(?:dump|raw\s*capture|key\s*table|klíče)\b.*)$/gim
 
 export function redactSensitiveOutput(value: string): string {
   if (typeof value !== 'string' || !value) return ''
-  return value
+  // Streaming output can contain terminal colors. Strip ANSI before matching
+  // labels so styling cannot split a sensitive label from its value.
+  const plain = value
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[@-~]/g, '')
+    .replace(/\r(?!\n)/g, '\n')
+  return plain
     .replace(SECRET_LABEL, (match) => match.replace(/([:=])\s*.*/, '$1 [REDACTED]'))
     .replace(ID_LABEL, (match) => match.replace(/([:=])\s*.*/, '$1 [REDACTED]'))
     .replace(HEX_BYTES, '[REDACTED HEX]')
