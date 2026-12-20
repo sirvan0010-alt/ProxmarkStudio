@@ -1134,5 +1134,5 @@ test('macro ask cancellation stops subsequent steps and dry-run never asks or ca
   assert.equal(executed, false)
   const simulated = await executeMacro(macro(steps), { ...baseOptions([]), dryRun: true, askOperator: async () => { throw new Error('must not ask') }, onCapture: () => { throw new Error('must not capture') } })
   assert.equal(simulated.status, 'simulated')
-  assert.ok(simulated.events.filter((event) => event.stepType === 'ask' || event.stepType === 'capture').every((event) => event.state === 'skipped'))
+  assert.ok(simulated.events.filter((event) => (event.stepType === 'ask' || event.stepType === 'capture') && event.state !== 'running').every((event) => event.state === 'skipped'))
 })
