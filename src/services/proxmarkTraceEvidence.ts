@@ -31,6 +31,7 @@ export interface ProxmarkTraceCapture {
   importedAt: string
   capturedAt: null
   sourceFileName?: string
+  sourceCommand?: string
   clientVersion?: string
   firmwareVersion?: string
   deviceModel?: string
@@ -42,6 +43,7 @@ export interface ProxmarkTraceCapture {
 
 export interface ParseProxmarkTraceOptions {
   sourceFileName?: string
+  sourceCommand?: string
   clientVersion?: string
   firmwareVersion?: string
   deviceModel?: string
@@ -119,6 +121,7 @@ export function parseProxmarkTraceBinary(
     importedAt,
     capturedAt: null,
     ...(options.sourceFileName !== undefined ? { sourceFileName: options.sourceFileName } : {}),
+    ...(options.sourceCommand !== undefined ? { sourceCommand: options.sourceCommand } : {}),
     ...(options.clientVersion !== undefined ? { clientVersion: options.clientVersion } : {}),
     ...(options.firmwareVersion !== undefined ? { firmwareVersion: options.firmwareVersion } : {}),
     ...(options.deviceModel !== undefined ? { deviceModel: options.deviceModel } : {}),
