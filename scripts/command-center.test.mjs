@@ -38,9 +38,13 @@ compile('src/services/identityLab.ts', 'identityLab.js')
 compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
+compile('src/services/serializedBleWriteQueue.ts', 'serializedBleWriteQueue.js')
+compile('src/services/wirelessRecovery.ts', 'wirelessRecovery.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
+const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
+const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
@@ -718,3 +722,43 @@ test('reader-scoped planned attempts become uncertain on disconnect and are not 
   const reader = addReader(ledger, 'Reader disconnect test')
   addTestCredential(ledger, { label: 'CUSTOMER-TEST-UNCERTAIN', technology: 'ISO14443-A', source: 'customer-issued' })
   const [attempt] = reserveNextCustomerBatch(ledger, reader.id, 1)
+
+test('BLE UART write queue is sequential and fails closed after the first transport error', async () => {
+  const order = []
+  const failures = []
+  const queue = new SerializedBleWriteQueue((error) => failures.push(error.message))
+  const first = queue.send(async () => { order.push('first'); throw new Error('GATT disconnected') })
+  const second = queue.send(async () => { order.push('second') })
+  await assert.rejects(first, /GATT disconnected/)
+  await assert.rejects(second, /GATT disconnected/)
+  await queue.close()
+  assert.deepEqual(order, ['first'])
+  assert.deepEqual(failures, ['GATT disconnected'])
+  assert.equal(queue.isFailed, true)
+  assert.equal(queue.isClosed, true)
+  await assert.rejects(queue.send(async () => order.push('late')), /BLE_WRITE_QUEUE_CLOSED/)
+})
+
+test('BLE UART close drains the active write and prevents queued frames from starting', async () => {
+  const order = []
+  let release
+  const blocked = new Promise((resolve) => { release = resolve })
+  const queue = new SerializedBleWriteQueue()
+  const first = queue.send(async () => { order.push('first-start'); await blocked; order.push('first-end') })
+  const second = queue.send(async () => { order.push('second') })
+  const closing = queue.close()
+  release()
+  await Promise.all([first, second, closing])
+  assert.deepEqual(order, ['first-start', 'first-end'])
+})
+
+test('wireless automatic reconnect uses bounded exponential backoff and respects user intent', () => {
+  assert.equal(MAX_AUTO_RECONNECT_ATTEMPTS, 3)
+  assert.deepEqual([1, 2, 3].map(getAutoReconnectDelayMs), [1000, 2000, 4000])
+  assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: 0 }), true)
+  assert.equal(canAutoReconnect({ transport: 'tcp', intentionalDisconnect: false, hasSavedTarget: true, attempts: 2 }), true)
+  assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: 3 }), false)
+  assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: true, hasSavedTarget: true, attempts: 0 }), false)
+  assert.equal(canAutoReconnect({ transport: 'tcp', intentionalDisconnect: false, hasSavedTarget: false, attempts: 0 }), false)
+  assert.throws(() => getAutoReconnectDelayMs(0), /positive integer/)
+})
