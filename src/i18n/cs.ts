@@ -38,6 +38,7 @@ export const cs: Record<TranslationKey, string> = {
   'nav.readerAnalyzer': 'Analyzátor čteček',
   'nav.identityLab': 'Laboratoř identit',
   'nav.securityAssessment': 'Bezpečnostní posouzení',
+  'nav.installationAssessment': 'Posouzení instalace',
   'nav.catalog': 'Katalog příkazů',
   'nav.macros': 'Makra',
   'nav.history': 'Historie běhů',
