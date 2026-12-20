@@ -199,7 +199,7 @@ export async function executeMacro(
               : /authentication\s+(?:succeeded|successful)|\bauthenticated\b/i.test(source) ? 'authentication-observed'
               : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
-            const observation = { title: redactSensitiveOutput(step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: redactSensitiveOutput(context.lastCommand).slice(0,200), capturedAt: new Date().toISOString() }
+            const observation = { title: redactSensitiveOutput(step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: redactSensitiveOutput(context.lastCommand.trim().split(/\\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
             await options.onCapture?.(observation)
             context.observations.push(observation)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Surový výstup ani identifikátor karty nebyl uložen.` })

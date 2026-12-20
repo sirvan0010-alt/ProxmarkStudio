@@ -20,7 +20,9 @@ const history = useMacroHistoryStore()
 const workOrders = ref(loadWorkOrderWorkspace())
 const captureWorkOrderId = ref('')
 const captureReaderId = ref('')
-const captureDoorId = computed(() => workOrders.value.readers.find((item) => item.id === captureReaderId.value)?.doorId ?? '')
+const captureOrder = computed(() => workOrders.value.workOrders.find((item) => item.id === captureWorkOrderId.value) ?? null)
+const captureReaders = computed(() => workOrders.value.readers.filter((reader) => workOrders.value.doors.some((door) => door.id === reader.doorId && door.siteId === captureOrder.value?.siteId)))
+const captureDoorId = computed(() => captureReaders.value.find((item) => item.id === captureReaderId.value)?.doorId ?? '')
 const availableCaptureOrders = computed(() => workOrders.value.workOrders.filter((item) => item.status !== 'archived'))
 
 const selectedId = ref('')
@@ -208,7 +210,8 @@ async function run(dryRun: boolean) {
         return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
       },
       onCapture: async (observation: CapturedObservation) => {
-        if (!captureWorkOrderId.value) throw new Error('Před spuštěním kroku capture vyberte pracovní zakázku.')
+        if (!captureWorkOrderId.value || !captureOrder.value) throw new Error('Před spuštěním kroku capture vyberte platnou pracovní zakázku.')
+        if (captureReaderId.value && !captureDoorId.value) throw new Error('Vybraná čtečka nepatří k lokalitě zvolené zakázky.')
         const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
           'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
           'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
