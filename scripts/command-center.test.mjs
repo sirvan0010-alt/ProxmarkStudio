@@ -22,11 +22,13 @@ function compile(relativePath, outputName) {
 }
 
 compile('src/services/appLifecycle.ts', 'appLifecycle.js')
+compile('src/services/appLifecycle.ts', 'commandCenter/appLifecycle.js')
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
-compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
+compile('src/services/commandCenter/macroValidation.ts', 'commandCenter/macroValidation.js')
+compile('src/services/commandCenter/macroEngine.ts', 'commandCenter/macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
 compile('src/services/commandCenter/redaction.ts', 'redaction.js')
@@ -48,7 +50,7 @@ const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS } = require(pa
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
-const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
+const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
@@ -824,7 +826,7 @@ test('wireless automatic reconnect uses bounded exponential backoff and respects
 
 
 test('Android background pauses macro between commands and foreground resumes it', async () => {
-  const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
+  const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
   const calls = []
   setAppForeground(false)
   const running = executeMacro(macro([command('first', 'hw status'), command('second', 'hw tune')]), {
