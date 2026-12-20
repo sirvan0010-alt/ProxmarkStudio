@@ -55,7 +55,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
         errors.push('Krok makra není platný objekt.')
         continue
       }
-      if (!boundedText(raw.id, 100) || !boundedText(raw.title, 120)) errors.push('Krok musí mít ID a název.')
+      if (!boundedText(raw.id, 100) || !boundedText(raw.title, 512)) errors.push('Krok musí mít ID a název.')
           if (boundedText(raw.id, 100)) {
         if (stepIds.has(raw.id)) errors.push(`Duplicitní ID kroku: ${raw.id}.`)
         stepIds.add(raw.id)
@@ -71,15 +71,15 @@ export function validateMacro(value: unknown): MacroValidationResult {
           }
           break
         case 'delay':
-          if (!Number.isInteger(raw.durationMs) || Number(raw.durationMs) < 0 || Number(raw.durationMs) > 60000) {
-            errors.push('Prodleva musí být v rozsahu 0–60 sekund.')
+          if (!Number.isInteger(raw.durationMs) || Number(raw.durationMs) < 0 || Number(raw.durationMs) > 86400000) {
+            errors.push('Prodleva musí být v rozsahu 0–24 hodin.')
           }
           break
         case 'condition':
           if (!['last-output', 'variable'].includes(String(raw.source))) errors.push('Neplatný zdroj podmínky.')
           if (!['contains', 'equals', 'not-empty', 'is-empty'].includes(String(raw.operator))) errors.push('Neplatný operátor podmínky.')
           if (raw.source === 'variable' && !isSafeVariableName(raw.variable)) errors.push('Podmínka proměnné vyžaduje bezpečný název (rezervované názvy objektu nejsou povoleny).')
-          if (['contains', 'equals'].includes(String(raw.operator)) && (typeof raw.value !== 'string' || raw.value.length > 500)) errors.push('Podmínka vyžaduje porovnávanou hodnotu do 500 znaků.')
+          if (['contains', 'equals'].includes(String(raw.operator)) && (typeof raw.value !== 'string' || raw.value.length > 1000000)) errors.push('Podmínka vyžaduje porovnávanou hodnotu do 1 000 000 znaků.')
           if (raw.operator === 'contains' && typeof raw.value === 'string' && !raw.value.trim()) errors.push('Podmínka „obsahuje“ vyžaduje neprázdný hledaný text.')
                   if (!Array.isArray(raw.whenTrue) || !Array.isArray(raw.whenFalse)) errors.push('Podmínka musí mít obě větve.')
           else {
@@ -93,13 +93,13 @@ export function validateMacro(value: unknown): MacroValidationResult {
           }
                   break
         case 'ask':
-          if (!boundedText(raw.question, 500) || !isSafeVariableName(raw.variable)) errors.push('Krok dotazu vyžaduje otázku a bezpečný název proměnné.')
+          if (!boundedText(raw.question, 10000) || !isSafeVariableName(raw.variable)) errors.push('Krok dotazu vyžaduje otázku a bezpečný název proměnné.')
                   break
         case 'capture':
-          if (!boundedText(raw.observationTitle, 120)) errors.push('Záznam pozorování vyžaduje název do 120 znaků.')
+          if (!boundedText(raw.observationTitle, 512)) errors.push('Záznam pozorování vyžaduje název do 120 znaků.')
                   break
         case 'output':
-          if (!boundedText(raw.message, 2000)) errors.push('Výstupní zpráva nesmí být prázdná.')
+          if (!boundedText(raw.message, 1000000)) errors.push('Výstupní zpráva nesmí být prázdná.')
                   break
         default:
           errors.push(`Nepodporovaný typ kroku: ${String(raw.type)}.`)
