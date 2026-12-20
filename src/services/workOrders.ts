@@ -1,5 +1,4 @@
 import { backupStorageSnapshot } from './storageMigration'
-import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export type WorkOrderStatus = 'draft' | 'in-progress' | 'review' | 'completed' | 'archived'
 export type EvidenceKind = 'photo-reference' | 'configuration' | 'protocol-observation' | 'test-result' | 'document' | 'note'
@@ -64,18 +63,9 @@ export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrde
  }
  throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
 }
-/** Redact credential-like material from free-text fields before local persistence. */
-export function redactWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace{
- const clean=(text:string)=>redactSensitiveOutput(text)
- return {
-  ...value,
-  customers:value.customers.map((item)=>({...item,name:clean(item.name),contactName:clean(item.contactName),notes:clean(item.notes)})),
-  sites:value.sites.map((item)=>({...item,name:clean(item.name),notes:clean(item.notes)})),
-  doors:value.doors.map((item)=>({...item,name:clean(item.name),location:clean(item.location),expectedBehavior:clean(item.expectedBehavior)})),
-  readers:value.readers.map((item)=>({...item,manufacturer:clean(item.manufacturer),model:clean(item.model),notes:clean(item.notes)})),
-  workOrders:value.workOrders.map((item)=>({...item,title:clean(item.title),scope:clean(item.scope)})),
-  evidence:value.evidence.map((item)=>({...item,title:clean(item.title),description:clean(item.description),source:clean(item.source)})),
- }
+/** Local evidence is preserved verbatim; no UID/key/hex filtering is applied. */
+export function redactWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace {
+  return value
 }
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
  const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
@@ -84,7 +74,7 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
  let migrated:WorkOrderWorkspace
  try{
   const parsed=JSON.parse(raw)
-  migrated=redactWorkOrderWorkspace(migrateWorkOrderWorkspace(parsed))
+  migrated=migrateWorkOrderWorkspace(parsed)
  }catch(error){
   let backupKey:string
   try{
@@ -97,8 +87,7 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
   throw new Error('Data zakázek se nepodařilo načíst. Záloha byla vytvořena jako '+backupKey+'; původní záznam zůstal zachován. '+(error instanceof Error?error.message:String(error)))
  }
 
- // Keep an exact, local-only recovery copy before any schema migration or
- // privacy redaction changes the serialized source. Never overwrite first.
+ // Keep an exact, local-only recovery copy before any schema migration. Never overwrite first.
  const serialized=JSON.stringify(migrated)
  if(serialized!==raw){
   try{
@@ -115,7 +104,7 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
  return migrated
 }
 export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Storage,'setItem'>=localStorage,now=new Date()):WorkOrderWorkspace{
- const next=redactWorkOrderWorkspace({...value,updatedAt:stamp(now)})
+ const next={...value,updatedAt:stamp(now)}
  const errors=validateWorkOrderWorkspace(next)
  if(errors.length)throw new Error(errors.join(' '))
  storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
