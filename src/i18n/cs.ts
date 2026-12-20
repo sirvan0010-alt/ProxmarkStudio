@@ -27,6 +27,7 @@ export const cs: Record<TranslationKey, string> = {
   'common.notAvailable': 'Není k dispozici',
   'nav.home': 'Zařízení',
   'nav.wirelessWorkbench': 'Bezdrátové pracoviště',
+  'nav.traceAnalysis': 'Analýza trace',
   'nav.wirelessWorkbenchShort': 'Bezdrát',
   'nav.files': 'Soubory',
   'nav.quickActions': 'Moje tlačítka',
