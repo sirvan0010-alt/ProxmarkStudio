@@ -544,14 +544,14 @@ test('macro validation rejects credential material from persisted command string
   assert.ok(result.errors.some((item) => item.includes('Příkaz makra nesmí obsahovat UID, klíče, hesla')))
 })
 
-test('blocks a command rejected by the runtime policy', async () => {
+test('does not let local runtime classification block a native command', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
     ...baseOptions(calls),
     classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
   })
-  assert.equal(result.status, 'error')
-  assert.deepEqual(calls, [])
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['unknown command'])
 })
 
 test('does not apply an app-level confirmation gate to operator-authored macro commands', async () => {
