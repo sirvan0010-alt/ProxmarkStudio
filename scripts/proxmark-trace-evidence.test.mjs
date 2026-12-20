@@ -46,7 +46,7 @@ test('parses the production Proxmark .trace fixture into 22 lossless frame recor
 test('binary export round-trips the upstream .trace fixture byte-for-byte', () => {
   const capture = parseProxmarkTraceBinary(fixtureBytes)
   const exported = serializeProxmarkTraceBinary(capture)
-  assert.deepEqual(exported, fixtureBytes)
+  assert.deepEqual(Buffer.from(exported), fixtureBytes)
 })
 
 test('parses ArrayBuffer views with a non-zero byte offset', () => {
@@ -55,7 +55,7 @@ test('parses ArrayBuffer views with a non-zero byte offset', () => {
   const view = wrapped.subarray(6, 6 + fixtureBytes.length)
   const capture = parseProxmarkTraceBinary(view)
   assert.equal(capture.frames.length, 22)
-  assert.deepEqual(serializeProxmarkTraceBinary(capture), fixtureBytes)
+  assert.deepEqual(Buffer.from(serializeProxmarkTraceBinary(capture)), fixtureBytes)
 })
 
 test('rejects empty, truncated and zero-length records without silently dropping bytes', () => {
