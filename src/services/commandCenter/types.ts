@@ -85,6 +85,7 @@ export interface MacroRunEvent {
 
 export interface CommandPolicyDecision {
   allowed: boolean
+  automationAllowed: boolean
   risk: MacroRisk
   reason?: string
   requiresConfirmation: boolean
