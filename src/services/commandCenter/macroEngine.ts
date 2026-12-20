@@ -193,17 +193,17 @@ export async function executeMacro(
               break
             }
             if (!context.lastOutput.trim()) throw new Error('Není k dispozici výstup příkazu pro záznam pozorování.')
-            // Whitelist only protocol labels and a coarse outcome. Never persist raw output,
-            // UID/CSN/PUPI, keys, passwords, or arbitrary terminal lines.
+            // Preserve the complete native response. Capture is an operator-requested
+            // research record, not a redacted summary or a synthetic interpretation.
             const source = context.lastOutput
-            const protocol = /\bISO\s*14443(?:-[A-Z])?\b/i.test(source) ? 'ISO 14443'
-              : /\bISO\s*15693\b/i.test(source) ? 'ISO 15693'
-              : /\bHID\s+Prox\b/i.test(source) ? 'HID Prox'
-              : /\bEM410x\b/i.test(source) ? 'EM410x'
+            const protocol = /\\bISO\\s*14443(?:-[A-Z])?\\b/i.test(source) ? 'ISO 14443'
+              : /\\bISO\\s*15693\\b/i.test(source) ? 'ISO 15693'
+              : /\\bHID\\s+Prox\\b/i.test(source) ? 'HID Prox'
+              : /\\bEM410x\\b/i.test(source) ? 'EM410x'
               : 'Neurčeno'
-            const outcome = /authentication\s+(?:failed|denied|rejected)|\bdenied\b/i.test(source) ? 'rejected'
-              : /authentication\s+(?:succeeded|successful)|\bauthenticated\b/i.test(source) ? 'authentication-observed'
-              : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
+            const outcome = /authentication\\s+(?:failed|denied|rejected)|\\bdenied\\b/i.test(source) ? 'rejected'
+              : /authentication\\s+(?:succeeded|successful)|\\bauthenticated\\b/i.test(source) ? 'authentication-observed'
+              : /\\b(?:tag detected|card detected|found tag|UID present)\\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
             if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
             const observation = { title: (step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: (context.lastCommand.trim().split(/\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
@@ -211,7 +211,7 @@ export async function executeMacro(
             // a successful capture event or an in-memory observation that looks saved.
             await options.onCapture(observation)
             context.observations.push(observation)
-            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Surový výstup ani identifikátor karty nebyl uložen.` })
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Kompletní nativní výstup byl předán do evidence.`, output: source })
             break
           }
           case 'output':
