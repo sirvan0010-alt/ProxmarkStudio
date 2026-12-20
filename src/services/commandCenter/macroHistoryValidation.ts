@@ -11,6 +11,7 @@ export interface MacroHistoryEntry {
 const STEP_TYPES = new Set(['command', 'delay', 'condition', 'set-variable', 'output', 'ask', 'capture'])
 const EVENT_STATES = new Set(['pending', 'running', 'success', 'error', 'skipped'])
 const RUN_STATES = new Set(['success', 'error', 'cancelled', 'simulated'])
+const RESERVED_OBJECT_KEYS = new Set(['__proto__', 'prototype', 'constructor'])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,7 +46,7 @@ function isRunContext(value: unknown): boolean {
       !Array.isArray(value.observations) || value.observations.length > 100) return false
   const variableEntries = Object.entries(value.variables)
   if (variableEntries.length > 100 || variableEntries.some(([key, item]) =>
-    !isText(key, 80, false) || !isText(item, 100_000))) return false
+    !isText(key, 80, false) || RESERVED_OBJECT_KEYS.has(key.toLowerCase()) || !isText(item, 100_000))) return false
   if (value.lastResult !== null && !isCommandOutput(value.lastResult)) return false
   return value.observations.every(isObservation)
 }
