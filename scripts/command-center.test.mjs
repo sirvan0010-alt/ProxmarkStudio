@@ -303,6 +303,41 @@ test('macro stream redacts secrets split across transport chunks', async () => {
   assert.match(forwarded, /next line/)
 })
 
+test('macro waits while app is backgrounded and resumes only in foreground', async () => {
+  setAppForeground(false)
+  const calls = []
+  try {
+    const run = executeMacro(macro([command('foreground-command', 'hw status')]), baseOptions(calls))
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.deepEqual(calls, [])
+    setAppForeground(true)
+    const result = await run
+    assert.equal(result.status, 'success')
+    assert.deepEqual(calls, ['hw status'])
+  } finally {
+    setAppForeground(true)
+  }
+})
+
+test('macro abort while app is backgrounded removes its foreground waiter', async () => {
+  setAppForeground(false)
+  const controller = new AbortController()
+  try {
+    const run = executeMacro(macro([command('background-abort', 'hw status')]), {
+      ...baseOptions([]),
+      signal: controller.signal,
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    controller.abort()
+    const result = await run
+    assert.equal(result.status, 'cancelled')
+    setAppForeground(true)
+    assert.ok(!result.events.some((event) => event.state === 'success'))
+  } finally {
+    setAppForeground(true)
+  }
+})
+
 test('macro abort during delay stops before the next step', async () => {
   const controller = new AbortController()
   const run = executeMacro(macro([
