@@ -219,7 +219,7 @@ fn has_bearer_token(request: &Request, expected: &str) -> bool {
         .find(|header| header.field.equiv("Authorization"))
         .map(|header| header.value.as_str())
         .and_then(|value| value.strip_prefix("Bearer "));
-    supplied.is_some_and(|value| constant_time_eq(value.as_bytes(), expected.as_bytes()))
+    match supplied { Some(value) => constant_time_eq(value.as_bytes(), expected.as_bytes()), None => false }
 }
 
 fn handle(mut request: Request, root: PathBuf, token: &str) {
