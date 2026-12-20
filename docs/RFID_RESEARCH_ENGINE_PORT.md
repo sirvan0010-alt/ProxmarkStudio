@@ -112,6 +112,18 @@ The AI collaboration and implementation contract is:
 The inventory is the canonical feature-preservation checklist. Update it whenever a source feature is ported, corrected, deferred or intentionally redesigned. This shorter port note remains the summary of what is currently present in ProxmarkStudio.
 
 
+## P3 protocol profile registry — initial implementation
+
+Added `src/services/protocolProfileRegistry.ts` with versioned profile descriptors for ISO/IEC 14443-A, ISO/IEC 14443-B, ISO/IEC 15693 and FeliCa.
+
+- Profiles distinguish Type A UID, Type B PUPI, ISO15693 UID and FeliCa IDm/PMm/System Code fields; those fields are not interchangeable.
+- Exact profile ID and version lookup only. Unknown or unsupported IDs resolve to the explicit unknown profile; UID length and prefix are never used to guess a protocol family.
+- Type A rules keep 7-bit REQA/WUPA, anticollision BCC and CRC_A SELECT/activation exchanges separate; odd per-byte parity is represented independently.
+- CRC mappings are cross-checked against the pinned Proxmark reference implementation `common/crc16.c` at commit `c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9`: CRC_A; X-25 for Type B and ISO15693; XMODEM for FeliCa. CRC bytes are represented little-endian as emitted by that reference implementation.
+- Six registry tests cover exact lookup, unknown fallback, typed identifier lengths, CRC check values and Type A frame-rule distinctions.
+
+This is a profile registry foundation, not a complete parser. Normative ISO/JIS edition and clause mapping, command-specific CRC coverage, Type B activation fields, ISO15693 inventory modes, FeliCa polling/service parsing, ATQA/SAK compatibility and ATS parsing remain explicit follow-up work. Each profile is marked `implementation-reference-pending-normative-review` until those checks are completed.
+
 ## P0 run-manifest codec implementation — 20 December 2026
 
 Added `src/services/runManifestP0.ts` with:
