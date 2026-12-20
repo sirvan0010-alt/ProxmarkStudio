@@ -6,8 +6,12 @@ import {
   loadAuthenticationEvidence, saveAuthenticationEvidence,
   type AuthenticationEvidence, type EvidenceSource, type EvidenceQuality, type AuthenticationPhase,
 } from '@/services/authenticationAssessment'
+import { loadWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 
 const evidence = ref<AuthenticationEvidence[]>([])
+const workOrders = ref<WorkOrderWorkspace | null>(null)
+const selectedReaderId = ref('')
+const availableReaders = computed(() => workOrders.value?.readers ?? [])
 const source = ref<EvidenceSource>('reader-config')
 const quality = ref<EvidenceQuality>('verified')
 const phase = ref<AuthenticationPhase>('card-selected')
@@ -59,7 +63,11 @@ const confidenceLabel = computed(() => ({
   conflicting: 'Rozporné důkazy',
 }[assessment.value.confidence]))
 
-onMounted(() => { evidence.value = loadAuthenticationEvidence() })
+onMounted(() => {
+  evidence.value = loadAuthenticationEvidence()
+  try { workOrders.value = loadWorkOrderWorkspace() }
+  catch { error.value = 'Zakázkovou evidenci se nepodařilo načíst. Důkazy lze uložit i bez propojení na čtečku.' }
+})
 
 function persist() {
   saveAuthenticationEvidence(evidence.value)
@@ -70,13 +78,16 @@ function addEvidence() {
     if (evidence.value.length >= 100) throw new Error('Je dosažen limit 100 záznamů důkazů.')
     const item = createAuthenticationEvidence({
       source: source.value, quality: quality.value, phase: phase.value,
+      ...(workOrders.value?.readers.find((reader) => reader.id === selectedReaderId.value)
+        ? { readerId: selectedReaderId.value, doorId: workOrders.value.readers.find((reader) => reader.id === selectedReaderId.value)!.doorId }
+        : {}),
       component: component.value, firmware: firmware.value, credentialProfile: credentialProfile.value,
       explicitUidOnly: explicitUidOnly.value, controllerCorrelated: controllerCorrelated.value,
       fallbackObserved: fallbackObserved.value, note: note.value,
     })
     evidence.value.unshift(item)
     persist()
-    component.value = ''; firmware.value = ''; note.value = ''
+    component.value = ''; firmware.value = ''; note.value = ''; selectedReaderId.value = ''
     explicitUidOnly.value = false; controllerCorrelated.value = false; fallbackObserved.value = false
     message.value = 'Důkaz byl uložen lokálně a vyhodnocení přepočítáno.'
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
@@ -132,6 +143,12 @@ function printReport() { window.print() }
       <header class="panel-head"><strong class="panel-title"><Plus :size="15" /> Přidat důkaz</strong></header>
       <div class="panel-body auth-assessment__stack">
         <div class="auth-assessment__grid">
+          <label class="field"><span class="field-label">Propojit s čtečkou v zakázkové evidenci (doporučeno)</span>
+            <select v-model="selectedReaderId" class="input">
+              <option value="">Bez propojení – samostatný / starší záznam</option>
+              <option v-for="reader in availableReaders" :key="reader.id" :value="reader.id">{{ reader.manufacturer }} {{ reader.model }} · {{ workOrders?.doors.find((door) => door.id === reader.doorId)?.name || 'Dveře' }}</option>
+            </select>
+          </label>
           <label class="field"><span class="field-label">Zdroj důkazu</span>
             <select v-model="source" class="input">
               <option value="reader-config">Konfigurace čtečky</option>
@@ -189,6 +206,7 @@ function printReport() { window.print() }
             <button class="btn btn--icon btn--outline no-print" :aria-label="'Odebrat důkaz ' + item.id" @click="removeEvidence(item.id)"><Trash2 :size="14" /></button>
           </div>
           <div class="muted">{{ item.component }} · {{ item.firmware || 'Firmware neuveden' }} · {{ item.credentialProfile }}</div>
+          <div v-if="item.readerId" class="muted">Propojeno se čtečkou: {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.manufacturer }} {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.model }} · {{ workOrders?.doors.find((door) => door.id === item.doorId)?.name }}</div>
           <div class="auth-assessment__tags"><span>{{ qualityLabels[item.quality] }}</span><span v-if="item.explicitUidOnly">UID-only doloženo</span><span v-if="item.controllerCorrelated">Korelace s řídicí jednotkou</span><span v-if="item.fallbackObserved">Fallback doložen</span></div>
           <p v-if="item.note">{{ item.note }}</p>
           <small>{{ new Date(item.createdAt).toLocaleString() }}</small>
