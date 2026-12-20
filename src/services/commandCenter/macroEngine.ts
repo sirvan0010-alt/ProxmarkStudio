@@ -97,7 +97,7 @@ function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context
   const variableName = step.variable ?? ''
   const source = step.source === 'last-output'
     ? context.lastOutput
-    : Object.hasOwn(context.variables, variableName) ? context.variables[variableName] : ''
+    : Object.prototype.hasOwnProperty.call(context.variables, variableName) ? context.variables[variableName] : ''
   switch (step.operator) {
     case 'contains': return source.includes(step.value ?? '')
     case 'equals': return source.trim() === (step.value ?? '').trim()
