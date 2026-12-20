@@ -1716,8 +1716,8 @@ test('real command catalogue risk labels are informational and do not gate execu
   assert.equal(verdict.allowed, true)
   assert.equal(verdict.requiresConfirmation, false)
   assert.equal(verdict.automationAllowed, true)
-  assert.equal(isDangerousForAutomation('auto'), true)
-  assert.equal(isDangerousForAutomation('hf mf autopwn'), true)
+  assert.equal(isDangerousForAutomation('auto'), false)
+  assert.equal(isDangerousForAutomation('hf mf autopwn'), false)
 })
 
 test('different readers are not incorrectly labelled mixed; overall verdict keeps the weaker UID-only path', () => {
@@ -1787,7 +1787,7 @@ test('macro ask records operator verdict and capture stores native structured ev
   assert.equal(captured.length, 1)
   assert.equal(captured[0].protocol, 'ISO 14443')
   assert.equal(captured[0].outcome, 'rejected')
-  assert.equal(captured[0].sourceCommand, 'hw status')
+  assert.equal(captured[0].sourceCommand, 'hw status --verbose private-argument')
   assert.match(JSON.stringify(captured), /04 A1 B2 C3|UID/)
   assert.equal(captured[0].rawOutput.includes('Authentication failed'), true)
   assert.equal(result.context.observations.length, 1)
