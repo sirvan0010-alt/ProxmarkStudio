@@ -63,7 +63,7 @@ async function runNativeCommand() {
 }
 
 function classifyEvidence() {
-  redactedEvidence.value = responseText.value
+  completeEvidence.value = responseText.value
   responseClassification.value = classifyReaderResponse(responseText.value)
 }
 function exportReport() {
