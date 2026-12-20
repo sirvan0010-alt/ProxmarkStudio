@@ -195,7 +195,7 @@ export async function executeMacro(
             // The adapter's returned output is a complete final snapshot, not
             // an arbitrary transport fragment; terminate it so the last line
             // can be safely redacted and forwarded even without a trailing LF.
-            if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\\n') || result.output.endsWith('\\r') ? result.output : result.output + '\\n')
+            if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\n') || result.output.endsWith('\r') ? result.output : result.output + '\n')
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const redactedOutput = redactSensitiveOutput(result.output)
