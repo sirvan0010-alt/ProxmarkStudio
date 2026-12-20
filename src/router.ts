@@ -69,6 +69,12 @@ export const router = createRouter({
       meta: { title: 'nav.installationAssessment' },
     },
     {
+      path: '/work-orders',
+      name: 'work-orders',
+      component: () => import('@/views/WorkOrdersView.vue'),
+      meta: { title: 'nav.workOrders' },
+    },
+    {
       path: '/catalog',
       name: 'catalog',
       component: () => import('@/views/CommandCatalogView.vue'),
@@ -183,6 +189,7 @@ const viewPreloaders = [
   () => import('@/views/ReaderAnalyzerView.vue'),
   () => import('@/views/SecurityAssessmentView.vue'),
   () => import('@/views/InstallationAssessmentView.vue'),
+  () => import('@/views/WorkOrdersView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]
