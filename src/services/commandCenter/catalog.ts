@@ -88,7 +88,6 @@ export function classifyCatalogCommand(
   const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
-  const automationBlocked = isDangerousForAutomation(command) || entry?.risk !== 'read-only' || !entry?.riskReview
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
