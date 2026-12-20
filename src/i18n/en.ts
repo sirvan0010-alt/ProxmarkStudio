@@ -56,6 +56,7 @@ export const en = {
   'nav.identityLab': 'Identity Lab',
   'nav.securityAssessment': 'Security Assessment',
   'nav.installationAssessment': 'Installation Assessment',
+  'nav.workOrders': 'Work Orders',
   'nav.catalog': 'Command catalogue',
   'nav.macros': 'Macros',
   'nav.history': 'Run history',
