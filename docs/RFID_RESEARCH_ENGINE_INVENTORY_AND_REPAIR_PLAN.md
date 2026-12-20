@@ -315,3 +315,29 @@ Validace: nové regresní testy jsou přidány; čeká se na CI pro výsledný c
 - Added engine tests for operator input, cancellation, capture redaction, and dry-run behavior.
 - The operator verdict is an attestation entered by a technician, not an automatic access-control authorization result. Capture classification is heuristic and requires review.
 - No physical reader/controller test has been performed; no real card identity is persisted.
+
+
+## 13. Storage integrity hardening — Phase 1 (20 December 2026)
+
+The work-order and wireless-test storage paths now follow a fail-closed recovery policy:
+
+- A malformed or structurally invalid record is never replaced with an empty workspace or ledger.
+- A failed recovery-backup write is surfaced to the UI; the original key is left untouched.
+- Work-order migration rejects missing collections instead of silently defaulting them to empty arrays.
+- A legacy work-order record is backed up before migration or privacy redaction changes its serialized representation.
+- Recovery snapshots are exact, local-only copies. They must not be exported, displayed as diagnostic output, or sent to remote services; redaction is applied to user-facing text and export boundaries instead. Exact copies are necessary for actual restoration.
+- Work-order narrative fields and evidence descriptions are redacted before persistence. The UI replaces its in-memory workspace with the sanitized value after a successful save.
+- If a work-order migration write fails, the original serialized value and its recovery copy remain available.
+- Work-order UI remains read-only after a load error; mutation and save controls are blocked.
+
+Regression coverage added for:
+- incomplete legacy and schema-v1 collections;
+- malformed work-order JSON;
+- invalid work-order schema and failed backup;
+- successful migration backup ordering;
+- migration write failure after backup;
+- exact recovery snapshot preservation;
+- credential redaction in work-order narrative/evidence fields;
+- existing wireless-ledger corruption and backup failure paths.
+
+The automated workflow for the latest branch head must complete before this phase is marked CI-verified. No physical Proxmark5/BWM validation is applicable to these local-storage changes.
