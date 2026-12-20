@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "9775cc8423e685c54d87bc2baf567a371e2a934e",
-      "changeReason": "Added focused test scripts for operator parity, protocol profiles, manifests and native trace evidence."
+      "currentBlobSha": "b6b20cb2d66645e1576b206440cc12dd59d38ce8",
+      "changeReason": "Added focused test scripts for operator parity, protocol profiles, manifests and native trace evidence, including upstream hash baseline verification."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
