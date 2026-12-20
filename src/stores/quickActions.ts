@@ -73,8 +73,11 @@ function loadActions(): { actions: QuickAction[]; error: string } {
     return { actions: [], error: 'Knihovna tlačítek je poškozená. Původní obsah byl zálohován a zápis je zablokován. ' + (cause instanceof Error ? cause.message : String(cause)) }
   }
   const legacy = Array.isArray(parsed)
-  const rawActions = legacy ? parsed :
-    isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION && Array.isArray(parsed.actions) ? parsed.actions : null
+  let rawActions: unknown[] | null = null
+  if (legacy) rawActions = parsed
+  else if (isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION && Array.isArray(parsed.actions)) {
+    rawActions = parsed.actions
+  }
   try {
     if (!rawActions || rawActions.length > QUICK_ACTION_LIMIT) throw new Error('Neplatná struktura nebo překročený limit tlačítek.')
     const ids = new Set<string>()
