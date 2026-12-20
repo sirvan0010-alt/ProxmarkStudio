@@ -57,10 +57,13 @@ export function classifyReaderResponse(value: string): ReaderOutcome {
   return 'unknown'
 }
 
-/** Retain the complete native response; this helper is kept for API compatibility. */
-export function redactReaderEvidence(value: string): string {
+/** Preserve the complete native response; no value is redacted in operator workflows. */
+export function preserveReaderEvidence(value: string): string {
   return value
 }
+
+/** @deprecated Use preserveReaderEvidence; retained for existing callers. */
+export const redactReaderEvidence = preserveReaderEvidence
 
 function validateLimits(limits: ReaderRunLimits) {
   if (!Number.isInteger(limits.maxAttempts) || limits.maxAttempts < 1 || limits.maxAttempts > 20) throw new Error('Počet pokusů musí být 1 až 20.')
