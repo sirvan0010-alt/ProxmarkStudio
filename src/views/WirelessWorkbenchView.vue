@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
-import { researchDeviceAdapter, type ResearchDiagnosticCommand, type ResearchDiagnosticResult } from '@/services/researchDeviceAdapter'
+import { researchDeviceAdapter, requiresRfActivityConfirmation, type ResearchDiagnosticCommand, type ResearchDiagnosticResult } from '@/services/researchDeviceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
@@ -26,6 +26,9 @@ const shutdownPrompt = ref(false)
 const diagnosticCommand = ref<ResearchDiagnosticCommand>('hw status')
 const diagnosticResult = ref<ResearchDiagnosticResult | null>(null)
 const diagnosticBusy = ref(false)
+const rfActivityConfirmed = ref(false)
+const diagnosticNeedsRfConfirmation = computed(() => requiresRfActivityConfirmation(diagnosticCommand.value))
+watch(diagnosticCommand, () => { rfActivityConfirmed.value = false })
 
 const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
 const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
@@ -141,9 +144,13 @@ async function runDiagnostic() {
   statusMessage.value = ''
   diagnosticResult.value = null
   if (!wirelessConnected.value) { errorMessage.value = 'Nejprve připoj Proxmark přes BLE nebo Wi-Fi/TCP.'; return }
+  if (diagnosticNeedsRfConfirmation.value && !rfActivityConfirmed.value) {
+    errorMessage.value = 'Před RF/anténním testem potvrď oprávnění a bezpečný testovací prostor.'
+    return
+  }
   diagnosticBusy.value = true
   try {
-    diagnosticResult.value = await researchDeviceAdapter.runDiagnostic(diagnosticCommand.value)
+    diagnosticResult.value = await researchDeviceAdapter.runDiagnostic(diagnosticCommand.value, undefined, rfActivityConfirmed.value)
     statusMessage.value = 'Diagnostika Proxmarku dokončena. Výstup byl před zobrazením redigován.'
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
   finally { diagnosticBusy.value = false }
@@ -190,13 +197,17 @@ function openHome() { void router.push({ name: 'home' }) }
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><Radio :size="16" /> Diagnostika skutečného Proxmarku</strong><span class="badge">READ-ONLY</span></header>
       <div class="panel-body">
-        <p class="muted">Tato část používá již aktivní Proxmark klientskou relaci přes USB/BLE/SPP/TCP. Neotevírá druhé spojení. Dostupné jsou pouze předem ověřené read-only diagnostické příkazy; výstup se před zobrazením rediguje.</p>
+        <p class="muted">Tato část používá již aktivní Proxmark klientskou relaci přes USB/BLE/SPP/TCP. Neotevírá druhé spojení. Výstup se před zobrazením rediguje. Příkazy hw version/status pouze čtou stav; ostatní diagnostické příkazy mohou aktivovat RF/anténní část.</p>
         <div class="actions-row">
           <select v-model="diagnosticCommand" class="input" :disabled="!wirelessConnected || diagnosticBusy">
             <option v-for="command in researchDeviceAdapter.listCommands()" :key="command" :value="command">{{ command }}</option>
           </select>
-          <button class="btn btn--primary" :disabled="!wirelessConnected || busy" @click="runDiagnostic"><RefreshCw :size="14" /> {{ diagnosticBusy ? 'Probíhá…' : 'Spustit diagnostiku' }}</button>
+          <button class="btn btn--primary" :disabled="!wirelessConnected || busy || (diagnosticNeedsRfConfirmation && !rfActivityConfirmed)" @click="runDiagnostic"><RefreshCw :size="14" /> {{ diagnosticBusy ? 'Probíhá…' : 'Spustit diagnostiku' }}</button>
         </div>
+        <label v-if="diagnosticNeedsRfConfirmation" class="muted" style="display:flex;gap:8px;align-items:flex-start;margin:10px 0">
+          <input v-model="rfActivityConfirmed" type="checkbox" :disabled="diagnosticBusy">
+          <span>Potvrzuji, že mám oprávnění testovat toto zařízení a že je RF/anténní test bezpečný v aktuálním prostředí.</span>
+        </label>
         <div v-if="diagnosticResult" class="wireless-workbench__attempts">
           <strong>{{ diagnosticResult.command }} · návratový kód {{ diagnosticResult.status }}</strong>
           <small class="muted">Klient: {{ diagnosticResult.clientVersion }} · relace: {{ diagnosticResult.sessionPort }} · {{ diagnosticResult.durationMs }} ms</small>

@@ -4,6 +4,16 @@ export const RESEARCH_DIAGNOSTIC_COMMANDS = [
 ] as const
 
 export type ResearchDiagnosticCommand = typeof RESEARCH_DIAGNOSTIC_COMMANDS[number]
+
+// Conservative classification: all commands beyond passive client/device metadata
+// may activate or interrogate the RF front-end and require an explicit operator acknowledgement.
+export const RESEARCH_RF_ACTIVITY_COMMANDS: readonly ResearchDiagnosticCommand[] = [
+  'hw tune', 'hf search', 'hf 14a list', 'hf 14a info',
+  'hf 14b list', 'hf 14b info', 'hf 15 list', 'hf 15 info',
+]
+export function requiresRfActivityConfirmation(command: string): boolean {
+  return (RESEARCH_RF_ACTIVITY_COMMANDS as readonly string[]).includes(command)
+}
 export interface ResearchDeviceSession { open: boolean; offline: boolean; port: string; version: string }
 export interface ResearchDiagnosticResult {
   command: ResearchDiagnosticCommand
@@ -29,9 +39,12 @@ export function createResearchDeviceAdapter(
 ) {
   return {
     listCommands: () => [...RESEARCH_DIAGNOSTIC_COMMANDS],
-    async runDiagnostic(command: string, onChunk: (redactedChunk: string) => void = () => {}): Promise<ResearchDiagnosticResult> {
+    async runDiagnostic(command: string, onChunk: (redactedChunk: string) => void = () => {}, confirmRfActivity = false): Promise<ResearchDiagnosticResult> {
       if (!(RESEARCH_DIAGNOSTIC_COMMANDS as readonly string[]).includes(command)) {
-        throw new Error('Příkaz není v seznamu ověřených read-only diagnostik Research Engine.')
+        throw new Error('Příkaz není v seznamu ověřených diagnostik Research Engine.')
+      }
+      if (requiresRfActivityConfirmation(command) && confirmRfActivity !== true) {
+        throw new Error('Tento test může aktivovat RF/anténní část. Před spuštěním potvrď, že máš oprávnění a testovací prostor.')
       }
       const session = await transport.status()
       if (!session.open || session.offline) throw new Error('Proxmark není připojen k aktivní hardwarové relaci.')

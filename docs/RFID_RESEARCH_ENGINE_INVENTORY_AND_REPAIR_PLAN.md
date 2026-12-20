@@ -245,3 +245,12 @@ A direct review of the target TypeScript implementation found two additional inp
 | R-12 | Evidence input validation | `SyntheticEvidenceLog.add` accepted invalid timestamps, non-integer/NaN fixture counts and unknown strategy values; this could create malformed audit records or fail at runtime on malformed input. | Validate event, ISO-parseable timestamp, strategy array and members, integer fixture count in range, and note type before storing. Normalize timestamp to ISO. | Negative tests cover invalid date, NaN count and unknown strategy. |
 
 These are metadata and resource-boundary fixes only. They do not add live credential generation, RF transmission, UID guessing or hardware execution paths.
+
+
+## 11. RF activity consent gate — 20 December 2026
+
+The Wireless Workbench diagnostic panel previously grouped passive client/device metadata reads and RF-front-end operations under one generic `READ-ONLY` label. The commands do not write credentials or modify tags, but RF search/list/info and antenna tuning may activate or interrogate the RF front-end. That distinction must be visible to the operator.
+
+The adapter now classifies `hw version` and `hw status` as passive metadata reads. All other diagnostic commands require an explicit per-run operator acknowledgement before dispatch. The UI clears the acknowledgement when the selected command changes; the adapter independently enforces the gate so callers cannot bypass it by skipping the UI. Output remains redacted and bounded.
+
+This is an authorization/interaction gate, not proof that a command is electrically passive or universally harmless. The operator must still confirm that the device and test environment are in scope.

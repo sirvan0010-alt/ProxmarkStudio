@@ -316,10 +316,13 @@ test('Proxmark research adapter uses the active client session and only verified
     },
   }, redactSensitiveOutput, () => new Date('2026-12-20T00:00:00.000Z'))
   assert.deepEqual(adapter.listCommands(), [...RESEARCH_DIAGNOSTIC_COMMANDS])
-  await assert.rejects(adapter.runDiagnostic('hf mf autopwn'), /ověřených read-only/)
+  assert.equal(requiresRfActivityConfirmation('hw status'), false)
+  assert.equal(requiresRfActivityConfirmation('hf search'), true)
+  await assert.rejects(adapter.runDiagnostic('hf mf autopwn'), /ověřených diagnostik/)
+  await assert.rejects(adapter.runDiagnostic('hf search'), /aktivovat RF/)
   assert.deepEqual(calls, [])
   let emitted = ''
-  const result = await adapter.runDiagnostic('hf search', (chunk) => { emitted += chunk })
+  const result = await adapter.runDiagnostic('hf search', (chunk) => { emitted += chunk }, true)
   assert.deepEqual(calls, ['hf search'])
   assert.equal(result.sessionPort, 'tcp:127.0.0.1:4567')
   assert.equal(result.clientVersion, 'Iceman/master/release (no_git)')
