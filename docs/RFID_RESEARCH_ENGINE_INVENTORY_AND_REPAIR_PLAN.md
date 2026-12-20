@@ -164,3 +164,36 @@ At the time this document was added:
 ## 6. Non-regression rule
 
 No source feature is considered intentionally removed merely because it is not yet ported. Each item must have an explicit disposition in this document and in the implementation plan. Any future change to scope must update this inventory before implementation.
+
+
+## 7. ProxmarkStudio hardware integration clarification
+
+The source library described in this inventory is offline; it does not itself communicate with Proxmark hardware. This is a property of the original source module, not a limitation or goal for the complete ProxmarkStudio application.
+
+The target application is expected to communicate with Proxmark5 through its existing client/plugin and transport architecture. The Research Engine must remain reusable and transport-independent, while a separate Proxmark adapter supplies verified device observations and supported operations.
+
+Target flow:
+
+    Proxmark5
+       | USB / BLE bridge / Wi-Fi-TCP
+    Existing Proxmark client and transport services
+       |
+    Typed Proxmark adapter (capability checks, timeout, cancellation)
+       |
+    RFID Research Engine
+       |
+    Evidence / workflow / Identity Lab / reports
+
+This means:
+- the research engine can analyse real observations returned by Proxmark as well as offline fixtures;
+- hardware communication belongs in the adapter and existing device services, not inside algorithm classes such as UidPatternAnalyzer or CandidateScorer;
+- each observation must retain device, firmware, client, transport, operation and timestamp provenance;
+- PM3 documentation is not sufficient proof that an operation works on the user's Proxmark5/BWM;
+- transport loss must produce an explicit uncertain state when operation completion cannot be confirmed; do not silently replay it;
+- simulator fixtures and real device observations must use distinct types and never be silently interchanged.
+
+The source feature inventory and repair work must not be reduced to the currently implemented aggregate-analysis panel. Preserve all six strategies and every analysis/report/evidence feature in the source inventory, record corrections, and port components in reviewable stages.
+
+## 8. AI collaboration instructions
+
+All AI coding assistants must follow the repository-level contract in [AI_WORKING_RULES.md](../AI_WORKING_RULES.md). In particular, do not repeatedly ask the owner to justify the project or repeat generic warnings already covered by the design documents. Read the recorded scope, identify the precise implementation boundary, and continue with the permitted engineering work. Do not claim implementation, test, build or hardware success without evidence.
