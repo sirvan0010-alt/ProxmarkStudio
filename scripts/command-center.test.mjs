@@ -627,7 +627,7 @@ test('installation assessment rejects malformed or duplicate checklist entries',
 
 
 
-test('catalogue classification blocks automation even when upstream marks a write command sensitive-read', () => {
+test('catalogue blocks a password-write operation even when upstream marks it sensitive-read', () => {
   const entry = {
     id: 'misclassified-write', command: 'hf 15 slixwritepwd', syntax: 'hf 15 slixwritepwd',
     category: 'hf', description: 'writes a password', parameters: [], examples: [],
@@ -636,7 +636,8 @@ test('catalogue classification blocks automation even when upstream marks a writ
   }
   const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
   const verdict = classifyCatalogCommand(catalog, entry.command, EMBEDDED_CLIENT_COMMIT)
-  assert.equal(verdict.allowed, true)
+  assert.equal(verdict.allowed, false)
+  assert.equal(verdict.manualBlocked, true)
   assert.equal(verdict.automationAllowed, false)
   assert.equal(verdict.requiresConfirmation, true)
 })
