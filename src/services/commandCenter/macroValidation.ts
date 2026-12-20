@@ -22,6 +22,10 @@ function boundedText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim().length > 0 && value.length <= max
 }
 
+function containsSensitiveText(value: unknown): boolean {
+  return typeof value === 'string' && redactSensitiveOutput(value) !== value
+}
+
 export function validateMacro(value: unknown): MacroValidationResult {
   const errors: string[] = []
   let stepCount = 0
@@ -34,6 +38,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
   if (value.schemaVersion !== MACRO_SCHEMA_VERSION) errors.push('Nepodporovaná verze schématu makra.')
   if (!boundedText(value.id, 100)) errors.push('Makro nemá platné ID.')
   if (!boundedText(value.name, 100)) errors.push('Název makra je povinný (max. 100 znaků).')
+  if (containsSensitiveText(value.name) || containsSensitiveText(value.description)) errors.push('Název nebo popis makra nesmí obsahovat UID, klíče, hesla ani surové hexadecimální přístupové údaje.')
   if (!Array.isArray(value.steps)) errors.push('Makro musí obsahovat seznam kroků.')
 
   const visit = (steps: unknown[], depth: number) => {
@@ -52,6 +57,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
         continue
       }
       if (!boundedText(raw.id, 100) || !boundedText(raw.title, 120)) errors.push('Krok musí mít ID a název.')
+      if (containsSensitiveText(raw.title)) errors.push('Název kroku nesmí obsahovat citlivé RFID údaje.')
       if (boundedText(raw.id, 100)) {
         if (stepIds.has(raw.id)) errors.push(`Duplicitní ID kroku: ${raw.id}.`)
         stepIds.add(raw.id)
@@ -77,6 +83,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!['contains', 'equals', 'not-empty', 'is-empty'].includes(String(raw.operator))) errors.push('Neplatný operátor podmínky.')
           if (raw.source === 'variable' && !boundedText(raw.variable, 80)) errors.push('Podmínka proměnné vyžaduje její název.')
           if (['contains', 'equals'].includes(String(raw.operator)) && typeof raw.value !== 'string') errors.push('Podmínka vyžaduje porovnávanou hodnotu.')
+          if (containsSensitiveText(raw.value)) errors.push('Hodnota podmínky nesmí obsahovat citlivé RFID údaje.')
           if (!Array.isArray(raw.whenTrue) || !Array.isArray(raw.whenFalse)) errors.push('Podmínka musí mít obě větve.')
           else {
             visit(raw.whenTrue, depth + 1)
@@ -87,16 +94,20 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!boundedText(raw.name, 80) || typeof raw.value !== 'string' || !['literal', 'last-output'].includes(String(raw.source))) {
             errors.push('Neplatné nastavení proměnné.')
           }
+          if (containsSensitiveText(raw.name)) errors.push('Název proměnné nesmí obsahovat citlivé RFID údaje.')
           if (typeof raw.value === 'string' && raw.source === 'literal' && redactSensitiveOutput(raw.value) !== raw.value) errors.push('Doslovná hodnota proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'ask':
           if (!boundedText(raw.question, 500) || !boundedText(raw.variable, 80)) errors.push('Krok dotazu vyžaduje otázku a název proměnné.')
+          if (containsSensitiveText(raw.question) || containsSensitiveText(raw.variable)) errors.push('Otázka a název proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'capture':
           if (!boundedText(raw.observationTitle, 120)) errors.push('Záznam pozorování vyžaduje název do 120 znaků.')
+          if (containsSensitiveText(raw.observationTitle)) errors.push('Název pozorování nesmí obsahovat citlivé RFID údaje.')
           break
         case 'output':
           if (!boundedText(raw.message, 2000)) errors.push('Výstupní zpráva nesmí být prázdná.')
+          if (containsSensitiveText(raw.message)) errors.push('Výstupní zpráva nesmí obsahovat citlivé RFID údaje.')
           break
         default:
           errors.push(`Nepodporovaný typ kroku: ${String(raw.type)}.`)
