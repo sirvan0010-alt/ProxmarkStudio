@@ -153,19 +153,20 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   const data = value as Partial<WirelessTestLedger>
   if (data.schemaVersion !== 1 || !Array.isArray(data.readers) || !Array.isArray(data.credentials) || !Array.isArray(data.attempts)) return false
   if (data.readers.length > 1000 || data.credentials.length > 1000 || data.attempts.length > 10000) return false
-  const validText = (item: unknown, max: number, allowEmpty = false) =>
-    typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0) && !containsCredentialMaterial(item)
+  const validText = (item: unknown, max: number, allowEmpty = false, checkCredentialMaterial = true) =>
+    typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0) &&
+    (!checkCredentialMaterial || !containsCredentialMaterial(item))
   const validDate = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
   if (data.readers.some((item) => !item ||
-      !validText(item.id, 150) || !validText(item.label, 100) ||
+      !validText(item.id, 150, false, false) || !validText(item.label, 100) ||
       !validText(item.siteLabel, 100, true) || !validDate(item.createdAt))) return false
   if (data.credentials.some((item) => !item ||
       !validText(item.id, 150) || !validText(item.label, 100) ||
       !validText(item.technology, 60) || !validText(item.notes, 300, true) ||
       !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
   if (data.attempts.some((item) => !item ||
-      !validText(item.id, 150) || !validText(item.readerId, 150) ||
-      !validText(item.credentialId, 150) || !validDate(item.plannedAt) ||
+      !validText(item.id, 150, false, false) || !validText(item.readerId, 150, false, false) ||
+      !validText(item.credentialId, 150, false, false) || !validDate(item.plannedAt) ||
       (item.completedAt !== undefined && !validDate(item.completedAt)) ||
       (item.note !== undefined && !validText(item.note, 300, true)) ||
       !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
