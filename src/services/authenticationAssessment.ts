@@ -133,11 +133,13 @@ export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): Au
   }
 }
 
-export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem'> = localStorage): AuthenticationEvidence[] {
+export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): AuthenticationEvidence[] {
   try {
     const parsed = JSON.parse(storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY) ?? '[]')
-    if (!Array.isArray(parsed)) return []
-    return parsed.filter((item) => validateAuthenticationEvidence(item).length === 0).slice(0, AUTH_ASSESSMENT_LIMITS.evidence)
+    if (!Array.isArray(parsed)) { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw); return [] }
+    const valid = parsed.filter((item) => validateAuthenticationEvidence(item).length === 0).slice(0, AUTH_ASSESSMENT_LIMITS.evidence)
+    if (valid.length !== parsed.length) { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw) }
+    return valid
   } catch { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw); return [] }
 }
 
