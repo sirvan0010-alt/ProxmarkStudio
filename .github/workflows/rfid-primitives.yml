@@ -9,7 +9,10 @@ on:
       - 'src/services/protocolPrimitives.ts'
       - 'src/services/em410xFrameValidator.ts'
       - 'src/services/runManifestP0.ts'
+      - 'src/services/syntheticResearchEngine.ts'
       - 'scripts/protocol-primitives.test.mjs'
+      - 'scripts/rfid-golden-fixtures.test.mjs'
+      - 'tests/golden/fixtures/**'
       - 'scripts/run-manifest-p0.test.mjs'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -44,5 +47,7 @@ jobs:
         run: pnpm test:protocol-primitives
       - name: Run P0 manifest contract tests
         run: pnpm test:run-manifest-p0
+      - name: Run production-backed golden fixtures
+        run: pnpm test:rfid-golden
       - name: Type-check application
         run: pnpm exec vue-tsc --noEmit
