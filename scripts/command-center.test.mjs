@@ -27,6 +27,7 @@ compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroValidation.ts', 'commandCenter/macroValidation.js')
+compile('src/services/commandCenter/macroHistoryValidation.ts', 'commandCenter/macroHistoryValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'commandCenter/macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
@@ -51,6 +52,7 @@ const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS }
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValidation.js'))
+const { isMacroHistoryEntry } = require(path.join(temp, 'commandCenter/macroHistoryValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
@@ -90,6 +92,22 @@ test('ask accepts only the three explicit operator verdicts', async () => {
   })
   assert.equal(valid.status, 'success')
   assert.equal(valid.context.variables.result, 'denied')
+})
+
+test('macro history validates the complete nested run result before accepting it', async () => {
+  const result = await executeMacro(macro([output('history-output')]), baseOptions([]))
+  const entry = {
+    macroId: 'test-macro',
+    macroName: 'Test macro',
+    clientVersion: 'Iceman/test',
+    startedAt: new Date().toISOString(),
+    result,
+  }
+  assert.equal(isMacroHistoryEntry(entry), true)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { runId: result.runId, status: 'success', events: [] } }), false)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: [{ ...result.events[0], timestamp: 'invalid' }] } }), false)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: { answer: 42 } } } }), false)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(501).fill(result.events[0]) } }), false)
 })
 
 test('capture fails closed when no persistence callback is configured', async () => {
