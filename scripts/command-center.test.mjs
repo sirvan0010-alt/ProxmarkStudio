@@ -254,6 +254,67 @@ test('macro stream redacts secrets split across transport chunks', async () => {
   assert.match(forwarded, /next line/)
 })
 
+test('macro abort during delay stops before the next step', async () => {
+  const controller = new AbortController()
+  const run = executeMacro(macro([
+    { id: 'wait', type: 'delay', title: 'Wait', durationMs: 1000 },
+    output('must-not-run'),
+  ]), { ...baseOptions([]), signal: controller.signal })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  controller.abort()
+  const result = await run
+  assert.equal(result.status, 'cancelled')
+  assert.ok(result.events.some((event) => event.stepId === 'wait' && event.state === 'error'))
+  assert.ok(!result.events.some((event) => event.stepId === 'must-not-run'))
+})
+
+test('macro abort after an in-flight command completes does not replay or start the next command', async () => {
+  const controller = new AbortController()
+  const calls = []
+  const run = executeMacro(macro([
+    command('in-flight', 'hw status'),
+    command('must-not-run', 'hf search'),
+  ]), {
+    ...baseOptions(calls),
+    signal: controller.signal,
+    executeCommand: async (value) => {
+      calls.push(value)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      return { status: 0, output: 'OK', durationMs: 20 }
+    },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  controller.abort()
+  const result = await run
+  assert.equal(result.status, 'cancelled')
+  assert.deepEqual(calls, ['hw status'])
+  assert.ok(!result.events.some((event) => event.stepId === 'must-not-run'))
+})
+
+test('macro abort during asynchronous capture preserves the completed evidence write and stops later steps', async () => {
+  const controller = new AbortController()
+  let persisted = false
+  const run = executeMacro(macro([
+    command('detect', 'detect'),
+    { id: 'capture', type: 'capture', title: 'Capture', observationTitle: 'Protocol observation' },
+    output('must-not-run'),
+  ]), {
+    ...baseOptions([]),
+    signal: controller.signal,
+    onCapture: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      persisted = true
+    },
+  })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  controller.abort()
+  const result = await run
+  assert.equal(result.status, 'cancelled')
+  assert.equal(persisted, true)
+  assert.ok(result.events.some((event) => event.stepId === 'capture' && event.state === 'success'))
+  assert.ok(!result.events.some((event) => event.stepId === 'must-not-run'))
+})
+
 test('macro validation rejects unsupported native command timeouts', () => {
   const result = validateMacro(macro([{ ...command('timeout', 'hw status'), timeoutMs: 5000 }]))
   assert.equal(result.valid, false)
