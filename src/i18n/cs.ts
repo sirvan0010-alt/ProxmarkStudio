@@ -26,6 +26,7 @@ export const cs: Record<TranslationKey, string> = {
   'common.success': 'Úspěch',
   'common.notAvailable': 'Není k dispozici',
   'nav.home': 'Zařízení',
+  'nav.wirelessWorkbench': 'Bezdrátové pracoviště',
   'nav.files': 'Soubory',
   'nav.quickActions': 'Moje tlačítka',
   'nav.settings': 'Nastavení',
