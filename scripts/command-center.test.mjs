@@ -259,16 +259,16 @@ test('macro execution uses a prototype-free variable context', async () => {
   assert.equal(Object.prototype.polluted, undefined)
 })
 
-test('macro simulation enforces the runtime command allowlist without executing hardware', async () => {
+test('macro simulation previews commands regardless of local catalogue classification', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked-simulation', 'unknown command')]), {
     ...baseOptions(calls),
     dryRun: true,
     classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'unknown', reason: 'Not in verified automation catalogue', requiresConfirmation: true }),
   })
-  assert.equal(result.status, 'error')
+  assert.equal(result.status, 'simulated')
   assert.deepEqual(calls, [])
-  assert.match(result.error ?? '', /verified automation catalogue/)
+  assert.ok(result.events.some((event) => event.stepId === 'blocked-simulation' && event.state === 'skipped'))
 })
 
 test('macro simulation still skips transport for policy-approved commands', async () => {
