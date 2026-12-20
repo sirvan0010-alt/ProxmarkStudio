@@ -57,7 +57,7 @@ test('AI planning and evidence workflows have no hidden catalogue or retention c
   const workOrders = fs.readFileSync(new URL('../src/services/workOrders.ts', import.meta.url), 'utf8')
   const historyView = fs.readFileSync(new URL('../src/views/MacroHistoryView.vue', import.meta.url), 'utf8')
   const adapter = fs.readFileSync(new URL('../src/services/researchDeviceAdapter.ts', import.meta.url), 'utf8')
-  const canPlanLine = view.split('\\n').find((line) => line.includes('const canPlan = computed(')) ?? ''
+  const canPlanLine = view.split('\n').find((line) => line.includes('const canPlan = computed(')) ?? ''
 
   assert.doesNotMatch(view, /AI návrh je proto zablokován/i)
   assert.ok(canPlanLine)
