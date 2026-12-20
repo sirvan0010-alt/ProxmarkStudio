@@ -6,10 +6,10 @@ export const EMBEDDED_CLIENT_COMMIT = '86a854f88975fe39fcbea6e852518edbb53e2d74'
 export const EMBEDDED_CLIENT_VERSION_LABEL = 'Iceman/master/release (no_git)'
 
 export function resolveClientCommit(version: string): string {
-  const match = version.match(/g([0-9a-f]{7,40})$/i)
-  if (match) return match[1]
   const label = version.trim()
-  if (label.includes(EMBEDDED_CLIENT_VERSION_LABEL) || label.includes(EMBEDDED_CLIENT_VERSION_LABEL.replace('no_git', 'git'))) return EMBEDDED_CLIENT_COMMIT
+  if (label === EMBEDDED_CLIENT_VERSION_LABEL) return EMBEDDED_CLIENT_COMMIT
+  const match = label.match(/^Iceman\/[^/\s]+\/.*-g([0-9a-f]{7,40})$/i)
+  if (match) return match[1]
   return ''
 }
 
@@ -75,6 +75,13 @@ export function isDangerousForAutomation(command: string): boolean {
   return /\b(?:sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotect[a-z]*|slixwritepwd|otptear|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\b/i.test(value)
 }
 
+/** Operations that are too risky to expose through ordinary manual quick actions. */
+export function isBlockedForManualExecution(command: string): boolean {
+  const value = normalizeCommand(command).toLowerCase()
+  return isDangerousForAutomation(value) ||
+    /\b(?:tear|legrec|lookup|unhash|pinreset)\b/i.test(value)
+}
+
 export function classifyCatalogCommand(
   catalog: CommandCatalog,
   command: string,
@@ -89,6 +96,7 @@ export function classifyCatalogCommand(
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
   const automationBlocked = isDangerousForAutomation(command) || entry?.risk !== 'read-only' || !entry?.riskReview
+  const manualBlocked = isBlockedForManualExecution(command)
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
@@ -110,10 +118,12 @@ export function classifyCatalogCommand(
     firmwareMatches,
     firmwareReviewRequired,
     exact,
-    // Manual execution is permitted only for a known, version-compatible command.
-    // Automation is deliberately narrower: exact, reviewed, read-only commands only.
-    allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    automationAllowed: Boolean(compatible && exact && !automationBlocked && entry?.risk === 'read-only' && entry?.riskReview && !firmwareReviewRequired),
+    // Manual execution still requires a known compatible catalogue entry, and
+    // high-risk emulation/recovery/credential operations are denied outright.
+    // Automation additionally requires exact syntax and an explicit risk review.
+    manualBlocked,
+    allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted' && !manualBlocked,
+    automationAllowed: Boolean(compatible && exact && !automationBlocked && entry?.risk === 'read-only' && entry?.riskReview),
     requiresConfirmation: Boolean(entry && (automationBlocked || entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
     reason,
   }
