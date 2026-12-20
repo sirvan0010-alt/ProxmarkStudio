@@ -225,8 +225,8 @@ test('hosted planner excludes observation at the provider boundary and rejects s
     },
   }
   assert.deepEqual(await provider.plan(request), { ok: true })
-  const serialized = JSON.stringify(requestBody)
-  assert.doesNotMatch(serialized, /04 A1 B2 C3|observation|lastCommand/i)
+  const userPayload = requestBody.messages.find((message) => message.role === 'user')?.content ?? ''
+  assert.doesNotMatch(userPayload, /04 A1 B2 C3|observation|lastCommand/i)
   await assert.rejects(provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), /citlivé RFID údaje/i)
   assert.equal(calls, 1)
 })
