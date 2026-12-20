@@ -14,7 +14,7 @@ export interface MacroHistoryEntry {
 }
 
 export const MACRO_HISTORY_STORAGE_KEY = 'pm3-studio.macro-history.v1'
-export const MACRO_HISTORY_LIMIT = 1000
+export const MACRO_HISTORY_LIMIT = Number.MAX_SAFE_INTEGER
 export const MACRO_HISTORY_SCHEMA_VERSION = 2
 
 
@@ -35,7 +35,7 @@ function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
     (parsed as { schemaVersion: unknown }).schemaVersion === MACRO_HISTORY_SCHEMA_VERSION &&
     'entries' in parsed && Array.isArray((parsed as { entries: unknown }).entries)
       ? (parsed as { entries: unknown[] }).entries : null
-  if (!entries || entries.length > MACRO_HISTORY_LIMIT || entries.some((entry) => !isMacroHistoryEntry(entry))) {
+  if (!entries || entries.some((entry) => !isMacroHistoryEntry(entry))) {
     try { backupStorageSnapshot(localStorage, MACRO_HISTORY_STORAGE_KEY, raw) }
     catch (backupError) { return { entries: [], error: 'Historie je neplatná a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
     return { entries: [], error: 'Historie obsahuje neplatné nebo neúplné záznamy. Původní obsah byl zálohován a zápis je zablokován.' }
@@ -66,7 +66,7 @@ export const useMacroHistoryStore = defineStore('macroHistory', () => {
     assertWritable()
     if (!isMacroHistoryEntry(entry)) throw new Error('Nový záznam historie má neplatnou strukturu.')
     const safe = sanitizeMacroRunResult(entry)
-    const next = [safe, ...entries.value].slice(0, MACRO_HISTORY_LIMIT)
+    const next = [safe, ...entries.value]
     try {
       localStorage.setItem(MACRO_HISTORY_STORAGE_KEY, JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: next }))
       entries.value = next
