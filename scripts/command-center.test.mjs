@@ -733,7 +733,7 @@ test('work order migration preserves valid legacy records and rejects unknown fu
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
-  const raw = JSON.stringify({ schemaVersion: 1, readers: [{ id: 'reader-1' }], credentials: [], attempts: [] })
+  const raw = JSON.stringify({ schemaVersion: 1, readers: [{ id: 'reader-1', label: 'UID: A1 B2 C3 D4', siteLabel: '', createdAt: new Date(0).toISOString() }], credentials: [], attempts: [] })
   const map = new Map([[WIRELESS_LEDGER_KEY, raw]])
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
   assert.throws(() => loadWirelessLedger(storage), /Evidence bezdrátových testů neprošla kontrolou/)
