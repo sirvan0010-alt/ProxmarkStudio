@@ -439,3 +439,8 @@ Initial P1 implementation:
 - Validator reports framing/parity integrity only. It deliberately does not return or retain the 40-bit identifier payload.
 - Golden tests cover a valid complete frame, independent row/column parity faults, malformed header, stop bit, invalid length and non-binary input.
 - Status: initial parser slice committed; CI pending. This is not yet a full LF capture/decode pipeline.
+
+
+### CI wiring update
+- Added `.github/workflows/rfid-primitives.yml`, a focused Node 22 workflow for protocol golden tests and application type-checking on the working branch and relevant pull-request changes.
+- The workflow file and test command are present on the branch. GitHub has not yet exposed a run or check result for the latest commit; treat CI as pending, not passed.
