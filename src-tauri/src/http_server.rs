@@ -214,9 +214,6 @@ fn parse_multipart(body: &[u8], content_type: &str) -> Vec<(String, Vec<u8>)> {
 fn resolve_bind_address(bind_address: Option<String>) -> Result<(IpAddr, String), String> {
     let host = bind_address.filter(|value| !value.trim().is_empty()).unwrap_or_else(|| "127.0.0.1".to_string());
     let parsed: IpAddr = host.parse().map_err(|_| "Bind adresa musí být explicitní IP adresa.".to_string())?;
-    if !parsed.is_loopback() {
-        return Err("Vzdálený HTTP přístup není povolen bez TLS. Použijte localhost; vzdálený přístup vyžaduje HTTPS reverzní proxy.".to_string());
-    }
     Ok((parsed, host))
 }
 
@@ -494,9 +491,9 @@ mod security_tests {
     }
 
     #[test]
-    fn http_server_rejects_non_loopback_bind_without_tls() {
-        assert!(resolve_bind_address(Some("0.0.0.0".into())).is_err());
-        assert!(resolve_bind_address(Some("192.168.1.10".into())).is_err());
+    fn http_server_accepts_explicit_lan_bind_addresses() {
+        assert_eq!(resolve_bind_address(Some("0.0.0.0".into())).unwrap().0, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+        assert_eq!(resolve_bind_address(Some("192.168.1.10".into())).unwrap().0, IpAddr::V4(Ipv4Addr::new(192, 168, 1, 10)));
     }
 
     #[test]
