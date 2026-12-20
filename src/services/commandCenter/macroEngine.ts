@@ -142,11 +142,10 @@ export async function executeMacro(
       await waitForAppForeground(options.signal)
       if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
       executedSteps += 1
-      if (executedSteps > maxSteps) throw new Error('Byl dosažen bezpečnostní limit počtu kroků.')
-
       emit({ stepId: step.id, stepType: step.type, state: 'running', title: step.title })
       const started = Date.now()
       try {
+        if (executedSteps > maxSteps) throw new Error('Byl dosažen bezpečnostní limit počtu kroků.')
         switch (step.type) {
           case 'command': {
             // Simulation must validate the exact same command policy as a real run.
