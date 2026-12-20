@@ -154,6 +154,8 @@ test('maps the no-git plugin release label to the exact pinned client commit', (
 
 test('blocks obvious RFID credentials and raw dumps from hosted AI goals', () => {
   assert.equal(containsSensitiveRfidData('Check my tag UID: A1 B2 C3 D4'), true)
+  assert.equal(containsSensitiveRfidData('Unlabelled UID bytes 04 A1 B2 C3'), true)
+  assert.equal(containsSensitiveRfidData('CSN=04A1B2C3'), true)
   assert.equal(containsSensitiveRfidData('Use KEY A: AABBCCDDEEFF0011'), true)
   assert.equal(containsSensitiveRfidData('Please analyze this dump'), true)
   assert.equal(containsSensitiveRfidData('Explain ISO14443-A protocol selection'), false)
@@ -400,7 +402,7 @@ test('installation assessment rejects malformed or duplicate checklist entries',
 
 
 test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
-  for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim']) {
+  for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim', 'hf mfu otptear', 'hf 15 passprotecteas']) {
     assert.equal(isDangerousForAutomation(commandText), true, commandText)
   }
   assert.equal(isDangerousForAutomation('hf 14a info'), false)
