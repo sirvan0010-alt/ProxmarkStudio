@@ -61,7 +61,7 @@ async function loadCommandHelp() {
 }
 
 function addButton() {
-  if (!selected.value || selected.value.risk !== 'read-only') return
+  if (!selected.value) return
   const verdict = catalog.classify(selected.value.command, connection.clientVersion)
   if (!verdict.allowed) {
     notice.value = verdict.reason ?? 'Příkaz nelze přidat.'
@@ -75,7 +75,7 @@ function addButton() {
       category: categoryLabel(selected.value.category),
       icon: 'terminal',
       color: 'blue',
-      confirm: true,
+      confirm: false,
     })
     notice.value = 'Tlačítko bylo přidáno do Moje tlačítka.'
   } catch (error) {
@@ -89,13 +89,12 @@ function addButton() {
     <header class="page-head">
       <div>
         <h1 class="page-title">Katalog příkazů</h1>
-        <p class="page-subtitle">Index příkazů Iceman z přesně připnuté revize klienta. Příkazy se zobrazují jako kompatibilní jen při shodě revize.</p>
+        <p class="page-subtitle">Kompletní katalog příkazů nativního Iceman klienta. Revize a rizikové štítky jsou orientační metadata; dostupnost ověřuje nativní klient.</p>
       </div>
-      <span class="badge">{{ available.length }} kompatibilních</span>
+      <span class="badge">{{ available.length }} příkazů v katalogu</span>
     </header>
 
-    <div v-if="!connection.clientVersion" class="notice notice--warning">Připojte Proxmark, aby aplikace zjistila verzi klienta.</div>
-    <div v-else-if="!available.length" class="notice notice--warning">Verze klienta {{ connection.clientVersion }} nemá shodu s revizí katalogu. Příkazy proto nejsou označeny jako kompatibilní.</div>
+    <div v-if="!connection.clientVersion" class="notice notice--warning">Verze klienta zatím není zjištěna. Katalog zůstává dostupný; skutečnou podporu ověří připojený klient.</div>
 
     <div class="catalog-page__layout">
       <section class="panel catalog-page__results">
@@ -157,7 +156,7 @@ function addButton() {
             <p class="muted">Tato dokumentace uvádí název a popis příkazu. Přesné parametry je nutné ověřit v nápovědě konkrétního příkazu; katalog si je nevymýšlí.</p>
             <div class="catalog-page__detail-actions">
               <button class="btn btn--outline" @click="copyCommand(selected.command)">Kopírovat název</button>
-              <button v-if="selected.risk === 'read-only'" class="btn btn--primary" @click="addButton">Přidat tlačítko</button>
+              <button class="btn btn--primary" @click="addButton">Přidat tlačítko</button>
             </div>
           </div>
         </template>
