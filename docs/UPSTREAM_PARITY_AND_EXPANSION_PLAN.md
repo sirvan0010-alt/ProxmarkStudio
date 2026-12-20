@@ -15,7 +15,7 @@ Porovnání bylo provedeno proti skutečnému upstream repozitáři, nikoli prot
 | Soubory společné s originálem | 299 | 299 |
 | Původní soubory chybějící v naší větvi | 0 | 0 |
 | Nové soubory přidané do naší větve | — | 84 (83 před přidáním tohoto auditu) |
-| Commity nad upstream základnou | — | 747 (při posledním porovnání) |
+| Commity nad upstream základnou | — | 776 (při posledním porovnání) |
 
 **Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 83 souborů a upravuje vybrané společné soubory.
 
