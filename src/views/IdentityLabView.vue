@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2 } from 'lucide-vue-next'
+import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2, ScanSearch } from 'lucide-vue-next'
+import { analyzeCredentialProfile, type CredentialProfileReport } from '@/services/credentialProfileAnalysis'
 import {
   createLabIdentity, createLabSequence, loadIdentityLab, runLabSequence, saveIdentityLab,
   type ExpectedAccess, type SimulatedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
@@ -22,6 +23,9 @@ const selectedSequenceId = ref('')
 const run = ref<LabSequenceRun | null>(null)
 const message = ref('')
 const error = ref('')
+const profileSamples = ref('')
+const profileReport = ref<CredentialProfileReport | null>(null)
+const profileError = ref('')
 
 const selectedSequence = computed(() => sequences.value.find((item) => item.id === selectedSequenceId.value) ?? null)
 
@@ -77,6 +81,13 @@ function executeSequence() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
 }
 
+function analyzeProfile() {
+  profileError.value = ''
+  profileReport.value = null
+  try { profileReport.value = analyzeCredentialProfile(profileSamples.value) }
+  catch (cause) { profileError.value = cause instanceof Error ? cause.message : String(cause) }
+}
+
 function exportReport() {
   if (!run.value) return
   const report = { schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'simulation-only', run: run.value, identities: identities.value.filter((item) => run.value?.results.some((result) => result.identityId === item.id)).map(({ id, label, technology: tech, kind, expectedAccess, simulatedAccess }) => ({ id, label, technology: tech, kind, expectedAccess })) }
@@ -101,6 +112,22 @@ function exportReport() {
     <div class="notice notice--warning">
       <strong>Provozní omezení:</strong> tato verze pouze eviduje testovací profily a simuluje očekávané výsledky. Nečte, nekopíruje ani nevysílá UID či přístupové údaje a nekomunikuje se skutečnou čtečkou. Pro fyzické testy používej zákazníkem vydané testovací karty a předem schválený rozsah.
     </div>
+
+    <section class="panel">
+      <header class="panel-head"><strong class="panel-title"><ScanSearch :size="15" /> Offline analýza profilu vzorku</strong><span class="badge">BEZ ULOŽENÍ</span></header>
+      <div class="panel-body identity-lab__stack">
+        <p class="muted">Převzatá bezpečná část původního RFID Research Engine: souhrnná variabilita a kontrola duplicit. Vlož vzorky po jednom na řádek (hexadecimální bajty). Vstup zůstává pouze v paměti obrazovky; neukládá se, neexportuje ani se z něj negenerují další identity.</p>
+        <textarea v-model="profileSamples" class="input" rows="5" spellcheck="false" placeholder="04 A1 B2 C3&#10;04 A1 B2 C4&#10;04 A1 B2 C5"></textarea>
+        <div><button class="btn btn--outline" :disabled="!profileSamples.trim()" @click="analyzeProfile"><ScanSearch :size="14" /> Analyzovat vzorek offline</button></div>
+        <p v-if="profileError" class="notice notice--error">{{ profileError }}</p>
+        <div v-if="profileReport" class="identity-lab__summary">
+          <strong>{{ profileReport.sampleCount }} vzorků</strong> · {{ profileReport.uniqueCount }} jedinečných · {{ profileReport.duplicateCount }} duplicit<br>
+          Průměrná entropie bajtů: {{ profileReport.meanByteEntropyBits }} bitu z 8<br>
+          Délky: {{ profileReport.byteLengthDistribution.map(item => item.bytes + ' B × ' + item.count).join(', ') }}
+          <ul><li v-for="(item, index) in profileReport.interpretation" :key="index">{{ item }}</li></ul>
+        </div>
+      </div>
+    </section>
 
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ShieldCheck :size="15" /> Evidence testovacích identit</strong><span class="muted">{{ identities.length }} / 100</span></header>
