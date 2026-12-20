@@ -118,7 +118,6 @@ Keep these distinctions explicit in APIs and types; do not rely only on UI warni
 
 ## 5A. Operator control and native Proxmark command parity
 
-Before editing command execution, macro, evidence, import/export, storage or protocol paths, read [AI Change Guardrails](./docs/AI_CHANGE_GUARDRAILS.md). This is a mandatory non-regression contract for all AI contributors. Run `pnpm test:operator-parity` and the complete command-center suite after changes to these paths. No AI-generated policy or risk rationale alone authorizes narrowing a capability.
 
 
 Canonical policy and audit plan: [Operator Control and Application Restrictions](./docs/OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md).
