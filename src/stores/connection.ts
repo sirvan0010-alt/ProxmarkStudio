@@ -27,6 +27,7 @@ import {
 import type { TranslationKey } from '@/i18n/en'
 import { waitForCommandIdle } from '@/services/commandQueue'
 import { isAppForeground } from '@/services/appLifecycle'
+import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
@@ -352,6 +353,11 @@ export const useConnectionStore = defineStore('connection', () => {
       stopDeviceWatch()
       return
     }
+    if ((transport.value === 'ble' || transport.value === 'tcp') && isConnected.value) {
+      void setAndroidConnectionForeground(true).catch((error) => {
+        console.warn('Could not restore Android connection foreground service', error)
+      })
+    }
     if (transport.value === 'ble' || transport.value === 'tcp') startSessionWatch()
     if (transport.value === 'usb' || transport.value === 'spp') startDeviceWatch()
     if (isConnected.value) void refreshSession()
@@ -536,6 +542,9 @@ export const useConnectionStore = defineStore('connection', () => {
     const attempt = ++connectionGeneration
     try {
       const info = await openSession(buildTcpEndpoint(endpoint), 'tcp', label, attempt)
+      void setAndroidConnectionForeground(true).catch((error) => {
+        console.warn('Could not start Android connection foreground service', error)
+      })
       autoReconnectAttempt.value = 0
       toast.success(settings.t('home.tcpConnectedToast', { endpoint: label }))
       return info
@@ -588,6 +597,9 @@ export const useConnectionStore = defineStore('connection', () => {
       }
       if (!info.open || info.offline) throw new Error('The client could not start a hardware session over BLE.')
       applySession(info, 'ble', `BLE · ${bleDevice.name}`)
+      void setAndroidConnectionForeground(true).catch((error) => {
+        console.warn('Could not start Android connection foreground service', error)
+      })
       autoReconnectAttempt.value = 0
       autoReconnectPending.value = false
       toast.success(settings.t('toast.bleConnected'))
@@ -616,6 +628,9 @@ export const useConnectionStore = defineStore('connection', () => {
     bleDisconnectInFlight = true
     connectionGeneration += 1
     stopSessionWatch()
+    void setAndroidConnectionForeground(false).catch((error) => {
+      console.warn('Could not stop Android connection foreground service', error)
+    })
     try {
       lastError.value = 'Bluetooth LE link lost'
       status.value = 'error'
@@ -642,6 +657,9 @@ export const useConnectionStore = defineStore('connection', () => {
     tcpDisconnectInFlight = true
     connectionGeneration += 1
     stopSessionWatch()
+    void setAndroidConnectionForeground(false).catch((error) => {
+      console.warn('Could not stop Android connection foreground service', error)
+    })
     try {
       lastError.value = settings.t('home.tcpLinkLost')
       status.value = 'error'
@@ -678,6 +696,9 @@ export const useConnectionStore = defineStore('connection', () => {
     } catch (error) {
       lastError.value = errorMessage(error)
     } finally {
+      void setAndroidConnectionForeground(false).catch((error) => {
+        console.warn('Could not stop Android connection foreground service', error)
+      })
       if (bleBridge) await bleBridge.close().catch(() => {})
       if (transport) await transport.close().catch(() => {})
       resetSession()
