@@ -736,7 +736,7 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 
 | Workstream | Status | Evidence / next exit gate |
 |---|---|---|
-| P0 Contracts, evidence and golden tests | in-progress | Runtime manifest codec, profile-scoped canonical keys, exact-set dedup index and six static fixtures are implemented; 7 contract tests plus the production-backed six-fixture runner and application type-check passed in CI run 50667497992. Full JSON Schema conformance and broader manifest semantic checks remain outstanding. |
+| P0 Contracts, evidence and golden tests | in-progress | Runtime manifest codec, profile-scoped canonical keys, exact-set dedup index and six static fixtures are implemented; 8 contract tests plus the production-backed six-fixture runner, P1 protocol tests and application type-check passed in CI run 50667762869. Full JSON Schema conformance and broader manifest semantic checks remain outstanding. |
 | P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and additional profile-specific vectors remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
