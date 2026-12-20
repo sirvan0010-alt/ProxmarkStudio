@@ -98,7 +98,10 @@ export function classifyCatalogCommand(
     firmwareMatches,
     firmwareReviewRequired,
     exact,
+    // Manual execution is permitted only for a known, version-compatible command.
+    // Automation is deliberately narrower: exact, reviewed, read-only commands only.
     allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
+    automationAllowed: Boolean(compatible && exact && entry?.risk === 'read-only' && entry?.riskReview && !firmwareReviewRequired),
     requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
     reason,
   }
