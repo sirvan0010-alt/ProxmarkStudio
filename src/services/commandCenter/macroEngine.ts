@@ -124,7 +124,7 @@ export async function executeMacro(
             break
           }
           case 'set-variable':
-            context.variables[step.name] = step.source === 'last-output' ? context.lastOutput : step.value
+            context.variables[step.name] = redactSensitiveOutput(step.source === 'last-output' ? context.lastOutput : step.value)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.name, durationMs: Date.now() - started })
             break
           case 'output':
