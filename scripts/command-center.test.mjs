@@ -202,6 +202,21 @@ test('macro validation rejects credential material in every persisted free-text 
   }
 })
 
+test('macro validation rejects unsupported native command timeouts', () => {
+  const result = validateMacro(macro([{ ...command('timeout', 'hw status'), timeoutMs: 5000 }]))
+  assert.equal(result.valid, false)
+  assert.ok(result.errors.some((message) => /timeout.*není podporován/i.test(message)))
+})
+
+test('macro validation rejects an empty contains condition', () => {
+  const result = validateMacro(macro([{
+    id: 'condition', type: 'condition', title: 'Condition', source: 'last-output',
+    operator: 'contains', value: '   ', whenTrue: [], whenFalse: [],
+  }]))
+  assert.equal(result.valid, false)
+  assert.ok(result.errors.some((message) => /obsahuje.*neprázdný/i.test(message)))
+})
+
 test('macro validation rejects credential material from persisted command strings', () => {
   const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
   assert.equal(result.valid, false)
