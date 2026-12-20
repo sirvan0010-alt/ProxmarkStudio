@@ -23,12 +23,27 @@ class ConnectionForegroundService : Service() {
         private const val CHANNEL_ID = "proxmark_connection"
         private const val NOTIFICATION_ID = 7315
         private const val ACTION_STOP = "app.tauri.transport.STOP_CONNECTION_FOREGROUND"
+
+        // The notification action disables the service for this connection
+        // session. Returning to the app must not silently re-enable it.
+        @Volatile private var disabledForSession = false
+
+        fun disableForSession() {
+            disabledForSession = true
+        }
+
+        fun resetDisabledForSession() {
+            disabledForSession = false
+        }
+
+        fun isDisabledForSession(): Boolean = disabledForSession
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            disableForSession()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -62,7 +77,7 @@ class ConnectionForegroundService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
-            .addAction(0, "Vypnout režim na pozadí", stopPendingIntent)
+            .addAction(0, "Vypnout ochranu na pozadí", stopPendingIntent)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

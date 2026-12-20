@@ -542,7 +542,7 @@ export const useConnectionStore = defineStore('connection', () => {
     const attempt = ++connectionGeneration
     try {
       const info = await openSession(buildTcpEndpoint(endpoint), 'tcp', label, attempt)
-      void setAndroidConnectionForeground(true).catch((error) => {
+      void setAndroidConnectionForeground(true, !automatic).catch((error) => {
         console.warn('Could not start Android connection foreground service', error)
       })
       autoReconnectAttempt.value = 0
@@ -597,7 +597,7 @@ export const useConnectionStore = defineStore('connection', () => {
       }
       if (!info.open || info.offline) throw new Error('The client could not start a hardware session over BLE.')
       applySession(info, 'ble', `BLE · ${bleDevice.name}`)
-      void setAndroidConnectionForeground(true).catch((error) => {
+      void setAndroidConnectionForeground(true, !automatic).catch((error) => {
         console.warn('Could not start Android connection foreground service', error)
       })
       autoReconnectAttempt.value = 0

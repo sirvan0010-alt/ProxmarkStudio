@@ -69,6 +69,11 @@ class WriteArgs {
     lateinit var data: String
 }
 
+@InvokeArg
+class ForegroundServiceArgs {
+    var resetDisabled: Boolean = false
+}
+
 @TauriPlugin
 class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     private val usbManager: UsbManager
@@ -533,6 +538,12 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun startConnectionForeground(invoke: Invoke) {
         try {
+            val args = invoke.parseArgs(ForegroundServiceArgs::class.java)
+            if (args.resetDisabled) ConnectionForegroundService.resetDisabledForSession()
+            if (ConnectionForegroundService.isDisabledForSession()) {
+                invoke.resolve()
+                return
+            }
             val intent = Intent(activity, ConnectionForegroundService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activity.startForegroundService(intent)

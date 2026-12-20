@@ -41,12 +41,14 @@ Výjimka baterie není záruka nepřetržitého BLE spojení. Android může apl
 
 ## Foreground service pro bezdrátové spojení
 
-- Při úspěšném navázání BLE nebo TCP/Wi-Fi relace se na Androidu spustí služba typu `connectedDevice`.
-- Služba zobrazí trvalé oznámení s možností vypnout režim na pozadí. Při ručním odpojení nebo ztrátě relace se služba zastaví.
+- Při úspěšném navázání BLE nebo TCP/Wi-Fi relace se na Androidu spustí služba typu `connectedDevice`, pokud ji uživatel pro aktuální relaci nevypnul.
+- Služba zobrazí trvalé oznámení s akcí „Vypnout ochranu na pozadí“. Tato akce zastaví pouze foreground service; neodpojí Proxmark a neodesílá mu žádný příkaz.
+- Po použití akce se služba při návratu aplikace do popředí znovu sama nespustí. Znovu ji aktivuje až nové ruční připojení. Automatické opětovné připojení respektuje volbu uživatele.
+- Při ručním odpojení nebo ztrátě relace se služba zastaví.
 - Při návratu aplikace do popředí se služba znovu ověří/spustí, pokud je relace stále aktivní.
 - Služba pouze zvyšuje prioritu procesu. Vlastní GATT spojení zůstává spravováno stávajícím BLE pluginem; služba sama nepřenáší data a neodesílá příkazy.
 - Služba je záměrně `START_NOT_STICKY`: po ukončení procesu se nesmí předstírat, že stará relace stále existuje. Po novém spuštění se musí stav zařízení znovu ověřit.
-- Oznámení obsahuje akci pro vypnutí ochrany na pozadí. Vypnutí služby samo o sobě neodesílá příkaz do Proxmarku.
+- Oznámení obsahuje akci pro vypnutí ochrany na pozadí. Vypnutí služby samo o sobě neodesílá příkaz do Proxmarku a neukončuje BLE/TCP transport.
 - Android 14+ vyžaduje oprávnění `FOREGROUND_SERVICE_CONNECTED_DEVICE` a deklarovaný typ služby. Služba se spouští pouze při aktivní aplikaci po uživatelském navázání spojení.
 - Foreground service nezaručuje přežití při force-stop, restartu telefonu, vypnutí Bluetooth, ztrátě signálu ani agresivním zásahu výrobce systému.
 
