@@ -884,6 +884,23 @@ test('BLE UART close drains the active write and prevents queued frames from sta
   assert.equal(queue.isFailed, false)
 })
 
+test('BLE UART close does not report a partially interrupted active frame as sent', async () => {
+  const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
+  const queue = new SerializedBleWriteQueue()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const active = queue.send(async () => {
+    await gate
+    if (queue.isClosed) throw new Error('BLE_WRITE_INTERRUPTED_BY_CLOSE')
+  })
+  await Promise.resolve()
+  const closing = queue.close()
+  release()
+  await assert.rejects(active, /BLE_WRITE_INTERRUPTED_BY_CLOSE/)
+  await closing
+  assert.equal(queue.isClosed, true)
+})
+
 test('wireless automatic reconnect uses bounded exponential backoff and respects user intent', () => {
   assert.equal(MAX_AUTO_RECONNECT_ATTEMPTS, 3)
   assert.deepEqual([1, 2, 3].map((attempt) => getAutoReconnectDelayMs(attempt)), [1000, 2000, 4000])
