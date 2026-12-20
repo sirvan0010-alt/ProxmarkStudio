@@ -55,9 +55,9 @@ AI-generated rationale alone is not evidence. If an AI is uncertain whether a ch
 
 ## 5. Required automated guard
 
-The CI test `test:operator-parity` checks representative native execution contracts and the continued presence of original upstream entry points. The existing command-center suite additionally tests macro execution, raw stream preservation, unknown commands, evidence handling and transport behavior.
+The CI test `test:operator-parity` checks representative native execution contracts and runs `test:upstream-parity`. The pinned `docs/UPSTREAM_PARITY_BASELINE.json` records all 299 upstream file paths, their upstream blob hashes and the reviewed current blob hashes. CI fails if an original file disappears or changes without an explicit baseline update and reason. The existing command-center suite additionally tests macro execution, raw stream preservation, unknown commands, evidence handling and transport behavior.
 
-Every PR that changes terminal, adapter, command execution, macro, evidence, manifest, storage or protocol paths must run these checks. A failure is a release blocker until fixed or explicitly accepted by the operator.
+Every PR that changes terminal, adapter, command execution, macro, evidence, manifest, storage or protocol paths must run these checks. `.github/CODEOWNERS` assigns the baseline, guardrail, regression tests and core command paths to the repository owner; enable GitHub's “Require review from Code Owners” rule in branch protection/rulesets for server-enforced human approval. A failure is a release blocker until fixed or explicitly accepted by the operator.
 
 ## 6. AI contributor instructions
 
