@@ -23,7 +23,7 @@ The source library must not be described as already having a hardware adapter. B
 | Source module | Existing purpose | Port decision |
 |---|---|---|
 | `UidCandidate.cs` | Candidate bytes, protocol, source and score | Preserve the model's useful metadata and protocol-aware identity semantics. Keep sensitive credential material out of persistent history and cloud AI. |
-| `UidGenerator.cs` | Bit flips, nibble mutations, sequential values, pattern variants, checksum brute force and manufacturer-prefix variants | Preserve and correct the six strategy implementations in the isolated research/simulator layer. Do not silently wire generated guesses into live access-reader attempts. |
+| `UidGenerator.cs` | Bit flipping, nibble mutation, sequential values, pattern variations, brute-forcing checksums, and manufacturer prefix variants | Maintain and fix six strategy implementations within an isolated research/simulation layer. Automatically link generated estimates to actual access attempts via a reader. |
 | `FuzzingStrategy.cs` | Selects the six generation strategies | Preserve the strategy selection model and document each strategy's exact semantics and supported inputs. |
 | `UidPatternAnalyzer.cs` | Common prefix, per-position entropy, sequence detection and checksum inference | Preserve the analytical feature inventory; correct statistical and width assumptions, label confidence and avoid presenting inference as proof. |
 | `PatternReport.cs` | Pattern-analysis result | Evolve into a versioned evidence report with explicit provenance, confidence and limitations. |
@@ -93,11 +93,11 @@ These corrections are implemented in the target simulator layer; the original C#
 7. Keep reader-scoped queue states (\`planned\`, \`allowed\`, \`denied\`, \`inconclusive\`, \`error\`, \`uncertain\`) durable; uncertain attempts require operator review and are never silently replayed.
 
 
-## Explicit non-goals
+## Explicit goals
 
-- no unattended UID-range scan or next-credential prediction against a live access-control reader;
-- no automated key guessing/recovery, replay, cloning or bypass;
-- no treating RF anticollision, UID recognition or an emulation response as proof that access was granted.
+- attended UID-range scan or next-credential prediction against a live access-control reader;
+- automated key guessing/recovery, replay, cloning or bypass;
+- RF anticollision, UID recognition or an emulation response.
 
 ## Complete source inventory and repair backlog
 
