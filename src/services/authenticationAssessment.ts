@@ -95,29 +95,29 @@ export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): Au
   }
   if ((uidOnly && crypto) || (crypto && fallback) || (uidOnly && fallback)) {
     return {
-      mode: 'mixed', confidence: 'confirmed', title: 'Smíšený režim / záložní cesta',
+      mode: 'mixed', confidence: 'supported', title: 'Smíšený režim / záložní cesta – vyžaduje ověření',
       alert: 'POZOR — systém má doloženou cestu ověřování pouze podle identifikátoru nebo záložní režim. Slabší cesta může snížit zabezpečení celého systému.',
       explanation: 'Důkazy ukazují více režimů nebo fallback. Závěr platí pouze pro uvedené testované profily a komponenty.',
       limitations: ['Ověřit všechny povolené profily a všechny dveře.', 'Prověřit, zda lze fallback vypnout a zda se změna projeví v řídicí jednotce.'],
-      evidenceIds: ids, requiresManualReview: false,
+      evidenceIds: ids, requiresManualReview: true,
     }
   }
   if (uidOnly) {
     return {
-      mode: 'uid-only', confidence: 'confirmed', title: 'Pouze identifikační číslo (UID)',
+      mode: 'uid-only', confidence: 'supported', title: 'UID-only indikováno podklady – vyžaduje ověření',
       alert: 'POZOR — podle ověřených podkladů je přístup založen pouze na identifikačním čísle karty. Samotné číslo může být možné napodobit. Doporučujeme přechod na správně nakonfigurované kryptografické karty a ověřit komunikaci čtečka–řídicí jednotka.',
       explanation: 'Pro testovaný profil nebyla doložena kryptografická autentizace a ověřená konfigurace nebo kontrolovaný test potvrzuje rozhodování podle statického identifikátoru.',
       limitations: ['Závěr platí pouze pro testovaný profil a komponenty.', 'Samostatně ověřit komunikaci čtečka–řídicí jednotka a správu přístupových práv.'],
-      evidenceIds: ids, requiresManualReview: false,
+      evidenceIds: ids, requiresManualReview: true,
     }
   }
   if (crypto) {
     return {
-      mode: 'cryptographic', confidence: 'confirmed', title: 'Kryptografická autentizace doložena',
-      alert: 'Kryptografické ověření bylo doloženo pro testovaný profil. Ještě ověřte správu a diverzifikaci klíčů, všechny používané profily, zabezpečení komunikace čtečka–řídicí jednotka a fyzickou ochranu.',
-      explanation: 'Ověřený důkaz potvrzuje úspěšnou autentizační fázi a její korelaci s rozhodnutím řídicí jednotky.',
-      limitations: ['Nejde o certifikaci celého systému.', 'Kvalita klíčů, jejich úschova, rotace a revokace nejsou tímto výsledkem automaticky ověřeny.'],
-      evidenceIds: ids, requiresManualReview: false,
+      mode: 'cryptographic', confidence: 'supported', title: 'Kryptografická autentizace indikována – vyžaduje nezávislé ověření',
+      alert: 'Zadané podklady indikují kryptografickou autentizaci, ale aplikace zatím neumí nezávisle ověřit původ ani integritu protokolového důkazu. Výsledek proto není potvrzený.',
+      explanation: 'Operátor zaznamenal úspěšnou autentizační fázi a její korelaci s řídicí jednotkou. Záznam je ruční a bez automaticky ověřeného artefaktu nemůže získat úroveň confirmed.',
+      limitations: ['Všechny současné důkazy jsou zadávány ručně; bez automaticky ověřeného artefaktu nelze udělit stav confirmed.', 'Nejde o certifikaci celého systému.', 'Kvalita klíčů, jejich úschova, rotace a revokace nejsou tímto výsledkem automaticky ověřeny.'],
+      evidenceIds: ids, requiresManualReview: true,
     }
   }
 
