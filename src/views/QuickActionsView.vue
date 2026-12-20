@@ -123,7 +123,7 @@ async function runAction(action: QuickAction) {
   try {
     const result = await executeCommandWithPolicy(
       action.command,
-      (command) => commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''),
+      (command) => { const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''); return { ...verdict, requiresConfirmation: verdict.requiresConfirmation || action.confirm } },
       async (command, verdict) => window.confirm(
         settings.t('qa.runConfirm') + '\\n\\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
         '\\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
