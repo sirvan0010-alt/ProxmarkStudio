@@ -131,6 +131,8 @@ export const useConnectionStore = defineStore('connection', () => {
 
   async function checkWirelessSession() {
     if (!isConnected.value || (transport.value !== 'ble' && transport.value !== 'tcp') || sessionWatchBusy) return
+    // Do not probe session state while a macro or command owns the client stream.
+    if (!(await waitForCommandIdle(0))) return
     sessionWatchBusy = true
     const generation = connectionGeneration
     try {
@@ -411,15 +413,19 @@ export const useConnectionStore = defineStore('connection', () => {
       void probeDevice()
       return info
     } catch (error) {
-      status.value = 'error'
-      lastError.value = errorMessage(error)
-      session.value = null
-      transport.value = chosenTransport
-      portLabel.value = label ?? port
-      try {
-        await pm3.disconnect()
-      } catch {
-        /* ignore cleanup failures */
+      // A newer connection attempt or an intentional disconnect owns the
+      // shared native client now. A stale attempt must not tear it down.
+      if (expectedGeneration === undefined || expectedGeneration === connectionGeneration) {
+        status.value = 'error'
+        lastError.value = errorMessage(error)
+        session.value = null
+        transport.value = chosenTransport
+        portLabel.value = label ?? port
+        try {
+          await pm3.disconnect({ waitForIdle: false })
+        } catch {
+          /* the attempted session may already be gone */
+        }
       }
       throw error
     }
