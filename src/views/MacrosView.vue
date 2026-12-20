@@ -9,6 +9,7 @@ import { executeStream } from '@/services/pm3'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { validateMacro } from '@/services/commandCenter/macroValidation'
+import { beginAutomation } from '@/services/commandQueue'
 
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
@@ -174,6 +175,7 @@ async function run(dryRun: boolean) {
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
   controller = new AbortController()
   const startedAt = new Date().toISOString()
+  const releaseAutomation = dryRun ? () => undefined : beginAutomation()
   try {
     const result = await executeMacro(macro, {
       dryRun,
@@ -209,6 +211,7 @@ async function run(dryRun: boolean) {
   } catch (error) {
     runStatus.value = error instanceof Error ? error.message : String(error)
   } finally {
+    releaseAutomation()
     controller = null
     running.value = false
   }
