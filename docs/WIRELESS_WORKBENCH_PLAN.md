@@ -21,7 +21,7 @@ The app must not generate, enumerate, guess, or transmit new functional access i
 1. **Transport reliability:** add a BLE/TCP transport state machine, bounded reconnect with backoff, adapter/connection health checks, and explicit paused state. Never replay queued bytes after a disconnect.
 2. **Command execution:** extend the central command queue with command cancellation supported by the native plugin, bounded timeouts, command IDs, and a transport-aware busy state. A timeout must not be treated as cancellation until the native client confirms that it has stopped.
 3. **Automation engine:** add exit-status conditions, output parsers, user parameters, safe checkpoints, and resumable top-level steps. Do not automatically retry non-idempotent operations or ambiguous commands after link loss.
-4. **Button builder:** support buttons that reference a saved macro ID, reusable templates, icons/categories, import/export, and one-tap execution through the central policy.
+4. **Button builder:** add reusable macro templates and parameterized inputs to the now-implemented saved-macro shortcut buttons; retain icons/categories, import/export, and one-tap execution through the central policy.
 5. **Wireless workspace UI:** add BLE/SPP/Wi-Fi profiles, quick reconnect, battery/link diagnostics, macro shortcuts, test ledger, and graceful disconnect/power-off instructions.
 6. **Hardware validation:** test BLE on Android with screen off/backgrounding and Wi-Fi/TCP on the PM5. Start with read-only diagnostics. Verify firmware-specific command syntax before adding any BWM control action.
 
