@@ -184,6 +184,24 @@ test('macro step limit is normalized to a finite integer', async () => {
   assert.ok(result.events.some((event) => event.stepId === 'second' && event.state === 'error'))
 })
 
+test('macro validation rejects credential material in every persisted free-text field', () => {
+  const cases = [
+    macro([{
+      id: 'condition', type: 'condition', title: 'Condition', source: 'last-output',
+      operator: 'contains', value: 'UID: 04 A1 B2 C3',
+      whenTrue: [], whenFalse: [],
+    }]),
+    macro([output('output')].map((step) => ({ ...step, message: 'KEY: FF FF FF FF FF FF' }))),
+    { ...macro([output('output')]), description: 'Card UID: 04 A1 B2 C3' },
+    macro([{ id: 'ask', type: 'ask', title: 'Ask', question: 'Use key FF FF FF FF FF FF?', variable: 'answer' }]),
+  ]
+  for (const candidate of cases) {
+    const result = validateMacro(candidate)
+    assert.equal(result.valid, false)
+    assert.ok(result.errors.some((message) => /citlivé RFID údaje/i.test(message)))
+  }
+})
+
 test('macro validation rejects credential material from persisted command strings', () => {
   const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
   assert.equal(result.valid, false)
