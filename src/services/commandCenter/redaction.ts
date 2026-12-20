@@ -20,16 +20,13 @@ export function redactSensitiveOutput(value: string): string {
 }
 
 export function sanitizeMacroRunResult<T>(result: T): T {
-  const copy = structuredClone(result) as Record<string, any>
-  if (copy.context) {
-    if (typeof copy.context.lastOutput === 'string') copy.context.lastOutput = redactSensitiveOutput(copy.context.lastOutput)
-    if (typeof copy.context.lastCommand === 'string') copy.context.lastCommand = redactSensitiveOutput(copy.context.lastCommand)
-    if (copy.context.lastResult && typeof copy.context.lastResult.output === 'string') copy.context.lastResult.output = redactSensitiveOutput(copy.context.lastResult.output)
-  }
-  if (Array.isArray(copy.events)) {
-    for (const event of copy.events) {
-      for (const key of ['detail', 'output', 'title']) if (typeof event[key] === 'string') event[key] = redactSensitiveOutput(event[key])
+  const visit = (value: unknown): unknown => {
+    if (typeof value === 'string') return redactSensitiveOutput(value)
+    if (Array.isArray(value)) return value.map(visit)
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key, visit(item)]))
     }
+    return value
   }
-  return copy as T
+  return visit(result) as T
 }
