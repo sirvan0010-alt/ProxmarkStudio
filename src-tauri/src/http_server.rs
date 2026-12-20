@@ -209,6 +209,15 @@ fn parse_multipart(body: &[u8], content_type: &str) -> Vec<(String, Vec<u8>)> {
     files
 }
 
+fn resolve_bind_address(bind_address: Option<String>) -> Result<(IpAddr, String), String> {
+    let host = bind_address.filter(|value| !value.trim().is_empty()).unwrap_or_else(|| "127.0.0.1".to_string());
+    let parsed: IpAddr = host.parse().map_err(|_| "Bind adresa musí být explicitní IP adresa.".to_string())?;
+    if !parsed.is_loopback() {
+        return Err("Vzdálený HTTP přístup není povolen bez TLS. Použijte localhost; vzdálený přístup vyžaduje HTTPS reverzní proxy.".to_string());
+    }
+    Ok((parsed, host))
+}
+
 fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
     if left.len() != right.len() { return false; }
     left.iter().zip(right).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
@@ -411,10 +420,7 @@ pub async fn start_http_server(
 
         }
     }
-    let bind_host = bind_address
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "127.0.0.1".to_string());
-    let parsed_bind: IpAddr = bind_host.parse().map_err(|_| "Bind adresa musí být explicitní IP adresa.".to_string())?;
+    let (parsed_bind, bind_host) = resolve_bind_address(bind_address)?;
     let socket_host = match parsed_bind { IpAddr::V4(_) => bind_host.clone(), IpAddr::V6(_) => format!("[{}]", bind_host) };
     let server = match Server::http(format!("{}:8787", socket_host)) {
         Ok(server) => server,
@@ -470,4 +476,31 @@ pub async fn stop_http_server(state: State<'_, AppState>) -> Result<(), String> 
 pub async fn http_server_status(state: State<'_, AppState>) -> Result<Option<String>, String> {
     let current = state.http.lock().map_err(|error| error.to_string())?;
     Ok(current.as_ref().map(|handle| format!("http://127.0.0.1:{}/", handle.port)))
+}
+
+
+#[cfg(test)]
+mod security_tests {
+    use super::{constant_time_eq, resolve_bind_address};
+    use std::net::{IpAddr, Ipv4Addr};
+
+    #[test]
+    fn http_server_defaults_to_loopback_only() {
+        let (ip, host) = resolve_bind_address(None).expect("default bind address");
+        assert_eq!(ip, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(host, "127.0.0.1");
+    }
+
+    #[test]
+    fn http_server_rejects_non_loopback_bind_without_tls() {
+        assert!(resolve_bind_address(Some("0.0.0.0".into())).is_err());
+        assert!(resolve_bind_address(Some("192.168.1.10".into())).is_err());
+    }
+
+    #[test]
+    fn bearer_token_comparison_checks_full_value() {
+        assert!(constant_time_eq(b"a-long-random-token", b"a-long-random-token"));
+        assert!(!constant_time_eq(b"a-long-random-token", b"a-long-random-tokeN"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+    }
 }
