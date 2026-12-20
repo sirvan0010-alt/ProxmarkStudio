@@ -47,6 +47,8 @@ Do not falsely describe the source WirelessSecurityLab/Rfid library as already h
 
 ## 2A. Native client parity and operator responsibility
 
+Before changing command execution, evidence, data storage, import/export or protocol paths, read `docs/AI_CHANGE_GUARDRAILS.md`. This is a mandatory non-regression contract for all AI contributors. Run `pnpm test:operator-parity` and the complete command-center suite after changes to these paths. No AI-generated policy or risk rationale alone authorizes narrowing a capability.
+
 - The operator is responsible for customer authorization, scope and command selection.
 - ProxmarkStudio must not add restrictions that are absent from the native Proxmark client.
 - Manual terminal commands, Quick Actions, operator-authored macros, Identity Lab and Reader Analyzer command panels must be forwarded to the native client without a local command allowlist, risk blacklist, firmware-version gate or credential-text rejection.
