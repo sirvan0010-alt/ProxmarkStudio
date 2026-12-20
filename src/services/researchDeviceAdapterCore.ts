@@ -26,7 +26,6 @@ export interface ResearchDeviceTransport {
  */
 export function createResearchDeviceAdapter(
   transport: ResearchDeviceTransport,
-  _legacyRedact?: (value: string) => string,
   now: () => Date = () => new Date(),
 ) {
   async function runCommand(
