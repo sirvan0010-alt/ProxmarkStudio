@@ -32,8 +32,10 @@ function statusLabel(status: string) {
         <h1 class="page-title">Historie běhů</h1>
         <p class="page-subtitle">Lokální záznamy spuštěných a simulovaných maker.</p>
       </div>
-      <button class="btn btn--outline" :disabled="!history.entries.length" @click="history.clear()">Vymazat historii</button>
+      <button class="btn btn--outline" :disabled="!history.entries.length || !!history.loadError" @click="history.clear()">Vymazat historii</button>
     </header>
+
+    <div v-if="history.loadError" class="notice notice--error" role="alert">Historie běhů nebyla bezpečně načtena. Je pouze pro čtení; mazání je zablokováno. {{ history.loadError }}</div>
 
     <section v-if="!history.entries.length" class="panel history-page__empty">
       <h2>Zatím žádné záznamy</h2>
