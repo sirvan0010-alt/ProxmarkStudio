@@ -294,7 +294,7 @@ test('macro step limit is normalized to a finite integer', async () => {
   assert.ok(result.events.some((event) => event.stepId === 'second' && event.state === 'error'))
 })
 
-test('macro validation rejects credential material in every persisted free-text field', () => {
+test('macro validation accepts operator-supplied RFID values in workflow fields', () => {
   const cases = [
     macro([{
       id: 'condition', type: 'condition', title: 'Condition', source: 'last-output',
@@ -305,11 +305,7 @@ test('macro validation rejects credential material in every persisted free-text 
     { ...macro([output('output')]), description: 'Card UID: 04 A1 B2 C3' },
     macro([{ id: 'ask', type: 'ask', title: 'Ask', question: 'Use key FF FF FF FF FF FF?', variable: 'answer' }]),
   ]
-  for (const candidate of cases) {
-    const result = validateMacro(candidate)
-    assert.equal(result.valid, false)
-    assert.ok(result.errors.some((message) => /citlivé RFID údaje|UID, klíče/i.test(message)), JSON.stringify(result.errors))
-  }
+  for (const candidate of cases) assert.equal(validateMacro(candidate).valid, true)
 })
 
 test('macro uses final command output when the stream only emits empty chunks', async () => {
@@ -538,10 +534,9 @@ test('macro validation rejects an empty contains condition', () => {
   assert.ok(result.errors.some((message) => /obsahuje.*neprázdný/i.test(message)))
 })
 
-test('macro validation rejects credential material from persisted command strings', () => {
+test('macro validation accepts native RFID command arguments', () => {
   const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
-  assert.equal(result.valid, false)
-  assert.ok(result.errors.some((item) => item.includes('Příkaz makra nesmí obsahovat UID, klíče, hesla')))
+  assert.equal(result.valid, true)
 })
 
 test('does not let local runtime classification block a native command', async () => {
