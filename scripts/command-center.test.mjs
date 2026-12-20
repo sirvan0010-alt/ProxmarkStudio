@@ -57,7 +57,7 @@ const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isD
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
-const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
+const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, preserveWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, preserveReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence, loadIdentityLab, saveIdentityLab, IDENTITY_LAB_STORAGE_KEY } = require(path.join(temp, 'identityLab.js'))
