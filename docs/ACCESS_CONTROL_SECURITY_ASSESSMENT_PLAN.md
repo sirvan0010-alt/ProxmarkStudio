@@ -83,7 +83,7 @@ The report must distinguish “card recognised”, “credential authenticated�
 7. **Findings & Recommendations** — severity, evidence quality, risk rationale and prioritised actions.
 8. **Customer Report** — clear Czech report with export to PDF/JSON; the operator chooses whether the report contains full technical evidence or a redacted presentation.
 
-Technology adapters are modular (LF 125 kHz, HF 13.56 MHz, ISO/IEC 14443 A/B, ISO/IEC 15693, MIFARE Classic, DESFire and future protocols). Each adapter must declare exactly which operations and observations are supported by the pinned Proxmark client, firmware and hardware. Unsupported operations fail closed; the app must not fabricate RF support.
+Technology adapters are modular (LF 125 kHz, HF 13.56 MHz, ISO/IEC 14443 A/B, ISO/IEC 15693, MIFARE Classic, DESFire and future protocols). Each structured adapter must declare exactly which parsed operations and observations are supported by the pinned Proxmark client, firmware and hardware. This does not restrict the manual command panels: they forward operator commands to the native client, which determines support. Structured adapters must not fabricate RF support.
 
 ## Evidence and data handling
 
@@ -111,7 +111,7 @@ Technology adapters are modular (LF 125 kHz, HF 13.56 MHz, ISO/IEC 14443 A/B, IS
 - The report clearly explains why identifier-only operation is weaker and what cryptographic authentication changes.
 - OSDP Secure Channel is not assumed unless evidence confirms it.
 - Test scope and procedure are selected by the operator. ProxmarkStudio does not impose a separate command or identity-generation policy over the native client.
-- No live RF feature is exposed until the adapter API and hardware behavior are verified.
+- Direct native Proxmark command panels are available. No automated structured RF interpretation or capture claim is marked verified until its adapter API and hardware behavior are tested.
 - Unit tests cover classification, risk mapping, evidence quality, full local evidence preservation, optional export redaction and unknown-state handling.
 
 
@@ -205,7 +205,7 @@ No single state may be silently substituted for another. In particular, “authe
 - Define a typed adapter interface that returns only protocol phase events and redacted metadata.
 - Implement adapters only for protocol/client versions whose real output and semantics have been verified.
 - Require fixtures from real authorised captures and regression tests; never infer parser fields from command names or synthetic examples.
-- Current ProxmarkStudio plugin v0.2.9 exposes client stdout streaming, not a dedicated frame-level capture API. Therefore Stage B is blocked until a separate plugin/client capability is implemented and validated.
+- Current ProxmarkStudio plugin v0.2.9 exposes client stdout streaming, not a dedicated frame-level capture API. Therefore structured frame-level Stage B capture remains a future plugin/client capability; this does not block direct native commands or the operator's use of existing client features.
 
 **Stage C — controlled hardware verification**
 - Run read-only smoke tests on the operator's own hardware and reference tags first.
@@ -268,7 +268,7 @@ The first offline application slice is now implemented on `feature/command-cente
 - A verified fallback observation is reported as `weak-path-observed` and requires manual review; it is not collapsed into an unknown or optimistic cryptographic result.
 - `mixed` is reserved for UID-only and cryptographic paths evidenced for the same stable reader and door. When different readers have different modes, the overall assessment reports the weakest evidenced path (for example UID-only), not a misleading mixed result.
 - Legacy unscoped evidence is assessed individually. It cannot be combined with another unscoped record to manufacture a mixed verdict.
-- All conclusions remain evidence-based and manually entered. The application does not independently validate source authenticity or perform a live RF security test.
+- All conclusions remain evidence-based and manually entered. The assessment module does not independently certify source authenticity or autonomously run a structured live RF security test. The operator can use the separate native command panel for live operations.
 - Regression tests cover UID-only reader configuration without controller correlation, same-reader mixed mode, different-reader weakest-path aggregation, verified fallback, legacy unscoped evidence, contradictory claims, and paired reader/door IDs.
 
 Validation status: implementation committed to PR #4; CI for the latest commit is pending. No physical reader/controller test has been performed.
