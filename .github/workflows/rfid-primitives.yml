@@ -16,6 +16,19 @@ on:
       - 'scripts/rfid-golden-fixtures.test.mjs'
       - 'tests/golden/fixtures/**'
       - 'scripts/run-manifest-p0.test.mjs'
+      - 'scripts/command-center.test.mjs'
+      - 'scripts/operator-parity-contract.test.mjs'
+      - 'docs/AI_CHANGE_GUARDRAILS.md'
+      - 'src/services/commandCenter/**'
+      - 'src/services/researchDeviceAdapterCore.ts'
+      - 'src/services/wirelessTestLedger.ts'
+      - 'src/stores/quickActions.ts'
+      - 'src/stores/macros.ts'
+      - 'src/stores/macroHistory.ts'
+      - 'src/views/CommandCenterView.vue'
+      - 'src/views/QuickActionsView.vue'
+      - 'src/views/ReaderAnalyzerView.vue'
+      - 'src/views/IdentityLabView.vue'
       - 'package.json'
       - 'pnpm-lock.yaml'
       - '.github/workflows/rfid-primitives.yml'
@@ -45,6 +58,8 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Run command-center and operator-parity regressions
+        run: pnpm test:command-center
       - name: Run protocol golden tests
         run: pnpm test:protocol-primitives
       - name: Run P0 manifest contract tests
