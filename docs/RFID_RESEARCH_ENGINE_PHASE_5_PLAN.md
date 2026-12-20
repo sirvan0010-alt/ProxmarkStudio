@@ -212,7 +212,7 @@ The golden dataset is immutable by default. A fixture change requires a document
 
 ### 3.7 Normative P0 TypeScript contract
 
-The following reference types define the intended P0 boundary. They are specification types; they do not claim that these modules already exist in the application.
+The following reference types define the intended P0 boundary. The first runtime codec is now implemented in `src/services/runManifestP0.ts`; this interface remains the compatibility contract and must stay aligned with the schema and tests.
 
 ```ts
 export type StrategyId =
@@ -373,7 +373,7 @@ Normative invariants:
 
 The versioned JSON Schema draft is stored at [`schemas/run-manifest-p0.schema.json`](../schemas/run-manifest-p0.schema.json). It formalizes the required P0 fields, six strategy IDs, explicit `unknown` profile, capability availability, candidate/validation records, telemetry bounds and integrity metadata.
 
-The schema is a contract artifact, not proof that runtime validation is implemented. The eventual codec must also enforce semantic cross-field rules that JSON Schema alone does not fully express: profile references resolve, candidate counts obey `limits`, timestamps are actually parsed as date-time, manifest hashes use the agreed canonical JSON algorithm, and sensitive exports remove candidate-level material. JSON Schema `format: date-time` must be asserted by the selected validator, not merely treated as an annotation.
+The schema remains the normative contract artifact. `src/services/runManifestP0.ts` now provides initial runtime semantic validation, deterministic canonical JSON hashing, integrity sealing, sensitive export redaction and fail-closed import. Its current checks cover the six strategy versions, explicit `unknown` profile, core profile/candidate references, declared candidate limits, timestamps, capability availability and digest format. The full JSON Schema still contains constraints not yet duplicated in the runtime validator; keep both test suites aligned and add a schema validator before claiming complete schema conformance. JSON Schema `format: date-time` must be asserted, not merely treated as an annotation.
 
 ## 4. P1 — Protocol-aware analysis and evidence
 
@@ -676,7 +676,7 @@ At the time this specification is added:
 
 - This document is a design/implementation plan, not an implementation.
 - Existing six-strategy simulator and existing offline analysis must be preserved.
-- The P0 contracts, profile registry, manifest codec, protocol validators, metrics, transport backpressure and golden suite must each be checked against the actual branch before coding.
+- P0 now has an initial runtime manifest codec and contract tests; the remaining P0 golden-fixture runner, exact canonical-key/dedup implementation, profile registry, protocol validators, metrics and transport backpressure still require branch-backed implementation and evidence.
 - CI status and physical PM5/BWM validation are separate gates; this document does not claim either has passed.
 
 
@@ -736,7 +736,7 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 
 | Workstream | Status | Evidence / next exit gate |
 |---|---|---|
-| P0 Contracts, evidence and golden tests | in-progress | Versioned manifest schema and plan exist; complete production-backed golden fixture runner remains outstanding. |
+| P0 Contracts, evidence and golden tests | in-progress | Initial runtime manifest codec is implemented; 7 contract tests pass in CI run 50667231279. Static six-fixture golden dataset, production-backed canonicalizer/dedup runner and full JSON Schema conformance remain outstanding. |
 | P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and fixture runner remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
