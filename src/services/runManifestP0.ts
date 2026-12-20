@@ -278,6 +278,74 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   return issues
 }
 
+export interface CanonicalFrameInput {
+  profileId: string
+  profileVersion: string
+  bitLength: number
+  bitOrder: 'msb' | 'lsb' | 'unknown'
+  byteOrder: 'big' | 'little' | 'mixed' | 'unknown'
+  bytes: readonly number[]
+}
+
+/**
+ * Produces a profile-scoped, lossless key. It deliberately preserves byte
+ * sequence and unused tail bits: no endian reversal, trimming or padding.
+ */
+export function canonicalizeFrameKey(input: CanonicalFrameInput): string {
+  if (!input || typeof input.profileId !== 'string' || !input.profileId.trim() ||
+      typeof input.profileVersion !== 'string' || !input.profileVersion.trim()) {
+    throw new Error('Canonical frame key requires a profile ID and version.')
+  }
+  if (!['msb', 'lsb', 'unknown'].includes(input.bitOrder) ||
+      !['big', 'little', 'mixed', 'unknown'].includes(input.byteOrder)) {
+    throw new Error('Canonical frame key requires explicit bit and byte order values.')
+  }
+  if (!Array.isArray(input.bytes) || input.bytes.length < 1 || input.bytes.length > 512 ||
+      input.bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
+    throw new Error('Canonical frame key bytes must contain 1..512 integer bytes.')
+  }
+  if (!Number.isInteger(input.bitLength) || input.bitLength < 1 || input.bitLength > input.bytes.length * 8) {
+    throw new Error('Canonical frame bitLength must be within the supplied byte array.')
+  }
+  const bytesHex = input.bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return 'rfid-key:v1:' + canonicalizeManifestJson({
+    profileId: input.profileId,
+    profileVersion: input.profileVersion,
+    bitLength: input.bitLength,
+    bitOrder: input.bitOrder,
+    byteOrder: input.byteOrder,
+    bytesHex,
+  })
+}
+
+/** Exact Set is authoritative; a Bloom hit is only a hint and can never drop a new key. */
+export class ExactCandidateIndex {
+  private readonly keys = new Set<string>()
+
+  add(canonicalKey: string, bloomMayContain = false): {
+    inserted: boolean
+    duplicate: boolean
+    bloomHintFalsePositive: boolean
+  } {
+    if (typeof canonicalKey !== 'string' || !canonicalKey.trim() || canonicalKey.length > 512) {
+      throw new Error('Candidate canonicalKey must be a non-empty string up to 512 characters.')
+    }
+    if (this.keys.has(canonicalKey)) {
+      return { inserted: false, duplicate: true, bloomHintFalsePositive: false }
+    }
+    this.keys.add(canonicalKey)
+    return { inserted: true, duplicate: false, bloomHintFalsePositive: bloomMayContain }
+  }
+
+  has(canonicalKey: string): boolean {
+    return this.keys.has(canonicalKey)
+  }
+
+  get size(): number {
+    return this.keys.size
+  }
+}
+
 /** Adds a SHA-256 integrity digest after semantic validation. */
 export async function sealRunManifestP0(manifest: RunManifestP0): Promise<RunManifestP0> {
   const draft = JSON.parse(JSON.stringify(manifest)) as RunManifestP0
