@@ -7,6 +7,7 @@ import type {
   MacroStep,
 } from './types'
 import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation'
+import { redactSensitiveOutput } from './redaction'
 
 function makeRunId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -85,17 +86,21 @@ export async function executeMacro(
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = step.command
-            const result = await options.executeCommand(step.command, (chunk) => options.onCommandChunk?.(step.id, chunk))
+            const result = await options.executeCommand(step.command, () => { /* raw stream stays in memory only */ })
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
-            context.lastResult = result
-            context.lastOutput = result.output
-            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${result.output.slice(-2000)}`)
+            const safeOutput = redactSensitiveOutput(result.output)
+            const safeResult = { ...result, output: safeOutput }
+            context.lastCommand = redactSensitiveOutput(step.command)
+            context.lastResult = safeResult
+            context.lastOutput = safeOutput
+            options.onCommandChunk?.(step.id, safeOutput)
+            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${safeOutput.slice(-2000)}`)
             emit({
               stepId: step.id,
               stepType: step.type,
               state: 'success',
               title: step.title,
-              output: result.output,
+              output: safeOutput,
               durationMs: result.durationMs,
             })
             break
