@@ -173,6 +173,8 @@ test('rejects duplicate step IDs, including unsafe imported definitions', () => 
 
 test('maps only the exact no-git plugin release label to the pinned client commit', () => {
   assert.equal(resolveClientCommit('Iceman/master/release (no_git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('Iceman/master/v4.23346-227-gd596fe6b0'), 'd596fe6b0')
+  assert.equal(resolveClientCommit('Iceman/master/not-a-version-gd596fe6b0'), '')
   assert.equal(resolveClientCommit('prefix Iceman/master/release (no_git)'), '')
   assert.equal(resolveClientCommit('Iceman/master/release (git)'), '')
   assert.equal(resolveClientCommit('unrecognized client version'), '')
@@ -1009,4 +1011,24 @@ test('macro streams complete redacted lines without leaking secrets across chunk
   const result = await running
   assert.equal(result.status, 'success')
   assert.doesNotMatch(JSON.stringify(result), /FF FF FF FF FF FF/i)
+})
+
+
+test('firmware commit matching requires a valid Proxmark version shape', () => {
+  const entry = {
+    id: 'hw-status-firmware-sha', command: 'hw status', syntax: 'hw status', category: 'hardware',
+    description: 'Status', parameters: [], examples: [], risk: 'read-only',
+    verification: 'verified', clientCommit: EMBEDDED_CLIENT_COMMIT,
+    riskReview: { reviewedAt: '2026-12-20', rationale: 'reviewed fixture' },
+    source: 'test', requiresDevice: true,
+  }
+  const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
+  const valid = classifyCatalogCommand(catalog, 'hw status', EMBEDDED_CLIENT_COMMIT, 'v4.23346-227-g86a854f')
+  assert.equal(valid.firmwareMatches, true)
+  assert.equal(valid.firmwareReviewRequired, false)
+  assert.equal(valid.requiresConfirmation, false)
+  const forged = classifyCatalogCommand(catalog, 'hw status', EMBEDDED_CLIENT_COMMIT, 'attacker-controlled-g86a854f')
+  assert.equal(forged.firmwareMatches, false)
+  assert.equal(forged.firmwareReviewRequired, true)
+  assert.equal(forged.requiresConfirmation, true)
 })
