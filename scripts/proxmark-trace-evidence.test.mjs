@@ -81,11 +81,13 @@ test('rejects malformed or edited frame data on export instead of normalizing it
 test('retains provenance supplied by the importer without inventing capture metadata', () => {
   const capture = parseProxmarkTraceBinary(fixtureBytes, {
     sourceFileName: 'customer.trace',
+    sourceCommand: 'trace save -f customer',
     clientVersion: 'Iceman/custom',
     firmwareVersion: '4.23346',
     deviceModel: 'Proxmark5',
   })
   assert.equal(capture.sourceFileName, 'customer.trace')
+  assert.equal(capture.sourceCommand, 'trace save -f customer')
   assert.equal(capture.clientVersion, 'Iceman/custom')
   assert.equal(capture.firmwareVersion, '4.23346')
   assert.equal(capture.deviceModel, 'Proxmark5')
