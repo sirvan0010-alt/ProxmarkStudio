@@ -105,7 +105,7 @@ test('CRC-16/X-25 reflected convention and little-endian wire order are explicit
 
 test('bit-oriented CRC preserves a partial final byte without padding', () => {
   const params = { id: 'CRC-8/SMBUS', version: '1', width: 8, polynomial: 0x07, init: 0, refin: false, refout: false, xorout: 0 }
-  assert.equal(computeCrcBits([1, 0, 1], params), 0x23)
+  assert.equal(computeCrcBits([1, 0, 1], params), 0x1b)
   assert.throws(() => computeCrcBits([1, 0, 2], params), /must be 0 or 1/)
 })
 
