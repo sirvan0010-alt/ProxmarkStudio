@@ -197,3 +197,39 @@ The source feature inventory and repair work must not be reduced to the currentl
 ## 8. AI collaboration instructions
 
 All AI coding assistants must follow the repository-level contract in [AI_WORKING_RULES.md](../AI_WORKING_RULES.md). In particular, do not repeatedly ask the owner to justify the project or repeat generic warnings already covered by the design documents. Read the recorded scope, identify the precise implementation boundary, and continue with the permitted engineering work. Do not claim implementation, test, build or hardware success without evidence.
+
+
+## 9. Implementation progress — 20 December 2026
+
+The following work is now present on \`feature/wireless-workbench\`:
+
+| Area | Target files | Progress |
+|---|---|---|
+| Six strategy concepts | \`src/services/syntheticResearchEngine.ts\` | Implemented as deterministic, bounded, namespaced simulator fixtures; never sent to RF/client commands. |
+| R-01 / R-02 | same | Generation cap enforced during iteration (max 500); scenario, strategy and limit validation. |
+| R-03 | same | Fixture equality includes namespace, scenario scope and protocol scope. |
+| R-04 | same | Fixed 8-byte simulator shape, BigInt arithmetic and explicit big-endian sequence ordering; no truncation. |
+| R-05 | same | Score uses per-position frequencies from the same sample space as per-position entropy. |
+| R-06 | same | First-byte manufacturer claims removed; unknown until a validated protocol/length-specific registry is available. |
+| R-07 | same | XOR/LRC remain heuristic only; BCC/CRC explicitly unsupported pending protocol test vectors. |
+| R-08 | same | Evidence is bounded metadata only; no fixture token or byte values retained. |
+| R-09 | same | Strict simulator token shape/scope validation, fixed length, duplicate accounting and sample limits. |
+| R-10 | same | Deterministic seeded PRNG for repeatable simulation tests. |
+| Proxmark communication | \`src/services/researchDeviceAdapterCore.ts\`, \`src/services/researchDeviceAdapter.ts\` | Uses the existing active Proxmark client session and reviewed read-only diagnostics; no second transport stack. |
+| Wireless diagnostic UI | \`src/views/WirelessWorkbenchView.vue\` | Read-only diagnostic selector and redacted output for BLE/Wi-Fi/TCP sessions. |
+| Identity Lab | \`src/views/IdentityLabView.vue\` | Six-strategy simulator preview and aggregate analysis; no raw tokens shown or exported. |
+| Test ledger interruption | \`src/services/wirelessTestLedger.ts\`, Wireless Workbench view | Planned tests are marked uncertain on wireless disconnect and are not automatically retried. |
+
+### Verification state
+
+The service and adapter tests have been added to \`scripts/command-center.test.mjs\`. They cover all six strategies, deterministic output, bounds, protocol-scoped equality, fixed-width analysis, score range, manufacturer/checksum uncertainty, evidence redaction, real-session adapter gating, read-only command allowlisting, stream redaction, and uncertain attempts after disconnect.
+
+**These tests are not yet declared passing.** GitHub Actions has repeatedly cancelled superseded runs while rapid commits were being added. The latest branch head must complete a full run before the port is marked tested. No physical Proxmark5/BWM hardware validation has been performed by CI.
+
+### Remaining gaps
+
+- The current plugin API exposes client commands and streamed terminal output, not a dedicated raw RF frame/capture stream. Do not invent such an API; extend the plugin/client only after confirming the upstream implementation.
+- Protocol-specific manufacturer identification requires validated references and test vectors.
+- BCC/CRC support requires protocol-specific definitions and known-good vectors.
+- Diagnostic observations need integration into work-order evidence with explicit provenance and confidence.
+- Android BLE reconnect/background lifecycle and real hardware smoke testing remain outstanding.
