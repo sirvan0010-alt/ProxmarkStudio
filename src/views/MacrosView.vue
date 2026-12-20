@@ -10,14 +10,17 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation } from '@/services/commandQueue'
-import { createEvidenceRecord, loadWorkOrderWorkspace, saveWorkOrderWorkspace } from '@/services/workOrders'
+import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
 const catalog = useCommandCatalogStore()
 const store = useMacrosStore()
 const history = useMacroHistoryStore()
-const workOrders = ref(loadWorkOrderWorkspace())
+const workOrders = ref<WorkOrderWorkspace>(createWorkOrderWorkspace())
+const workOrderLoadError = ref('')
+try { workOrders.value = loadWorkOrderWorkspace() }
+catch (cause) { workOrderLoadError.value = cause instanceof Error ? cause.message : String(cause) }
 const captureWorkOrderId = ref('')
 const captureReaderId = ref('')
 const captureOrder = computed(() => workOrders.value.workOrders.find((item) => item.id === captureWorkOrderId.value) ?? null)
@@ -259,6 +262,7 @@ function stop() {
 
 <template>
   <div class="page macros-page">
+    <div v-if="workOrderLoadError" class="notice notice--error" role="alert">Zakázková evidence nebyla bezpečně načtena. Krok „Zachytit pozorování“ nemůže zapisovat a je zablokován. {{ workOrderLoadError }}</div>
     <header class="page-head">
       <div>
         <h1 class="page-title">Makra</h1>
