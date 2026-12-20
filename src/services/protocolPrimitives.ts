@@ -22,6 +22,18 @@ export interface CrcParameters {
   readonly xorout: number
 }
 
+/** ISO/IEC 14443-A CRC_A parameters in the normal 0x1021 polynomial convention. */
+export const ISO14443A_CRC_A: CrcParameters = Object.freeze({
+  id: 'ISO14443-A-CRC-A',
+  version: '1.0.0',
+  width: 16,
+  polynomial: 0x1021,
+  init: 0x6363,
+  refin: true,
+  refout: true,
+  xorout: 0x0000,
+})
+
 export interface CrcValidation {
   readonly valid: boolean
   readonly calculated: number
