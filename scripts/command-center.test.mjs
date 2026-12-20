@@ -378,6 +378,14 @@ test('synthetic fixture identity includes namespace and scenario scope', () => {
 })
 
 
+
+test('combined synthetic run allocates a bounded share to every selected strategy', () => {
+  const fixtures = generateSyntheticFixtures(createSyntheticSeed('fair-budget', 'stable'), [...SYNTHETIC_STRATEGIES], 200)
+  const used = new Set(fixtures.map((item) => item.strategy))
+  for (const strategy of SYNTHETIC_STRATEGIES) assert.ok(used.has(strategy), strategy)
+  assert.ok(fixtures.length <= 200)
+})
+
 test('synthetic identity equality also distinguishes protocol scopes', () => {
   const hf = generateSyntheticFixtures(createSyntheticSeed('same-scope', 'same-seed', 'hf-simulator'), ['bit-changes'], 1)[0]
   const lf = generateSyntheticFixtures(createSyntheticSeed('same-scope', 'same-seed', 'lf-simulator'), ['bit-changes'], 1)[0]
