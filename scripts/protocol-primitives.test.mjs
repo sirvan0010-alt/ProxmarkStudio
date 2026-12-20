@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
 import {
   computeCrc,
   ISO14443A_CRC_A,
@@ -17,6 +18,61 @@ import {
 } from '../src/services/protocolPrimitives.ts'
 
 const bytes = (value) => [...new TextEncoder().encode(value)]
+
+function makeEm410xFrame(nibbles = Array.from({ length: 10 }, (_, index) => index)) {
+  const bits = Array(9).fill(1)
+  const rows = []
+  for (const nibble of nibbles) {
+    const data = Array.from({ length: 4 }, (_, index) => (nibble >>> (3 - index)) & 1)
+    rows.push(data)
+    bits.push(...data, data.reduce((sum, bit) => sum + bit, 0) & 1)
+  }
+  for (let column = 0; column < 4; column++) {
+    bits.push(rows.reduce((sum, row) => sum + row[column], 0) & 1)
+  }
+  bits.push(0)
+  return bits
+}
+
+test('EM410x validates a complete 64-bit frame and reports only integrity metadata', () => {
+  const result = validateEm410xFrame(makeEm410xFrame())
+  assert.equal(result.valid, true)
+  assert.equal(result.frameBits, 64)
+  assert.equal(result.headerValid, true)
+  assert.equal(result.stopBitValid, true)
+  assert.deepEqual(result.rowParityErrors, [])
+  assert.deepEqual(result.columnParityErrors, [])
+  assert.equal('identifierHex' in result, false)
+})
+
+test('EM410x identifies row and column parity corruption independently', () => {
+  const rowCorrupt = makeEm410xFrame()
+  rowCorrupt[9 + 4] ^= 1
+  const rowResult = validateEm410xFrame(rowCorrupt)
+  assert.deepEqual(rowResult.rowParityErrors, [0])
+  assert.deepEqual(rowResult.columnParityErrors, [])
+
+  const columnCorrupt = makeEm410xFrame()
+  columnCorrupt[59] ^= 1
+  const columnResult = validateEm410xFrame(columnCorrupt)
+  assert.deepEqual(columnResult.rowParityErrors, [])
+  assert.deepEqual(columnResult.columnParityErrors, [0])
+})
+
+test('EM410x rejects invalid header, stop bit, frame length and non-binary input', () => {
+  const header = makeEm410xFrame()
+  header[0] = 0
+  assert.equal(validateEm410xFrame(header).headerValid, false)
+
+  const stop = makeEm410xFrame()
+  stop[63] = 1
+  assert.equal(validateEm410xFrame(stop).stopBitValid, false)
+
+  assert.throws(() => validateEm410xFrame(Array(63).fill(0)), /exactly 64/)
+  const invalid = makeEm410xFrame()
+  invalid[10] = 2
+  assert.throws(() => validateEm410xFrame(invalid), /must be 0 or 1/)
+})
 
 test('CRC-16/CCITT-FALSE matches the canonical check value', () => {
   const params = { id: 'CRC-16/CCITT-FALSE', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: false, refout: false, xorout: 0 }
