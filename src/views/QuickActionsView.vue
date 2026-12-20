@@ -158,7 +158,6 @@ async function runMacroAction(action: QuickAction) {
   try {
     const result = await executeMacro(macro, {
       signal: controller.signal,
-      classifyCommand: () => ({ allowed: true, automationAllowed: true, risk: 'read-only', requiresConfirmation: false }),
       executeCommand: (command, onChunk) => executeStream(command, onChunk),
       onCommandChunk: (_stepId, chunk) => { output.value = output.value + chunk },
     })
