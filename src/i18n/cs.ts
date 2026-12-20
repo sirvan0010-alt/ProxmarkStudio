@@ -39,6 +39,7 @@ export const cs: Record<TranslationKey, string> = {
   'nav.identityLab': 'Laboratoř identit',
   'nav.securityAssessment': 'Bezpečnostní posouzení',
   'nav.installationAssessment': 'Posouzení instalace',
+  'nav.workOrders': 'Zakázky a evidence',
   'nav.catalog': 'Katalog příkazů',
   'nav.macros': 'Makra',
   'nav.history': 'Historie běhů',
