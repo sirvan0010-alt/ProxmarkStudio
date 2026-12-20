@@ -737,8 +737,8 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 | Workstream | Status | Evidence / next exit gate |
 |---|---|---|
 | P0 Contracts, evidence and golden tests | in-progress | Versioned manifest schema and plan exist; complete production-backed golden fixture runner remains outstanding. |
-| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, bit-level CRC, XOR/additive LRC, cascade BCC, and parity helpers committed; focused CI result still pending. |
-| P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed; broader LF decoding and protocol registry remain outstanding. |
+| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and fixture runner remain outstanding. |
+| P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
 | P4 RF frame evidence / PM5 integration | not-started | Existing adapter is diagnostics-oriented; raw-frame capture capability must be proven against actual PM5/BWM APIs. |
 | P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
