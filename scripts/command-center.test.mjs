@@ -443,6 +443,21 @@ test('installation assessment rejects malformed or duplicate checklist entries',
 })
 
 
+
+test('catalogue classification blocks automation even when upstream marks a write command sensitive-read', () => {
+  const entry = {
+    id: 'misclassified-write', command: 'hf 15 slixwritepwd', syntax: 'hf 15 slixwritepwd',
+    category: 'hf', description: 'writes a password', parameters: [], examples: [],
+    risk: 'sensitive-read', verification: 'verified', clientCommit: EMBEDDED_CLIENT_COMMIT,
+    riskReview: { reviewedAt: '2026-12-20', rationale: 'upstream risk label fixture' }, source: 'test',
+  }
+  const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
+  const verdict = classifyCatalogCommand(catalog, entry.command, EMBEDDED_CLIENT_COMMIT)
+  assert.equal(verdict.allowed, true)
+  assert.equal(verdict.automationAllowed, false)
+  assert.equal(verdict.requiresConfirmation, true)
+})
+
 test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
   for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim', 'hf mfu otptear', 'hf 15 passprotecteas']) {
     assert.equal(isDangerousForAutomation(commandText), true, commandText)
