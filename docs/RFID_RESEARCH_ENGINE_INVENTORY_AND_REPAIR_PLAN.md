@@ -424,3 +424,11 @@ Initial P1 implementation:
 - The module is pure/offline and does not issue Proxmark commands or infer a protocol from a checksum match.
 - CRC parameter representation, byte coverage and transmitted CRC byte order must be supplied by a versioned profile. Partial-bit frame CRC is not yet implemented.
 - Status: implementation and golden-test harness committed; GitHub Actions result pending. Local build was not run. Do not mark hardware-verified.
+
+
+### P1 progress update — exact-bit CRC and UID cascade support
+- Added `computeCrcBits`: consumes an explicit ordered bit sequence, validates each bit, and does not pad partial bytes.
+- Added ISO14443-A cascade block construction for 4-, 7- and 10-byte UIDs, including Cascade Tag 0x88 only on cascade levels where UID continuation is present.
+- Extended golden tests for partial-bit CRC, equivalence between byte and bit paths for reflected and non-reflected CRC conventions, CL1/CL2/CL3 block vectors, invalid UID lengths and invalid parity modes.
+- These are protocol primitives only; this does not yet parse REQA/anticollision exchanges or capture RF frames.
+- Status remains implementation/test-harness committed; CI result pending and no hardware verification.
