@@ -374,12 +374,26 @@ The first Phase 2 review found several correctness gaps in the macro execution c
 
 Regression tests have been added for simulation allowlist enforcement, no transport execution in simulation, finite step limits, sensitive content in all persisted free-text fields, unsupported command timeouts, and empty `contains` conditions.
 
-**Current validation:** Phase 2 changes are committed on `feature/wireless-workbench`; CI run `50643609318` is queued for commit `c045f875b16818c62dd36e8afa76597947402f82`. Do not mark Phase 2 complete until that run succeeds and the remaining engine review items below are resolved. No physical PM5/BWM test has been performed.
+### Completed Phase 2 implementation
 
-### Remaining Phase 2 review items
+The follow-up review and fixes now cover the remaining engine and UI boundaries:
 
-- Bound the amount of streamed output retained while waiting for a complete line, without ever emitting a truncated fragment that could contain a credential split across transport chunks.
-- Add explicit tests for abort during a delay, app-background waiting, command completion, and asynchronous capture persistence; preserve the rule that an in-flight native command is not replayed.
-- Review event-callback failure behavior so UI observers cannot accidentally leave a run in an ambiguous state.
-- Confirm that command execution and macro history persistence have a single clear terminal outcome when the history write fails.
-- Keep the Stop label and help text explicit: it stops between commands, not inside a running native command.
+- **Branch isolation in dry-run:** each hypothetical condition branch starts from the same variable/output/result/observation snapshot. The baseline is restored in a `finally` block even if a nested preview fails or is cancelled.
+- **Prototype-safe variables:** macro validation rejects `__proto__`, `prototype` and `constructor` as variable names. Runtime variables use a prototype-free map, and condition lookup checks own properties only.
+- **Bounded output and streaming:** output is redacted after complete lines are assembled across BLE chunks. Incomplete final fragments and overlong lines are suppressed; forwarded stream data and persisted command output are bounded. The truncation notice is included inside the output size limit.
+- **Quick-action redaction:** standalone quick actions no longer redact transport chunks independently. They render the complete returned command output only after full-output redaction, preventing secrets split across BLE chunks from leaking into the UI.
+- **Bounded errors:** step and run errors are redacted and capped before being attached to events or stored in history.
+- **History structure validation:** a dedicated validator checks the complete nested run context, variables, last command result, observations, events, timestamps, state/type enums and field-size limits. Invalid or unsafe records are backed up and keep history read-only; a failed history write is surfaced without discarding the in-memory run result.
+- **Cancellation and lifecycle:** tests cover cancellation before execution, during delay, while waiting for foreground, after an in-flight native command, and during asynchronous evidence persistence. The current native command is never replayed; Stop only interrupts between native commands because the pinned client has no verified in-flight cancellation contract.
+- **Observer failure:** exceptions from UI event/chunk observers remain non-fatal and cannot corrupt the engine's terminal result.
+- **Step and policy limits:** dry-run and real execution share the same command allowlist checks; nested steps count toward the finite execution budget; native command timeouts remain explicitly unsupported rather than being simulated with an unsafe JavaScript timeout.
+
+Regression tests were added for branch isolation, prototype-sensitive variable names, complete history validation, large output bounds, oversized errors, stream redaction, observer exceptions, cancellation and evidence persistence.
+
+**Current validation:** implementation is committed on `feature/wireless-workbench`. The latest full GitHub Actions run must finish successfully before Phase 2 is marked CI-verified. No physical PM5/BWM smoke test has been performed; BLE fragmentation, actual native command completion and firmware/device compatibility still require hardware validation.
+
+### Remaining Phase 2 validation gates
+
+- Complete green CI for the final branch head, including Command Center tests and all supported platform builds.
+- Physical PM5/BWM smoke test covering connection, a safe read-only command, streamed output with split chunks, stop between commands, and history persistence.
+- Verify on the physical device that the UI does not claim to interrupt an already-running native command and that reconnect never replays the last uncertain command.
