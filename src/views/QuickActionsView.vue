@@ -5,7 +5,6 @@ import {
   Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
-import { executeCommandWithPolicy } from '@/services/commandCenter/commandExecution'
 import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
@@ -129,28 +128,17 @@ async function runAction(action: QuickAction) {
   }
   runningId.value = action.id
   outputTitle.value = action.name
-  output.value = `> ${redactSensitiveOutput(action.command)}\n\n`
+  output.value = `> ${action.command}\n\n`
   outputStatus.value = 'running'
   try {
-    const result = await executeCommandWithPolicy(
-      action.command,
-      (command) => { const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''); return { ...verdict, requiresConfirmation: verdict.requiresConfirmation || action.confirm } },
-      async (command, verdict) => window.confirm(
-        settings.t('qa.runConfirm') + '\n\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
-        '\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
-        '\n\n' + redactSensitiveOutput(command) +
-        '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
-      ),
-      // Do not render transport chunks independently: a UID/key can be split
-      // across BLE chunks and evade per-chunk redaction. Render only the complete,
-      // redacted command result after the adapter has finished.
-      (command) => executeStream(command, () => undefined),
-    )
-    output.value = `> ${redactSensitiveOutput(action.command)}\n\n${redactSensitiveOutput(result.output).slice(-100000)}`
+    // Match the upstream ProxmarkStudio terminal: pass the operator's command
+    // directly to the native client. No local catalogue gate or app confirmation.
+    const result = await executeStream(action.command, () => undefined)
+    output.value = `> ${action.command}\n\n${result.output}`
     outputStatus.value = result.status === 0 ? 'success' : 'error'
   } catch (error) {
     outputStatus.value = 'error'
-    output.value += `\n[!] ${redactSensitiveOutput(errorMessage(error))}`
+    output.value += `\n[!] ${errorMessage(error)}`
     if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
     runningId.value = null
@@ -161,7 +149,7 @@ async function runMacroAction(action: QuickAction) {
   if (macroHistory.loadError) { toast.error('Historie běhů není dostupná', macroHistory.loadError); return }
   const macro = macroStore.macros.find((item) => item.id === action.macroId)
   if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
-  if (action.confirm && !window.confirm('Spustit automatizaci ' + macro.name + '? Příkazy budou jednotlivě kontrolovány bezpečnostní politikou.')) return
+  // The operator starts this macro explicitly; command support is delegated to the native client.
   const controller = new AbortController()
   macroActionController.value = controller
   runningId.value = action.id
