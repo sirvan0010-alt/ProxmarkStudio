@@ -320,6 +320,21 @@ test('Proxmark research adapter uses the active client session and only verified
   assert.doesNotMatch(emitted, /04 A1 B2 C3 D4/)
 })
 
+
+test('Proxmark diagnostic adapter suppresses oversized output rather than truncating before redaction', async () => {
+  const adapter = createResearchDeviceAdapter({
+    status: async () => ({ open: true, offline: false, port: 'tcp:127.0.0.1:4567', version: 'session' }),
+    version: async () => 'client',
+    executeStream: async (_command, onChunk) => {
+      onChunk('A'.repeat(250001))
+      return { status: 0, output: '', durationMs: 1 }
+    },
+  }, (value) => value)
+  const result = await adapter.runDiagnostic('hw status')
+  assert.match(result.redactedOutput, /překročil bezpečný limit/)
+  assert.equal(result.redactedOutput.includes('AAAA'), false)
+})
+
 test('Proxmark research adapter refuses closed and offline sessions before executing', async () => {
   let executed = false
   const adapter = createResearchDeviceAdapter({
