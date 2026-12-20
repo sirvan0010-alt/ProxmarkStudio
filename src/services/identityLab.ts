@@ -136,7 +136,7 @@ function validateIdentityLabData(value: unknown): string[] {
   return []
 }
 
-function redactIdentityLab(data: IdentityLabData): IdentityLabData {
+function cloneIdentityLabData(data: IdentityLabData): IdentityLabData {
   return {
     identities: data.identities.map((item) => ({ ...item })),
     sequences: data.sequences.map((item) => ({ ...item })),
@@ -157,7 +157,7 @@ export function loadIdentityLab(storage: Pick<Storage, 'getItem' | 'setItem'> = 
     const backup = backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
     throw new Error(errors.join(' ') + ' Záloha původních dat: ' + backup + '.')
   }
-  const sanitized = redactIdentityLab(parsed as IdentityLabData)
+  const sanitized = cloneIdentityLabData(parsed as IdentityLabData)
   const serialized = JSON.stringify(sanitized)
   if (serialized !== raw) {
     backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
@@ -172,7 +172,7 @@ export function saveIdentityLab(
 ): IdentityLabData {
   const errors = validateIdentityLabData(data)
   if (errors.length) throw new Error(errors.join(' '))
-  const sanitized = redactIdentityLab(data)
+  const sanitized = cloneIdentityLabData(data)
   storage.setItem(IDENTITY_LAB_STORAGE_KEY, JSON.stringify(sanitized))
   return sanitized
 }
