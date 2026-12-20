@@ -227,7 +227,7 @@ async function run(dryRun: boolean) {
         const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
           'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
           'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
-          'Uloženo pouze strukturované pozorování; surový výstup, UID/CSN/PUPI a klíče se neukládají.'
+          'Kompletní nativní výstup:', observation.rawOutput
         ].join('\n'), source: 'ProxmarkStudio macro capture' })
         const nextWorkspace = structuredClone(workOrders.value)
         nextWorkspace.evidence.push(evidence)
@@ -235,7 +235,7 @@ async function run(dryRun: boolean) {
       },
       onCommandChunk: (stepId, chunk) => {
         runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
-        runOutputByStep.value[stepId] = runOutputByStep.value[stepId].slice(-20000)
+        
       },
       onEvent: (event) => { runEvents.value.push(event) },
     })
