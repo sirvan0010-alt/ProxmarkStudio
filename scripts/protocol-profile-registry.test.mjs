@@ -60,7 +60,8 @@ test('Type A frame rules keep REQA, anticollision and SELECT CRC/BCC semantics s
   assert.equal(rules.find((rule) => rule.phase === 'anticollision').crcId, 'none')
   assert.equal(rules.find((rule) => rule.phase === 'anticollision').bcc, 'iso14443-a-xor-over-four-byte-cascade-block')
   assert.equal(rules.find((rule) => rule.phase === 'selection').crcId, 'crc-a')
-  assert.equal(rules.find((rule) => rule.phase === 'request').parity, 'iso14443-a-odd-per-byte')
+  assert.equal(rules.find((rule) => rule.phase === 'request').parity, 'none')
+  assert.equal(rules.find((rule) => rule.phase === 'selection').parity, 'iso14443-a-odd-per-byte')
 })
 
 test('PUPI, IDm, PMm and System Code are not conflated', () => {
