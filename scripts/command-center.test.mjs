@@ -201,6 +201,36 @@ test('rejects malformed JSON returned by a provider connection probe', async () 
 })
 
 
+
+test('hosted planner excludes observation at the provider boundary and rejects sensitive goals', async () => {
+  let requestBody
+  let calls = 0
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'remote', endpoint: 'https://example.com/v1', model: 'test-model', apiKey: 'test-key',
+    fetchImpl: async (_url, init) => {
+      calls += 1
+      requestBody = JSON.parse(init.body)
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 })
+    },
+  })
+  const request = {
+    goal: 'Inspect the reader protocol safely',
+    context: {
+      clientVersion: 'Iceman',
+      firmwareVersion: 'test-fw',
+      deviceModel: 'Proxmark',
+      locale: 'cs',
+      availableCommands: [],
+      observation: { lastCommand: 'hf search', output: 'UID: 04 A1 B2 C3' },
+    },
+  }
+  assert.deepEqual(await provider.plan(request), { ok: true })
+  const serialized = JSON.stringify(requestBody)
+  assert.doesNotMatch(serialized, /04 A1 B2 C3|observation|lastCommand/i)
+  await assert.rejects(provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), /citlivé RFID údaje/i)
+  assert.equal(calls, 1)
+})
+
 test('Reader Analyzer classifies common reader response categories', () => {
   assert.equal(classifyReaderResponse('Authentication required'), 'authentication-requested')
   assert.equal(classifyReaderResponse('Collision detected'), 'collision')
