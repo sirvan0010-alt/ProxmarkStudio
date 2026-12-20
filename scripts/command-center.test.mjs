@@ -26,6 +26,7 @@ compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompati
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
 compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
+compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
@@ -33,6 +34,7 @@ const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
 const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence } = require(path.join(temp, 'authenticationAssessment.js'))
+const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment } = require(path.join(temp, 'installationAssessment.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const output = (id) => ({ id, type: 'output', title: id, message: id })
@@ -340,4 +342,32 @@ test('authentication evidence creation trims fields and generates timestamped id
   assert.equal(item.credentialProfile, 'Profile A')
   assert.equal(item.note, 'note')
   assert.ok(item.id.startsWith('auth-'))
+})
+
+test('whole-installation assessment covers card, keys, OSDP/Wiegand, controller, physical and resilience controls', () => {
+  const assessment = createInstallationAssessment(new Date('2026-01-01T00:00:00.000Z'))
+  const ids = new Set(assessment.checks.map((item) => item.id))
+  for (const id of ['reader-auth','key-management','osdp-sc','wiegand','controller-admin','tamper','cabling','environment','power','backup']) assert.ok(ids.has(id), id)
+  assert.equal(assessment.checks.length, INSTALLATION_CHECKS.length)
+  assert.equal(validateInstallationAssessment(assessment).length, 0)
+})
+test('unknown installation controls prevent a satisfactory security conclusion', () => {
+  const report = buildInstallationReport(createInstallationAssessment())
+  assert.equal(report.overall, 'insufficient-evidence')
+  assert.equal(report.findings.length, 0)
+  assert.ok(report.limitations.some((item) => item.includes('Neznámý stav')))
+})
+test('critical installation findings are prioritised and lead to unsatisfactory status', () => {
+  const assessment = createInstallationAssessment()
+  assessment.checks.find((item) => item.id === 'key-management').status = 'issue'
+  assessment.checks.find((item) => item.id === 'tamper').status = 'issue'
+  const report = buildInstallationReport(assessment)
+  assert.equal(report.overall, 'unsatisfactory')
+  assert.equal(report.findings[0].id, 'key-management')
+  assert.match(report.findings[0].recommendation, /diverzifikované klíče/)
+})
+test('installation assessment rejects malformed or duplicate checklist entries', () => {
+  const assessment = createInstallationAssessment()
+  assessment.checks[1] = { ...assessment.checks[0] }
+  assert.ok(validateInstallationAssessment(assessment).length > 0)
 })
