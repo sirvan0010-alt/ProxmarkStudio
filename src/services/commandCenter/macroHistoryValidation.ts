@@ -36,13 +36,14 @@ function isObservation(value: unknown): boolean {
     isText(value.title, 120, false) &&
     isText(value.protocol, 80, false) &&
     isText(value.outcome, 80, false) &&
-    isText(value.sourceCommand, 80, false) &&
+    isText(value.sourceCommand, 65_536, false) &&
+    isText(value.rawOutput, 10_000_000) &&
     isTimestamp(value.capturedAt)
 }
 
 function isRunContext(value: unknown): boolean {
   if (!isRecord(value) || !isRecord(value.variables) ||
-      !isText(value.lastOutput, 10_000_000) || !isText(value.lastCommand, 2_000) ||
+      !isText(value.lastOutput, 10_000_000) || !isText(value.lastCommand, 65_536) ||
       !Array.isArray(value.observations) || value.observations.length > 10000) return false
   const variableEntries = Object.entries(value.variables)
   if (variableEntries.length > 10000 || variableEntries.some(([key, item]) =>
