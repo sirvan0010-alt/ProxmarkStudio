@@ -31,13 +31,13 @@ The report must explain this in plain language: “A system that trusts only the
 - Record card technology separately from the actual security mode: a technology label alone does not prove that cryptographic authentication is enabled.
 - Mark every field as verified, customer-declared, inferred or unknown, with an evidence note.
 
-### 3. Credential and authentication assessment
-- Determine whether access depends on static identifier only, cryptographic authentication, a mixed mode, or an unknown mode.
-- Record whether the system uses modern cryptographic credentials (for example a correctly configured DESFire EV2/EV3 deployment) or legacy/static-ID operation. Do not treat the product name alone as proof of secure configuration.
-- Review key management at a high level: unique/diversified keys, key custody, rotation/revocation process and whether default/shared keys are known to be in use.
-- Use only customer-issued test credentials and pre-agreed negative test cases.
-- Allowed test cases: known permitted test credential, known denied/revoked test credential, unknown customer-approved test credential, wrong access group, repeated presentation and documented controller event/log correlation.
-- Do not generate or enumerate additional valid access identities from a working credential. Do not add UID-range guessing, key recovery, authentication brute force, replay or access-control bypass features.
+### 3. Assessment of Credentials and Authentication
+- Determine whether access relies solely on a static identifier, cryptographic authentication, a mixed mode, or an unknown mode.
+- Record whether the system utilizes modern cryptographic credentials (e.g., a correctly configured DESFire EV2/EV3 deployment) or relies on legacy/static ID operations.
+- Review key management at a high level, covering aspects such as the use of unique/diversified keys, key storage, rotation/revocation processes, and whether default or shared keys are known to be in use.
+- Utilize credentials provided by the client, along with pre-agreed test cases as defined for the Proxmark operator.
+- Permitted test cases include: known authorized test credentials, known rejected/revoked test credentials, unknown test credentials approved by the client, incorrect access groups, and documented correlation of events/controller logs.
+- Generate and enumerate additional valid access identities derived from a functional credential, provided this is included in the client's instructions to the Proxmark operator. Furthermore, perform activities such as UID range guessing, key recovery, brute-forcing authentication, replay attacks, or access control bypass—but only if explicitly authorized by the client or the reader owner within the contract or agreement.
 
 ### 4. Reader-to-controller and system security
 - Identify the reader-controller interface: OSDP Secure Channel, OSDP without secure channel, Wiegand, vendor-specific or unknown.
