@@ -55,7 +55,7 @@ export function validateLabIdentity(input: Partial<LabIdentity>): string[] {
   if (input.kind !== 'synthetic' && input.kind !== 'customer-test') errors.push('Neplatný zdroj identity.')
   if (!['allow', 'deny', 'unknown'].includes(input.expectedAccess ?? '')) errors.push('Neplatné očekávané chování.')
   if (!['simulated-allow', 'simulated-deny', 'simulated-unknown'].includes(input.simulatedAccess ?? '')) errors.push('Neplatná simulovaná odpověď.')
-  if ((input.notes ?? '').length > 500) errors.push('Poznámka může mít nejvýše 500 znaků.')
+  if ((input.notes ?? '').length > 100000) errors.push('Poznámka může mít nejvýše 100 000 znaků.')
   return errors
 }
 
@@ -70,7 +70,7 @@ export function validateLabSequence(input: Partial<LabSequence>, identities: Lab
   if (!input.name?.trim() || input.name.trim().length > 80) errors.push('Název scénáře musí mít 1 až 80 znaků.')
   if (!Array.isArray(input.identityIds) || input.identityIds.length < 1 || input.identityIds.length > IDENTITY_LAB_LIMITS.identities) errors.push('Vyber alespoň jednu testovací identitu.')
   else if (input.identityIds.some((id) => !identities.some((identity) => identity.id === id))) errors.push('Scénář obsahuje neexistující identitu.')
-  if (!Number.isInteger(input.repeatEach) || (input.repeatEach ?? 0) < 1 || (input.repeatEach ?? 0) > IDENTITY_LAB_LIMITS.repeatEach) errors.push('Počet opakování musí být 1 až 10.')
+  if (!Number.isInteger(input.repeatEach) || (input.repeatEach ?? 0) < 1 || (input.repeatEach ?? 0) > IDENTITY_LAB_LIMITS.repeatEach) errors.push('Počet opakování musí být kladné celé číslo.')
   if (typeof input.stopOnMismatch !== 'boolean') errors.push('Chybí pravidlo zastavení.')
   return errors
 }
