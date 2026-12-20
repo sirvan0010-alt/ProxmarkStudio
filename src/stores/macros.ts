@@ -9,7 +9,9 @@ export const MACROS_SCHEMA_VERSION = 1
 export const MACRO_LIBRARY_LIMIT = 100
 
 function readMacros(): { macros: MacroDefinition[]; error: string } {
-  const raw = localStorage.getItem(MACROS_STORAGE_KEY)
+  let raw: string | null
+  try { raw = localStorage.getItem(MACROS_STORAGE_KEY) }
+  catch (cause) { return { macros: [], error: 'Knihovnu maker nelze z místního úložiště přečíst. ' + (cause instanceof Error ? cause.message : String(cause)) } }
   if (raw === null) return { macros: [], error: '' }
   let parsed: unknown
   try { parsed = JSON.parse(raw) }
