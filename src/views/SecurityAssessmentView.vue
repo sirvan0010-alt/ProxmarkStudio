@@ -83,7 +83,6 @@ function addEvidence() {
   error.value = ''; message.value = ''
   if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
-    if (evidence.value.length >= 100) throw new Error('Je dosažen limit 100 záznamů důkazů.')
     const item = createAuthenticationEvidence({
       source: source.value, quality: quality.value, phase: phase.value,
       ...(workOrders.value?.readers.find((reader) => reader.id === selectedReaderId.value)
@@ -146,7 +145,7 @@ function printReport() { window.print() }
           <strong>Co zůstává ověřit:</strong>
           <ul><li v-for="item in assessment.limitations" :key="item">{{ item }}</li></ul>
         </div>
-        <p class="muted">Počet evidovaných podkladů: {{ evidence.length }} / 100. Závěr se týká pouze zaznamenaných komponent a profilů.</p>
+        <p class="muted">Počet evidovaných podkladů: {{ evidence.length }}. Závěr se týká pouze zaznamenaných komponent a profilů.</p>
       </div>
     </section>
 
@@ -196,7 +195,7 @@ function printReport() { window.print() }
         <label class="check-row"><input v-model="explicitUidOnly" type="checkbox"><span>Podklad výslovně potvrzuje režim pouze podle statického identifikátoru (UID/serial)</span></label>
         <label class="check-row"><input v-model="controllerCorrelated" type="checkbox"><span>Výsledek je korelován s konfigurací nebo auditním záznamem řídicí jednotky</span></label>
         <label class="check-row"><input v-model="fallbackObserved" type="checkbox"><span>Byla doložena záložní / slabší cesta ověřování (fallback)</span></label>
-        <label class="field"><span class="field-label">Poznámka k důkazu (bez UID, klíčů, hesel a surových dumpů)</span><textarea v-model="note" class="input" rows="3" maxlength="600" placeholder="Popiš, co přesně bylo ověřeno, odkud podklad pochází a pro jaký profil platí."></textarea></label>
+        <label class="field"><span class="field-label">Poznámka / úplný technický důkaz</span><textarea v-model="note" class="input" rows="3" maxlength="100000" placeholder="Popiš úplné podklady, UID, klíče, výstupy a technická metadata."></textarea></label>
         <div class="auth-assessment__actions">
           <button class="btn btn--primary" :disabled="loadBlocked || !component.trim() || !credentialProfile.trim()" @click="addEvidence"><Plus :size="14" /> Uložit důkaz a vyhodnotit</button>
           <button class="btn btn--outline" :disabled="loadBlocked || !evidence.length" @click="exportJson"><Download :size="14" /> Export JSON</button>
