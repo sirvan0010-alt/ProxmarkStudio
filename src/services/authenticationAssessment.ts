@@ -34,6 +34,7 @@ export interface AuthenticationAssessment {
 }
 
 import { backupStorageSnapshot } from './storageMigration'
+import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export const AUTH_ASSESSMENT_STORAGE_KEY = 'pm3-studio.authentication-assessment.v1'
 export const AUTH_ASSESSMENT_LIMITS = { evidence: 100, noteLength: 600, fieldLength: 120, idLength: 160 } as const
@@ -176,21 +177,55 @@ export function assessAuthenticationMode(evidence: AuthenticationEvidence[]): Au
     ['Vyžádat konfiguraci konkrétní čtečky a řídicí jednotky.', 'Prověřit dokumentaci přesného modelu a firmware.', 'Korelovat zákaznické testovací karty s auditním logem.'], ids, false)
 }
 
-export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): AuthenticationEvidence[] {
-  try {
-    const parsed = JSON.parse(storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY) ?? '[]')
-    if (!Array.isArray(parsed)) { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw); return [] }
-    const valid = parsed.filter((item) => validateAuthenticationEvidence(item).length === 0).slice(0, AUTH_ASSESSMENT_LIMITS.evidence)
-    if (valid.length !== parsed.length) { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw) }
-    return valid
-  } catch { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw); return [] }
+function validateStoredAuthenticationEvidence(value: unknown): value is AuthenticationEvidence[] {
+  if (!Array.isArray(value) || value.length > AUTH_ASSESSMENT_LIMITS.evidence) return false
+  const ids = new Set<string>()
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || item.id.length > AUTH_ASSESSMENT_LIMITS.idLength ||
+        ids.has(item.id) || typeof item.createdAt !== 'string' || !Number.isFinite(Date.parse(item.createdAt)) ||
+        validateAuthenticationEvidence(item).length) return false
+    ids.add(item.id)
+  }
+  return true
 }
 
-export function saveAuthenticationEvidence(evidence: AuthenticationEvidence[], storage: Pick<Storage, 'setItem'> = localStorage): void {
-  if (evidence.length > AUTH_ASSESSMENT_LIMITS.evidence || evidence.some((item) => validateAuthenticationEvidence(item).length)) {
-    throw new Error('Evidence je neplatná nebo překračuje limit 100 záznamů.')
+function redactAuthenticationEvidence(evidence: AuthenticationEvidence[]): AuthenticationEvidence[] {
+  return evidence.map((item) => ({
+    ...item,
+    component: redactSensitiveOutput(item.component),
+    firmware: redactSensitiveOutput(item.firmware),
+    credentialProfile: redactSensitiveOutput(item.credentialProfile),
+    note: redactSensitiveOutput(item.note),
+  }))
+}
+
+export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): AuthenticationEvidence[] {
+  const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY)
+  if (raw === null) return []
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch (error) {
+    const backup = backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw)
+    throw new Error('Evidence autentizace je poškozená. Obnovitelná záloha byla vytvořena jako ' + backup + '. ' + (error instanceof Error ? error.message : String(error)))
   }
-  storage.setItem(AUTH_ASSESSMENT_STORAGE_KEY, JSON.stringify(evidence))
+  if (!validateStoredAuthenticationEvidence(parsed)) {
+    const backup = backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw)
+    throw new Error('Evidence autentizace je neplatná nebo neúplná. Původní záznam zůstal zachován; záloha: ' + backup + '.')
+  }
+  const sanitized = redactAuthenticationEvidence(parsed)
+  const serialized = JSON.stringify(sanitized)
+  if (serialized !== raw) {
+    backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw)
+    storage.setItem(AUTH_ASSESSMENT_STORAGE_KEY, serialized)
+  }
+  return sanitized
+}
+
+export function saveAuthenticationEvidence(evidence: AuthenticationEvidence[], storage: Pick<Storage, 'setItem'> = localStorage): AuthenticationEvidence[] {
+  if (!validateStoredAuthenticationEvidence(evidence)) throw new Error('Evidence je neplatná nebo překračuje limit 100 záznamů.')
+  const sanitized = redactAuthenticationEvidence(evidence)
+  storage.setItem(AUTH_ASSESSMENT_STORAGE_KEY, JSON.stringify(sanitized))
+  return sanitized
 }
 
 export function createAuthenticationReport(evidence: AuthenticationEvidence[], now = new Date()) {
@@ -199,9 +234,9 @@ export function createAuthenticationReport(evidence: AuthenticationEvidence[], n
     schemaVersion: 1,
     exportedAt: now.toISOString(),
     assessment,
-    evidence: evidence.map(({ id, source, quality, phase, component, firmware, credentialProfile, explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt }) => ({
-      id, source, quality, phase, component, firmware, credentialProfile, readerId, doorId,
-      explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt,
+    evidence: evidence.map(({ id, source, quality, phase, component, firmware, credentialProfile, readerId, doorId, explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt }) => ({
+      id, source, quality, phase, component: redactSensitiveOutput(component), firmware: redactSensitiveOutput(firmware), credentialProfile: redactSensitiveOutput(credentialProfile), readerId, doorId,
+      explicitUidOnly, controllerCorrelated, fallbackObserved, note: redactSensitiveOutput(note), createdAt,
     })),
     warning: 'Tento protokol je založen na zaznamenaných důkazech. Nejde o certifikaci ani automatický živý RF test.',
   }
