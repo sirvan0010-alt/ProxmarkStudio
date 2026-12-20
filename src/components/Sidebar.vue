@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ClipboardCheck,
   ClipboardList,
+  Radio,
   FolderOpen,
   Github,
   Home,
@@ -38,6 +39,7 @@ const platform = usePlatformStore()
 
 const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
+  { name: 'wireless-workbench', to: '/wireless-workbench', label: settings.t('nav.wirelessWorkbench'), icon: Radio },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
   { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
