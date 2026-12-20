@@ -159,6 +159,7 @@ async function runAction(action: QuickAction) {
 }
 
 async function runMacroAction(action: QuickAction) {
+  if (macroHistory.loadError) { toast.error('Historie běhů není dostupná', macroHistory.loadError); return }
   const macro = macroStore.macros.find((item) => item.id === action.macroId)
   if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
   if (action.confirm && !window.confirm('Spustit automatizaci ' + macro.name + '? Příkazy budou jednotlivě kontrolovány bezpečnostní politikou.')) return
@@ -181,7 +182,11 @@ async function runMacroAction(action: QuickAction) {
       executeCommand: (command, onChunk) => executeStream(command, onChunk),
       onCommandChunk: (_stepId, chunk) => { output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000) },
     })
-    macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
+    try {
+      macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
+    } catch (historyError) {
+      output.value += '\n[!] Běh proběhl, ale historii se nepodařilo uložit: ' + redactSensitiveOutput(errorMessage(historyError))
+    }
     if (result.status !== 'success') output.value += '\n[!] ' + redactSensitiveOutput(result.error ?? result.status)
     outputStatus.value = result.status === 'success' ? 'success' : 'error'
   } catch (error) {
