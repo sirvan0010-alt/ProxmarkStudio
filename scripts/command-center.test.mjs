@@ -217,6 +217,39 @@ test('macro uses final command output when the stream only emits empty chunks', 
   assert.doesNotMatch(forwarded, /04 A1 B2 C3/)
 })
 
+test('macro UI observer exceptions do not corrupt the execution result', async () => {
+  const outputResult = await executeMacro(macro([output('observer-safe')]), {
+    ...baseOptions([]),
+    onEvent: () => { throw new Error('UI observer crashed') },
+  })
+  assert.equal(outputResult.status, 'success')
+
+  const commandResult = await executeMacro(macro([command('observer-command', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('safe line\n')
+      return { status: 0, output: 'safe line', durationMs: 1 }
+    },
+    onCommandChunk: () => { throw new Error('terminal view crashed') },
+  })
+  assert.equal(commandResult.status, 'success')
+})
+
+test('macro stream bounds aggregate forwarded output across many short lines', async () => {
+  let forwarded = ''
+  const result = await executeMacro(macro([command('many-lines', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('x\n'.repeat(60_000))
+      return { status: 0, output: '', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
+  })
+  assert.equal(result.status, 'success')
+  assert.match(forwarded, /Streamovaný výstup byl omezen bezpečnostním limitem/)
+  assert.ok(forwarded.length < 101_000)
+})
+
 test('macro stream suppresses an unterminated partial credential fragment', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('partial-secret', 'hw status')]), {
