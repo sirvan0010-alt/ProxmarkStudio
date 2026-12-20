@@ -655,7 +655,7 @@ Do not create duplicate implementations if an equivalent, reviewed module alread
 | P2.3 | JSONL/SQLite audit option and read-only SummaryDto/paging | Storage-failure and UI-projection tests |
 | P2.4 | CLI/C#/Python contract consumer | Cross-client manifest compatibility tests |
 
-A phase is complete only when implementation, automated tests, documentation and required review gates are complete. A passing unit test is not a physical Proxmark5/BWM test. Hardware testing remains separate and uses only explicitly authorized lab media and reviewed read-only operations.
+A phase is complete only when implementation, automated tests, documentation and required review gates are complete. A passing unit test is not a physical Proxmark5/BWM test. Hardware testing remains separate and is performed by the operator within the customer's agreed scope using the native Proxmark client. ProxmarkStudio does not impose a separate read-only command policy or application allowlist.
 
 ## 10. Explicit decisions from independent review
 
