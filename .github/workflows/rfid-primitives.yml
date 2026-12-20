@@ -7,6 +7,8 @@ on:
   pull_request:
     paths:
       - 'src/services/protocolPrimitives.ts'
+      - 'src/services/protocolProfileRegistry.ts'
+      - 'scripts/protocol-profile-registry.test.mjs'
       - 'src/services/em410xFrameValidator.ts'
       - 'src/services/runManifestP0.ts'
       - 'src/services/syntheticResearchEngine.ts'
@@ -49,5 +51,7 @@ jobs:
         run: pnpm test:run-manifest-p0
       - name: Run production-backed golden fixtures
         run: pnpm test:rfid-golden
+      - name: Run P3 protocol profile tests
+        run: pnpm test:protocol-profiles
       - name: Type-check application
         run: pnpm exec vue-tsc --noEmit
