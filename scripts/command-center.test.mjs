@@ -1139,7 +1139,7 @@ test('macro ask records only an explicit operator verdict and capture stores red
   const captured = []
   const result = await executeMacro(macro([
     { id: 'ask', type: 'ask', title: 'Výsledek testu', question: 'Výsledek?', variable: 'door_test' },
-    command('status', 'hw status'),
+    command('status', 'hw status --verbose private-argument'),
     { id: 'capture', type: 'capture', title: 'Záznam', observationTitle: 'Test dveří' },
   ]), {
     ...baseOptions([]),
@@ -1156,7 +1156,8 @@ test('macro ask records only an explicit operator verdict and capture stores red
   assert.equal(captured.length, 1)
   assert.equal(captured[0].protocol, 'ISO 14443')
   assert.equal(captured[0].outcome, 'rejected')
-  assert.doesNotMatch(JSON.stringify(captured), /04 A1 B2 C3|UID/i)
+  assert.equal(captured[0].sourceCommand, 'hw status')
+  assert.doesNotMatch(JSON.stringify(captured), /04 A1 B2 C3|UID|private-argument/i)
   assert.equal(result.context.observations.length, 1)
 })
 test('macro ask cancellation stops subsequent steps and dry-run never asks or captures', async () => {
