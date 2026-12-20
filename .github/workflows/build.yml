@@ -5,6 +5,19 @@ on:
   push:
     branches:
       - main
+      - feature/wireless-workbench
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'plugins/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/**'
+      - '.github/CODEOWNERS'
+      - 'docs/UPSTREAM_PARITY_BASELINE.json'
+      - 'docs/AI_CHANGE_GUARDRAILS.md'
     tags:
       - 'v*'
   pull_request:
