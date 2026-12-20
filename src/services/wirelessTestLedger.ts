@@ -55,6 +55,11 @@ export function addReader(ledger: WirelessTestLedger, label: string, siteLabel =
   return record
 }
 
+function containsCredentialMaterial(value: string): boolean {
+  return /\b(uid|csn|pupi|key|password|pin)\s*[:=]/i.test(value) ||
+    /(?:[a-f0-9]{2}[: -]?){4,}/i.test(value)
+}
+
 export function addTestCredential(
   ledger: WirelessTestLedger,
   input: { label: string; technology: string; source: CredentialSource; notes?: string },
@@ -63,7 +68,7 @@ export function addTestCredential(
   const label = input.label.trim()
   const technology = input.technology.trim()
   if (!label || label.length > 100) throw new Error('Označení testovací karty musí mít 1 až 100 znaků.')
-  if (/\b(uid|csn|pupi|key|password|pin)\s*[:=]/i.test(label) || /(?:[a-f0-9]{2}[: -]?){4,}/i.test(label)) throw new Error('Do evidence ukládej pouze inventární označení zákaznické testovací karty, nikoli UID, klíče nebo surová data.')
+  if (containsCredentialMaterial(label) || containsCredentialMaterial(input.notes ?? '')) throw new Error('Do evidence ukládej pouze inventární označení a provozní poznámky, nikoli UID, klíče nebo surová data.')
   if (!technology || technology.length > 60) throw new Error('Technologie musí mít 1 až 60 znaků.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
   if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
@@ -109,6 +114,7 @@ export function completeCredentialAttempt(
   const attempt = ledger.attempts.find((item) => item.id === attemptId)
   if (!attempt) throw new Error('Plánovaný test nebyl nalezen.')
   if (attempt.outcome !== 'planned') throw new Error('Tento test již byl uzavřen; opakování vyžaduje nový záznam a nové schválení.')
+  if (containsCredentialMaterial(note)) throw new Error('Poznámka nesmí obsahovat UID, klíče, hesla ani surová RFID data.')
   attempt.outcome = outcome
   attempt.completedAt = now.toISOString()
   attempt.note = note.trim().slice(0, 300)
