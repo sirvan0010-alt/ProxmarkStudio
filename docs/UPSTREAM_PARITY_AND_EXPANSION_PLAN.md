@@ -11,17 +11,19 @@ Porovnání bylo provedeno proti skutečnému upstream repozitáři, nikoli prot
 
 | Metrika | Originál | Naše větev |
 |---|---:|---:|
-| Soubory ve stromu | 299 | 383 |
+| Soubory ve stromu | 299 | 385 |
 | Soubory společné s originálem | 299 | 299 |
 | Původní soubory chybějící v naší větvi | 0 | 0 |
-| Nové soubory přidané do naší větve | — | 84 (83 před přidáním tohoto auditu) |
-| Commity nad upstream základnou | — | 776 (při posledním porovnání) |
+| Nové soubory přidané do naší větve | — | 86 |
+| Commity nad upstream základnou | — | 795 |
 
-**Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 83 souborů a upravuje vybrané společné soubory.
+**Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 86 souborů a upravuje vybrané společné soubory.
 
 Základní originální obrazovky `HomeView.vue`, `FilesView.vue`, `FlashView.vue`, `TerminalView.vue` a původní soubory backendu zůstávají zachovány. Terminál zůstává nativní cestou k Proxmark klientovi.
 
 ## 2. Změny společných souborů
+
+Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 86 nových souborů, 22 upravených původních souborů, 795 commitů napřed a 0 commitů pozadu.
 
 ### Připojení a transport
 
@@ -38,6 +40,8 @@ Následující společné soubory jsou změněné oproti upstreamu; všechny ost
 
 - `.github/workflows/build.yml`
 - `package.json`
+- `plugins/tauri-plugin-transport/android/src/main/AndroidManifest.xml`
+- `plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt`
 - `scripts/version.mjs`
 - `src-tauri/Cargo.lock`
 - `src-tauri/Cargo.toml`
@@ -154,6 +158,7 @@ docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md
 plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/ConnectionForegroundService.kt
 schemas/run-manifest-p0.schema.json
 scripts/command-center.test.mjs
+scripts/operator-parity-contract.test.mjs
 scripts/protocol-primitives.test.mjs
 scripts/protocol-profile-registry.test.mjs
 scripts/rfid-golden-fixtures.test.mjs
@@ -250,3 +255,10 @@ Každá další změna se hodnotí proti originálnímu upstreamu a proti nativn
 ## 8. Pojistka proti regresím způsobeným AI
 
 Povinný kontrakt je v `docs/AI_CHANGE_GUARDRAILS.md`. CI nyní spouští `test:operator-parity`, který ověřuje zachování původních vstupních souborů, průchod neznámých příkazů přes katalog, ignorování legacy policy callbacků a přesné předání příkazu i úplného výstupu nativního klienta. Každá změna příkazových, transportních, evidenčních nebo exportních cest musí tento test zachovat. Samotný textový pokyn AI není pojistka; rozhodující je behaviorální test v CI.
+
+
+## 9. Aktuální audit skrytých limitů a uchování dat
+
+V poslední revizi byly odstraněny malé pevné stropy knihovny maker, historie maker, vlastních tlačítek, Work Orders a evidence Wireless Ledger. Makro historie již neodřezává starší běhy a makro engine nekrátí nativní výstup na 10 MB. Odeslání historie do AI planneru již neomezuje kontext na posledních 12 000 znaků. Export P0 manifestu nyní zachovává kompletní data ve výchozím stavu; redakce je samostatná výslovná volba. Reader Analyzer exportuje úplný výstup a jeho označení UI odpovídá obsahu.
+
+Zůstávají pouze zdokumentované technické hranice: bezpečná celočíselná/strukturní validace, limity hloubky a počtu kroků makra, limity parseru manifestu a simulátorové rozpočty. Nejde o command allowlist ani o omezení nativního klienta. Při dosažení skutečného resource limitu musí aplikace zobrazit chybu a zachovat již uložené důkazy; nesmí potichu přepsat historii nebo zahodit starší data.
