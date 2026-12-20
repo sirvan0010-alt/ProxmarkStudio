@@ -36,7 +36,7 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
   }
   function saveHelp(command: string, clientVersion: string, output: string) {
     const key = helpKey(command, clientVersion)
-    savedHelp.value = { ...savedHelp.value, [key]: output.slice(-20000) }
+    savedHelp.value = { ...savedHelp.value, [key]: output }
     localStorage.setItem(HELP_STORAGE_KEY, JSON.stringify(savedHelp.value))
   }
 
@@ -90,11 +90,11 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
       return { entry, score, index }
     })
     scored.sort((a, b) => b.score - a.score || a.index - b.index)
-    const selected = scored.slice(0, 60)
-    let helpBudget = 16000
+    const selected = scored
+    let helpBudget = Number.MAX_SAFE_INTEGER
     return selected.map(({ entry }) => {
       const storedHelp = getHelp(entry.command, clientVersion)
-      const help = storedHelp && helpBudget > 0 ? storedHelp.slice(0, Math.min(2000, helpBudget)) : ''
+      const help = storedHelp && helpBudget > 0 ? storedHelp : ''
       helpBudget -= help.length
       return {
         command: entry.command,
