@@ -91,11 +91,11 @@ export function classifyCatalogCommand(
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
-      ? 'Příkaz není ověřen pro aktuální verzi klienta.'
+      ? 'Verze klienta se liší od katalogového záznamu; podporu určí nativní klient.'
       : entry.risk === 'restricted'
-        ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
+        ? 'Katalog označuje tento příkaz jako restricted; označení není blokace a nativní klient rozhodne o podpoře.'
         : entry.risk === 'unknown'
-          ? 'Rizikovost příkazu není klasifikována.'
+          ? 'Katalog nemá klasifikaci tohoto příkazu; nativní klient rozhodne o podpoře.'
           : firmwareReviewRequired
             ? 'Katalogová revize firmware se liší; nativní klient rozhodne, zda příkaz podporuje.'
             : parameterReviewRequired
@@ -107,9 +107,7 @@ export function classifyCatalogCommand(
     firmwareMatches,
     firmwareReviewRequired,
     exact,
-    // Manual quick actions are operator-triggered native-client commands.
-    // Catalogue absence, an unknown risk label or an automation denylist match
-    // must not prevent the native client from receiving the command.
+    // Catalogue labels are informational; they never gate operator execution.
     // The catalog is advisory in every operator workflow. Terminal, buttons,
     // macros and planner output all delegate command validity to the native client.
     allowed: normalizeCommand(command).length > 0,
