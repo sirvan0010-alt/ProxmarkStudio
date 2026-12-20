@@ -110,6 +110,21 @@ test('macro history validates the complete nested run result before accepting it
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(501).fill(result.events[0]) } }), false)
 })
 
+test('large redacted command output stays within persisted history limits', async () => {
+  const result = await executeMacro(macro([command('large-output', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async () => ({ status: 0, output: 'A'.repeat(100_500), durationMs: 1 }),
+  })
+  assert.equal(result.status, 'success')
+  assert.ok(result.context.lastOutput.length <= 100_000)
+  assert.ok(result.events.every((event) => !event.output || event.output.length <= 100_000))
+  const entry = {
+    macroId: 'test-macro', macroName: 'Test macro', clientVersion: 'Iceman/test',
+    startedAt: new Date().toISOString(), result,
+  }
+  assert.equal(isMacroHistoryEntry(entry), true)
+})
+
 test('capture fails closed when no persistence callback is configured', async () => {
   const result = await executeMacro(macro([
     command('detect', 'detect'),
