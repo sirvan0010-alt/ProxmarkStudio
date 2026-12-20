@@ -48,9 +48,9 @@ async function loadCommandHelp() {
   try {
     const command = selected.value.command + ' help'
     const result = await executeStream(command, (chunk) => {
-      liveHelp.value = (liveHelp.value + chunk).slice(-20000)
+      liveHelp.value = liveHelp.value + chunk
     })
-    liveHelp.value = result.output.slice(-20000)
+    liveHelp.value = result.output
     catalog.saveHelp(selected.value.command, connection.clientVersion, liveHelp.value)
     notice.value = 'Nápověda byla načtena z aktuálního klienta a uložena lokálně pro tuto verzi.'
   } catch (error) {
