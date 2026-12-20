@@ -204,7 +204,7 @@ export async function executeMacro(
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const redactedOutput = redactSensitiveOutput(result.output)
-            const truncationNotice = '[Výstup byl zkrácen po redakci; zachováno posledních znaků.]\\n'
+            const truncationNotice = '[Výstup byl zkrácen po redakci; zobrazen je pouze konec.]\n'
             const safeOutput = redactedOutput.length > MAX_COMMAND_OUTPUT_CHARS
               ? truncationNotice + redactedOutput.slice(-(MAX_COMMAND_OUTPUT_CHARS - truncationNotice.length))
               : redactedOutput
