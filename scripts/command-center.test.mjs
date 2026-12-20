@@ -149,6 +149,12 @@ test('simulation traverses both condition branches without executing commands', 
   assert.ok(result.events.some((event) => event.stepId === 'fallback-output' && event.state === 'success'))
 })
 
+test('macro validation rejects credential material from persisted command strings', () => {
+  const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
+  assert.equal(result.valid, false)
+  assert.ok(result.errors.some((item) => item.includes('citlivé RFID údaje')))
+})
+
 test('blocks a command rejected by the runtime policy', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
