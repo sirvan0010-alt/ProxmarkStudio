@@ -3,15 +3,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const baseline = JSON.parse(fs.readFileSync(path.join(root, 'docs/UPSTREAM_PARITY_BASELINE.json'), 'utf8'))
 
-function gitBlobSha(bytes) {
-  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex')
+function gitBlobSha(relativePath) {
+  return execFileSync('git', ['rev-parse', `HEAD:${relativePath}`], { cwd: root, encoding: 'utf8' }).trim()
 }
-
 test('pinned upstream baseline contains every original file exactly once', () => {
   assert.equal(baseline.schemaVersion, 1)
   assert.equal(baseline.upstreamRepository, 'RfidResearchGroup/ProxmarkStudio')
@@ -34,7 +33,7 @@ test('no original upstream file is missing or changed without a reviewed baselin
     const absolute = path.resolve(root, entry.path)
     assert.ok(absolute.startsWith(root + path.sep), `Path escaped repository root: ${entry.path}`)
     assert.equal(fs.existsSync(absolute), true, `Original upstream file was removed: ${entry.path}`)
-    const actual = gitBlobSha(fs.readFileSync(absolute))
+    const actual = gitBlobSha(entry.path)
     assert.equal(actual, entry.currentBlobSha, `Unreviewed change to upstream file: ${entry.path}; update baseline and document the reason`)
 
     if (entry.upstreamBlobSha !== entry.currentBlobSha) {
