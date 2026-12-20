@@ -46,7 +46,7 @@ compile('src/services/wirelessRecovery.ts', 'wirelessRecovery.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { setAppForeground, waitForAppForeground } = require(path.join(temp, 'appLifecycle.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
-const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS, requiresRfActivityConfirmation } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
+const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
@@ -734,8 +734,9 @@ const {
 } = require(path.join(temp, 'syntheticResearchEngine.js'))
 
 
-test('Proxmark research adapter uses the active client session and only verified read-only commands', async () => {
+test('Proxmark research adapter forwards arbitrary native commands and preserves raw protocol output', async () => {
   const calls = []
+  const chunks = []
   const adapter = createResearchDeviceAdapter({
     status: async () => ({ open: true, offline: false, port: 'tcp:127.0.0.1:4567', version: 'session' }),
     version: async () => 'Iceman/master/release (no_git)',
@@ -745,36 +746,30 @@ test('Proxmark research adapter uses the active client session and only verified
       onChunk('B2 C3 D4')
       return { status: 0, output: 'UID: 04 A1 B2 C3 D4', durationMs: 12 }
     },
-  }, redactSensitiveOutput, () => new Date('2026-12-20T00:00:00.000Z'))
-  assert.deepEqual(adapter.listCommands(), [...RESEARCH_DIAGNOSTIC_COMMANDS])
-  assert.equal(requiresRfActivityConfirmation('hw status'), false)
-  assert.equal(requiresRfActivityConfirmation('hf search'), true)
-  await assert.rejects(adapter.runDiagnostic('hf mf autopwn'), /ověřených diagnostik/)
-  await assert.rejects(adapter.runDiagnostic('hf search'), /aktivovat RF/)
-  assert.deepEqual(calls, [])
-  let emitted = ''
-  const result = await adapter.runDiagnostic('hf search', (chunk) => { emitted += chunk }, true)
-  assert.deepEqual(calls, ['hf search'])
+  }, () => '[redacted]', () => new Date('2026-12-20T00:00:00.000Z'))
+  const command = 'hf mf autopwn --1k'
+  const result = await adapter.runCommand(command, (chunk) => chunks.push(chunk))
+  assert.deepEqual(calls, [command])
+  assert.equal(result.command, command)
   assert.equal(result.sessionPort, 'tcp:127.0.0.1:4567')
   assert.equal(result.clientVersion, 'Iceman/master/release (no_git)')
-  assert.equal(result.rawCredentialDataRetained, false)
-  assert.doesNotMatch(result.redactedOutput, /04 A1 B2 C3 D4/)
-  assert.doesNotMatch(emitted, /04 A1 B2 C3 D4/)
+  assert.equal(result.output, 'UID: 04 A1 B2 C3 D4')
+  assert.deepEqual(chunks, ['UID: 04 A1 ', 'B2 C3 D4'])
+  assert.deepEqual(adapter.listCommands(), [])
 })
 
-
-test('Proxmark diagnostic adapter suppresses oversized output rather than truncating before redaction', async () => {
+test('Proxmark research adapter forwards output without app-level credential redaction', async () => {
+  const payload = '04 A1 B2 C3 D4 '.repeat(20000)
   const adapter = createResearchDeviceAdapter({
     status: async () => ({ open: true, offline: false, port: 'tcp:127.0.0.1:4567', version: 'session' }),
     version: async () => 'client',
     executeStream: async (_command, onChunk) => {
-      onChunk('A'.repeat(250001))
-      return { status: 0, output: '', durationMs: 1 }
+      onChunk(payload)
+      return { status: 0, output: payload, durationMs: 1 }
     },
-  }, (value) => value)
-  const result = await adapter.runDiagnostic('hw status')
-  assert.match(result.redactedOutput, /překročil bezpečný limit/)
-  assert.equal(result.redactedOutput.includes('AAAA'), false)
+  }, () => '[redacted]')
+  const result = await adapter.runCommand('hf 14a info')
+  assert.equal(result.output, payload)
 })
 
 test('Proxmark research adapter refuses closed and offline sessions before executing', async () => {
