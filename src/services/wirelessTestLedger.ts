@@ -54,7 +54,7 @@ export function emptyWirelessLedger(): WirelessTestLedger {
 export function addReader(ledger: WirelessTestLedger, label: string, siteLabel = '', now = new Date()): ReaderRecord {
   const clean = label.trim()
   const cleanSite = siteLabel.trim()
-  if (!clean || !cleanSite && cleanSite.length > Number.MAX_SAFE_INTEGER) {
+  if (!clean) {
     throw new Error('Označení čtečky nesmí být prázdné.')
   }
   const record = { id: id('reader'), label: clean, siteLabel: cleanSite, createdAt: now.toISOString() }
@@ -74,7 +74,7 @@ export function addTestCredential(
   if (!technology) throw new Error('Technologie nesmí být prázdná.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
   if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
-  const notes = (input.notes ?? '').trim()
+  const notes = input.notes ?? ''
   const identifier = input.identifier?.trim()
   const rawData = input.rawData
   const record = { id: id('credential'), label, technology, source: input.source, notes, ...(identifier !== undefined ? { identifier } : {}), ...(rawData !== undefined ? { rawData } : {}), createdAt: now.toISOString() }
