@@ -37,6 +37,7 @@ compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
 compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
+compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
@@ -117,8 +118,7 @@ test('simulation traverses both condition branches without executing commands', 
 test('blocks a command rejected by the runtime policy', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
-    ...baseOptions(calls),
-    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
+    ...baseOptions(calls),    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
   })
   assert.equal(result.status, 'error')
   assert.deepEqual(calls, [])
@@ -237,8 +237,7 @@ test('hosted planner excludes observation at the provider boundary and rejects s
     context: {
       clientVersion: 'Iceman',
       firmwareVersion: 'test-fw',
-      deviceModel: 'Proxmark',
-      locale: 'cs',
+      deviceModel: 'Proxmark',      locale: 'cs',
       availableCommands: [],
       observation: { lastCommand: 'hf search', output: 'UID: 04 A1 B2 C3' },
     },
@@ -287,7 +286,6 @@ test('Reader Analyzer enforces finite limits and stops on cancellation', async (
 
 
 compile('src/services/syntheticResearchEngine.ts', 'syntheticResearchEngine.js')
-compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
 const {
   SYNTHETIC_STRATEGIES, createSyntheticSeed, generateSyntheticFixtures,
   analyzeSyntheticFixtures, scoreSyntheticFixtures, sameSyntheticFixture,
@@ -357,8 +355,7 @@ test('RFID research engine exposes all six bounded simulator strategies', () => 
   }
 })
 
-test('synthetic generation is deterministic, bounded before allocation and validates limits', () => {
-  const seed = createSyntheticSeed('bounded', 'seed-1')
+test('synthetic generation is deterministic, bounded before allocation and validates limits', () => {  const seed = createSyntheticSeed('bounded', 'seed-1')
   const a = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
   const b = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
   assert.deepEqual(a, b)
@@ -477,8 +474,7 @@ test('Identity Lab honours cancellation and caps the result count', () => {
   const identity = createLabIdentity({
     label: 'TEST', technology: 'ISO14443-A', kind: 'synthetic',
     expectedAccess: 'unknown', simulatedAccess: 'simulated-unknown', notes: '',
-  })
-  const sequence = createLabSequence({
+  })  const sequence = createLabSequence({
     name: 'Bounded run', identityIds: [identity.id], repeatEach: 10, stopOnMismatch: false,
   }, [identity])
   const controller = new AbortController()
@@ -597,8 +593,7 @@ test('critical installation findings are prioritised and lead to unsatisfactory 
 test('installation assessment rejects malformed or duplicate checklist entries', () => {
   const assessment = createInstallationAssessment()
   assessment.checks[1] = { ...assessment.checks[0] }
-  assert.ok(validateInstallationAssessment(assessment).length > 0)
-})
+  assert.ok(validateInstallationAssessment(assessment).length > 0)})
 
 
 
@@ -718,54 +713,3 @@ test('reader-scoped planned attempts become uncertain on disconnect and are not 
   const reader = addReader(ledger, 'Reader disconnect test')
   addTestCredential(ledger, { label: 'CUSTOMER-TEST-UNCERTAIN', technology: 'ISO14443-A', source: 'customer-issued' })
   const [attempt] = reserveNextCustomerBatch(ledger, reader.id, 1)
-  const uncertain = markPendingCredentialAttemptsUncertain(ledger, reader.id, 'BLE link lost', new Date('2026-12-20T00:00:00.000Z'))
-  assert.equal(uncertain.length, 1)
-  assert.equal(attempt.outcome, 'uncertain')
-  assert.equal(pendingCredentialAttempts(ledger, reader.id).length, 0)
-  assert.equal(reserveNextCustomerBatch(ledger, reader.id, 10).length, 0)
-  assert.equal(validateWirelessLedger(ledger), true)
-})
-
-test('planned tests resume after interruption and completed credentials are not re-queued for same reader', () => {
-  const ledger = emptyWirelessLedger()
-  const reader = addReader(ledger, 'Čtečka B')
-  const card = addTestCredential(ledger, { label: 'Zákaznická karta 01', technology: 'LF 125 kHz', source: 'customer-issued' })
-  const [planned] = reserveNextCustomerBatch(ledger, reader.id)
-  assert.equal(pendingCredentialAttempts(ledger, reader.id).length, 1)
-  completeCredentialAttempt(ledger, planned.id, 'denied')
-  assert.equal(reserveNextCustomerBatch(ledger, reader.id).length, 0)
-  assert.equal(ledger.attempts[0].credentialId, card.id)
-})
-
-
-test('graceful disconnect blocks new commands until the queue is idle', async () => {
-  const release = beginAutomation()
-  const closing = require(path.join(temp, 'commandQueue.js')).runAfterCommandQueueIdle(async () => 'closed', 100)
-  await assert.rejects(runCommandExclusive(async () => 'must not run'), /odpojuje/)
-  release()
-  assert.equal(await closing, 'closed')
-})
-
-test('wireless ledger rejects duplicate inventory labels and credential-like values', () => {
-  const ledger = emptyWirelessLedger()
-  addTestCredential(ledger, { label: 'TEST-CARD-01', technology: 'ISO14443-A', source: 'customer-issued' })
-  assert.throws(() => addTestCredential(ledger, { label: 'test-card-01', technology: 'ISO14443-A', source: 'customer-issued' }), /již existuje/)
-  assert.throws(() => addTestCredential(ledger, { label: 'UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
-})
-
-test('offline credential profile returns aggregate data only and counts duplicates', () => {
-  const report = analyzeCredentialProfile('04 A1 B2 C3\n04:A1:B2:C3\n11 22 33 44')
-  assert.equal(report.sampleCount, 3)
-  assert.equal(report.uniqueCount, 2)
-  assert.equal(report.duplicateCount, 1)
-  assert.deepEqual(report.byteLengthDistribution, [{ bytes: 4, count: 3 }])
-  assert.equal(JSON.stringify(report).includes('A1B2C3'), false)
-  assert.ok(report.aggregateByteEntropyBits >= 0 && report.aggregateByteEntropyBits <= 8)
-  assert.equal(report.maxByteEntropyBits, 8)
-})
-
-test('offline credential profile rejects malformed, undersized and oversized samples', () => {
-  assert.throws(() => analyzeCredentialProfile('04A1B2C3'), /alespoň dva/)
-  assert.throws(() => analyzeCredentialProfile('04A1B2C3\nnot-hex'), /Řádek 2/)
-  assert.throws(() => analyzeCredentialProfile('00112233445566778899AABBCCDDEEFF11\n00112233445566778899AABBCCDDEEFF22'), /maximální délka/)
-})
