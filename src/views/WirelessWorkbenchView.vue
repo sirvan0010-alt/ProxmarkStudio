@@ -45,8 +45,8 @@ onMounted(() => {
 })
 
 watch(wirelessConnected, (connected, previous) => {
-  if (previous && !connected && selectedReaderId.value) {
-    const uncertain = markPendingCredentialAttemptsUncertain(ledger.value, selectedReaderId.value)
+  if (previous && !connected) {
+    const uncertain = ledger.value.readers.flatMap((reader) => markPendingCredentialAttemptsUncertain(ledger.value, reader.id))
     if (uncertain.length) {
       persist()
       statusMessage.value = `Spojení se přerušilo. ${uncertain.length} rozpracovaných testů označeno jako NEJISTÉ; automaticky se neopakují.`
