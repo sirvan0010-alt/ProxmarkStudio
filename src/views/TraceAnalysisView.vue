@@ -18,7 +18,7 @@ const deviceModel = ref('')
 const sourceCommand = ref('')
 
 const pageCount = computed(() => capture.value ? Math.max(1, Math.ceil(capture.value.frames.length / PAGE_SIZE)) : 0)
-const visibleRámce = computed(() => {
+const visibleFrames = computed(() => {
   if (!capture.value) return []
   const start = page.value * PAGE_SIZE
   return capture.value.frames.slice(start, start + PAGE_SIZE)
@@ -48,7 +48,7 @@ async function importTrace(event: Event) {
       deviceModel: deviceModel.value || undefined,
     })
   } catch (cause) {
-    error.value = cause instancez Error ? cause.message : String(cause)
+    error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     busy.value = false
     input.value = ''
@@ -78,7 +78,7 @@ function exportNativeTrace() {
     downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${safeBaseName()}.trace`)
     error.value = ''
   } catch (cause) {
-    error.value = cause instancez Error ? cause.message : String(cause)
+    error.value = cause instanceof Error ? cause.message : String(cause)
   }
 }
 
@@ -156,13 +156,13 @@ function exportEvidenceJson() {
             <dt>Importováno</dt><dd>{{ new Date(capture.importedAt).toLocaleString() }}</dd>
             <dt>Absolutní čas zachycení</dt><dd>V nativním souboru není obsažen</dd>
             <dt>Jednotka časové značky</dt><dd>Surové tiky zařízení (bez převodu)</dd>
-            <dt>Protokolový przil</dt><dd>Neznámý — z obecných záznamů se protokol neodhaduje</dd>
+            <dt>Protokolový profil</dt><dd>Neznámý — z obecných záznamů se protokol neodhaduje</dd>
             <dt>Zdrojový příkaz</dt><dd>{{ capture.sourceCommand || 'Neuvedeno' }}</dd>
             <dt>Klient / firmware</dt><dd>{{ capture.clientVersion || 'Unknown' }} / {{ capture.firmwareVersion || 'Unknown' }}</dd>
-            <dt>Zařízení</dt><dd>{{ capture.deviceModel || 'Unknown' }}</dd>
+            <dt>Zařízení</dt><dd>{{ capture.deviceModel || 'Neznámé' }}</dd>
           </dl>
           <p class="notice">
-            Raw frame bytes and packed parity bytes are preserved. CRC status, bit length, protocol family and absolute capture time are not encoded in this generic record and remain unknown until a later verified decoder adds separate annotations.
+            Surové bajty rámců a zabalené paritní bajty se zachovávají. Stav CRC, bitová délka, rodina protokolu a absolutní čas zachycení nejsou v tomto obecném záznamu obsaženy; zůstávají neznámé, dokud je samostatně nevyhodnotí ověřený dekodér.
           </p>
         </div>
       </section>
@@ -181,12 +181,12 @@ function exportEvidenceJson() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="frame in visibleRámce" :key="frame.frameIndex">
+                <tr v-for="frame in visibleFrames" :key="frame.frameIndex">
                   <td class="mono">{{ frame.frameIndex + 1 }}</td>
                   <td class="mono">{{ frame.timestampTicks }}</td>
                   <td class="mono">{{ frame.durationTicks }}</td>
                   <td>{{ directionLabel(frame.direction) }}</td>
-                  <td class="mono">{{ frame.dataLengthBajty }}</td>
+                  <td class="mono">{{ frame.dataLengthBytes }}</td>
                   <td class="mono trace-analysis__hex">{{ frame.dataHex }}</td>
                   <td class="mono trace-analysis__hex">{{ frame.parityHex }}</td>
                 </tr>
