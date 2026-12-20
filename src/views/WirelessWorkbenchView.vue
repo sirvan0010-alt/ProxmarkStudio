@@ -28,6 +28,10 @@ const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetoot
 const readers = computed(() => ledger.value.readers)
 const credentials = computed(() => ledger.value.credentials)
 const pending = computed(() => selectedReaderId.value ? pendingCredentialAttempts(ledger.value, selectedReaderId.value) : [])
+const credentialRows = computed(() => credentials.value.map((credential) => ({
+  ...credential,
+  attempt: ledger.value.attempts.find((item) => item.readerId === selectedReaderId.value && item.credentialId === credential.id),
+})))
 const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value)
 
 onMounted(() => {
@@ -158,6 +162,13 @@ function openHome() { void router.push({ name: 'home' }) }
           <button class="btn btn--primary" :disabled="!selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat dalších až 10 netestovaných karet</button>
         </div>
         <p class="muted">{{ credentials.length }} karet v evidenci · {{ pending.length }} čeká na výsledek pro vybranou čtečku.</p>
+        <div v-if="selectedReaderId" class="wireless-workbench__attempts">
+          <strong>Stav evidovaných karet pro tuto čtečku</strong>
+          <div v-for="credential in credentialRows" :key="credential.id" class="wireless-workbench__attempt">
+            <strong>{{ credential.label }}</strong>
+            <span class="muted">{{ credential.technology }} · {{ credential.attempt?.outcome || 'Dosud netestováno' }}</span>
+          </div>
+        </div>
         <div v-if="pending.length" class="wireless-workbench__attempts">
           <div v-for="attempt in pending" :key="attempt.id" class="wireless-workbench__attempt">
             <strong>{{ credentials.find(item => item.id === attempt.credentialId)?.label || 'Neznámá karta' }}</strong>
