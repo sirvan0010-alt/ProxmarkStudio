@@ -76,6 +76,32 @@ const baseOptions = (calls) => ({
   },
 })
 
+test('ask accepts only the three explicit operator verdicts', async () => {
+  for (const invalid of ['yes', 'success', 'allowed ']) {
+    const result = await executeMacro(macro([{ id: 'ask', type: 'ask', title: 'Ask', question: 'Result?', variable: 'result' }]), {
+      ...baseOptions([]), askOperator: async () => invalid,
+    })
+    assert.equal(result.status, 'error')
+    assert.equal(result.context.variables.result, undefined)
+  }
+  const valid = await executeMacro(macro([{ id: 'ask', type: 'ask', title: 'Ask', question: 'Result?', variable: 'result' }]), {
+    ...baseOptions([]), askOperator: async () => 'denied',
+  })
+  assert.equal(valid.status, 'success')
+  assert.equal(valid.context.variables.result, 'denied')
+})
+
+test('capture fails closed when no persistence callback is configured', async () => {
+  const result = await executeMacro(macro([
+    command('detect', 'detect'),
+    { id: 'capture', type: 'capture', title: 'Capture', observationTitle: 'Protocol observation' },
+  ]), baseOptions([]))
+  assert.equal(result.status, 'error')
+  assert.equal(result.context.observations.length, 0)
+  assert.ok(result.events.some((event) => event.stepId === 'capture' && event.state === 'error'))
+  assert.ok(!result.events.some((event) => event.stepId === 'capture' && event.state === 'success'))
+})
+
 test('runs commands sequentially and takes only the matching output branch', async () => {
   const calls = []
   const definition = macro([
