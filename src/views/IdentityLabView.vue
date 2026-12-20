@@ -56,7 +56,6 @@ function addIdentity() {
   error.value = ''; message.value = ''
   if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
-    if (identities.value.length >= 100) throw new Error('Je dosažen limit 100 identit.')
     const identity = createLabIdentity({ label: identityLabel.value, technology: technology.value, kind: identityKind.value, expectedAccess: expectedAccess.value, simulatedAccess: simulatedAccess.value, notes: notes.value })
     identities.value.push(identity)
     selectedIds.value.push(identity.id)
@@ -79,7 +78,6 @@ function addSequence() {
   error.value = ''; message.value = ''
   if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
-    if (sequences.value.length >= 50) throw new Error('Je dosažen limit 50 scénářů.')
     const sequence = createLabSequence({ name: sequenceName.value, identityIds: selectedIds.value, repeatEach: repeatEach.value, stopOnMismatch: stopOnMismatch.value }, identities.value)
     sequences.value.push(sequence)
     selectedSequenceId.value = sequence.id
