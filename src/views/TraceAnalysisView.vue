@@ -67,7 +67,7 @@ function downloadBlob(blob: Blob, fileName: string) {
 }
 
 function safeBaseName() {
-  const name = capture.value?.sourceFileName?.replace(/\\.trace$/i, '') || 'proxmark-trace'
+  const name = capture.value?.sourceFileName?.replace(/\.trace$/i, '') || 'proxmark-trace'
   return name.replace(/[^a-zA-Z0-9._-]+/g, '_')
 }
 
@@ -148,7 +148,7 @@ function exportEvidenceJson() {
         <div class="panel-body trace-analysis__stack">
           <div class="trace-analysis__stats">
             <div><strong>{{ capture.frames.length.toLocaleString() }}</strong><small>Rámce</small></div>
-            <div><strong>{{ capture.sourceLengthBajty.toLocaleString() }} B</strong><small>Původní velikost souboru</small></div>
+            <div><strong>{{ capture.sourceLengthBytes.toLocaleString() }} B</strong><small>Původní velikost souboru</small></div>
             <div><strong>{{ pageCount.toLocaleString() }}</strong><small>Zobrazované stránky</small></div>
           </div>
           <dl class="trace-analysis__provenance">
