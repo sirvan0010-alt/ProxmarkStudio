@@ -149,6 +149,41 @@ test('simulation traverses both condition branches without executing commands', 
   assert.ok(result.events.some((event) => event.stepId === 'fallback-output' && event.state === 'success'))
 })
 
+test('macro simulation enforces the runtime command allowlist without executing hardware', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('blocked-simulation', 'unknown command')]), {
+    ...baseOptions(calls),
+    dryRun: true,
+    classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'unknown', reason: 'Not in verified automation catalogue', requiresConfirmation: true }),
+  })
+  assert.equal(result.status, 'error')
+  assert.deepEqual(calls, [])
+  assert.match(result.error ?? '', /verified automation catalogue/)
+})
+
+test('macro simulation still skips transport for policy-approved commands', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('safe-simulation', 'hw status')]), {
+    ...baseOptions(calls),
+    dryRun: true,
+  })
+  assert.equal(result.status, 'simulated')
+  assert.deepEqual(calls, [])
+  assert.ok(result.events.some((event) => event.stepId === 'safe-simulation' && event.state === 'skipped'))
+  assert.match(result.events.find((event) => event.stepId === 'safe-simulation')?.detail ?? '', /bez odeslání do zařízení/)
+})
+
+test('macro step limit is normalized to a finite integer', async () => {
+  const result = await executeMacro(macro([output('first'), output('second')]), {
+    ...baseOptions([]),
+    maxSteps: 1.9,
+  })
+  assert.equal(result.status, 'error')
+  assert.match(result.error ?? '', /limit počtu kroků/)
+  assert.ok(result.events.some((event) => event.stepId === 'first' && event.state === 'success'))
+  assert.ok(result.events.some((event) => event.stepId === 'second' && event.state === 'error'))
+})
+
 test('macro validation rejects credential material from persisted command strings', () => {
   const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
   assert.equal(result.valid, false)
