@@ -28,6 +28,7 @@ export const cs: Record<TranslationKey, string> = {
   'nav.home': 'Zařízení',
   'nav.wirelessWorkbench': 'Bezdrátové pracoviště',
   'nav.traceAnalysis': 'Analýza trace',
+  'nav.traceAnalysisShort': 'Trace',
   'nav.wirelessWorkbenchShort': 'Bezdrát',
   'nav.files': 'Soubory',
   'nav.quickActions': 'Moje tlačítka',
