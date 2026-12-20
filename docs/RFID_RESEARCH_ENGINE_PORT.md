@@ -120,9 +120,9 @@ Added `src/services/runManifestP0.ts` with:
 - privacy-aware export: lab-authorized exports omit simulator-only values; sensitive exports remove candidate-level records, validation results and telemetry;
 - import validation that verifies the canonical digest, downgrades accepted data to `unverified` and always returns `canExecuteHardwareActions: false`.
 
-Added `scripts/run-manifest-p0.test.mjs` with seven tests for canonicalization, missing strategy/profile requirements, limits, valid import, tampering and redaction. CI run 50667231279 passed the P0 tests, P1 protocol tests and application type-check.
+Added `scripts/run-manifest-p0.test.mjs` with seven tests for canonicalization, missing strategy/profile requirements, limits, valid import, tampering and redaction. CI run 50667497992 passed the P0 contract tests, P1 protocol tests, six-fixture golden runner and application type-check.
 
-This is an initial runtime codec, not yet full JSON Schema conformance. The six immutable static golden fixtures, production-backed exact canonical-key/dedup runner and Bloom false-positive guard remain outstanding. A SHA-256 digest detects accidental or deliberate content changes relative to the stored digest; it is not a digital signature or proof of author identity.
+This is an initial runtime codec, not yet full JSON Schema conformance. Six static synthetic fixtures and a production-backed runner now cover profile-scoped canonical keys, exact-set deduplication, a simulated Bloom false-positive, deterministic simulator output, unknown-profile import, checksum edge cases, tampering and redaction. A SHA-256 digest detects accidental or deliberate content changes relative to the stored digest; it is not a digital signature or proof of author identity.
 
 ## Protocol primitives implementation update — 20 December 2026
 
@@ -152,4 +152,4 @@ This is an initial LF parser slice, not yet a complete capture/import pipeline o
 
 
 ### CI wiring update
-A focused workflow, `.github/workflows/rfid-primitives.yml`, now runs the protocol golden tests and `vue-tsc --noEmit` under Node 22. The focused workflow now runs both P0 manifest contract tests and P1 protocol vectors plus application type-check. CI run 50667231279 passed. No hardware verification is implied.
+A focused workflow, `.github/workflows/rfid-primitives.yml`, now runs the protocol golden tests and `vue-tsc --noEmit` under Node 22. The focused workflow now runs P0 contract tests, P1 protocol vectors, six production-backed fixtures and application type-check. CI run 50667497992 passed. No hardware verification is implied.
