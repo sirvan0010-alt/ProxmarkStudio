@@ -149,6 +149,39 @@ test('simulation traverses both condition branches without executing commands', 
   assert.ok(result.events.some((event) => event.stepId === 'fallback-output' && event.state === 'success'))
 })
 
+test('dry-run condition branches use isolated variable and output contexts', async () => {
+  const definition = macro([
+    {
+      id: 'outer-branch', type: 'condition', title: 'Outer',
+      source: 'variable', variable: 'choice', operator: 'equals', value: 'yes',
+      whenTrue: [
+        { id: 'set-branch-value', type: 'set-variable', title: 'Set branch value', name: 'branchValue', value: 'from-yes', source: 'literal' },
+        {
+          id: 'nested-branch', type: 'condition', title: 'Nested',
+          source: 'variable', variable: 'branchValue', operator: 'equals', value: 'from-yes',
+          whenTrue: [output('nested-yes')], whenFalse: [output('nested-no')],
+        },
+      ],
+      whenFalse: [
+        {
+          id: 'nested-branch-false', type: 'condition', title: 'Nested false',
+          source: 'variable', variable: 'branchValue', operator: 'equals', value: 'from-yes',
+          whenTrue: [output('leaked-from-yes')], whenFalse: [output('isolated-false')],
+        },
+      ],
+    },
+  ])
+  const result = await executeMacro(definition, {
+    ...baseOptions([]),
+    dryRun: true,
+  })
+  assert.equal(result.status, 'simulated')
+  assert.ok(result.events.some((event) => event.stepId === 'nested-yes'))
+  assert.ok(result.events.some((event) => event.stepId === 'isolated-false'))
+  assert.ok(!result.events.some((event) => event.stepId === 'leaked-from-yes'))
+  assert.equal(result.context.variables.branchValue, undefined)
+})
+
 test('macro simulation enforces the runtime command allowlist without executing hardware', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked-simulation', 'unknown command')]), {
