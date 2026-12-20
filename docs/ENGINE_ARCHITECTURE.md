@@ -85,7 +85,10 @@ Nejde o raw RF frame capture. Současný plugin neposkytuje obecný proud surov�
 - Diagnostika je read-only a používá přesný allowlist.
 - Makra nesmějí spouštět příkazy mimo automatizační politiku.
 - Neznámé nebo neprověřené příkazy se nepovažují za bezpečné.
-- Surový výstup se rediguje před uložením do historie, kontextu nebo vzdáleného AI požadavku.
+- Výstup makra se průběžně bufferuje po celých řádcích a rediguje před zobrazením; kompletní výstup se znovu rediguje před uložením do historie nebo kontextu. Vzdálené AI požadavky mají samostatnou kontrolu citlivých dat.
+- Lokální AI endpoint přijímá pouze loopback nebo explicitní privátní IP adresy a odmítá HTTP redirecty; hostname se nepovažuje automaticky za lokální.
+- Firmware bez potvrzené shody SHA vyžaduje operátorské potvrzení; neobchází kontrolu klienta, přesné syntaxe ani risk review.
+- Vybrané vysoce rizikové operace (emulace, ochrana heslem, tear/recovery a credential-analysis) jsou blokovány i pro ruční rychlé akce.
 - Syntetické identity se nesmějí zaměnit za reálné přístupové karty.
 - Testy přístupu používají zákazníkem vydané testovací karty a předem definovaná očekávání.
 - Engine neprovádí odhadování funkčních UID, brute-force, klonování cizích identit, obnovu klíčů, replay ani obcházení autentizace.
