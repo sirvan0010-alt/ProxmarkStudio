@@ -17,14 +17,13 @@ function isAborted(signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted)
 }
 
-/** Buffer complete terminal lines before redaction so secrets split across BLE
- * chunks are never forwarded to the UI in partial form. */
-const MAX_STREAM_LINE_CHARS = 64_000
-const MAX_COMMAND_OUTPUT_CHARS = 100_000
-const MAX_STREAM_FORWARD_CHARS = 100_000
-const MAX_ERROR_CHARS = 10_000
+/** Buffer transport chunks so terminal output is forwarded in complete lines. */
+const MAX_STREAM_LINE_CHARS = 10_000_000
+const MAX_COMMAND_OUTPUT_CHARS = 10_000_000
+const MAX_STREAM_FORWARD_CHARS = 10_000_000
+const MAX_ERROR_CHARS = 100_000
 
-function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
+function createNativeOutputLineBuffer(onSafeLine: (line: string) => void) {
   let pending = ''
   let discardingOversizedLine = false
   let pendingCarriageReturn = false
@@ -138,7 +137,7 @@ export async function executeMacro(
   let executedSteps = 0
 
   const emit = (event: Omit<MacroRunEvent, 'runId' | 'timestamp'>) => {
-    const safeEvent = Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === 'string' ? (value) : value])) as Omit<MacroRunEvent, 'runId' | 'timestamp'>
+    const safeEvent = event
     const complete: MacroRunEvent = { ...safeEvent, runId, timestamp: new Date().toISOString() }
     events.push(complete)
     // UI observers must not be able to interrupt a hardware command or leave
@@ -172,7 +171,7 @@ export async function executeMacro(
             let receivedStreamData = false
             let forwardedStreamChars = 0
             let streamTruncated = false
-            const lineBuffer = createRedactedLineBuffer((safeLine) => {
+            const lineBuffer = createNativeOutputLineBuffer((safeLine) => {
               if (streamTruncated) return
               if (forwardedStreamChars + safeLine.length > MAX_STREAM_FORWARD_CHARS) {
                 streamTruncated = true
@@ -196,11 +195,11 @@ export async function executeMacro(
             if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\n') || result.output.endsWith('\r') ? result.output : result.output + '\n')
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
-            const redactedOutput = (result.output)
-            const truncationNotice = '[Výstup byl zkrácen po redakci; zobrazen je pouze konec.]\n'
-            const safeOutput = redactedOutput.length > MAX_COMMAND_OUTPUT_CHARS
-              ? truncationNotice + redactedOutput.slice(-(MAX_COMMAND_OUTPUT_CHARS - truncationNotice.length))
-              : redactedOutput
+            const nativeOutput = result.output
+            const truncationNotice = '[Výstup překročil maximální velikost uloženého výsledku; zobrazen je pouze konec.]\n'
+            const safeOutput = nativeOutput.length > MAX_COMMAND_OUTPUT_CHARS
+              ? truncationNotice + nativeOutput.slice(-(MAX_COMMAND_OUTPUT_CHARS - truncationNotice.length))
+              : nativeOutput
             const safeResult = { ...result, output: safeOutput }
             context.lastCommand = (step.command)
             context.lastResult = safeResult
