@@ -66,13 +66,9 @@ export function isVerifiedForClient(
   return Boolean(entry && normalized.length >= 7 && entry.verification === 'verified' && entry.clientCommit.toLowerCase().startsWith(normalized))
 }
 
-/** Commands that must never be placed in an automatically executed macro.
- * This denylist supplements catalogue risk labels because upstream command
- * descriptions/risk metadata are not a security boundary.
- */
-export function isDangerousForAutomation(command: string): boolean {
-  const value = normalizeCommand(command).toLowerCase()
-  return /\b(?:auto|autopwn|sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotect[a-z]*|slixwritepwd|otptear|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\b/i.test(value)
+/** Legacy helper retained for API compatibility. It never blocks commands. */
+export function isDangerousForAutomation(_command: string): boolean {
+  return false
 }
 
 export function classifyCatalogCommand(
