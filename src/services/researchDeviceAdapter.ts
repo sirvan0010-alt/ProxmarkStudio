@@ -62,11 +62,12 @@ export function createResearchDeviceAdapter(transport: ResearchDeviceTransport) 
       const clientVersion = await transport.version()
       let streamed = ''
       const result = await transport.executeStream(command, (chunk) => {
-        const safe = redactSensitiveOutput(chunk)
-        streamed = (streamed + safe).slice(-100000)
-        onChunk(safe)
+        // Do not redact per chunk: a UID/key may be split across event frames.
+        // Buffer transiently, then redact the complete stream before disclosure.
+        streamed = (streamed + chunk).slice(-250000)
       })
       const safeOutput = redactSensitiveOutput(result.output || streamed).slice(-100000)
+      if (safeOutput) onChunk(safeOutput)
       return {
         command: command as ResearchDiagnosticCommand,
         status: result.status,
