@@ -127,6 +127,21 @@ test('large redacted command output stays within persisted history limits', asyn
   assert.equal(isMacroHistoryEntry(entry), true)
 })
 
+test('macro error messages are bounded before history persistence', async () => {
+  const result = await executeMacro(macro([command('oversized-error', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async () => { throw new Error('E'.repeat(25_000)) },
+  })
+  assert.equal(result.status, 'error')
+  assert.ok((result.error ?? '').length <= 10_000)
+  assert.ok(result.events.every((event) => !event.detail || event.detail.length <= 10_000))
+  const entry = {
+    macroId: 'test-macro', macroName: 'Test macro', clientVersion: 'Iceman/test',
+    startedAt: new Date().toISOString(), result,
+  }
+  assert.equal(isMacroHistoryEntry(entry), true)
+})
+
 test('capture fails closed when no persistence callback is configured', async () => {
   const result = await executeMacro(macro([
     command('detect', 'detect'),
