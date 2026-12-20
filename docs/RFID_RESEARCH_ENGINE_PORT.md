@@ -121,7 +121,7 @@ The first P1 code slice is present at `src/services/protocolPrimitives.ts`:
 - ISO14443-A BCC over exactly one four-byte cascade block;
 - even/odd byte-parity calculation and validation.
 
-Limitations are intentional and must remain visible: no partial-bit CRC, no frame capture, no complete ISO14443-A anticollision parser, no EM410x frame decoder, and no claim that a passing error-detection check authenticates a credential. The module has not yet been hardware-tested. Golden-vector tests are now present in `scripts/protocol-primitives.test.mjs` and wired into the Build workflow as `test:protocol-primitives`; CI result is pending. Local build was not run.
+Limitations are intentional and must remain visible: exact-bit CRC and a complete 64-bit EM410x frame-integrity validator are now implemented, but there is still no RF frame capture or complete ISO14443-A anticollision exchange parser, and no claim that a passing error-detection check authenticates a credential. The module has not been hardware-tested. The 14 golden-vector tests and application type-check passed in focused CI run 50666929324. No local build or hardware test was performed.
 
 
 ### P1 progress update — exact-bit CRC and cascade block construction
@@ -130,13 +130,13 @@ The primitive module now also provides:
 - `buildIso14443ACascadeBlock` for ISO14443-A UID lengths 4, 7 and 10 and cascade levels CL1–CL3, inserting CT (0x88) only where continuation is required;
 - runtime rejection of unsupported parity modes.
 
-Golden tests now include bit/byte equivalence for reflected and non-reflected CRC processing and cascade-block vectors. This still does not implement a complete ISO14443-A frame parser or RF capture. CI is pending; no local build or hardware test has been claimed.
+Golden tests now include bit/byte equivalence for reflected and non-reflected CRC processing and cascade-block vectors. This still does not implement a complete ISO14443-A frame parser or RF capture. The focused golden tests and type-check passed in CI run 50666929324; no local build or hardware test has been claimed.
 
 
 ## P2 initial implementation — EM410x frame integrity
 Added `src/services/em410xFrameValidator.ts` with full 64-bit structural validation (9 header bits, 10 data rows with row parity, four column parity bits, zero stop bit). It returns only integrity metadata and error positions; it intentionally does not expose the identifier payload. Golden tests were added to `scripts/protocol-primitives.test.mjs`.
 
-This is an initial LF parser slice, not yet a complete capture/import pipeline or a general LF protocol registry. CI and hardware verification remain pending.
+This is an initial LF parser slice, not yet a complete capture/import pipeline or a general LF protocol registry. The 14-test focused suite and application type-check passed in CI run 50666929324; hardware verification remains pending.
 
 
 ### CI wiring update
