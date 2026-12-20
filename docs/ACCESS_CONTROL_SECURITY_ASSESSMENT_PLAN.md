@@ -223,7 +223,7 @@ No single state may be silently substituted for another. In particular, “authe
 - Conflicting configuration and protocol evidence yields manual review.
 - Missing controller correlation prevents a claim that the door access decision is protected by card authentication.
 - Reports state tested profile, evidence source, limitations and whether the physical door outcome was in scope.
-- Hosted AI receives no raw RF traces, UID, keys, dumps or actual device output.
+- A hosted AI provider may receive the operator-selected raw RF traces, UID, keys, dumps and actual device output only after explicit provider selection and confirmation of the transfer.
 
 
 ## Implementation update — offline authentication assessment
