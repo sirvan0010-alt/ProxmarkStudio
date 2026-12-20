@@ -33,6 +33,7 @@ const credentialRows = computed(() => credentials.value.map((credential) => ({
   attempt: ledger.value.attempts.find((item) => item.readerId === selectedReaderId.value && item.credentialId === credential.id),
 })))
 const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value)
+const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp))
 
 onMounted(() => {
   ledger.value = loadWirelessLedger()
@@ -110,6 +111,17 @@ async function safeShutdown() {
   } finally { shutdownBusy.value = false }
 }
 
+async function reconnectLast() {
+  errorMessage.value = ''
+  statusMessage.value = ''
+  try {
+    await connection.reconnect()
+    statusMessage.value = 'Poslední bezdrátové spojení bylo obnoveno. Před pokračováním ověř stav zařízení.'
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : String(error)
+  }
+}
+
 function openHome() { void router.push({ name: 'home' }) }
 </script>
 
@@ -137,6 +149,7 @@ function openHome() { void router.push({ name: 'home' }) }
         </div>
         <div class="actions-row">
           <button class="btn btn--primary" @click="openHome"><RefreshCw :size="14" /> Připojit / změnit spojení</button>
+          <button v-if="canReconnect" class="btn btn--outline" :disabled="busy" @click="reconnectLast"><RefreshCw :size="14" /> Obnovit poslední spojení</button>
           <button class="btn btn--danger" :disabled="busy" @click="safeShutdown"><Power :size="14" /> Bezpečně ukončit relaci</button>
         </div>
         <p class="muted">Tato obrazovka pracuje jen s bezdrátovými relacemi. USB a sériové připojení zůstávají v běžné obrazovce zařízení.</p>
