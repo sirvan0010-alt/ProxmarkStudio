@@ -33,7 +33,7 @@ function isCommandOutput(value: unknown): boolean {
 
 function isObservation(value: unknown): boolean {
   return isRecord(value) &&
-    isText(value.title, 120, false) &&
+    isText(value.title, 512, false) &&
     isText(value.protocol, 80, false) &&
     isText(value.outcome, 80, false) &&
     isText(value.sourceCommand, Number.MAX_SAFE_INTEGER, false) &&
