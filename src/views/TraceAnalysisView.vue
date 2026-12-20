@@ -18,7 +18,7 @@ const deviceModel = ref('')
 const sourceCommand = ref('')
 
 const pageCount = computed(() => capture.value ? Math.max(1, Math.ceil(capture.value.frames.length / PAGE_SIZE)) : 0)
-const visibleFrames = computed(() => {
+const visibleRámce = computed(() => {
   if (!capture.value) return []
   const start = page.value * PAGE_SIZE
   return capture.value.frames.slice(start, start + PAGE_SIZE)
@@ -48,7 +48,7 @@ async function importTrace(event: Event) {
       deviceModel: deviceModel.value || undefined,
     })
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instancez Error ? cause.message : String(cause)
   } finally {
     busy.value = false
     input.value = ''
@@ -78,7 +78,7 @@ function exportNativeTrace() {
     downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), `${safeBaseName()}.trace`)
     error.value = ''
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = cause instancez Error ? cause.message : String(cause)
   }
 }
 
@@ -93,45 +93,45 @@ function exportEvidenceJson() {
   <div class="page trace-analysis">
     <header class="page-head">
       <div>
-        <h1 class="page-title"><Database :size="22" /> Trace Analysis</h1>
-        <p class="page-subtitle">Import a native Proxmark .trace file, preserve every frame and inspect its raw timing, direction, data and parity bytes.</p>
+        <h1 class="page-title"><Database :size="22" /> Analýza trace</h1>
+        <p class="page-subtitle">Importuj nativní soubor Proxmark .trace, zachovej všechny rámce a prohlížej jejich časování, směr, data a paritní bajty.</p>
       </div>
-      <span class="badge">P4 · Native trace evidence</span>
+      <span class="badge">P4 · Nativní trace evidence</span>
     </header>
 
     <section class="panel">
       <header class="panel-head">
-        <strong class="panel-title"><FileUp :size="15" /> Import native trace file</strong>
-        <span class="muted">Binary .trace</span>
+        <strong class="panel-title"><FileUp :size="15" /> Import nativního trace souboru</strong>
+        <span class="muted">Binární .trace</span>
       </header>
       <div class="panel-body trace-analysis__stack">
         <p class="muted">
-          Use the native Proxmark terminal to save a capture (for example, <code>trace save -f mytrace</code>), then select the resulting .trace file here.
-          This page imports and analyses a saved file; it does not claim to perform live RF capture itself.
+          V nativním terminálu Proxmark ulož záznam (například <code>trace save -f mytrace</code>) a následně zde vyber výsledný soubor .trace.
+          Tato stránka importuje a analyzuje uložený soubor; sama neprovádí živé RF zachytávání.
         </p>
         <div class="trace-analysis__metadata">
           <label class="field">
-            <span class="field-label">Device model (optional)</span>
+            <span class="field-label">Model zařízení (volitelné)</span>
             <input v-model="deviceModel" class="input" placeholder="Proxmark5 + BWM">
           </label>
           <label class="field">
-            <span class="field-label">Client version / commit (optional)</span>
+            <span class="field-label">Verze klienta / commit (volitelné)</span>
             <input v-model="clientVersion" class="input" placeholder="Iceman/...">
           </label>
           <label class="field">
-            <span class="field-label">Firmware version (optional)</span>
-            <input v-model="firmwareVersion" class="input" placeholder="Version reported by the client">
+            <span class="field-label">Verze firmwaru (volitelné)</span>
+            <input v-model="firmwareVersion" class="input" placeholder="Verze uvedená klientem">
           </label>
           <label class="field">
-            <span class="field-label">Command used to create the file (optional)</span>
+            <span class="field-label">Příkaz použitý k vytvoření souboru (volitelné)</span>
             <input v-model="sourceCommand" class="input" placeholder="trace save -f mytrace">
           </label>
         </div>
         <label class="field">
-          <span class="field-label">Proxmark trace file</span>
+          <span class="field-label">Soubor Proxmark trace</span>
           <input class="input" type="file" accept=".trace,application/octet-stream" :disabled="busy" @change="importTrace">
         </label>
-        <p v-if="busy" class="muted" role="status">Reading and validating the complete trace file…</p>
+        <p v-if="busy" class="muted" role="status">Načítám a ověřuji celý soubor trace…</p>
         <p v-if="error" class="notice notice--error" role="alert">{{ error }}</p>
       </div>
     </section>
@@ -139,27 +139,27 @@ function exportEvidenceJson() {
     <template v-if="capture">
       <section class="panel">
         <header class="panel-head">
-          <strong class="panel-title"><FileText :size="15" /> Capture provenance</strong>
+          <strong class="panel-title"><FileText :size="15" /> Původ záznamu</strong>
           <div class="trace-analysis__actions">
-            <button class="btn btn--outline" @click="exportNativeTrace"><Download :size="14" /> Export .trace</button>
-            <button class="btn btn--outline" @click="exportEvidenceJson"><Download :size="14" /> Export full JSON</button>
+            <button class="btn btn--outline" @click="exportNativeTrace"><Download :size="14" /> Exportovat .trace</button>
+            <button class="btn btn--outline" @click="exportEvidenceJson"><Download :size="14" /> Exportovat úplný JSON</button>
           </div>
         </header>
         <div class="panel-body trace-analysis__stack">
           <div class="trace-analysis__stats">
-            <div><strong>{{ capture.frames.length.toLocaleString() }}</strong><small>Frames</small></div>
-            <div><strong>{{ capture.sourceLengthBytes.toLocaleString() }} B</strong><small>Original file size</small></div>
-            <div><strong>{{ pageCount.toLocaleString() }}</strong><small>Display pages</small></div>
+            <div><strong>{{ capture.frames.length.toLocaleString() }}</strong><small>Rámce</small></div>
+            <div><strong>{{ capture.sourceLengthBajty.toLocaleString() }} B</strong><small>Původní velikost souboru</small></div>
+            <div><strong>{{ pageCount.toLocaleString() }}</strong><small>Zobrazované stránky</small></div>
           </div>
           <dl class="trace-analysis__provenance">
-            <dt>Source file</dt><dd>{{ capture.sourceFileName || 'Not supplied' }}</dd>
-            <dt>Imported at</dt><dd>{{ new Date(capture.importedAt).toLocaleString() }}</dd>
-            <dt>Capture wall-clock time</dt><dd>Not present in the native file</dd>
-            <dt>Timestamp unit</dt><dd>Raw device ticks (not converted)</dd>
-            <dt>Protocol profile</dt><dd>Unknown — no protocol is inferred from generic trace records</dd>
-            <dt>Source command</dt><dd>{{ capture.sourceCommand || 'Not supplied' }}</dd>
-            <dt>Client / firmware</dt><dd>{{ capture.clientVersion || 'Unknown' }} / {{ capture.firmwareVersion || 'Unknown' }}</dd>
-            <dt>Device</dt><dd>{{ capture.deviceModel || 'Unknown' }}</dd>
+            <dt>Zdrojový soubor</dt><dd>{{ capture.sourceFileName || 'Neuvedeno' }}</dd>
+            <dt>Importováno</dt><dd>{{ new Date(capture.importedAt).toLocaleString() }}</dd>
+            <dt>Absolutní čas zachycení</dt><dd>V nativním souboru není obsažen</dd>
+            <dt>Jednotka časové značky</dt><dd>Surové tiky zařízení (bez převodu)</dd>
+            <dt>Protokolový przil</dt><dd>Neznámý — z obecných záznamů se protokol neodhaduje</dd>
+            <dt>Zdrojový příkaz</dt><dd>{{ capture.sourceCommand || 'Neuvedeno' }}</dd>
+            <dt>Klient / firmware</dt><dd>{{ capture.clientVersion || 'Unknown' }} / {{ capture.firmwareVersion || 'Unknown' }}</dd>
+            <dt>Zařízení</dt><dd>{{ capture.deviceModel || 'Unknown' }}</dd>
           </dl>
           <p class="notice">
             Raw frame bytes and packed parity bytes are preserved. CRC status, bit length, protocol family and absolute capture time are not encoded in this generic record and remain unknown until a later verified decoder adds separate annotations.
@@ -169,24 +169,24 @@ function exportEvidenceJson() {
 
       <section class="panel">
         <header class="panel-head">
-          <strong class="panel-title">Raw frame records</strong>
-          <span class="muted">{{ pageStart.toLocaleString() }}–{{ pageEnd.toLocaleString() }} of {{ capture.frames.length.toLocaleString() }}</span>
+          <strong class="panel-title">Surové záznamy rámců</strong>
+          <span class="muted">{{ pageStart.toLocaleString() }}–{{ pageEnd.toLocaleString() }} z {{ capture.frames.length.toLocaleString() }}</span>
         </header>
         <div class="panel-body trace-analysis__stack">
           <div class="table-wrap">
             <table class="trace-analysis__table">
               <thead>
                 <tr>
-                  <th>#</th><th>Timestamp ticks</th><th>Duration ticks</th><th>Direction</th><th>Bytes</th><th>Frame data (hex)</th><th>Packed parity (hex)</th>
+                  <th>#</th><th>Časová značka (tiky)</th><th>Doba trvání (tiky)</th><th>Směr</th><th>Bajty</th><th>Data rámce (hex)</th><th>Balená parita (hex)</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="frame in visibleFrames" :key="frame.frameIndex">
+                <tr v-for="frame in visibleRámce" :key="frame.frameIndex">
                   <td class="mono">{{ frame.frameIndex + 1 }}</td>
                   <td class="mono">{{ frame.timestampTicks }}</td>
                   <td class="mono">{{ frame.durationTicks }}</td>
                   <td>{{ directionLabel(frame.direction) }}</td>
-                  <td class="mono">{{ frame.dataLengthBytes }}</td>
+                  <td class="mono">{{ frame.dataLengthBajty }}</td>
                   <td class="mono trace-analysis__hex">{{ frame.dataHex }}</td>
                   <td class="mono trace-analysis__hex">{{ frame.parityHex }}</td>
                 </tr>
@@ -194,9 +194,9 @@ function exportEvidenceJson() {
             </table>
           </div>
           <div class="trace-analysis__pagination">
-            <button class="btn btn--outline" :disabled="page <= 0" @click="page -= 1"><ChevronLeft :size="14" /> Previous</button>
-            <span class="muted">Page {{ page + 1 }} / {{ pageCount }}</span>
-            <button class="btn btn--outline" :disabled="page + 1 >= pageCount" @click="page += 1">Next <ChevronRight :size="14" /></button>
+            <button class="btn btn--outline" :disabled="page <= 0" @click="page -= 1"><ChevronLeft :size="14" /> Předchozí</button>
+            <span class="muted">Stránka {{ page + 1 }} / {{ pageCount }}</span>
+            <button class="btn btn--outline" :disabled="page + 1 >= pageCount" @click="page += 1">Další <ChevronRight :size="14" /></button>
           </div>
         </div>
       </section>
