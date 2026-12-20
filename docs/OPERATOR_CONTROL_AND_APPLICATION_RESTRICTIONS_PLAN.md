@@ -1,6 +1,6 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** baseline audit completed; P0 manual quick-action pass-through implemented; CI verification pending  
+**Status:** operator-first command path and research-data restrictions repaired in source; CI verification pending; Identity Lab hardware workflow remains in the main RFID plan  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
 **Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
@@ -17,17 +17,10 @@ The operator is responsible for:
 - deciding which native Proxmark client commands to execute;
 - interpreting results and documenting the engagement.
 
-The application must not repeatedly demand that the operator prove or re-enter authorization for ordinary work. It must not impose its own broad command blacklist or silently remove capabilities that exist in the native Proxmark client.
+The application must not repeatedly demand that the operator prove or re-enter authorization for ordinary work. It must not impose its own command blacklist or silently remove capabilities that exist in the native Proxmark client.
 
-The application remains responsible for engineering quality:
-- pass commands and input to the native client faithfully;
-- show the actual device/client/firmware and transport state;
-- avoid accidental duplicate execution, silent replay and data loss;
-- distinguish simulation from real hardware observations;
-- make consequential local changes understandable and deliberate;
-- protect locally stored data and avoid unintended disclosure.
+**Core rule:** the operator decides what to do. ProxmarkStudio passes commands and technical data through to the native client without adding an application-level authorization policy, command allowlist, risk blacklist, or credential-data filter.
 
-**Core rule:** authorization belongs to the operator and customer engagement; technical command capability belongs to the native client, firmware and connected hardware. ProxmarkStudio must not pretend that its local catalogue is the authority on what the device can do.
 
 ## 2. Official application comparison
 
@@ -51,14 +44,14 @@ Reference links:
 
 | ID | Area / file | Current restriction | Consequence | Target |
 |---|---|---|---|---|
-| R-01 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | The quick-action command path uses catalog classification and `isBlockedForManualExecution()` to deny selected command strings. | Operator-created one-tap command buttons can be blocked even though the native terminal accepts the same command. | Remove the manual word blacklist; require a clear operator confirmation when the command is unknown, unverified or not eligible for automation. |
-| R-02 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | Quick actions reject commands with no verified catalogue entry or an unverified client match. The main `TerminalView.vue` does not use this gate. | New commands can be typed in Terminal but cannot be used as saved one-tap command buttons. | Allow manual quick actions to reach the native client after confirmation; show catalogue status as advisory. |
-| R-03 | `src/services/commandCenter/commandExecution.ts`, `src/views/QuickActionsView.vue` | The central gate is used by manual Quick Actions; macro execution has a separate policy path in `macroEngine.ts`. | The quick-action gate can deny a manual command before it reaches the native client. | Keep the gate for explicit confirmation and execution reliability, but do not use it to deny a non-empty operator-entered command based on a word blacklist or catalogue absence. |
-| R-04 | `src/services/researchDeviceAdapterCore.ts` | Hard allowlist of ten diagnostic commands. | Research adapter cannot act as a general native-client adapter or expose the client's broader functions. | Reuse the same native command transport/queue. Keep the ten commands only as optional quick diagnostics. |
-| R-05 | `src/services/credentialProfileAnalysis.ts` | Returns aggregate counts and entropy only; explicitly omits positional statistics, common prefixes, sequence inference and candidate ranking. | Offline sample analysis is materially incomplete. | Add richer local analysis reports with provenance, method and confidence labels. |
+| R-01 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | **Repaired:** manual Quick Actions now call the native client directly; catalogue risk labels do not block execution. | No app-level command gate remains on this path. | Complete CI and compare against upstream terminal behavior. |
+| R-02 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | **Repaired:** unknown, new and catalogue-unverified commands are passed to the native client without an extra confirmation. | New upstream commands are available through saved buttons. | Add/retain regression tests for unknown commands. |
+| R-03 | `src/services/commandCenter/commandExecution.ts`, `src/services/commandCenter/macroEngine.ts` | **Repaired:** macro command support and output are delegated to the native client; local catalogue classification no longer blocks or asks for per-command approval. | Operator-authored macros can use the native client's command surface. | Verify macro CI and PM5/BWM workflow. |
+| R-04 | `src/services/researchDeviceAdapterCore.ts` | **Repaired:** removed the ten-command allowlist and app-level RF acknowledgement; adapter forwards arbitrary command text and preserves raw native output. | Research adapter now delegates command support to the active native client. | Verify transport and hardware integration. |
+| R-05 | `src/services/credentialProfileAnalysis.ts` | **Repaired initial slice:** positional byte/bit frequencies, common prefix/suffix, fixed/variable positions, adjacent Hamming distance and sequence changes are now returned. | Offline analysis is no longer aggregate-only. | Continue protocol-specific decoding and capture ingestion in the main RFID plan. |
 | R-06 | `src/services/syntheticResearchEngine.ts` | All six strategies operate only on simulator-specific tokens and do not accept captured protocol values. | Correct separation for simulation, but no companion analysis path for actual imported/captured samples. | Preserve simulator unchanged; add separate typed captured-sample analysis. Never silently cast synthetic tokens into observed identifiers. |
 | R-07 | `src/services/identityLab.ts`, `src/views/IdentityLabView.vue` | Identity Lab sequence runner only evaluates locally configured simulated responses. It explicitly does not contact a reader or transmit RF. | UI can look like a test workflow while not exercising hardware. | Clearly separate Simulation from Hardware Session, Capture/Import and Offline Analysis. Never label simulated results as hardware results. |
-| R-08 | `src/services/wirelessTestLedger.ts` | Regex rejects credential-like labels/notes and long hexadecimal strings; records only inventory labels, technology, source and outcome. | Valid technical notes and evidence references can be rejected; ledger cannot describe real captures adequately. | Replace free-text regex policing with typed fields, artifact references, provenance and explicit storage policy. |
+| R-08 | `src/services/wirelessTestLedger.ts` | **Repaired:** removed credential/hex regex rejection from labels, notes and evidence; removed the fixed ten-record batch ceiling. | Operators can record technical values and larger test batches. | Extend capture artifact/provenance model as part of the main RFID plan. |
 | R-09 | `src/services/wirelessTestLedger.ts` | Hard-coded batch maximum of ten customer-issued test cards. | Arbitrary workflow limit not tied to device or operator needs. | Make operational limits explicit/configurable and bounded for reliability, not a hidden authorization policy. |
 | R-10 | Documentation | RFID, wireless and security documents contain inconsistent statements about synthetic identities, generated identities, customer authorization and live workflows. | Contributors and AI agents can reintroduce contradictory restrictions or overstate implemented capabilities. | Publish one canonical policy and link other documents to it. |
 
@@ -66,7 +59,7 @@ Reference links:
 
 ### 4.1 Manual native terminal — parity with upstream
 
-**Already verified in the current fork:** `TerminalView.vue` calls `executeStream(normalized, ...)` directly. It does not call `classifyCatalogCommand()` or `executeCommandWithPolicy()`. No code change is needed for terminal command allowlisting.
+**Already verified in the current fork:** `TerminalView.vue` calls `executeStream(normalized, ...)` directly. It does not call `classifyCatalogCommand()` or `executeCommandWithPolicy()`. No code change was needed for terminal command allowlisting.
 
 - A manually entered command is passed to the embedded native Proxmark client.
 - No local catalogue entry is required.
@@ -80,24 +73,11 @@ The operator should not have to add a command to a local allowlist before using 
 
 ### 4.2 Quick actions
 
-Quick actions are convenience shortcuts to the same native command execution service. The initial implementation was too restrictive; P0 now changes the classification contract:
-- known commands can show descriptions and examples;
-- a non-empty operator-entered command is manually executable even when absent from the catalogue or marked unverified;
-- unknown, incompatible, parameterized or non-automation-eligible commands require an explicit confirmation before forwarding;
-- the catalogue's risk/verification labels continue to govern macro automation, not the operator's manual command button;
-- the native client response remains authoritative for syntax and device support.
+Quick actions call the native command execution service directly. The command catalogue is optional help/metadata only. No risk label, version match, word blacklist or app-specific confirmation is required; the native client response determines syntax and device support.
 
 ### 4.3 Macros and automation
 
-Macros are distinct from the manual terminal:
-- the operator explicitly creates, reviews and starts a macro;
-- the full command sequence and parameters are visible before execution;
-- execution is sequential, cancellable and auditable;
-- reconnect must never silently replay a command with an uncertain outcome;
-- the catalogue is advisory metadata, not a claim that the native client lacks commands;
-- no hidden background execution or implicit escalation from analysis output to hardware commands.
-
-Do not reintroduce a blanket text blacklist as a substitute for execution-state, compatibility and reliability engineering.
+Macros execute the operator-authored command sequence through the native client. The catalogue does not impose a separate allowlist or per-command confirmation. The operator starts and stops the macro; the native client determines which commands it supports.
 
 ## 5. Target Research Engine and Identity Lab
 
@@ -149,15 +129,17 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 
 ## 7. Implementation sequence
 
-### P0 — Remove unnecessary app-level command restrictions
-- [x] Trace the terminal, quick-action, catalogue and macro execution paths.
-- [x] Verify that the main terminal already passes commands directly to the native client.
-- [x] Remove the word-based manual denylist from Quick Actions classification.
-- [x] Allow unknown/unverified commands in Quick Actions after explicit confirmation.
-- [x] Keep catalogue risk classification separate for macro automation.
-- [x] Add unit tests for commands previously blocked by the word list and unknown/new commands.
-- [ ] Run the command-center test suite and CI.
-- [ ] Verify streaming stdin, Ctrl-C, command serialization and disconnect behavior on device.
+### P0 — Restore native-client command parity
+- [x] Verify that the main terminal passes commands directly to the native client.
+- [x] Remove the app-level Quick Actions catalogue gate and manual word blacklist.
+- [x] Remove per-command catalogue/risk gates from operator-authored macros.
+- [x] Remove the ten-command Research adapter allowlist and app-level RF acknowledgement.
+- [x] Preserve raw protocol output in native command and macro research workflows.
+- [x] Remove credential/hex text rejection from the Wireless Test Ledger.
+- [x] Remove the arbitrary ten-record batch limit.
+- [x] Expand offline sample analysis beyond aggregate counts and entropy.
+- [ ] Run the complete command-center test suite and CI.
+- [ ] Verify PM5/BWM transport behavior on hardware.
 
 ### P1 — Unify device adapter and command capabilities
 - [ ] Replace the ten-command Research adapter boundary with the shared native command service.
