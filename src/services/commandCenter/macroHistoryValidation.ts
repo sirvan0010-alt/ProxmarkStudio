@@ -1,0 +1,80 @@
+import type { MacroRunResult } from './types'
+
+export interface MacroHistoryEntry {
+  macroId: string
+  macroName: string
+  clientVersion: string
+  startedAt: string
+  result: MacroRunResult
+}
+
+const STEP_TYPES = new Set(['command', 'delay', 'condition', 'set-variable', 'output', 'ask', 'capture'])
+const EVENT_STATES = new Set(['pending', 'running', 'success', 'error', 'skipped'])
+const RUN_STATES = new Set(['success', 'error', 'cancelled', 'simulated'])
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isText(value: unknown, maxLength: number, allowEmpty = true): value is string {
+  return typeof value === 'string' && value.length <= maxLength && (allowEmpty || value.trim().length > 0)
+}
+
+function isTimestamp(value: unknown): value is string {
+  return isText(value, 80, false) && Number.isFinite(Date.parse(value))
+}
+
+function isCommandOutput(value: unknown): boolean {
+  return isRecord(value) && Number.isFinite(value.status) &&
+    isText(value.output, 100_000) && Number.isFinite(value.durationMs) &&
+    Number(value.durationMs) >= 0
+}
+
+function isObservation(value: unknown): boolean {
+  return isRecord(value) &&
+    isText(value.title, 120, false) &&
+    isText(value.protocol, 80, false) &&
+    isText(value.outcome, 80, false) &&
+    isText(value.sourceCommand, 80, false) &&
+    isTimestamp(value.capturedAt)
+}
+
+function isRunContext(value: unknown): boolean {
+  if (!isRecord(value) || !isRecord(value.variables) ||
+      !isText(value.lastOutput, 100_000) || !isText(value.lastCommand, 2_000) ||
+      !Array.isArray(value.observations) || value.observations.length > 100) return false
+  const variableEntries = Object.entries(value.variables)
+  if (variableEntries.length > 100 || variableEntries.some(([key, item]) =>
+    !isText(key, 80, false) || !isText(item, 100_000))) return false
+  if (value.lastResult !== null && !isCommandOutput(value.lastResult)) return false
+  return value.observations.every(isObservation)
+}
+
+function isRunEvent(value: unknown): boolean {
+  return isRecord(value) &&
+    isText(value.runId, 200, false) &&
+    isText(value.stepId, 100, false) &&
+    typeof value.stepType === 'string' && STEP_TYPES.has(value.stepType) &&
+    typeof value.state === 'string' && EVENT_STATES.has(value.state) &&
+    isText(value.title, 120, false) &&
+    isTimestamp(value.timestamp) &&
+    (value.detail === undefined || isText(value.detail, 10_000)) &&
+    (value.output === undefined || isText(value.output, 100_000)) &&
+    (value.durationMs === undefined || (Number.isFinite(value.durationMs) && Number(value.durationMs) >= 0))
+}
+
+export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry {
+  if (!isRecord(value) ||
+      !isText(value.macroId, 100, false) ||
+      !isText(value.macroName, 100, false) ||
+      !isText(value.clientVersion, 200) ||
+      !isTimestamp(value.startedAt) ||
+      !isRecord(value.result)) return false
+  const result = value.result
+  return isText(result.runId, 200, false) &&
+    typeof result.status === 'string' && RUN_STATES.has(result.status) &&
+    isRunContext(result.context) &&
+    Array.isArray(result.events) && result.events.length <= 500 &&
+    result.events.every(isRunEvent) &&
+    (result.error === undefined || isText(result.error, 10_000))
+}
