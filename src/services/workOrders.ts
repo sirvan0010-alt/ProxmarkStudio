@@ -7,6 +7,8 @@ export interface ReaderRecord { id:string; doorId:string; manufacturer:string; m
 export interface EvidenceRecord { id:string; workOrderId:string; readerId:string; doorId:string; kind:EvidenceKind; title:string; description:string; source:string; createdAt:string }
 export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
 export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
+import { backupStorageSnapshot } from './storageMigration'
+
 export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
 export const WORK_ORDER_LIMITS = { customers:500, sites:1000, doors:5000, readers:5000, workOrders:2000, evidence:20000, text:2000 } as const
 const id = (prefix:string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
@@ -36,8 +38,33 @@ export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrde
  throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
 }
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
- const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY);if(!raw)return createWorkOrderWorkspace()
- try{const parsed=JSON.parse(raw);const migrated=migrateWorkOrderWorkspace(parsed);storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(migrated));return migrated}catch(error){const backup=WORK_ORDERS_STORAGE_KEY+'.backup.'+Date.now();try{storage.setItem(backup,raw)}catch{}throw new Error('Data zakázek se nepodařilo načíst. Původní obsah byl zachován v záloze '+backup+'. '+(error instanceof Error?error.message:''))}
+ const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
+ if(!raw)return createWorkOrderWorkspace()
+
+ let migrated:WorkOrderWorkspace
+ try{
+  const parsed=JSON.parse(raw)
+  migrated=migrateWorkOrderWorkspace(parsed)
+ }catch(error){
+  let backupKey:string
+  try{
+   backupKey=backupStorageSnapshot(storage,WORK_ORDERS_STORAGE_KEY,raw)
+  }catch(backupError){
+   const reason=error instanceof Error?error.message:String(error)
+   const backupReason=backupError instanceof Error?backupError.message:String(backupError)
+   throw new Error('Data zakázek se nepodařilo načíst a záloha selhala. Původní záznam nebyl změněn ani přepsán. '+reason+' '+backupReason)
+  }
+  throw new Error('Data zakázek se nepodařilo načíst. Záloha byla vytvořena jako '+backupKey+'; původní záznam zůstal zachován. '+(error instanceof Error?error.message:String(error)))
+ }
+
+ // Persist a migration only after parsing and validation have succeeded. If
+ // storage is full, the original serialized value remains untouched.
+ try{
+  storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(migrated))
+ }catch(error){
+  throw new Error('Data zakázek jsou platná, ale migraci se nepodařilo uložit. Původní záznam zůstal zachován; uvolni místo a zkus načtení znovu. '+(error instanceof Error?error.message:String(error)))
+ }
+ return migrated
 }
 export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Storage,'setItem'>=localStorage,now=new Date()):void{
  const next={...value,updatedAt:stamp(now)};const errors=validateWorkOrderWorkspace(next);if(errors.length)throw new Error(errors.join(' '));storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
