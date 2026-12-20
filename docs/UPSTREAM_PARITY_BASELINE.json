@@ -1594,14 +1594,14 @@
     {
       "path": "src/components/Sidebar.vue",
       "upstreamBlobSha": "8a3387ce8ad2d69686ed98d8eb5031a2e066cb94",
-      "currentBlobSha": "844bbb8e671ff6f56372ba659cb16cddd6606d70",
-      "changeReason": "Fork navigation integration."
+      "currentBlobSha": "9a8a5035e2c09502db3d5c16ae1faa94f4e7099f",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
       "path": "src/components/TabBar.vue",
       "upstreamBlobSha": "fe76029ffd6f1fd3790c45f030857aaf8ff473ec",
-      "currentBlobSha": "7797dbc96499a6599351ab0ac2b330ffcd466d56",
-      "changeReason": "Fork navigation integration."
+      "currentBlobSha": "f0feebad659b7293eb80e157b1dbb58e8b67a34f",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
       "path": "src/components/ToastHost.vue",
@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "a2def011a3a436b9be8cc965f70648a345110a46",
-      "changeReason": "Fork localization additions."
+      "currentBlobSha": "fb36c1b57084d7481073eab9ce27208f85eed440",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
       "path": "src/i18n/index.ts",
@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "3a684759c7988edcaacdbbb931d3af4810286b82",
-      "changeReason": "Fork localization additions."
+      "currentBlobSha": "727a45e032ff3241861099b2bb1f12b5a2952382",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
       "path": "src/main.ts",
@@ -1642,8 +1642,8 @@
     {
       "path": "src/router.ts",
       "upstreamBlobSha": "a82e57bdc48faca0e35a7b7e75575fd9e45841bf",
-      "currentBlobSha": "7088596d8cff41b3c560ccd6c14fc3d7eca361a2",
-      "changeReason": "Fork route integration."
+      "currentBlobSha": "71c1d5e2f9d7167e0407fbf4f8e92b612a8ecff6",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
       "path": "src/services/androidTransport.ts",
