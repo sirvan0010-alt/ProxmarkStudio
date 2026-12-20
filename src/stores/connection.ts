@@ -494,6 +494,7 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function connectTcp(host: string, port: number, automatic = false) {
+    if (isConnected.value) await disconnect()
     const endpoint: TcpEndpoint = { host, port }
     const label = formatTcpEndpoint(endpoint)
     lastBleDevice.value = null
@@ -563,17 +564,19 @@ export const useConnectionStore = defineStore('connection', () => {
       void probeDevice()
       return info
     } catch (error) {
-      lastError.value = errorMessage(error)
-      status.value = 'error'
       await openedBridge?.close().catch(() => {})
       if (bridge === openedBridge) bridge = null
-      bridgePort.value = null
-      try {
-        await pm3.disconnect()
-      } catch {
-        /* ignore cleanup failures */
+      if (attempt === connectionGeneration) {
+        lastError.value = errorMessage(error)
+        status.value = 'error'
+        bridgePort.value = null
+        try {
+          await pm3.disconnect({ waitForIdle: false })
+        } catch {
+          /* the attempted session may already be gone */
+        }
+        toast.error(settings.t('home.connectionFailed'), lastError.value)
       }
-      if (attempt === connectionGeneration) toast.error(settings.t('home.connectionFailed'), lastError.value)
       throw error
     }
   }
@@ -581,7 +584,6 @@ export const useConnectionStore = defineStore('connection', () => {
   async function handleBleDisconnect(expectedGeneration = connectionGeneration) {
     if (transport.value !== 'ble' || bleDisconnectInFlight || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
     bleDisconnectInFlight = true
-    const lostGeneration = connectionGeneration
     connectionGeneration += 1
     stopSessionWatch()
     try {
