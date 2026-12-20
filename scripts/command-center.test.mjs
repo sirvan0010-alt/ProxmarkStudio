@@ -171,9 +171,10 @@ test('rejects duplicate step IDs, including unsafe imported definitions', () => 
   assert.ok(result.errors.some((message) => message.includes('Duplicitní ID kroku')))
 })
 
-test('maps the no-git plugin release label to the exact pinned client commit', () => {
+test('maps only the exact no-git plugin release label to the pinned client commit', () => {
   assert.equal(resolveClientCommit('Iceman/master/release (no_git)'), EMBEDDED_CLIENT_COMMIT)
-  assert.equal(resolveClientCommit('Iceman/master/release (git)'), EMBEDDED_CLIENT_COMMIT)
+  assert.equal(resolveClientCommit('prefix Iceman/master/release (no_git)'), '')
+  assert.equal(resolveClientCommit('Iceman/master/release (git)'), '')
   assert.equal(resolveClientCommit('unrecognized client version'), '')
 })
 
@@ -915,4 +916,68 @@ test('queued hardware command is rejected if the app backgrounds before it reach
   assert.equal(await first, 'first')
   await assert.rejects(second, /Aplikace je na pozadí/)
   setAppForeground(true)
+})
+
+
+test('local AI endpoints accept only explicit loopback or private IP literals', () => {
+  for (const endpoint of [
+    'http://localhost:8080/v1',
+    'http://127.0.0.1:8080/v1',
+    'http://10.0.0.5:8080/v1',
+    'http://172.31.0.2:8080/v1',
+    'http://192.168.1.10:8080/v1',
+    'http://169.254.1.2:8080/v1',
+    'http://[::1]:8080/v1',
+    'http://[fd00::1]:8080/v1',
+    'http://[fe80::1]:8080/v1',
+  ]) assert.doesNotThrow(() => new OpenAICompatiblePlanner({ kind: 'local', endpoint, model: 'test' }), endpoint)
+  for (const endpoint of [
+    'http://fd.attacker.example/v1',
+    'http://fcm.googleapis.com/v1',
+    'http://evil.local/v1',
+    'http://172.32.0.1/v1',
+    'http://8.8.8.8/v1',
+  ]) assert.throws(() => new OpenAICompatiblePlanner({ kind: 'local', endpoint, model: 'test' }), endpoint)
+})
+
+test('AI provider rejects redirects to prevent endpoint trust-boundary changes', async () => {
+  let request
+  const provider = new OpenAICompatiblePlanner({
+    kind: 'local', endpoint: 'http://127.0.0.1:8080/v1', model: 'test',
+    fetchImpl: async (_url, init) => {
+      request = init
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 })
+    },
+  })
+  await provider.testConnection()
+  assert.equal(request.redirect, 'error')
+})
+
+test('no-git firmware keeps reviewed read-only commands automation-eligible but requires confirmation', () => {
+  const entry = {
+    id: 'hw-status', command: 'hw status', syntax: 'hw status', category: 'hardware',
+    description: 'Status', parameters: [], examples: [], risk: 'read-only',
+    verification: 'verified', clientCommit: EMBEDDED_CLIENT_COMMIT,
+    riskReview: { reviewedAt: '2026-12-20', rationale: 'reviewed fixture' },
+    source: 'test', requiresDevice: true,
+  }
+  const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
+  const verdict = classifyCatalogCommand(catalog, 'hw status', EMBEDDED_CLIENT_COMMIT, 'Iceman/master/release (no_git)')
+  assert.equal(verdict.firmwareMatches, false)
+  assert.equal(verdict.firmwareReviewRequired, true)
+  assert.equal(verdict.allowed, true)
+  assert.equal(verdict.automationAllowed, true)
+  assert.equal(verdict.requiresConfirmation, true)
+})
+
+test('manual command policy blocks emulation, tear and password-protection operations', () => {
+  for (const commandText of ['hf 15 passprotectafi', 'hf iclass tear', 'hf felica sim', 'hf iclass legrec', 'hf mf lookup', 'hf mf unhash', 'hf mf pinreset']) {
+    const entry = {
+      id: commandText, command: commandText, syntax: commandText, category: 'hf',
+      description: 'fixture', parameters: [], examples: [], risk: 'sensitive-read',
+      verification: 'verified', clientCommit: EMBEDDED_CLIENT_COMMIT, source: 'test',
+    }
+    const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
+    assert.equal(classifyCatalogCommand(catalog, commandText, EMBEDDED_CLIENT_COMMIT).allowed, false, commandText)
+  }
 })
