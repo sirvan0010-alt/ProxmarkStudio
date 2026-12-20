@@ -107,6 +107,8 @@ test('macro history validates the complete nested run result before accepting it
   assert.equal(isMacroHistoryEntry({ ...entry, result: { runId: result.runId, status: 'success', events: [] } }), false)
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: [{ ...result.events[0], timestamp: 'invalid' }] } }), false)
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: { answer: 42 } } } }), false)
+  const pollutedVariables = JSON.parse('{"__proto__":"polluted"}')
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: pollutedVariables } } }), false)
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(501).fill(result.events[0]) } }), false)
 })
 
