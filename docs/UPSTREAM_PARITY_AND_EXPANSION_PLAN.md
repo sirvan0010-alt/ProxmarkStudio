@@ -11,11 +11,11 @@ Porovnání bylo provedeno proti skutečnému upstream repozitáři, nikoli prot
 
 | Metrika | Originál | Naše větev |
 |---|---:|---:|
-| Soubory ve stromu | 299 | 382 |
+| Soubory ve stromu | 299 | 383 |
 | Soubory společné s originálem | 299 | 299 |
 | Původní soubory chybějící v naší větvi | 0 | 0 |
-| Nové soubory přidané do naší větve | — | 83 |
-| Commity nad upstream základnou | — | 704 (v okamžiku auditu) |
+| Nové soubory přidané do naší větve | — | 84 (83 před přidáním tohoto auditu) |
+| Commity nad upstream základnou | — | 747 (při posledním porovnání) |
 
 **Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 83 souborů a upravuje vybrané společné soubory.
 
@@ -31,6 +31,31 @@ Základní originální obrazovky `HomeView.vue`, `FilesView.vue`, `FlashView.vu
 - `plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt` a nový foreground service: udržení Android transportu na pozadí.
 - `src/App.vue`: propojení Android lifecycle s transportem.
 - `src-tauri/src/http_server.rs` a `src-tauri/src/http_files.html`: bearer token a ochranné HTTP hlavičky pro lokální správu souborů. Původní možnost explicitního LAN bindu byla v naší větvi zbytečně omezena; omezení bylo odstraněno. Výchozí bind zůstává loopback, LAN adresu lze zadat explicitně.
+
+### Úplný seznam upravených souborů originálu
+
+Následující společné soubory jsou změněné oproti upstreamu; všechny ostatní původní soubory zůstávají obsahově shodné se srovnávací základnou:
+
+- `.github/workflows/build.yml`
+- `package.json`
+- `scripts/version.mjs`
+- `src-tauri/Cargo.lock`
+- `src-tauri/Cargo.toml`
+- `src-tauri/gen/android/app/src/main/java/com/rfidresearchgroup/proxmarkstudio/MainActivity.kt`
+- `src-tauri/src/http_files.html`
+- `src-tauri/src/http_server.rs`
+- `src-tauri/tauri.conf.json`
+- `src/App.vue`
+- `src/components/Sidebar.vue`
+- `src/components/TabBar.vue`
+- `src/i18n/en.ts`
+- `src/i18n/zh.ts`
+- `src/router.ts`
+- `src/services/ble.ts`
+- `src/services/pm3.ts`
+- `src/stores/connection.ts`
+- `src/stores/settings.ts`
+- `src/views/SettingsView.vue`
 
 ### Rozhraní, lokalizace a navigace
 
