@@ -432,6 +432,10 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function connectUsb(port: string, notifyError = true) {
+    intentionalDisconnect = true
+    connectionGeneration += 1
+    clearAutoReconnect()
+    autoReconnectAttempt.value = 0
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
@@ -466,6 +470,10 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function connectSpp(port: string) {
+    intentionalDisconnect = true
+    connectionGeneration += 1
+    clearAutoReconnect()
+    autoReconnectAttempt.value = 0
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
@@ -528,7 +536,7 @@ export const useConnectionStore = defineStore('connection', () => {
     portLabel.value = `BLE · ${bleDevice.name}`
     lastError.value = ''
     lastBleDevice.value = bleDevice
-    lastBleConfig = config ? { ...config } : lastBleConfig
+    lastBleConfig = config ? { ...config } : undefined
     lastSerial.value = ''
     lastTcp.value = null
     intentionalDisconnect = false
