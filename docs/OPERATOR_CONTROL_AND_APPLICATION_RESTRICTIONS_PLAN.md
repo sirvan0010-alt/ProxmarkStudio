@@ -1,9 +1,9 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** baseline audit completed; implementation not yet started  
+**Status:** baseline audit completed; P0 manual quick-action pass-through implemented; CI verification pending  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
-**Audited branch head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  
+**Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
 **Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — open, draft  
 **Audit date:** 2026-12-20
 
@@ -51,9 +51,9 @@ Reference links:
 
 | ID | Area / file | Current restriction | Consequence | Target |
 |---|---|---|---|---|
-| R-01 | `src/services/commandCenter/catalog.ts` | `isBlockedForManualExecution()` applies a word-based denylist (including automation, emulation, clone, write, recovery, nested/key-related terms and other matches). | Some commands are blocked before reaching the native client, including manual execution. | Remove blanket manual denial. Keep catalog metadata descriptive, not authoritative. |
-| R-02 | `src/services/commandCenter/catalog.ts` | Manual execution requires a known, version-compatible catalog entry; unknown/unverified commands are denied. | New upstream commands and device-specific commands cannot be tried from the app even if the native client supports them. | Permit manual pass-through. Mark unknown catalogue state as unverified, not forbidden. |
-| R-03 | `src/services/commandCenter/commandExecution.ts` | Central execution gate rejects `allowed=false` and asks for confirmation based on classification. | The gate can prevent all command surfaces from using the native client's full command set. | Split manual terminal execution from macro/automation policy. Manual terminal must not depend on catalog approval. |
+| R-01 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | The quick-action command path uses catalog classification and `isBlockedForManualExecution()` to deny selected command strings. | Operator-created one-tap command buttons can be blocked even though the native terminal accepts the same command. | Remove the manual word blacklist; require a clear operator confirmation when the command is unknown, unverified or not eligible for automation. |
+| R-02 | `src/services/commandCenter/catalog.ts`, `src/views/QuickActionsView.vue` | Quick actions reject commands with no verified catalogue entry or an unverified client match. The main `TerminalView.vue` does not use this gate. | New commands can be typed in Terminal but cannot be used as saved one-tap command buttons. | Allow manual quick actions to reach the native client after confirmation; show catalogue status as advisory. |
+| R-03 | `src/services/commandCenter/commandExecution.ts`, `src/views/QuickActionsView.vue` | The central gate is used by manual Quick Actions; macro execution has a separate policy path in `macroEngine.ts`. | The quick-action gate can deny a manual command before it reaches the native client. | Keep the gate for explicit confirmation and execution reliability, but do not use it to deny a non-empty operator-entered command based on a word blacklist or catalogue absence. |
 | R-04 | `src/services/researchDeviceAdapterCore.ts` | Hard allowlist of ten diagnostic commands. | Research adapter cannot act as a general native-client adapter or expose the client's broader functions. | Reuse the same native command transport/queue. Keep the ten commands only as optional quick diagnostics. |
 | R-05 | `src/services/credentialProfileAnalysis.ts` | Returns aggregate counts and entropy only; explicitly omits positional statistics, common prefixes, sequence inference and candidate ranking. | Offline sample analysis is materially incomplete. | Add richer local analysis reports with provenance, method and confidence labels. |
 | R-06 | `src/services/syntheticResearchEngine.ts` | All six strategies operate only on simulator-specific tokens and do not accept captured protocol values. | Correct separation for simulation, but no companion analysis path for actual imported/captured samples. | Preserve simulator unchanged; add separate typed captured-sample analysis. Never silently cast synthetic tokens into observed identifiers. |
@@ -66,7 +66,7 @@ Reference links:
 
 ### 4.1 Manual native terminal — parity with upstream
 
-This is the most important correction.
+**Already verified in the current fork:** `TerminalView.vue` calls `executeStream(normalized, ...)` directly. It does not call `classifyCatalogCommand()` or `executeCommandWithPolicy()`. No code change is needed for terminal command allowlisting.
 
 - A manually entered command is passed to the embedded native Proxmark client.
 - No local catalogue entry is required.
@@ -80,11 +80,12 @@ The operator should not have to add a command to a local allowlist before using 
 
 ### 4.2 Quick actions
 
-Quick actions are convenience shortcuts to the same native command execution service:
+Quick actions are convenience shortcuts to the same native command execution service. The initial implementation was too restrictive; P0 now changes the classification contract:
 - known commands can show descriptions and examples;
-- commands absent from the catalogue can still be entered in the terminal;
-- version/capability mismatch is an informational warning unless the transport/client itself cannot perform the operation;
-- actions that change local settings, firmware or persistent device state should be clearly identified and deliberately invoked.
+- a non-empty operator-entered command is manually executable even when absent from the catalogue or marked unverified;
+- unknown, incompatible, parameterized or non-automation-eligible commands require an explicit confirmation before forwarding;
+- the catalogue's risk/verification labels continue to govern macro automation, not the operator's manual command button;
+- the native client response remains authoritative for syntax and device support.
 
 ### 4.3 Macros and automation
 
@@ -149,13 +150,14 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 ## 7. Implementation sequence
 
 ### P0 — Remove unnecessary app-level command restrictions
-- [ ] Trace every UI route that can execute a command.
-- [ ] Make manual terminal use the shared native-client command queue directly.
-- [ ] Remove manual allowlist and word-based denial from the terminal path.
-- [ ] Keep catalog classification as advisory metadata.
-- [ ] Ensure unknown/new native commands reach the client.
-- [ ] Add tests proving known, unknown and previously blocked command strings are forwarded unchanged by the manual path.
-- [ ] Verify streaming stdin, Ctrl-C, command serialization and disconnect behavior.
+- [x] Trace the terminal, quick-action, catalogue and macro execution paths.
+- [x] Verify that the main terminal already passes commands directly to the native client.
+- [x] Remove the word-based manual denylist from Quick Actions classification.
+- [x] Allow unknown/unverified commands in Quick Actions after explicit confirmation.
+- [x] Keep catalogue risk classification separate for macro automation.
+- [x] Add unit tests for commands previously blocked by the word list and unknown/new commands.
+- [ ] Run the command-center test suite and CI.
+- [ ] Verify streaming stdin, Ctrl-C, command serialization and disconnect behavior on device.
 
 ### P1 — Unify device adapter and command capabilities
 - [ ] Replace the ten-command Research adapter boundary with the shared native command service.
@@ -194,7 +196,7 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 ## 8. Acceptance criteria
 
 The repair is accepted only when:
-- manual terminal commands are not rejected by a local allowlist or word blacklist;
+- manual terminal and operator-created quick-action commands are not rejected by a local allowlist or word blacklist;
 - the native client remains the source of truth for command syntax and support;
 - the Research adapter does not impose an unrelated ten-command ceiling;
 - simulation, imported data and hardware observations have distinct types and visible provenance;
