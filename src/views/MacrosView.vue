@@ -267,6 +267,7 @@ function stop() {
 
 <template>
   <div class="page macros-page">
+    <div v-if="store.loadError" class="notice notice--error" role="alert">Knihovna maker nebyla bezpečně načtena. Je pouze pro čtení; import, úpravy a mazání jsou zablokovány. {{ store.loadError }}</div>
     <div v-if="workOrderLoadError" class="notice notice--error" role="alert">Zakázková evidence nebyla bezpečně načtena. Krok „Zachytit pozorování“ nemůže zapisovat a je zablokován. {{ workOrderLoadError }}</div>
     <header class="page-head">
       <div>
@@ -274,7 +275,7 @@ function stop() {
         <p class="page-subtitle">Skládejte a upravujte vícekrokové postupy. Každý příkaz se před spuštěním kontroluje podle katalogu a verze klienta.</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn--outline" :disabled="!store.macros.length" @click="exportMacros"><Download :size="14"/> Export</button>
+        <button class="btn btn--outline" :disabled="!store.macros.length || !!store.loadError" @click="exportMacros"><Download :size="14"/> Export</button>
         <button class="btn btn--outline" @click="importMacros"><Upload :size="14"/> Import</button>
         <button class="btn btn--primary" @click="newMacro">+ Nové makro</button>
         <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="onImportFile">
