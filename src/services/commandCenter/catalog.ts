@@ -75,14 +75,6 @@ export function isDangerousForAutomation(command: string): boolean {
   return /\b(?:auto|autopwn|sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotect[a-z]*|slixwritepwd|otptear|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\b/i.test(value)
 }
 
-/** Operations that are too risky to expose through ordinary manual quick actions. */
-export function isBlockedForManualExecution(command: string): boolean {
-  const value = normalizeCommand(command).toLowerCase()
-  return isDangerousForAutomation(value) ||
-    /\b(?:tear|legrec|lookup|unhash|pinreset)\b/i.test(value) ||
-    /\bpm5\s+factory\s+--load\b/i.test(value)
-}
-
 export function classifyCatalogCommand(
   catalog: CommandCatalog,
   command: string,
@@ -97,7 +89,6 @@ export function classifyCatalogCommand(
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
   const automationBlocked = isDangerousForAutomation(command) || entry?.risk !== 'read-only' || !entry?.riskReview
-  const manualBlocked = isBlockedForManualExecution(command)
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
@@ -106,28 +97,29 @@ export function classifyCatalogCommand(
         ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
         : entry.risk === 'unknown'
           ? 'Rizikovost příkazu není klasifikována.'
-          : manualBlocked
-            ? 'Tento příkaz je zablokován i pro ruční rychlé akce kvůli emulaci, obnově nebo jiné vysoce rizikové operaci.'
-            : isDangerousForAutomation(command)
-              ? 'Příkaz mění stav, emuluje, obnovuje nebo pracuje s citlivými operacemi. Automatické spuštění je zakázáno.'
-              : firmwareReviewRequired
-            ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
-            : parameterReviewRequired
-              ? 'Příkaz obsahuje parametry, které nejsou ověřeny v katalogu. Zkontrolujte syntaxi.'
-              : undefined
+          : isDangerousForAutomation(command)
+            ? 'Příkaz je označen jako nevhodný pro automatické spuštění makra.'
+            : firmwareReviewRequired
+              ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
+              : parameterReviewRequired
+                ? 'Příkaz obsahuje parametry, které nejsou ověřeny v katalogu. Zkontrolujte syntaxi.'
+                : undefined
   return {
     entry,
     compatible,
     firmwareMatches,
     firmwareReviewRequired,
     exact,
-    // Manual execution still requires a known compatible catalogue entry, and
-    // high-risk emulation/recovery/credential operations are denied outright.
-    // Automation additionally requires exact syntax and an explicit risk review.
-    manualBlocked,
-    allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted' && !manualBlocked,
+    // Manual quick actions are operator-triggered native-client commands.
+    // Catalogue absence, an unknown risk label or an automation denylist match
+    // must not prevent the native client from receiving the command.
+    // Automation remains a separate, stricter execution mode.
+    allowed: normalizeCommand(command).length > 0,
     automationAllowed: Boolean(compatible && exact && !automationBlocked && entry?.risk === 'read-only' && entry?.riskReview),
-    requiresConfirmation: Boolean(entry && (automationBlocked || entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
+    requiresConfirmation: Boolean(
+      !entry || !compatible || !exact || automationBlocked ||
+      entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired
+    ),
     reason,
   }
 }
