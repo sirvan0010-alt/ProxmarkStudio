@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   createCustomer, createSiteRecord, createDoorRecord, createReaderRecord,
   createWorkOrder, createEvidenceRecord, createWorkOrderWorkspace,
@@ -44,7 +44,9 @@ const statusMessage = ref('')
 const sitesForCustomer = computed(() => workspace.value.sites.filter((item) => item.customerId === selectedCustomerId.value))
 const doorsForSite = computed(() => workspace.value.doors.filter((item) => item.siteId === selectedSiteId.value))
 const readersForDoor = computed(() => workspace.value.readers.filter((item) => item.doorId === selectedDoorId.value))
-const workOrdersForCustomer = computed(() => workspace.value.workOrders.filter((item) => item.customerId === selectedCustomerId.value))
+const evidenceReaders = computed(() => evidenceDoorId.value ? workspace.value.readers.filter((item) => item.doorId === evidenceDoorId.value) : workspace.value.readers)
+watch(selectedCustomerId, (id) => { if (!workspace.value.sites.some((site) => site.id === selectedSiteId.value && site.customerId === id)) selectedSiteId.value = '' })
+watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.id === selectedDoorId.value && door.siteId === id)) selectedDoorId.value = '' })
 
 function persist() {
   try {
@@ -170,7 +172,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
       <form @submit.prevent="addEvidence">
         <label>Zakázka<select v-model="selectedWorkOrderId" required><option value="" disabled>Vyberte zakázku</option><option v-for="item in workspace.workOrders" :key="item.id" :value="item.id">{{ item.number }} — {{ item.title }}</option></select></label>
         <label>Typ důkazu<select v-model="evidenceKind"><option value="note">Poznámka</option><option value="photo-reference">Odkaz na fotografii</option><option value="configuration">Konfigurace</option><option value="protocol-observation">Pozorování protokolu</option><option value="test-result">Výsledek testu</option><option value="document">Dokument</option></select></label>
-        <label>Čtečka (volitelné)<select v-model="evidenceReaderId"><option value="">Bez vazby na čtečku</option><option v-for="item in readersForDoor" :key="item.id" :value="item.id">{{ item.model }}</option></select></label>
+        <label>Čtečka (volitelné)<select v-model="evidenceReaderId"><option value="">Bez vazby na čtečku</option><option v-for="item in evidenceReaders" :key="item.id" :value="item.id">{{ item.model }}</option></select></label>
         <label>Dveře (volitelné)<select v-model="evidenceDoorId"><option value="">Bez vazby na dveře</option><option v-for="item in workspace.doors" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Název důkazu<input v-model="evidenceTitle" required maxlength="200" /></label>
         <label>Popis<textarea v-model="evidenceDescription" rows="3" maxlength="2000" /></label>
