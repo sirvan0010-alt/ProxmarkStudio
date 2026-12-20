@@ -181,7 +181,7 @@ async function run(dryRun: boolean) {
       classifyCommand: (command) => {
         const verdict = catalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
         return {
-          allowed: verdict.allowed,
+          allowed: verdict.automationAllowed,
           risk: verdict.entry?.risk ?? 'unknown',
           reason: verdict.reason,
           requiresConfirmation: verdict.requiresConfirmation,
