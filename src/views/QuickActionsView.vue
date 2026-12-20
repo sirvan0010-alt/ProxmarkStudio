@@ -162,7 +162,8 @@ async function runMacroAction(action: QuickAction) {
   const macro = macroStore.macros.find((item) => item.id === action.macroId)
   if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
   if (action.confirm && !window.confirm('Spustit automatizaci ' + macro.name + '? Příkazy budou jednotlivě kontrolovány bezpečnostní politikou.')) return
-  macroActionController.value = new AbortController()
+  const controller = new AbortController()
+  macroActionController.value = controller
   runningId.value = action.id
   outputTitle.value = action.name
   output.value = '> Makro · ' + macro.name + '\n\n'
@@ -171,7 +172,7 @@ async function runMacroAction(action: QuickAction) {
   const releaseAutomation = beginAutomation()
   try {
     const result = await executeMacro(macro, {
-      signal: macroActionController.value.signal,
+      signal: controller.signal,
       classifyCommand: (command) => {
         const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
         return { allowed: verdict.automationAllowed, automationAllowed: verdict.automationAllowed, risk: verdict.entry?.risk ?? 'unknown', reason: verdict.reason, requiresConfirmation: verdict.requiresConfirmation }
