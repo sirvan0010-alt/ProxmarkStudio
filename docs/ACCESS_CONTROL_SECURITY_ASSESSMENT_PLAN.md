@@ -76,43 +76,43 @@ The report must distinguish “card recognised”, “credential authenticated�
 
 1. **Site & Scope** — customer, site, device inventory, written authorisation, test window and physical-unlock permission.
 2. **Technology Detection** — technology/protocol identification with confidence and evidence source.
-3. **Identity Lab** — local inventory of synthetic and customer-issued test identities; no UID/key/dump storage.
+3. **Identity Lab** — local inventory of synthetic and operator-supplied test identities, including complete UID/CSN/PUPI, key, frame and dump values when the operator chooses to retain them.
 4. **Reader Test** — bounded, customer-approved allow/deny/unknown cases and event-log correlation, only after a verified adapter exists.
 5. **Security Assessment** — guided checks for static ID vs cryptographic authentication, key management, reader-controller protocol, tamper, logs, power behavior and physical/environmental ratings.
 6. **Test Sequences** — repeatable finite scenarios with explicit limits, stop conditions and audit records.
 7. **Findings & Recommendations** — severity, evidence quality, risk rationale and prioritised actions.
-8. **Customer Report** — clear Czech report with export to PDF/JSON; no secrets or raw credential material.
+8. **Customer Report** — clear Czech report with export to PDF/JSON; the operator chooses whether the report contains full technical evidence or a redacted presentation.
 
 Technology adapters are modular (LF 125 kHz, HF 13.56 MHz, ISO/IEC 14443 A/B, ISO/IEC 15693, MIFARE Classic, DESFire and future protocols). Each adapter must declare exactly which operations and observations are supported by the pinned Proxmark client, firmware and hardware. Unsupported operations fail closed; the app must not fabricate RF support.
 
 ## Evidence and data handling
 
-- Store only what is needed: device metadata, customer-approved test labels, expected access, observed outcome, timestamps and redacted evidence.
-- Never store card secret keys, passwords, raw credential payloads or unredacted dumps in the assessment record.
-- Keep raw device/RF observations local. Never send them to hosted AI providers.
-- AI may explain verified, redacted evidence and draft plain-language recommendations; it may not invent test results, authentication state, device capabilities or commands.
+- Store complete operator-selected technical evidence locally, including identifiers, keys, raw payloads, dumps and native output where the operator chooses to retain them. Preserve provenance and source values.
+- Do not silently redact or reject technical values. If an export should omit secrets, make redaction an explicit operator-selected export option; preserve the original local record.
+- Local AI may analyse complete selected evidence. A remote AI provider may receive the selected evidence only after the operator chooses that provider and confirms the disclosed transfer.
+- AI may explain evidence and draft recommendations; it may not invent test results, authentication state, device capabilities or commands.
 - Every conclusion includes evidence quality: Verified / Customer-declared / Inferred / Unknown.
 - Reports identify the exact scope and test limitations.
 
 ## Current implementation and constraints (2026-12-20)
 
-- Reader Analyzer and Identity Lab currently provide local synthetic/dry-run workflows only.
-- Identity Lab stores labels, technology, source kind, expected access and manually selected simulated response; it does not contact a reader.
+- Reader Analyzer and Identity Lab contain separate simulation workflows and direct command panels that forward operator commands to the native Proxmark client.
+- Identity Lab's saved sequence runner remains a simulator; its separate native command panel contacts the connected Proxmark client and preserves its complete output.
 - The pinned `tauri-plugin-proxmark3` v0.2.9 frontend API exposes connect/disconnect/execute/execute_stream/status/version/input and stdout chunks, not a dedicated RF frame-observation or fixture-transport API.
 - Therefore real passive capture, reader response correlation and live test cases require a separate plugin/client extension plus verified hardware support. Do not present the current simulation as a real test.
-- The initial Security Assessment release can implement the evidence checklist, static-ID/cryptographic/unknown classification, risk logic and customer-report draft without RF transmission. Hardware-backed claims remain unavailable until separately verified.
+- The Security Assessment can implement evidence checklists, static-ID/cryptographic/unknown classification, risk logic and reporting. Structured RF frame capture and automated protocol interpretation remain unavailable until the native client/plugin exposes a verified capture API.
 
 ## Acceptance criteria
 
 - The app distinguishes card recognition, card authentication and controller access decision.
 - Static-ID, cryptographic and unknown modes are separate values; unknown is never silently treated as secure.
 - Every finding cites evidence quality and source.
-- The user can complete a customer-facing report without entering UID, keys, passwords or raw dumps.
+- The operator can include full technical evidence in local records and choose whether to redact selected fields in a customer-facing export.
 - The report clearly explains why identifier-only operation is weaker and what cryptographic authentication changes.
 - OSDP Secure Channel is not assumed unless evidence confirms it.
-- Customer-issued test identities and bounded negative tests are used; no identity enumeration or credential attacks are implemented.
+- Test scope and procedure are selected by the operator. ProxmarkStudio does not impose a separate command or identity-generation policy over the native client.
 - No live RF feature is exposed until the adapter API and hardware behavior are verified.
-- Unit tests cover classification, risk mapping, evidence quality, report redaction and unknown-state handling.
+- Unit tests cover classification, risk mapping, evidence quality, full local evidence preservation, optional export redaction and unknown-state handling.
 
 
 ## Authentication-mode detection and operator alerts — required feature
@@ -148,7 +148,7 @@ The application must show a dedicated, prominent result named **“Jak čtečka 
 Each observation must carry:
 - evidence source: reader protocol observation / reader configuration / controller configuration / vendor document / customer statement / controlled customer test;
 - exact component and firmware/version where known;
-- credential technology and application/profile, without storing UID, keys, passwords or raw secret data;
+- credential technology and application/profile, with optional raw UID, key, password and payload fields when the operator chooses to retain them;
 - phase: card selected / application selected / authentication requested / authentication succeeded / authentication failed / controller granted / controller denied;
 - evidence quality: verified / customer-declared / inferred / unknown;
 - timestamp and operator note;
@@ -184,7 +184,7 @@ No single state may be silently substituted for another. In particular, “authe
 
 6. Halt testing in the event of unexpected system states, recurring errors, or upon the operator’s decision to cancel.
 
-7. Save a redacted record of the evidence, and generate alerts and recommendations in plain, accessible language.
+7. Save the complete local evidence record. Let the operator choose whether a customer-facing export should be redacted.
 
 ### Required alert examples
 
@@ -233,7 +233,7 @@ The first offline application slice is now implemented on `feature/command-cente
 - `src/services/authenticationAssessment.ts` defines typed evidence, validation, local persistence, deterministic classification and redacted-by-design JSON report structure.
 - `src/views/SecurityAssessmentView.vue` provides the operator workflow, evidence entry, automatic four-state result, warning text, evidence list, JSON export and print-to-PDF.
 - Route: `/security-assessment`; navigation entry: **Bezpečnostní posouzení**.
-- Evidence is stored locally under `pm3-studio.authentication-assessment.v1`; records deliberately have no UID, key, password, raw frame or dump field.
+- Evidence is stored locally under `pm3-studio.authentication-assessment.v1`; records deliberately have operator technical values may be retained in free-text evidence fields; dedicated structured capture fields remain future work.
 - Confirmed UID-only requires verified evidence, an explicit UID-only claim and controller correlation.
 - Confirmed cryptographic authentication requires a verified authentication-success observation and controller correlation.
 - A readable UID, card selection, application selection or authentication request alone remains **Unknown**.
@@ -255,7 +255,7 @@ The first offline application slice is now implemented on `feature/command-cente
 - Each item records status (good / issue / unknown / not applicable), evidence source note and technician observation. Unknown is never counted as good.
 - Findings are ranked by predefined impact priority and produce a plain-language mitigation. The report includes a requirements checklist for a possible replacement reader.
 - Export: JSON and browser print-to-PDF.
-- Storage is local in `pm3-studio.installation-assessment.v1`; no UIDs, keys, passwords, raw frames or dumps are accepted as dedicated fields.
+- Storage is local in `pm3-studio.installation-assessment.v1`; raw technical data can be included in the operator's evidence notes; dedicated typed artifact fields remain future work.
 - This is a guided evidence checklist, not automatic verification or certification. Wiegand/OSDP Secure Channel status must be supported by actual configuration/documentation, not guessed from wiring. Power and door behavior tests require explicit safe scope.
 - Automated protocol detection remains blocked until a frame-level observation API and protocol-specific parser are implemented and validated against authorized captures.
 
