@@ -45,6 +45,7 @@ export const en = {
   'nav.home': 'Home',
   'nav.wirelessWorkbench': 'Wireless Workbench',
   'nav.traceAnalysis': 'Trace Analysis',
+  'nav.traceAnalysisShort': 'Trace',
   'nav.wirelessWorkbenchShort': 'Wireless',
   'nav.files': 'Files',
   'nav.quickActions': 'My buttons',
