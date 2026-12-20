@@ -14,10 +14,11 @@ export async function executeCommandWithPolicy<T>(
   classify: (command: string) => CommandExecutionDecision,
   confirm: (command: string, decision: CommandExecutionDecision) => boolean | Promise<boolean>,
   execute: (command: string) => Promise<T>,
+  forceConfirm = false,
 ): Promise<T> {
   const decision = classify(command)
   if (!decision.allowed) throw new Error(decision.reason || 'Příkaz zablokovala bezpečnostní politika.')
-  if ((decision.requiresConfirmation || !decision.automationAllowed) && !(await confirm(command, decision))) {
+  if ((forceConfirm || decision.requiresConfirmation || !decision.automationAllowed) && !(await confirm(command, decision))) {
     throw new Error('Příkaz nebyl uživatelem potvrzen.')
   }
   return execute(command)
