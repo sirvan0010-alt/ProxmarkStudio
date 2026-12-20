@@ -18,7 +18,7 @@ export async function executeCommandWithPolicy<T>(
 ): Promise<T> {
   const decision = classify(command)
   if (!decision.allowed) throw new Error(decision.reason || 'Příkaz zablokovala bezpečnostní politika.')
-  if ((forceConfirm || decision.requiresConfirmation || !decision.automationAllowed) && !(await confirm(command, decision))) {
+  if ((forceConfirm || decision.requiresConfirmation) && !(await confirm(command, decision))) {
     throw new Error('Příkaz nebyl uživatelem potvrzen.')
   }
   return execute(command)
