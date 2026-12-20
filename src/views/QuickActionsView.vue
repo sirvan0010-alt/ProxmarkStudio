@@ -146,7 +146,7 @@ async function runAction(action: QuickAction) {
       // redacted command result after the adapter has finished.
       (command) => executeStream(command, () => undefined),
     )
-    output.value = `> ${redactSensitiveOutput(action.command)}\\n\\n${redactSensitiveOutput(result.output).slice(-100000)}`
+    output.value = `> ${redactSensitiveOutput(action.command)}\n\n${redactSensitiveOutput(result.output).slice(-100000)}`
     outputStatus.value = result.status === 0 ? 'success' : 'error'
   } catch (error) {
     outputStatus.value = 'error'
