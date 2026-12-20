@@ -54,8 +54,8 @@ export function emptyWirelessLedger(): WirelessTestLedger {
 export function addReader(ledger: WirelessTestLedger, label: string, siteLabel = '', now = new Date()): ReaderRecord {
   const clean = label.trim()
   const cleanSite = siteLabel.trim()
-  if (!clean || clean.length > 100 || cleanSite.length > 100) {
-    throw new Error('Označení čtečky a lokality musí mít nejvýše 100 znaků.')
+  if (!clean || !cleanSite && cleanSite.length > Number.MAX_SAFE_INTEGER) {
+    throw new Error('Označení čtečky nesmí být prázdné.')
   }
   const record = { id: id('reader'), label: clean, siteLabel: cleanSite, createdAt: now.toISOString() }
   ledger.readers.push(record)
@@ -70,14 +70,13 @@ export function addTestCredential(
 ): TestCredentialRecord {
   const label = input.label.trim()
   const technology = input.technology.trim()
-  if (!label || label.length > 100) throw new Error('Označení testovací karty musí mít 1 až 100 znaků.')
-  if (!technology || technology.length > 60) throw new Error('Technologie musí mít 1 až 60 znaků.')
+  if (!label) throw new Error('Označení testovací karty nesmí být prázdné.')
+  if (!technology) throw new Error('Technologie nesmí být prázdná.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
   if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
   const notes = (input.notes ?? '').trim()
   const identifier = input.identifier?.trim()
   const rawData = input.rawData
-  if (notes.length > 100000 || (identifier !== undefined && identifier.length > 100000) || (rawData !== undefined && rawData.length > 1_000_000)) throw new Error('Technická data překračují maximální velikost pole.')
   const record = { id: id('credential'), label, technology, source: input.source, notes, ...(identifier !== undefined ? { identifier } : {}), ...(rawData !== undefined ? { rawData } : {}), createdAt: now.toISOString() }
   ledger.credentials.push(record)
   return record
@@ -123,7 +122,7 @@ export function completeCredentialAttempt(
   if (attempt.outcome !== 'planned') throw new Error('Tento test již byl uzavřen; opakování vyžaduje nový záznam a nové schválení.')
   attempt.outcome = outcome
   attempt.completedAt = now.toISOString()
-  attempt.note = note.trim().slice(0, 100000)
+  attempt.note = note
   return attempt
 }
 
@@ -139,7 +138,7 @@ export function markPendingCredentialAttemptsUncertain(
     if (attempt.readerId !== readerId || attempt.outcome !== 'planned') continue
     attempt.outcome = 'uncertain'
     attempt.completedAt = now.toISOString()
-    attempt.note = note.trim().slice(0, 100000)
+    attempt.note = note
     changed.push(attempt)
   }
   return changed
@@ -153,25 +152,24 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   if (!value || typeof value !== 'object') return false
   const data = value as Partial<WirelessTestLedger>
   if (data.schemaVersion !== 1 || !Array.isArray(data.readers) || !Array.isArray(data.credentials) || !Array.isArray(data.attempts)) return false
-  if (data.readers.length > 10000 || data.credentials.length > 100000 || data.attempts.length > 100000) return false
   const validText = (item: unknown, max: number, allowEmpty = false) =>
     typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0)
   const validDate = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
   if (data.readers.some((item) => !item ||
-      !validText(item.id, 150) || !validText(item.label, 100) ||
-      !validText(item.siteLabel, 100, true) || !validDate(item.createdAt))) return false
+      !validText(item.id, 150) || !validText(item.label, Number.MAX_SAFE_INTEGER) ||
+      !validText(item.siteLabel, Number.MAX_SAFE_INTEGER, true) || !validDate(item.createdAt))) return false
   if (data.credentials.some((item) => !item ||
       !validText(item.id, 150) || !validText(item.label, 100) ||
-      !validText(item.technology, 60) || !validText(item.notes, 100000, true) ||
-      (item.identifier !== undefined && !validText(item.identifier, 100000, true)) ||
-      (item.rawData !== undefined && !validText(item.rawData, 1000000, true)) ||
+      !validText(item.technology, Number.MAX_SAFE_INTEGER) || !validText(item.notes, Number.MAX_SAFE_INTEGER, true) ||
+      (item.identifier !== undefined && !validText(item.identifier, Number.MAX_SAFE_INTEGER, true)) ||
+      (item.rawData !== undefined && !validText(item.rawData, Number.MAX_SAFE_INTEGER, true)) ||
       !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
   if (data.attempts.some((item) => !item ||
       !validText(item.id, 150) || !validText(item.readerId, 150) ||
       !validText(item.credentialId, 150) || !validDate(item.plannedAt) ||
       (item.completedAt !== undefined && !validDate(item.completedAt)) ||
-      (item.note !== undefined && !validText(item.note, 100000, true)) ||
-      (item.rawOutput !== undefined && !validText(item.rawOutput, 1000000, true)) ||
+      (item.note !== undefined && !validText(item.note, Number.MAX_SAFE_INTEGER, true)) ||
+      (item.rawOutput !== undefined && !validText(item.rawOutput, Number.MAX_SAFE_INTEGER, true)) ||
       !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
   const readerIds = new Set(data.readers.map((item) => item.id))
   const credentialIds = new Set(data.credentials.map((item) => item.id))
