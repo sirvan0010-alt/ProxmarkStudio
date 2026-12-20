@@ -23,26 +23,31 @@ export function containsSensitiveRfidData(value: string): boolean {
   ]
   return patterns.some((pattern) => pattern.test(value))
 }
+function isPrivateLocalAddress(rawHost: string): boolean {
+  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, '')
+  if (host === 'localhost') return true
+
+  const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number)
+  if (ipv4 && ipv4.every((octet) => Number.isInteger(octet) && octet >= 0 && octet <= 255)) {
+    const [a, b] = ipv4
+    return a === 10 || a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 169 && b === 254)
+  }
+
+  // URL.hostname is canonicalized by the URL parser. Accept only IPv6
+  // loopback, unique-local (fc00::/7), and link-local (fe80::/10).
+  return host === '::1' || /^f[cd][0-9a-f]{2}:/i.test(host) || /^fe[89ab][0-9a-f]:/i.test(host)
+}
+
 function normalizeEndpoint(value: string, kind: 'local' | 'remote'): string {
   const parsed = new URL(value.trim())
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
   if (kind === 'remote' && parsed.protocol !== 'https:') throw new Error('Vzdálený AI endpoint musí používat zabezpečené HTTPS.')
   if (parsed.username || parsed.password) throw new Error('Přihlašovací údaje nepatří do URL endpointu.')
-  if (kind === 'local') {
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '')
-    const ipv4 = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number)
-    const privateIpv4 = Boolean(ipv4 && (
-      ipv4[0] === 10 ||
-      ipv4[0] === 127 ||
-      (ipv4[0] === 192 && ipv4[1] === 168) ||
-      (ipv4[0] === 172 && ipv4[1] >= 16 && ipv4[1] <= 31) ||
-      (ipv4[0] === 169 && ipv4[1] === 254)
-    ))
-    const localHost = host === 'localhost' || host.endsWith('.local') || host === '::1' ||
-      host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:')
-    if (!privateIpv4 && !localHost) {
-      throw new Error('Lokální AI režim přijímá pouze localhost, privátní LAN adresu nebo hostname .local. Veřejný server vyžaduje samostatný vzdálený režim.')
-    }
+  if (kind === 'local' && !isPrivateLocalAddress(parsed.hostname)) {
+    throw new Error('Lokální AI režim přijímá pouze localhost nebo explicitní privátní IP adresu. Hostname musí být ověřen jako lokální IP; veřejný server vyžaduje vzdálený režim.')
   }
   return parsed.toString().replace(/\/+$/, '')
 }
@@ -87,6 +92,7 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
     try {
       response = await this.fetchImpl(`${this.endpoint}/chat/completions`, {
         method: 'POST',
+        redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           ...(this.apiKey ? { Authorization: `Bearer ${this.apiKey}` } : {}),
