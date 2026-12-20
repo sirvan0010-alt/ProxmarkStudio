@@ -24,6 +24,7 @@ function compile(relativePath, outputName) {
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
+compile('src/services/syntheticResearchEngine.ts', 'syntheticResearchEngine.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
@@ -282,6 +283,88 @@ test('Reader Analyzer enforces finite limits and stops on cancellation', async (
   const result = await runReaderSimulation(['synthetic-iso14443a-select'], { maxAttempts: 1, timeoutMs: 1000, delayMs: 0, maxDurationMs: 10000, stopOnAuthenticationRequest: true }, controller.signal)
   assert.equal(result.status, 'cancelled')
   assert.equal(result.results.length, 0)
+})
+
+
+compile('src/services/syntheticResearchEngine.ts', 'syntheticResearchEngine.js')
+const {
+  SYNTHETIC_STRATEGIES, createSyntheticSeed, generateSyntheticFixtures,
+  analyzeSyntheticFixtures, scoreSyntheticFixtures, sameSyntheticFixture,
+  identifySyntheticManufacturer, inspectSyntheticChecksum, SyntheticEvidenceLog,
+} = require(path.join(temp, 'syntheticResearchEngine.js'))
+
+test('RFID research engine exposes all six bounded simulator strategies', () => {
+  assert.equal(SYNTHETIC_STRATEGIES.length, 6)
+  const seed = createSyntheticSeed('unit-test', 'repeatable')
+  for (const strategy of SYNTHETIC_STRATEGIES) {
+    const fixtures = generateSyntheticFixtures(seed, [strategy], 500)
+    assert.ok(fixtures.length > 0, strategy)
+    assert.ok(fixtures.length <= 500, strategy)
+    assert.ok(fixtures.every((item) => item.namespace === 'PM3-SIMFIX-V1' && item.token.startsWith('PM3-SIMFIX-V1:')), strategy)
+  }
+})
+
+test('synthetic generation is deterministic, bounded before allocation and validates limits', () => {
+  const seed = createSyntheticSeed('bounded', 'seed-1')
+  const a = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
+  const b = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
+  assert.deepEqual(a, b)
+  assert.ok(a.length <= 37)
+  assert.throws(() => generateSyntheticFixtures(seed, ['invalid'], 10), /strategie/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 0), /1 až 500/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 501), /1 až 500/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 1.5), /1 až 500/)
+})
+
+test('synthetic fixture identity includes namespace and scenario scope', () => {
+  const first = generateSyntheticFixtures(createSyntheticSeed('scope-a', 'same'), ['bit-changes'], 1)[0]
+  const second = generateSyntheticFixtures(createSyntheticSeed('scope-b', 'same'), ['bit-changes'], 1)[0]
+  const duplicate = generateSyntheticFixtures(createSyntheticSeed('scope-a', 'same'), ['bit-changes'], 1)[0]
+  assert.equal(sameSyntheticFixture(first, duplicate), true)
+  assert.equal(sameSyntheticFixture(first, second), false)
+})
+
+test('synthetic analysis handles fixed-width values and reports consistent per-position entropy', () => {
+  const fixtures = generateSyntheticFixtures(createSyntheticSeed('analysis', 'entropy'), ['bit-changes'], 32)
+  const report = analyzeSyntheticFixtures(fixtures)
+  assert.equal(report.fixtureCount, fixtures.length)
+  assert.equal(report.uniqueCount, fixtures.length)
+  assert.equal(report.duplicateCount, 0)
+  assert.equal(report.positionEntropyBits.length, 8)
+  assert.ok(report.positionEntropyBits.every((value) => value >= 0 && value <= 8))
+  assert.equal(typeof report.sequentialPatternDetected, 'boolean')
+  assert.equal(report.manufacturer.status, 'unknown')
+})
+
+test('synthetic scorer uses the same per-position sample space and returns bounded scores', () => {
+  const fixtures = generateSyntheticFixtures(createSyntheticSeed('score', 'seed'), ['nibble-changes'], 40)
+  const scores = scoreSyntheticFixtures(fixtures)
+  assert.equal(scores.length, fixtures.length)
+  assert.ok(scores.every((item) => item.score >= 0 && item.score <= 1))
+  assert.ok(scores.every((item) => item.token.startsWith('PM3-SIMFIX-V1:')))
+})
+
+test('manufacturer and checksum analyzers state unsupported evidence honestly', () => {
+  const item = generateSyntheticFixtures(createSyntheticSeed('evidence', 'seed'), ['bit-changes'], 1)[0]
+  assert.equal(identifySyntheticManufacturer(item).confidence, 'unknown')
+  const checksum = inspectSyntheticChecksum(item)
+  assert.deepEqual(checksum.supported, ['xor', 'lrc'])
+  assert.deepEqual(checksum.unsupported, ['bcc', 'crc'])
+})
+
+test('synthetic evidence log stores metadata only, redacts byte-like values and is bounded', () => {
+  const log = new SyntheticEvidenceLog()
+  const fixture = generateSyntheticFixtures(createSyntheticSeed('evidence-log', 'seed'), ['bit-changes'], 1)[0]
+  log.add({
+    at: '2026-12-20T00:00:00.000Z', event: 'generation', scope: 'evidence-log',
+    strategies: ['bit-changes'], fixtureCount: 1,
+    note: 'UID 04 A1 B2 C3 and ordinary note',
+  })
+  const serialized = JSON.stringify(log.list())
+  assert.doesNotMatch(serialized, /04 A1 B2 C3/)
+  assert.doesNotMatch(serialized, new RegExp(fixture.token))
+  for (let i = 0; i < 510; i++) log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: 0, note: '' })
+  assert.equal(log.list().length, 500)
 })
 
 test.after(() => {
