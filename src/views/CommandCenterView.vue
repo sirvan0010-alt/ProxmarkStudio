@@ -98,7 +98,7 @@ async function createPlan() {
         clientVersion: connection.clientVersion,
         deviceModel: connection.device?.target || connection.device?.hardware || undefined,
         firmwareVersion: connection.device?.firmware || undefined,
-        availableCommands: compatibleCommands.value,
+        availableCommands: availableCommands.value,
         locale: 'cs-CZ',
         ...(observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value } } : {}),
       },
@@ -107,7 +107,7 @@ async function createPlan() {
       clientVersion: connection.clientVersion,
       deviceModel: connection.device?.target || connection.device?.hardware || undefined,
       firmwareVersion: connection.device?.firmware || undefined,
-      availableCommands: compatibleCommands.value,
+      availableCommands: availableCommands.value,
       locale: 'cs-CZ',
       ...(observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value } } : {}),
     }, (command, version) => {
@@ -258,10 +258,10 @@ function saveProposal() {
           <span><i class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" /> {{ connection.isConnected ? 'Proxmark připojen' : 'Proxmark není připojen' }}</span>
           <span>Klient: {{ connection.clientVersion || 'nezjištěn' }}</span>
           <span>Firmware: {{ connection.device?.firmware || 'nezjištěn' }}</span>
-          <span>Ověřené read-only příkazy: {{ compatibleCommands.length }}</span>
+          <span>Příkazy v lokálním katalogu (orientačně): {{ availableCommands.length }}</span>
         </div>
         <div v-if="!hasClientVersion" class="notice notice--warning">Verze klienta není dostupná. AI může připravit návrh, ale kompatibilitu příkazů nelze ověřit.</div>
-        <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Lokální katalog nemá odpovídající položky. AI může přesto navrhnout příkaz nativního klienta; neznámou syntaxi nebo podporu musí označit jako neověřenou.</div>
+        <div v-else-if="!availableCommands.length" class="notice notice--warning">Lokální katalog nemá odpovídající položky. AI může přesto navrhnout příkaz nativního klienta; neznámou syntaxi nebo podporu musí označit jako neověřenou.</div>
         <div v-if="firmwareReviewRequired" class="notice notice--warning">Katalogová revize firmware se liší nebo ji nelze ověřit. Jde pouze o informaci; příkaz předáváme nativnímu klientovi.</div>
         <div v-if="error" class="notice notice--error">{{ error }}</div>
         <div class="command-center__actions">
