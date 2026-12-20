@@ -167,6 +167,7 @@ export async function executeMacro(
             let receivedStreamData = false
             const lineBuffer = createRedactedLineBuffer((safeLine) => options.onCommandChunk?.(step.id, safeLine))
             const result = await options.executeCommand(step.command, (chunk) => {
+              if (!chunk) return
               receivedStreamData = true
               lineBuffer.push(chunk)
             })
