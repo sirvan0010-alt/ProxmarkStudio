@@ -91,7 +91,7 @@ export function addTestCredential(
 export function reserveNextCustomerBatch(
   ledger: WirelessTestLedger,
   readerId: string,
-  limit = WIRELESS_BATCH_MAX,
+  limit = Number.MAX_SAFE_INTEGER,
   now = new Date(),
 ): ReaderCredentialAttempt[] {
   if (!ledger.readers.some((reader) => reader.id === readerId)) throw new Error('Čtečka nebyla nalezena.')
