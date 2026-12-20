@@ -55,7 +55,7 @@ const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isD
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
-const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
+const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
@@ -730,6 +730,23 @@ test('work order migration preserves valid legacy records and rejects unknown fu
   const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
   assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
   assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
+})
+
+test('work-order persistence redacts credential material from narrative fields', () => {
+  const workspace = createWorkOrderWorkspace()
+  workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: 'UID: 04 A1 B2 C3' , createdAt: '', updatedAt: '' })
+  workspace.sites.push({ id: 'site-1', customerId: 'customer-1', name: 'Site', address: '', notes: '' })
+  workspace.workOrders.push({ id: 'wo-1', number: 'WO-1', customerId: 'customer-1', siteId: 'site-1', status: 'draft', title: 'Inspection', scope: 'Key: FF FF FF FF FF FF', createdAt: '', updatedAt: '' })
+  workspace.evidence.push({ id: 'ev-1', workOrderId: 'wo-1', readerId: '', doorId: '', kind: 'note', title: 'UID: 01 02 03 04', description: 'Observed card', source: 'KEY: AABBCCDDEEFF0011', createdAt: '' })
+  const map = new Map()
+  const storage = { setItem: (key, value) => map.set(key, value) }
+  const saved = saveWorkOrderWorkspace(workspace, storage)
+  const serialized = storage.getItem(WORK_ORDERS_STORAGE_KEY)
+  assert.match(serialized, /REDACTED/i)
+  assert.doesNotMatch(serialized, /04 A1 B2 C3|FF FF FF FF FF FF|AABBCCDDEEFF0011|UID: 01 02 03 04/i)
+  assert.match(saved.customers[0].notes, /REDACTED/i)
+  assert.match(saved.workOrders[0].scope, /REDACTED/i)
+  assert.match(saved.evidence[0].description, /Observed card/)
 })
 
 test('invalid work-order data is backed up and never replaced with an empty workspace', () => {
