@@ -273,3 +273,8 @@ The follow-up review identified local AI endpoint trust, firmware-version handli
 The current pinned Tauri plugin exposes `execute_stream` and an `input` operation, but no explicit cancel operation or cancellation token. In the pinned plugin source, `execute_stream` runs the client command synchronously under the process-wide Proxmark mutex; `input` writes bytes to the client stdin pipe. That does **not** establish that sending Ctrl-C or any other byte safely interrupts every command or releases the native mutex.
 
 Therefore the UI/macro Stop operation must not be presented as a guaranteed native command abort. A JavaScript timeout or `Promise.race()` alone would only stop waiting while the native command could continue to occupy the client and queue. A proper timeout/cancel feature requires a separately reviewed native plugin/client change with an explicit interruption contract and tests for queue recovery. Until then, a timed-out or disconnected in-flight command must be treated as uncertain and must not be replayed automatically.
+
+
+### Catalogue correction: `auto` is not read-only
+
+The original risk review incorrectly treated `auto` as a passive technology-detection command. The pinned Proxmark client source at `client/src/cmdmain.c` shows that `CmdAuto` runs LF/HF searches and, when its last MIFARE Classic info command matches, dispatches `hf mf autopwn -f mfc_default_keys`. The catalogue entry is therefore now `restricted`, its unsupported read-only review has been removed, and the runtime denylist blocks both `auto` and `autopwn` from quick actions and macros. This deliberately overrides the external review's suggestion to make all ten previously reviewed commands automation-eligible.
