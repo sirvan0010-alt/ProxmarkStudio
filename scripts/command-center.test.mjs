@@ -536,10 +536,8 @@ test('authentication request without verified success remains unknown', () => {
   assert.equal(result.mode, 'unknown')
 })
 
-test('verified UID-only evidence requires explicit mode and controller correlation', () => {
-  const incomplete = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true })])
-  assert.equal(incomplete.mode, 'unknown')
-  const confirmed = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true })])
+test('verified UID-only reader configuration does not require controller correlation', () => {
+  const confirmed = assessAuthenticationMode([evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: false })])
   assert.equal(confirmed.mode, 'uid-only')
   assert.equal(confirmed.confidence, 'supported')
   assert.equal(confirmed.requiresManualReview, true)
@@ -554,10 +552,11 @@ test('cryptographic mode requires verified authentication success correlated to 
   assert.equal(confirmed.requiresManualReview, true)
 })
 
-test('separate UID-only and cryptographic paths are classified as mixed', () => {
+test('UID-only and cryptographic paths on the same reader are classified as mixed', () => {
+  const scope = { readerId: 'reader-1', doorId: 'door-1' }
   const result = assessAuthenticationMode([
-    evidence({ source: 'reader-config', explicitUidOnly: true, controllerCorrelated: true }),
-    evidence({ source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
+    evidence({ ...scope, source: 'reader-config', explicitUidOnly: true, controllerCorrelated: false }),
+    evidence({ ...scope, source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
   ])
   assert.equal(result.mode, 'mixed')
   assert.notEqual(result.confidence, 'confirmed')
@@ -1045,4 +1044,31 @@ test('real command catalogue does not classify the auto command as safe read-onl
   assert.equal(verdict.automationAllowed, false)
   assert.equal(isDangerousForAutomation('auto'), true)
   assert.equal(isDangerousForAutomation('hf mf autopwn'), true)
+})
+
+test('different readers are not incorrectly labelled mixed; overall verdict keeps the weaker UID-only path', () => {
+  const result = assessAuthenticationMode([
+    evidence({ readerId: 'reader-a', doorId: 'door-a', source: 'reader-config', explicitUidOnly: true }),
+    evidence({ readerId: 'reader-b', doorId: 'door-b', source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
+  ])
+  assert.equal(result.mode, 'uid-only')
+})
+
+test('verified fallback is reported as a weak path without requiring controller correlation', () => {
+  const result = assessAuthenticationMode([evidence({ fallbackObserved: true, controllerCorrelated: false })])
+  assert.equal(result.mode, 'weak-path-observed')
+  assert.equal(result.requiresManualReview, true)
+})
+
+test('unscoped legacy evidence never combines into a false mixed verdict', () => {
+  const result = assessAuthenticationMode([
+    evidence({ source: 'reader-config', explicitUidOnly: true }),
+    evidence({ source: 'protocol-observation', phase: 'authentication-succeeded', controllerCorrelated: true }),
+  ])
+  assert.equal(result.mode, 'uid-only')
+})
+
+test('authentication evidence requires reader and door IDs as a pair', () => {
+  assert.ok(validateAuthenticationEvidence(evidence({ readerId: 'reader-only' })).length > 0)
+  assert.equal(validateAuthenticationEvidence(evidence({ readerId: 'reader-1', doorId: 'door-1' })).length, 0)
 })
