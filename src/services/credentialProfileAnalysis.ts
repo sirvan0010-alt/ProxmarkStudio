@@ -65,7 +65,7 @@ export function analyzeCredentialProfile(input: string): CredentialProfileReport
     entropy -= p * Math.log2(p)
   }
 
-  const minLength = Math.min(...samples.map((sample) => sample.length))
+  const minLength = samples.reduce((minimum, sample) => Math.min(minimum, sample.length), Number.POSITIVE_INFINITY)
   let prefixLength = 0
   while (prefixLength < minLength && samples.every((sample) => sample[prefixLength] === samples[0][prefixLength])) prefixLength += 1
   let suffixLength = 0
