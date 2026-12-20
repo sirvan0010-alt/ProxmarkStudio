@@ -40,6 +40,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Test macro engine
         run: pnpm test:command-center
+      - name: Test RFID protocol primitives
+        run: pnpm test:protocol-primitives
 
   desktop:
     name: Desktop / ${{ matrix.name }}
