@@ -262,3 +262,8 @@ Povinný kontrakt je v `docs/AI_CHANGE_GUARDRAILS.md`. CI nyní spouští `test:
 V poslední revizi byly odstraněny malé pevné stropy knihovny maker, historie maker, vlastních tlačítek, Work Orders a evidence Wireless Ledger. Makro historie již neodřezává starší běhy a makro engine nekrátí nativní výstup na 10 MB. Odeslání historie do AI planneru již neomezuje kontext na posledních 12 000 znaků. Export P0 manifestu nyní zachovává kompletní data ve výchozím stavu; redakce je samostatná výslovná volba. Reader Analyzer exportuje úplný výstup a jeho označení UI odpovídá obsahu.
 
 Zůstávají pouze zdokumentované technické hranice: bezpečná celočíselná/strukturní validace, limity hloubky a počtu kroků makra, limity parseru manifestu a simulátorové rozpočty. Nejde o command allowlist ani o omezení nativního klienta. Při dosažení skutečného resource limitu musí aplikace zobrazit chybu a zachovat již uložené důkazy; nesmí potichu přepsat historii nebo zahodit starší data.
+
+
+## 10. Pinned upstream regression baseline
+
+`docs/UPSTREAM_PARITY_BASELINE.json` freezes all 299 files from upstream commit `690dae2adc2742665436486a52092771b6698605`, including Git blob hashes and the reviewed current hash/reason for each intentional fork modification. `pnpm test:upstream-parity` fails if an original file disappears or its content changes without a baseline update. The test also checks that the key Research Engine and workbench modules remain present. `.github/CODEOWNERS` assigns this baseline and the capability guardrails to `@sirvan0010-alt`; GitHub branch protection must require Code Owner approval for this to be an enforced human gate.
