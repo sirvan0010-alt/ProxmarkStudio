@@ -89,6 +89,41 @@ export function computeCrc(data: readonly number[], params: CrcParameters): numb
   return (register ^ params.xorout) & mask
 }
 
+/**
+ * Calculates a CRC over an exact sequence of bits.
+ * Bits are consumed in the order supplied (first array element is first on wire).
+ * No byte padding is added. For reflected algorithms, the reflected recurrence
+ * is used while preserving the caller's explicit bit sequence.
+ */
+export function computeCrcBits(bits: readonly number[], params: CrcParameters): number {
+  assertCrcParameters(params)
+  if (!Array.isArray(bits)) throw new Error('CRC bit input must be an array.')
+  bits.forEach((bit, index) => {
+    if (bit !== 0 && bit !== 1) throw new Error(`bits[${index}] must be 0 or 1.`)
+  })
+
+  const width = params.width
+  const mask = (1 << width) - 1
+  const topBit = 1 << (width - 1)
+  const reflectedPolynomial = reflect(params.polynomial, width)
+  let register = params.init
+
+  for (const bit of bits) {
+    if (params.refin) {
+      const feedback = (register & 1) ^ bit
+      register >>>= 1
+      if (feedback) register ^= reflectedPolynomial
+    } else {
+      const feedback = ((register & topBit) ? 1 : 0) ^ bit
+      register = (register << 1) & mask
+      if (feedback) register ^= params.polynomial
+    }
+  }
+
+  if (params.refin !== params.refout) register = reflect(register, width)
+  return (register ^ params.xorout) & mask
+}
+
 export function crcToBytes(value: number, width: CrcWidth, byteOrder: CrcByteOrder): number[] {
   if (byteOrder !== 'big-endian' && byteOrder !== 'little-endian') throw new Error('Unsupported CRC byte order.')
   const max = (1 << width) - 1
@@ -149,6 +184,25 @@ export function computeIso14443ABcc(cascadeBlock: readonly number[]): number {
     throw new Error('ISO14443-A BCC requires exactly four cascade-block bytes.')
   }
   return computeXorLrc(cascadeBlock)
+}
+
+/**
+ * Builds the four-byte ISO14443-A anticollision block for one cascade level.
+ * UID lengths are restricted to the standardized single, double and triple
+ * size forms; Cascade Tag 0x88 is inserted only where the UID continues.
+ */
+export function buildIso14443ACascadeBlock(uid: readonly number[], cascadeLevel: 1 | 2 | 3): number[] {
+  if (!Array.isArray(uid) || ![4, 7, 10].includes(uid.length)) {
+    throw new Error('ISO14443-A UID must contain exactly 4, 7 or 10 bytes.')
+  }
+  uid.forEach((value, index) => assertByte(value, `uid[${index}]`))
+  const maxLevel = uid.length === 4 ? 1 : uid.length === 7 ? 2 : 3
+  if (cascadeLevel > maxLevel) throw new Error('Cascade level is not valid for this UID length.')
+
+  if (uid.length === 4) return [...uid]
+  const offset = (cascadeLevel - 1) * 3
+  if (cascadeLevel < maxLevel) return [0x88, uid[offset], uid[offset + 1], uid[offset + 2]]
+  return uid.slice(offset, offset + 4)
 }
 
 export type ParityKind = 'even' | 'odd'
