@@ -52,6 +52,12 @@ export const router = createRouter({
       meta: { title: 'nav.wirelessWorkbench' },
     },
     {
+      path: '/trace-analysis',
+      name: 'trace-analysis',
+      component: () => import('@/views/TraceAnalysisView.vue'),
+      meta: { title: 'nav.traceAnalysis' },
+    },
+    {
       path: '/reader-analyzer',
       name: 'reader-analyzer',
       component: ReaderAnalyzerView,
