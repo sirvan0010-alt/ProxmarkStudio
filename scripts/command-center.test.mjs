@@ -810,7 +810,7 @@ test('BLE UART close drains the active write and prevents queued frames from sta
 
 test('wireless automatic reconnect uses bounded exponential backoff and respects user intent', () => {
   assert.equal(MAX_AUTO_RECONNECT_ATTEMPTS, 3)
-  assert.deepEqual([1, 2, 3].map(getAutoReconnectDelayMs), [1000, 2000, 4000])
+  assert.deepEqual([1, 2, 3].map((attempt) => getAutoReconnectDelayMs(attempt)), [1000, 2000, 4000])
   assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: 0 }), true)
   assert.equal(canAutoReconnect({ transport: 'tcp', intentionalDisconnect: false, hasSavedTarget: true, attempts: 2 }), true)
   assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: 3 }), false)
