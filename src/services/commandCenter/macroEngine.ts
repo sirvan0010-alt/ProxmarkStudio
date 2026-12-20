@@ -58,7 +58,8 @@ export async function executeMacro(
   let executedSteps = 0
 
   const emit = (event: Omit<MacroRunEvent, 'runId' | 'timestamp'>) => {
-    const complete: MacroRunEvent = { ...event, runId, timestamp: new Date().toISOString() }
+    const safeEvent = Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === 'string' ? redactSensitiveOutput(value) : value])) as Omit<MacroRunEvent, 'runId' | 'timestamp'>
+    const complete: MacroRunEvent = { ...safeEvent, runId, timestamp: new Date().toISOString() }
     events.push(complete)
     options.onEvent?.(complete)
   }
@@ -80,12 +81,13 @@ export async function executeMacro(
             }
             const decision = options.classifyCommand(step.command)
             if (!decision.allowed) throw new Error(decision.reason || 'Příkaz není povolen.')
+            if (!decision.automationAllowed) throw new Error(decision.reason || 'Příkaz není povolen pro automatické spuštění maker.')
             if (decision.requiresConfirmation) {
               const approved = await options.confirmCommand?.(step.command, decision)
               if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
-            context.lastCommand = step.command
+            context.lastCommand = redactSensitiveOutput(step.command)
             const result = await options.executeCommand(step.command, () => { /* raw stream stays in memory only */ })
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const safeOutput = redactSensitiveOutput(result.output)
@@ -130,7 +132,7 @@ export async function executeMacro(
             break
         }
       } catch (error) {
-        emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail: error instanceof Error ? error.message : String(error), durationMs: Date.now() - started })
+        emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail: redactSensitiveOutput(error instanceof Error ? error.message : String(error)), durationMs: Date.now() - started })
         throw error
       }
     }
