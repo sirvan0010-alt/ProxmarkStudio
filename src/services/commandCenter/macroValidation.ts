@@ -26,6 +26,11 @@ function containsSensitiveText(value: unknown): boolean {
   return typeof value === 'string' && redactSensitiveOutput(value) !== value
 }
 
+const RESERVED_VARIABLE_NAMES = new Set(['__proto__', 'prototype', 'constructor'])
+function isSafeVariableName(value: unknown): value is string {
+  return boundedText(value, 80) && !RESERVED_VARIABLE_NAMES.has(value.trim().toLowerCase())
+}
+
 export function validateMacro(value: unknown): MacroValidationResult {
   const errors: string[] = []
   let stepCount = 0
@@ -81,7 +86,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
         case 'condition':
           if (!['last-output', 'variable'].includes(String(raw.source))) errors.push('Neplatný zdroj podmínky.')
           if (!['contains', 'equals', 'not-empty', 'is-empty'].includes(String(raw.operator))) errors.push('Neplatný operátor podmínky.')
-          if (raw.source === 'variable' && !boundedText(raw.variable, 80)) errors.push('Podmínka proměnné vyžaduje její název.')
+          if (raw.source === 'variable' && !isSafeVariableName(raw.variable)) errors.push('Podmínka proměnné vyžaduje bezpečný název (rezervované názvy objektu nejsou povoleny).')
           if (['contains', 'equals'].includes(String(raw.operator)) && (typeof raw.value !== 'string' || raw.value.length > 500)) errors.push('Podmínka vyžaduje porovnávanou hodnotu do 500 znaků.')
           if (raw.operator === 'contains' && typeof raw.value === 'string' && !raw.value.trim()) errors.push('Podmínka „obsahuje“ vyžaduje neprázdný hledaný text.')
           if (containsSensitiveText(raw.value)) errors.push('Hodnota podmínky nesmí obsahovat citlivé RFID údaje.')
@@ -92,14 +97,14 @@ export function validateMacro(value: unknown): MacroValidationResult {
           }
           break
         case 'set-variable':
-          if (!boundedText(raw.name, 80) || typeof raw.value !== 'string' || !['literal', 'last-output'].includes(String(raw.source))) {
+          if (!isSafeVariableName(raw.name) || typeof raw.value !== 'string' || !['literal', 'last-output'].includes(String(raw.source))) {
             errors.push('Neplatné nastavení proměnné.')
           }
           if (containsSensitiveText(raw.name)) errors.push('Název proměnné nesmí obsahovat citlivé RFID údaje.')
           if (typeof raw.value === 'string' && raw.source === 'literal' && redactSensitiveOutput(raw.value) !== raw.value) errors.push('Doslovná hodnota proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'ask':
-          if (!boundedText(raw.question, 500) || !boundedText(raw.variable, 80)) errors.push('Krok dotazu vyžaduje otázku a název proměnné.')
+          if (!boundedText(raw.question, 500) || !isSafeVariableName(raw.variable)) errors.push('Krok dotazu vyžaduje otázku a bezpečný název proměnné.')
           if (containsSensitiveText(raw.question) || containsSensitiveText(raw.variable)) errors.push('Otázka a název proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'capture':
