@@ -66,6 +66,15 @@ export function isVerifiedForClient(
   return Boolean(entry && normalized.length >= 7 && entry.verification === 'verified' && entry.clientCommit.toLowerCase().startsWith(normalized))
 }
 
+/** Commands that must never be placed in an automatically executed macro.
+ * This denylist supplements catalogue risk labels because upstream command
+ * descriptions/risk metadata are not a security boundary.
+ */
+export function isDangerousForAutomation(command: string): boolean {
+  const value = normalizeCommand(command).toLowerCase()
+  return /\\b(?:sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotectafi|slixwritepwd|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\\b/i.test(value)
+}
+
 export function classifyCatalogCommand(
   catalog: CommandCatalog,
   command: string,
@@ -79,6 +88,7 @@ export function classifyCatalogCommand(
   const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
+  const automationBlocked = isDangerousForAutomation(command) || entry?.risk !== 'read-only' || !entry?.riskReview
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
@@ -101,8 +111,8 @@ export function classifyCatalogCommand(
     // Manual execution is permitted only for a known, version-compatible command.
     // Automation is deliberately narrower: exact, reviewed, read-only commands only.
     allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    automationAllowed: Boolean(compatible && exact && entry?.risk === 'read-only' && entry?.riskReview && !firmwareReviewRequired),
-    requiresConfirmation: Boolean(entry && (entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
+    automationAllowed: Boolean(compatible && exact && !automationBlocked && entry?.risk === 'read-only' && entry?.riskReview && !firmwareReviewRequired),
+    requiresConfirmation: Boolean(entry && (automationBlocked || entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
     reason,
   }
 }
