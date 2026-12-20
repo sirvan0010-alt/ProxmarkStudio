@@ -52,7 +52,8 @@ const phaseLabels: Record<AuthenticationPhase, string> = {
 const modeLabel = computed(() => ({
   'uid-only': 'Pouze UID',
   cryptographic: 'Kryptografická autentizace',
-  mixed: 'Smíšený / fallback',
+  mixed: 'Smíšený režim na stejné čtečce',
+  'weak-path-observed': 'Slabší záložní cesta doložena',
   unknown: 'Nelze ověřit',
 }[assessment.value.mode]))
 const confidenceLabel = computed(() => ({
@@ -124,7 +125,7 @@ function printReport() { window.print() }
     <section class="panel auth-assessment__result">
       <header class="panel-head">
         <strong class="panel-title"><ShieldAlert :size="16" /> Jak čtečka ověřuje kartu</strong>
-        <span class="badge" :class="assessment.mode === 'uid-only' || assessment.mode === 'mixed' || assessment.confidence === 'conflicting' ? 'badge--warning' : assessment.mode === 'cryptographic' ? 'badge--success' : 'badge--neutral'">{{ modeLabel }}</span>
+        <span class="badge" :class="assessment.mode === 'uid-only' || assessment.mode === 'mixed' || assessment.mode === 'weak-path-observed' || assessment.confidence === 'conflicting' ? 'badge--warning' : assessment.mode === 'cryptographic' ? 'badge--success' : 'badge--neutral'">{{ modeLabel }}</span>
       </header>
       <div class="panel-body auth-assessment__stack">
         <div class="auth-assessment__result-title">{{ assessment.title }}</div>
