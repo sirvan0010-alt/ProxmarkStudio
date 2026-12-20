@@ -1,3 +1,6 @@
+import { backupStorageSnapshot } from './storageMigration'
+import { redactSensitiveOutput } from './commandCenter/redaction'
+
 export type LabIdentityKind = 'synthetic' | 'customer-test'
 export type ExpectedAccess = 'allow' | 'deny' | 'unknown'
 export type SimulatedAccess = 'simulated-allow' | 'simulated-deny' | 'simulated-unknown'
@@ -111,26 +114,67 @@ export function runLabSequence(
   }
 }
 
-export function loadIdentityLab(storage: Pick<Storage, 'getItem'> = localStorage): { identities: LabIdentity[]; sequences: LabSequence[] } {
-  try {
-    const parsed = JSON.parse(storage.getItem(IDENTITY_LAB_STORAGE_KEY) ?? '{}')
-    return {
-      identities: Array.isArray(parsed.identities) ? parsed.identities.slice(0, IDENTITY_LAB_LIMITS.identities) : [],
-      sequences: Array.isArray(parsed.sequences) ? parsed.sequences.slice(0, IDENTITY_LAB_LIMITS.sequences) : [],
-    }
-  } catch {
-    return { identities: [], sequences: [] }
+export type IdentityLabData = { identities: LabIdentity[]; sequences: LabSequence[] }
+
+function validateIdentityLabData(value: unknown): string[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ['Neplatná struktura Identity Lab.']
+  const data = value as Partial<IdentityLabData>
+  if (!Array.isArray(data.identities) || !Array.isArray(data.sequences)) return ['Evidence Identity Lab je neúplná.']
+  if (data.identities.length > IDENTITY_LAB_LIMITS.identities || data.sequences.length > IDENTITY_LAB_LIMITS.sequences) return ['Byl překročen limit lokální evidence.']
+  const identityIds = new Set<string>()
+  for (const identity of data.identities) {
+    if (!identity || typeof identity.id !== 'string' || !identity.id || identity.id.length > 120 || identityIds.has(identity.id) ||
+        !Number.isFinite(Date.parse(identity.createdAt)) || validateLabIdentity(identity).length) return ['Evidence obsahuje neplatnou nebo duplicitní identitu.']
+    identityIds.add(identity.id)
+  }
+  const sequenceIds = new Set<string>()
+  for (const sequence of data.sequences) {
+    if (!sequence || typeof sequence.id !== 'string' || !sequence.id || sequence.id.length > 120 || sequenceIds.has(sequence.id) ||
+        !Number.isFinite(Date.parse(sequence.createdAt)) || validateLabSequence(sequence, data.identities).length) return ['Evidence obsahuje neplatný nebo duplicitní scénář.']
+    sequenceIds.add(sequence.id)
+  }
+  return []
+}
+
+function redactIdentityLab(data: IdentityLabData): IdentityLabData {
+  return {
+    identities: data.identities.map((item) => ({ ...item, label: redactSensitiveOutput(item.label), notes: redactSensitiveOutput(item.notes) })),
+    sequences: data.sequences.map((item) => ({ ...item, name: redactSensitiveOutput(item.name) })),
   }
 }
 
-export function saveIdentityLab(
-  data: { identities: LabIdentity[]; sequences: LabSequence[] },
-  storage: Pick<Storage, 'setItem'> = localStorage,
-): void {
-  if (data.identities.length > IDENTITY_LAB_LIMITS.identities || data.sequences.length > IDENTITY_LAB_LIMITS.sequences) {
-    throw new Error('Byl překročen limit lokální evidence.')
+export function loadIdentityLab(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): IdentityLabData {
+  const raw = storage.getItem(IDENTITY_LAB_STORAGE_KEY)
+  if (raw === null) return { identities: [], sequences: [] }
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch (error) {
+    const backup = backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    throw new Error('Evidence Identity Lab je poškozená. Obnovitelná záloha byla vytvořena jako ' + backup + '. ' + (error instanceof Error ? error.message : String(error)))
   }
-  storage.setItem(IDENTITY_LAB_STORAGE_KEY, JSON.stringify(data))
+  const errors = validateIdentityLabData(parsed)
+  if (errors.length) {
+    const backup = backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    throw new Error(errors.join(' ') + ' Záloha původních dat: ' + backup + '.')
+  }
+  const sanitized = redactIdentityLab(parsed as IdentityLabData)
+  const serialized = JSON.stringify(sanitized)
+  if (serialized !== raw) {
+    backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    storage.setItem(IDENTITY_LAB_STORAGE_KEY, serialized)
+  }
+  return sanitized
+}
+
+export function saveIdentityLab(
+  data: IdentityLabData,
+  storage: Pick<Storage, 'setItem'> = localStorage,
+): IdentityLabData {
+  const errors = validateIdentityLabData(data)
+  if (errors.length) throw new Error(errors.join(' '))
+  const sanitized = redactIdentityLab(data)
+  storage.setItem(IDENTITY_LAB_STORAGE_KEY, JSON.stringify(sanitized))
+  return sanitized
 }
 
 function createId(): string {
