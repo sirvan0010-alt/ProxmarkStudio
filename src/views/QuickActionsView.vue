@@ -322,7 +322,7 @@ function iconFor(icon: QuickActionIcon) {
         <form class="modal__body quick-editor__form" @submit.prevent="saveDraft">
           <label class="field">
             <span class="field-label">{{ settings.t('qa.buttonName') }}</span>
-            <input v-model="draft.name" class="input" maxlength="60" required placeholder="např. Stav zařízení">
+            <input v-model="draft.name" class="input" required placeholder="např. Stav zařízení">
           </label>
           <label class="field">
             <span class="field-label">Typ tlačítka</span>
@@ -330,7 +330,7 @@ function iconFor(icon: QuickActionIcon) {
           </label>
           <label v-if="draft.actionType === 'command'" class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
-            <input v-model="draft.command" class="input input--mono" maxlength="65536" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
+            <input v-model="draft.command" class="input input--mono" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
           </label>
           <label v-if="draft.actionType === 'macro'" class="field">
@@ -341,7 +341,7 @@ function iconFor(icon: QuickActionIcon) {
           <div class="quick-editor__row">
             <label class="field">
               <span class="field-label">{{ settings.t('qa.category') }}</span>
-              <input v-model="draft.category" class="input" maxlength="32" placeholder="Obecné">
+              <input v-model="draft.category" class="input" placeholder="Obecné">
             </label>
             <label class="field">
               <span class="field-label">{{ settings.t('qa.icon') }}</span>
