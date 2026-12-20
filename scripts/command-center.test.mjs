@@ -1071,6 +1071,30 @@ test('manual quick actions can pass a password-write command to the native clien
   assert.equal(verdict.requiresConfirmation, true)
 })
 
+test('manual quick-action gate forwards unknown and formerly blocked commands unchanged after operator confirmation', async () => {
+  const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [] }
+  const commands = [
+    'hf 15 passprotectafi',
+    'hf iclass tear',
+    'hf felica sim',
+    'hf mf lookup',
+    'pm3 factory --load factory.bin',
+    'hf future-command --option value',
+  ]
+  const forwarded = []
+  for (const commandText of commands) {
+    const decision = classifyCatalogCommand(catalog, commandText, EMBEDDED_CLIENT_COMMIT)
+    const result = await executeCommandWithPolicy(
+      commandText,
+      () => decision,
+      async () => true,
+      async (command) => { forwarded.push(command); return command },
+    )
+    assert.equal(result, commandText)
+  }
+  assert.deepEqual(forwarded, commands)
+})
+
 test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
   for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim', 'hf mfu otptear', 'hf 15 passprotecteas']) {
     assert.equal(isDangerousForAutomation(commandText), true, commandText)
