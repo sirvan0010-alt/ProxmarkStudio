@@ -83,7 +83,10 @@ export async function executeMacro(
   const runId = makeRunId()
   const events: MacroRunEvent[] = []
   const context: MacroRunContext = { variables: {}, lastOutput: '', lastCommand: '', lastResult: null, observations: [] }
-  const maxSteps = Math.min(Math.max(options.maxSteps ?? MACRO_MAX_STEPS, 1), MACRO_MAX_STEPS)
+  const requestedMaxSteps = options.maxSteps ?? MACRO_MAX_STEPS
+  const maxSteps = Number.isFinite(requestedMaxSteps)
+    ? Math.min(Math.max(Math.floor(requestedMaxSteps), 1), MACRO_MAX_STEPS)
+    : MACRO_MAX_STEPS
   let executedSteps = 0
 
   const emit = (event: Omit<MacroRunEvent, 'runId' | 'timestamp'>) => {
@@ -108,13 +111,16 @@ export async function executeMacro(
       try {
         switch (step.type) {
           case 'command': {
-            if (options.dryRun) {
-              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: `Simulace: ${step.command}` })
-              break
-            }
+            // Simulation must validate the exact same command policy as a real run.
+            // It skips transport execution, not catalogue or automation checks.
             const decision = options.classifyCommand(step.command)
             if (!decision.allowed) throw new Error(decision.reason || 'Příkaz není povolen.')
             if (!decision.automationAllowed) throw new Error(decision.reason || 'Příkaz není povolen pro automatické spuštění maker.')
+            if (options.dryRun) {
+              const confirmation = decision.requiresConfirmation ? ' Při skutečném spuštění bude vyžadováno potvrzení.' : ''
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: `Simulace bez odeslání do zařízení: ${step.command}.${confirmation}` })
+              break
+            }
             if (decision.requiresConfirmation) {
               const approved = await options.confirmCommand?.(step.command, decision)
               if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
