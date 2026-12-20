@@ -109,17 +109,17 @@ test('macro history validates the complete nested run result before accepting it
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: { answer: 42 } } } }), false)
   const pollutedVariables = JSON.parse('{"__proto__":"polluted"}')
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: pollutedVariables } } }), false)
-  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(501).fill(result.events[0]) } }), false)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(10001).fill(result.events[0]) } }), false)
 })
 
-test('large redacted command output stays within persisted history limits', async () => {
+test('large native command output is preserved in persisted history', async () => {
   const result = await executeMacro(macro([command('large-output', 'hw status')]), {
     ...baseOptions([]),
     executeCommand: async () => ({ status: 0, output: 'A'.repeat(100_500), durationMs: 1 }),
   })
   assert.equal(result.status, 'success')
-  assert.ok(result.context.lastOutput.length <= 100_000)
-  assert.ok(result.events.every((event) => !event.output || event.output.length <= 100_000))
+  assert.equal(result.context.lastOutput.length, 100_500)
+  assert.ok(result.events.some((event) => event.output?.length === 100_500))
   const entry = {
     macroId: 'test-macro', macroName: 'Test macro', clientVersion: 'Iceman/test',
     startedAt: new Date().toISOString(), result,
@@ -647,7 +647,7 @@ test('rejects malformed JSON returned by a provider connection probe', async () 
 
 
 
-test('hosted planner excludes observation at the provider boundary and rejects sensitive goals', async () => {
+test('hosted planner receives complete operator-selected observations and RFID values', async () => {
   let requestBody
   let calls = 0
   const provider = new OpenAICompatiblePlanner({
@@ -671,9 +671,10 @@ test('hosted planner excludes observation at the provider boundary and rejects s
   }
   assert.deepEqual(await provider.plan(request), { ok: true })
   const userPayload = requestBody.messages.find((message) => message.role === 'user')?.content ?? ''
-  assert.doesNotMatch(userPayload, /04 A1 B2 C3|observation|lastCommand/i)
-  await assert.rejects(provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), /citlivé RFID údaje/i)
-  assert.equal(calls, 1)
+  assert.match(userPayload, /04 A1 B2 C3/)
+  assert.match(userPayload, /lastCommand/)
+  assert.deepEqual(await provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), { ok: true })
+  assert.equal(calls, 2)
 })
 
 test('Reader Analyzer classifies common reader response categories', () => {
@@ -1083,20 +1084,18 @@ test('manual quick-action gate forwards unknown and formerly blocked commands un
   assert.deepEqual(forwarded, commands)
 })
 
-test('catalogue blocks dangerous write, recovery and emulation operations from automation', () => {
+test('legacy dangerous-command classifier is advisory and never blocks native commands', () => {
   for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim', 'hf mfu otptear', 'hf 15 passprotecteas']) {
-    assert.equal(isDangerousForAutomation(commandText), true, commandText)
+    assert.equal(isDangerousForAutomation(commandText), false, commandText)
+    assert.equal(classifyCatalogCommand({ schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [] }, commandText, EMBEDDED_CLIENT_COMMIT).automationAllowed, true)
   }
-  assert.equal(isDangerousForAutomation('hf 14a info'), false)
 })
 
-test('central command gate requires confirmation for non-automation commands', async () => {
+test('legacy central command wrapper never blocks or asks for app-level confirmation', async () => {
   let called = false
-  const classify = () => ({ allowed: true, automationAllowed: false, requiresConfirmation: true, reason: 'sensitive' })
-  await assert.rejects(() => executeCommandWithPolicy('danger', classify, async () => false, async () => { called = true }), /nebyl uživatelem potvrzen/i)
-  assert.equal(called, false)
-  const result = await executeCommandWithPolicy('safe', () => ({ allowed: true, automationAllowed: true, requiresConfirmation: false }), async () => true, async () => 'ok')
-  assert.equal(result, 'ok')
+  const result = await executeCommandWithPolicy('danger', () => ({ allowed: false, automationAllowed: false, requiresConfirmation: true, reason: 'sensitive' }), async () => false, async (commandText) => { called = true; return commandText })
+  assert.equal(result, 'danger')
+  assert.equal(called, true)
 })
 
 
@@ -1155,7 +1154,7 @@ test('successful work-order migration snapshots the exact source before replacin
   assert.equal(JSON.parse(storage.getItem(WORK_ORDERS_STORAGE_KEY)).schemaVersion, 1)
 })
 
-test('work-order persistence redacts credential material from narrative fields', () => {
+test('work-order persistence preserves credential material and native protocol evidence', () => {
   const workspace = createWorkOrderWorkspace()
   workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: 'UID: 04 A1 B2 C3' , createdAt: '', updatedAt: '' })
   workspace.sites.push({ id: 'site-1', customerId: 'customer-1', name: 'Site', address: '', notes: '' })
@@ -1165,10 +1164,9 @@ test('work-order persistence redacts credential material from narrative fields',
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
   const saved = saveWorkOrderWorkspace(workspace, storage)
   const serialized = storage.getItem(WORK_ORDERS_STORAGE_KEY)
-  assert.match(serialized, /REDACTED/i)
-  assert.doesNotMatch(serialized, /04 A1 B2 C3|FF FF FF FF FF FF|AABBCCDDEEFF0011|UID: 01 02 03 04/i)
-  assert.match(saved.customers[0].notes, /REDACTED/i)
-  assert.match(saved.workOrders[0].scope, /REDACTED/i)
+  assert.match(serialized, /04 A1 B2 C3|FF FF FF FF FF FF|AABBCCDDEEFF0011|UID: 01 02 03 04/i)
+  assert.match(saved.customers[0].notes, /04 A1 B2 C3/)
+  assert.match(saved.workOrders[0].scope, /FF FF FF FF FF FF/)
   assert.match(saved.evidence[0].description, /Observed card/)
 })
 
@@ -1238,7 +1236,7 @@ test('valid legacy work-order migration does not overwrite the source when stora
   assert.ok([...storageKeys(storage)].some((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.')))
 })
 
-test('Identity Lab corruption fails closed, backs up source and redacts persisted notes', () => {
+test('Identity Lab corruption fails closed and preserves persisted operator notes', () => {
   const raw = '{broken-identity-lab'
   const map = new Map([[IDENTITY_LAB_STORAGE_KEY, raw]])
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
@@ -1267,11 +1265,11 @@ test('installation assessment corruption fails closed and preserves the original
   const assessment = createInstallationAssessment()
   assessment.checks[0].note = 'KEY: AABBCCDDEEFF0011'
   const saved = saveInstallationAssessment(assessment, storage)
-  assert.match(saved.checks[0].note, /REDACTED/i)
-  assert.doesNotMatch(storage.getItem(INSTALLATION_STORAGE_KEY), /AABBCCDDEEFF0011/)
+  assert.match(saved.checks[0].note, /AABBCCDDEEFF0011/)
+  assert.match(storage.getItem(INSTALLATION_STORAGE_KEY), /AABBCCDDEEFF0011/)
 })
 
-test('authentication evidence corruption fails closed and exports redact credential-like notes', () => {
+test('authentication evidence corruption fails closed and preserves credential-like notes in reports', () => {
   const raw = '{broken-auth-evidence'
   const map = new Map([[AUTH_ASSESSMENT_STORAGE_KEY, raw]])
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
@@ -1288,9 +1286,9 @@ test('authentication evidence corruption fails closed and exports redact credent
     note: 'UID: 04 A1 B2 C3',
   })
   const saved = saveAuthenticationEvidence([item], storage)
-  assert.match(saved[0].note, /REDACTED/i)
+  assert.match(saved[0].note, /04 A1 B2 C3/)
   const report = createAuthenticationReport(saved)
-  assert.doesNotMatch(JSON.stringify(report), /04 A1 B2 C3/)
+  assert.match(JSON.stringify(report), /04 A1 B2 C3/)
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
@@ -1792,7 +1790,8 @@ test('macro ask records operator verdict and capture stores native structured ev
   assert.equal(captured[0].protocol, 'ISO 14443')
   assert.equal(captured[0].outcome, 'rejected')
   assert.equal(captured[0].sourceCommand, 'hw status')
-  assert.doesNotMatch(JSON.stringify(captured), /04 A1 B2 C3|UID|private-argument/i)
+  assert.match(JSON.stringify(captured), /04 A1 B2 C3|UID/)
+  assert.equal(captured[0].rawOutput.includes('Authentication failed'), true)
   assert.equal(result.context.observations.length, 1)
 })
 test('macro ask cancellation stops subsequent steps and dry-run never asks or captures', async () => {
