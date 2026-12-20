@@ -10,7 +10,7 @@ export interface CredentialProfileReport {
   uniqueCount: number
   duplicateCount: number
   byteLengthDistribution: Array<{ bytes: number; count: number }>
-  meanByteEntropyBits: number
+  aggregateByteEntropyBits: number
   maxByteEntropyBits: number
   interpretation: string[]
 }
@@ -67,7 +67,7 @@ export function analyzeCredentialProfile(input: string): CredentialProfileReport
     uniqueCount,
     duplicateCount: samples.length - uniqueCount,
     byteLengthDistribution: [...lengths.entries()].sort((a, b) => a[0] - b[0]).map(([bytes, count]) => ({ bytes, count })),
-    meanByteEntropyBits: Number(entropy.toFixed(3)),
+    aggregateByteEntropyBits: Number(entropy.toFixed(3)),
     maxByteEntropyBits: 8,
     interpretation,
   }
