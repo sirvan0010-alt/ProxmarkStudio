@@ -59,63 +59,97 @@ export function validateQuickActions(value: unknown): QuickAction[] {
   })
 }
 
-function loadActions(): QuickAction[] {
+function loadActions(): { actions: QuickAction[]; error: string } {
   const raw = localStorage.getItem(QUICK_ACTIONS_STORAGE_KEY)
-  if (!raw) return []
+  if (raw === null) return { actions: [], error: '' }
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch (cause) {
+    try { backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw) }
+    catch (backupError) { return { actions: [], error: 'Knihovna tlačítek je poškozená a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
+    return { actions: [], error: 'Knihovna tlačítek je poškozená. Původní obsah byl zálohován a zápis je zablokován. ' + (cause instanceof Error ? cause.message : String(cause)) }
+  }
+  const legacy = Array.isArray(parsed)
+  const rawActions = legacy ? parsed :
+    isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION && Array.isArray(parsed.actions) ? parsed.actions : null
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION) return validateQuickActions(parsed.actions)
-    if (Array.isArray(parsed)) {
-      const migrated = validateQuickActions(parsed)
-      localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify({ version: QUICK_ACTIONS_SCHEMA_VERSION, actions: migrated }))
-      return migrated
+    if (!rawActions || rawActions.length > QUICK_ACTION_LIMIT) throw new Error('Neplatná struktura nebo překročený limit tlačítek.')
+    const ids = new Set<string>()
+    for (const [index, item] of rawActions.entries()) {
+      if (!isRecord(item) || typeof item.id !== 'string' || !item.id || item.id.length > 100 || ids.has(item.id) ||
+          typeof item.name !== 'string' || !item.name.trim() || item.name.length > 60 ||
+          typeof item.command !== 'string' || item.command.length > QUICK_ACTION_COMMAND_LIMIT ||
+          (item.actionType !== 'command' && item.actionType !== 'macro') ||
+          typeof item.category !== 'string' || item.category.length > 32 ||
+          !icons.includes(item.icon as QuickActionIcon) || !colors.includes(item.color as QuickActionColor) ||
+          typeof item.confirm !== 'boolean' ||
+          (item.actionType === 'command' && (!item.command.trim() || /[\r\n]/.test(item.command))) ||
+          (item.actionType === 'macro' && (typeof item.macroId !== 'string' || !item.macroId.trim()))) {
+        throw new Error('Neplatné nebo duplicitní tlačítko na pozici ' + (index + 1) + '.')
+      }
+      ids.add(item.id)
     }
-    backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw)
-    return []
-  } catch {
-    backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw)
-    return []
+    const actions = validateQuickActions(rawActions)
+    const canonical = JSON.stringify({ version: QUICK_ACTIONS_SCHEMA_VERSION, actions })
+    if (canonical !== raw) {
+      backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw)
+      localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, canonical)
+    }
+    return { actions, error: '' }
+  } catch (cause) {
+    try { backupStorageSnapshot(localStorage, QUICK_ACTIONS_STORAGE_KEY, raw) }
+    catch (backupError) { return { actions: [], error: 'Knihovna tlačítek je neplatná a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
+    return { actions: [], error: 'Knihovna tlačítek je neplatná. Původní obsah byl zálohován a zápis je zablokován. ' + (cause instanceof Error ? cause.message : String(cause)) }
   }
 }
 
 export const useQuickActionsStore = defineStore('quickActions', () => {
-  const actions = ref<QuickAction[]>(loadActions())
+  const loaded = loadActions()
+  const actions = ref<QuickAction[]>(loaded.actions)
+  const loadError = ref(loaded.error)
 
-  watch(actions, (value) => {
-    try {
-      localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify({
-        version: QUICK_ACTIONS_SCHEMA_VERSION,
-        actions: value,
-      }))
-    } catch {
-      // Keep the in-memory list usable if storage is unavailable or full.
-    }
-  }, { deep: true })
+  function assertWritable() {
+    if (loadError.value) throw new Error('Knihovna tlačítek je pouze pro čtení, dokud nebude obnovena. ' + loadError.value)
+  }
+  function persist(next: QuickAction[]) {
+    try { localStorage.setItem(QUICK_ACTIONS_STORAGE_KEY, JSON.stringify({ version: QUICK_ACTIONS_SCHEMA_VERSION, actions: next })) }
+    catch { throw new Error('Tlačítka se nepodařilo uložit do místního úložiště.') }
+    actions.value = next
+  }
 
   function add(action: Omit<QuickAction, 'id'>) {
+    assertWritable()
     if (actions.value.length >= QUICK_ACTION_LIMIT) throw new Error(`You can save up to ${QUICK_ACTION_LIMIT} buttons.`)
-    actions.value.push({ ...action, id: makeId() })
+    persist([...actions.value, { ...action, id: makeId() }])
   }
 
   function update(action: QuickAction) {
+    assertWritable()
     const index = actions.value.findIndex((item) => item.id === action.id)
-    if (index >= 0) actions.value[index] = { ...action }
+    if (index >= 0) {
+      const next = [...actions.value]
+      next[index] = { ...action }
+      persist(validateQuickActions(next))
+    }
   }
 
   function remove(id: string) {
-    actions.value = actions.value.filter((item) => item.id !== id)
+    assertWritable()
+    persist(actions.value.filter((item) => item.id !== id))
   }
 
   function duplicate(id: string) {
+    assertWritable()
     const source = actions.value.find((item) => item.id === id)
     if (!source) return
     if (actions.value.length >= QUICK_ACTION_LIMIT) throw new Error(`You can save up to ${QUICK_ACTION_LIMIT} buttons.`)
-    actions.value.push({ ...source, id: makeId(), name: `${source.name} copy` })
+    persist([...actions.value, { ...source, id: makeId(), name: `${source.name} copy` }])
   }
 
   function replace(next: QuickAction[]) {
-    actions.value = validateQuickActions(next)
+    assertWritable()
+    persist(validateQuickActions(next))
   }
 
-  return { actions, add, update, remove, duplicate, replace }
+  return { actions, loadError, add, update, remove, duplicate, replace }
 })
