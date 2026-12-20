@@ -208,8 +208,8 @@ test('macro stream suppresses an oversized line as a whole before forwarding it'
   const result = await executeMacro(macro([command('large-output', 'hw status')]), {
     ...baseOptions([]),
     executeCommand: async (_value, onChunk) => {
-      onChunk('X'.repeat(64_100) + secret + '\\r\\n')
-      onChunk('safe diagnostic line\\r\\n')
+      onChunk('X'.repeat(64_100) + secret + '\r\n')
+      onChunk('safe diagnostic line\r\n')
       return { status: 0, output: '', durationMs: 1 }
     },
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
@@ -228,8 +228,8 @@ test('macro stream redacts secrets split across transport chunks', async () => {
     executeCommand: async (_value, onChunk) => {
       onChunk('UID: 04 A1 ')
       onChunk('B2 C3 D4\\r')
-      onChunk('\\nnext line\\n')
-      return { status: 0, output: 'UID: 04 A1 B2 C3 D4\\nnext line\\n', durationMs: 1 }
+      onChunk('\nnext line\n')
+      return { status: 0, output: 'UID: 04 A1 B2 C3 D4\nnext line\n', durationMs: 1 }
     },
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
@@ -1462,7 +1462,7 @@ test('macro ask records only an explicit operator verdict and capture stores red
     ...baseOptions([]),
     askOperator: async () => 'denied',
     executeCommand: async (_command, onChunk) => {
-      const output = 'ISO 14443 tag detected\\nUID: 04 A1 B2 C3\\nAuthentication failed\\n'
+      const output = 'ISO 14443 tag detected\nUID: 04 A1 B2 C3\nAuthentication failed\n'
       onChunk(output)
       return { status: 0, output, durationMs: 1 }
     },
