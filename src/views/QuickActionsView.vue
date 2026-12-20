@@ -85,8 +85,8 @@ function openEdit(action: QuickAction) {
 }
 function saveDraft() {
   const name = draft.value.name.trim()
-  const command = draft.value.command.trim()
-  if (!name || (draft.value.actionType === 'command' && !command) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
+  const command = draft.value.command
+  if (!name || (draft.value.actionType === 'command' && !command.trim()) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
     toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
