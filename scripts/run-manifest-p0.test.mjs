@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   canonicalizeManifestJson,
   redactRunManifestForExport,
+  exportRunManifestP0,
   sealRunManifestP0,
   validateImportedRunManifestP0,
   validateRunManifestP0,
@@ -105,7 +106,7 @@ test('tampered manifest is rejected even when its structure remains valid', asyn
   assert.ok(result.issues.some((item) => item.code === 'INTEGRITY_MISMATCH'))
 })
 
-test('sensitive export removes candidate-level values, results and telemetry', async () => {
+test('default export preserves complete sensitive technical evidence', async () => {
   const source = baseManifest()
   source.classification = 'sensitive_material'
   source.containsSensitiveMaterial = true
@@ -115,22 +116,33 @@ test('sensitive export removes candidate-level values, results and telemetry', a
     nackCount: 0, timeoutCount: 0, connectionState: 'offline', antennaState: null, deviceId: 'device-secret', firmware: null,
   }]
   const sealed = await sealRunManifestP0(source)
-  const exported = await redactRunManifestForExport(sealed)
-  assert.deepEqual(exported.candidates, [])
-  assert.deepEqual(exported.validationResults, [])
-  assert.equal('telemetry' in exported, false)
-  assert.equal(exported.deviceCapabilities.device, 'redacted')
-  assert.equal(exported.deviceCapabilities.firmware, null)
+  const exported = await exportRunManifestP0(sealed)
+  assert.deepEqual(exported.candidates, sealed.candidates)
+  assert.deepEqual(exported.validationResults, sealed.validationResults)
+  assert.deepEqual(exported.telemetry, sealed.telemetry)
+  assert.equal(exported.deviceCapabilities.device, sealed.deviceCapabilities.device)
+  assert.equal(exported.deviceCapabilities.firmware, sealed.deviceCapabilities.firmware)
   assert.equal(validateRunManifestP0(exported).length, 0)
+
+  const redacted = await exportRunManifestP0(sealed, { redactSensitive: true })
+  assert.deepEqual(redacted.candidates, [])
+  assert.deepEqual(redacted.validationResults, [])
+  assert.equal('telemetry' in redacted, false)
+  assert.equal(redacted.deviceCapabilities.device, 'redacted')
+  assert.equal(redacted.deviceCapabilities.firmware, null)
+  assert.equal(validateRunManifestP0(redacted).length, 0)
 })
 
-test('lab-authorized export strips simulator-only values', async () => {
+test('default lab-authorized export preserves simulator and technical values; optional redaction is explicit', async () => {
   const source = baseManifest()
   source.classification = 'lab_authorized'
   source.trustLevel = 'lab_authorized'
   delete source.candidates[0].syntheticValueHex
   const sealed = await sealRunManifestP0(source)
-  const exported = await redactRunManifestForExport(sealed)
-  assert.equal('syntheticValueHex' in exported.candidates[0], false)
+  const exported = await exportRunManifestP0(sealed)
+  assert.equal(exported.candidates[0].syntheticValueHex, sealed.candidates[0].syntheticValueHex)
+  const redacted = await exportRunManifestP0(sealed, { redactSensitive: true })
+  assert.equal('syntheticValueHex' in redacted.candidates[0], false)
   assert.equal(validateRunManifestP0(exported).length, 0)
+  assert.equal(validateRunManifestP0(redacted).length, 0)
 })
