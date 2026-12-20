@@ -144,6 +144,6 @@ export async function executeMacro(
     return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: message }
+    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: redactSensitiveOutput(message) }
   }
 }
