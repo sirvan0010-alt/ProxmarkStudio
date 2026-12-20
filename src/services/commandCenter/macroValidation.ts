@@ -1,4 +1,5 @@
 import type { MacroDefinition, MacroStep } from './types'
+import { redactSensitiveOutput } from './redaction'
 
 export const MACRO_SCHEMA_VERSION = 1
 export const MACRO_MAX_STEPS = 100
@@ -61,6 +62,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!boundedText(raw.command, MACRO_MAX_COMMAND_LENGTH) || /[\r\n]/.test(String(raw.command ?? ''))) {
             errors.push('Příkaz musí být neprázdný jednořádkový text do 2000 znaků.')
           }
+          if (typeof raw.command === 'string' && redactSensitiveOutput(raw.command) !== raw.command) errors.push('Příkaz makra nesmí obsahovat UID, klíče, hesla ani surové hexadecimální přístupové údaje.')
           if (raw.timeoutMs !== undefined && (!Number.isInteger(raw.timeoutMs) || Number(raw.timeoutMs) < 1000 || Number(raw.timeoutMs) > 180000)) {
             errors.push('Časový limit příkazu musí být 1–180 sekund.')
           }
@@ -85,6 +87,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!boundedText(raw.name, 80) || typeof raw.value !== 'string' || !['literal', 'last-output'].includes(String(raw.source))) {
             errors.push('Neplatné nastavení proměnné.')
           }
+          if (typeof raw.value === 'string' && raw.source === 'literal' && redactSensitiveOutput(raw.value) !== raw.value) errors.push('Doslovná hodnota proměnné nesmí obsahovat citlivé RFID údaje.')
           break
         case 'ask':
           if (!boundedText(raw.question, 500) || !boundedText(raw.variable, 80)) errors.push('Krok dotazu vyžaduje otázku a název proměnné.')
