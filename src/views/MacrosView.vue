@@ -183,6 +183,10 @@ function saveMacro() {
 async function run(dryRun: boolean) {
   const macro = selectedMacro.value
   if (!macro || running.value || (!dryRun && !connection.isConnected)) return
+  if (!dryRun && workOrderLoadError.value && macro.steps.some((step) => step.type === 'capture')) {
+    runStatus.value = 'Nelze spustit: zakázková evidence není bezpečně načtena.'
+    return
+  }
   running.value = true
   runEvents.value = []
   runOutputByStep.value = {}
@@ -213,6 +217,7 @@ async function run(dryRun: boolean) {
         return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
       },
       onCapture: async (observation: CapturedObservation) => {
+        if (workOrderLoadError.value) throw new Error('Zápis pozorování je zablokován, protože zakázková evidence nebyla bezpečně načtena. ' + workOrderLoadError.value)
         if (!captureWorkOrderId.value || !captureOrder.value) throw new Error('Před spuštěním kroku capture vyberte platnou pracovní zakázku.')
         if (captureReaderId.value && !captureDoorId.value) throw new Error('Vybraná čtečka nepatří k lokalitě zvolené zakázky.')
         const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
@@ -221,7 +226,7 @@ async function run(dryRun: boolean) {
           'Uloženo pouze strukturované pozorování; surový výstup, UID/CSN/PUPI a klíče se neukládají.'
         ].join('\\n'), source: 'ProxmarkStudio macro capture' })
         workOrders.value.evidence.push(evidence)
-        saveWorkOrderWorkspace(workOrders.value)
+        workOrders.value = saveWorkOrderWorkspace(workOrders.value)
       },
       onCommandChunk: (stepId, chunk) => {
         runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
