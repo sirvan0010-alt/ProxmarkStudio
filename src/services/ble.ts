@@ -233,6 +233,22 @@ class BleUart {
 
   async close() {
     this.closed = true
+
+    // Let an already-started GATT write finish before tearing down the link.
+    // Queued chunks observe the closed flag and stop before sending another chunk.
+    // Bound the drain so a stuck BLE plugin cannot block session shutdown forever.
+    let drainTimer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        this.chain,
+        new Promise<void>((resolve) => {
+          drainTimer = setTimeout(resolve, 3000)
+        }),
+      ])
+    } finally {
+      if (drainTimer !== undefined) clearTimeout(drainTimer)
+    }
+
     try {
       await this.connection.unsubscribe(this.notifyUuid, this.serviceUuid)
     } catch {
