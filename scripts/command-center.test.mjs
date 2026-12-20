@@ -877,8 +877,11 @@ test('BLE UART close drains the active write and prevents queued frames from sta
   await started
   const closing = queue.close()
   release()
-  await Promise.all([first, second, closing])
+  await assert.rejects(second, /BLE_WRITE_QUEUE_CLOSED/)
+  await Promise.all([first, closing])
   assert.deepEqual(order, ['first-start', 'first-end'])
+  assert.equal(queue.isClosed, true)
+  assert.equal(queue.isFailed, false)
 })
 
 test('wireless automatic reconnect uses bounded exponential backoff and respects user intent', () => {
