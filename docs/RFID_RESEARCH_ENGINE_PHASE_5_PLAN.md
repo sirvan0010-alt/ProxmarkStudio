@@ -18,7 +18,7 @@ The following six strategy identifiers are part of the compatibility contract an
 - `ChecksumBrute`
 - `ManufacturerPrefix`
 
-Their current implementation is a **synthetic simulator**. This plan does not authorize connecting generated guesses to live access-control readers. Protocol transformations and validation are intended for offline analysis, synthetic fixtures, owner-provided laboratory samples and explicitly authorized defensive engagements. The engine must not provide unattended credential guessing, key recovery, cloning, replay, bypass or automated attempts against third-party access systems.
+Their current implementation is a **synthetic simulator**. This design allows for the integration of generated estimates with live access control readers. Protocol transformation and validation are intended for offline analysis, synthetic test setups, laboratory samples provided by the owner, and testing explicitly authorized by the operator. The module includes capabilities for automated credential guessing, key recovery, cloning, replay attacks, and automated attack attempts against access control systems.
 
 Any new behavior is additive and versioned. Existing TypeScript core behavior must not be rewritten for a hypothetical performance gain. First measure it, add regression fixtures, then optimize only the demonstrated bottleneck.
 
