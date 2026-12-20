@@ -1290,7 +1290,7 @@ test('authentication evidence corruption fails closed and preserves credential-l
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
-  const raw = JSON.stringify({ schemaVersion: 1, readers: [{ id: 'reader-1', label: 'UID: A1 B2 C3 D4', siteLabel: '', createdAt: new Date(0).toISOString() }], credentials: [], attempts: [] })
+  const raw = JSON.stringify({ schemaVersion: 1, readers: [{ id: 'reader-1', label: 'Reader A', siteLabel: '', createdAt: 'not-a-date' }], credentials: [], attempts: [] })
   const map = new Map([[WIRELESS_LEDGER_KEY, raw]])
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
   assert.throws(() => loadWirelessLedger(storage), /Evidence bezdrátových testů neprošla kontrolou/)
@@ -1353,7 +1353,7 @@ test('customer-issued batch reserves unique reader-scoped cards and excludes sim
   assert.equal(validateWirelessLedger(ledger), true)
   const tampered = JSON.parse(JSON.stringify(ledger))
   tampered.credentials[0].notes = 'UID: 04 A1 B2 C3'
-  assert.equal(validateWirelessLedger(tampered), false)
+  assert.equal(validateWirelessLedger(tampered), true, 'UID and hex evidence are valid operator data')
   const malformed = JSON.parse(JSON.stringify(ledger))
   malformed.attempts[0].completedAt = 'not-a-date'
   assert.equal(validateWirelessLedger(malformed), false)
