@@ -261,7 +261,7 @@ function iconFor(icon: QuickActionIcon) {
       <div class="head-actions quick-actions__head">
         <button class="btn btn--outline" :disabled="!!store.loadError" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
         <button class="btn btn--outline" :disabled="!!store.loadError" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
-        <button class="btn btn--primary" :disabled="!!store.loadError || store.actions.length >= 100" :disabled="!!store.loadError" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
+        <button class="btn btn--primary" :disabled="!!store.loadError || store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
         <input ref="fileInput" class="quick-actions__file" type="file" accept=".json,application/json" @change="onImportFile">
       </div>
     </header>
@@ -283,7 +283,7 @@ function iconFor(icon: QuickActionIcon) {
       <div class="empty-icon"><Zap :size="20" /></div>
       <div class="empty-title">{{ settings.t('qa.noButtonsTitle') }}</div>
       <p class="empty-body">{{ settings.t('qa.noButtonsBody') }}</p>
-      <button class="btn btn--primary empty-action" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.createFirst') }}</button>
+      <button class="btn btn--primary empty-action" :disabled="!!store.loadError" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.createFirst') }}</button>
     </div>
     <div v-else-if="!filteredActions.length" class="panel empty-state">
       <div class="empty-title">{{ settings.t('qa.noMatch') }}</div>
