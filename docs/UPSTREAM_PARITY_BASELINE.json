@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "23dac16bb9a02100aea3fcf14613447087930f89",
-      "changeReason": "Expanded CI coverage for native parity, RFID protocol and trace-import regression suites."
+      "currentBlobSha": "e49b4dba553f55d18f243267f607b7e6d7be7372",
+      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export and automatic full builds on the feature branch."
     },
     {
       "path": ".github/workflows/sign-request.yml",
