@@ -89,10 +89,15 @@ function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
   }
 }
 
+function createVariableMap(source: Record<string, string> = {}): Record<string, string> {
+  return Object.assign(Object.create(null) as Record<string, string>, source)
+}
+
 function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context: MacroRunContext): boolean {
+  const variableName = step.variable ?? ''
   const source = step.source === 'last-output'
     ? context.lastOutput
-    : context.variables[step.variable ?? ''] ?? ''
+    : Object.hasOwn(context.variables, variableName) ? context.variables[variableName] : ''
   switch (step.operator) {
     case 'contains': return source.includes(step.value ?? '')
     case 'equals': return source.trim() === (step.value ?? '').trim()
@@ -125,7 +130,7 @@ export async function executeMacro(
   assertValidMacro(macro)
   const runId = makeRunId()
   const events: MacroRunEvent[] = []
-  const context: MacroRunContext = { variables: {}, lastOutput: '', lastCommand: '', lastResult: null, observations: [] }
+  const context: MacroRunContext = { variables: createVariableMap(), lastOutput: '', lastCommand: '', lastResult: null, observations: [] }
   const requestedMaxSteps = options.maxSteps ?? MACRO_MAX_STEPS
   const maxSteps = Number.isFinite(requestedMaxSteps)
     ? Math.min(Math.max(Math.floor(requestedMaxSteps), 1), MACRO_MAX_STEPS)
@@ -228,14 +233,14 @@ export async function executeMacro(
               // Otherwise set-variable steps in the YES branch can influence
               // conditions in the NO branch and make the dry-run misleading.
               const branchBaseline = {
-                variables: { ...context.variables },
+                variables: createVariableMap(context.variables),
                 lastOutput: context.lastOutput,
                 lastCommand: context.lastCommand,
                 lastResult: context.lastResult,
                 observations: [...context.observations],
               }
               const restoreBranchBaseline = () => {
-                context.variables = { ...branchBaseline.variables }
+                context.variables = createVariableMap(branchBaseline.variables)
                 context.lastOutput = branchBaseline.lastOutput
                 context.lastCommand = branchBaseline.lastCommand
                 context.lastResult = branchBaseline.lastResult
