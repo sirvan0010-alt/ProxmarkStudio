@@ -44,6 +44,8 @@ jobs:
         run: pnpm test:protocol-primitives
       - name: Test RFID run manifest P0
         run: pnpm test:run-manifest-p0
+      - name: Test RFID golden fixtures
+        run: pnpm test:rfid-golden
 
   desktop:
     name: Desktop / ${{ matrix.name }}
