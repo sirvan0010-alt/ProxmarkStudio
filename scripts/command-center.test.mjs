@@ -795,10 +795,13 @@ test('BLE UART write queue is sequential and fails closed after the first transp
 test('BLE UART close drains the active write and prevents queued frames from starting', async () => {
   const order = []
   let release
+  let markStarted
   const blocked = new Promise((resolve) => { release = resolve })
+  const started = new Promise((resolve) => { markStarted = resolve })
   const queue = new SerializedBleWriteQueue()
-  const first = queue.send(async () => { order.push('first-start'); await blocked; order.push('first-end') })
+  const first = queue.send(async () => { order.push('first-start'); markStarted(); await blocked; order.push('first-end') })
   const second = queue.send(async () => { order.push('second') })
+  await started
   const closing = queue.close()
   release()
   await Promise.all([first, second, closing])
