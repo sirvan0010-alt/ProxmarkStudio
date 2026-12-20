@@ -5,6 +5,8 @@ export interface InstallationCheckRecord { id: string; status: CheckStatus; note
 export interface InstallationAssessment { schemaVersion: 1; siteName: string; readerModel: string; controllerModel: string; assessor: string; checks: InstallationCheckRecord[]; updatedAt: string }
 export interface InstallationFinding { id: string; category: string; title: string; severity: CheckSeverity; status: CheckStatus; impact: string; recommendation: string; evidence: string; note: string }
 export interface InstallationReport { generatedAt: string; siteName: string; readerModel: string; controllerModel: string; assessor: string; overall: 'satisfactory' | 'needs-improvement' | 'unsatisfactory' | 'insufficient-evidence'; coveragePercent: number | null; counts: Record<CheckStatus, number>; findings: InstallationFinding[]; limitations: string[]; disclaimer: string }
+import { backupStorageSnapshot } from './storageMigration'
+
 export const INSTALLATION_STORAGE_KEY = 'pm3-studio.installation-assessment.v1'
 export const INSTALLATION_CHECKS: InstallationCheckDefinition[] = [
  {id:'reader-auth',category:'Karta a autentizace',title:'Ověření pravosti karty',question:'Je doloženo, že se používá kryptografická autentizace, ne pouze UID?',impact:'Samotné statické číslo karty může být možné napodobit.',defaultSeverity:'high'},
@@ -69,7 +71,7 @@ export function saveInstallationAssessment(value:InstallationAssessment,storage:
  storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify({...value,updatedAt:new Date().toISOString()}))
 }
 export function loadInstallationAssessment(storage:Pick<Storage,'getItem'>=localStorage):InstallationAssessment{
- try{const parsed=JSON.parse(storage.getItem(INSTALLATION_STORAGE_KEY)??'null');if(!parsed||validateInstallationAssessment(parsed).length)return createInstallationAssessment();return parsed}catch{return createInstallationAssessment()}
+ const raw=storage.getItem(INSTALLATION_STORAGE_KEY);try{const parsed=JSON.parse(raw??'null');if(!parsed)return createInstallationAssessment();if(validateInstallationAssessment(parsed).length){backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw??'');return createInstallationAssessment()}return parsed}catch{if(raw)backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw);return createInstallationAssessment()}
 }
 export function buildInstallationReport(value:InstallationAssessment,now=new Date()):InstallationReport{
  const defs=new Map(INSTALLATION_CHECKS.map(x=>[x.id,x]))
@@ -81,7 +83,7 @@ export function buildInstallationReport(value:InstallationAssessment,now=new Dat
  const applicable=counts.good+counts.issue+counts.unknown
  const coveragePercent=applicable?Math.round(((counts.good+counts.issue)/applicable)*100):null
  const criticalIds = new Set(INSTALLATION_CHECKS.filter((item) => item.defaultSeverity === 'critical').map((item) => item.id))
- const criticalUnverified = value.checks.some((item) => criticalIds.has(item.id) && (item.status === 'unknown' || item.status === 'not-applicable' || ((item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())))
+ const criticalUnverified = value.checks.some((item) => criticalIds.has(item.id) && (item.status === 'unknown' || ((item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())))
  const anyPositiveWithoutEvidence = value.checks.some((item) => (item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())
  const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical')?'unsatisfactory':criticalUnverified||anyPositiveWithoutEvidence||counts.unknown>0?'insufficient-evidence':counts.issue>0?'needs-improvement':'satisfactory'
  const limitations=['Kritické body bez konkrétního důkazu nebo označené jako neznámé/bráno jako mimo rozsah nemohou vést k výsledku Vyhovující.','Každý kladný nebo nepoužitelný kontrolní bod vyžaduje textový důkaz či zdůvodnění.','Hodnocení vychází pouze z ručně zadaných podkladů; aplikace sama neověřila konfiguraci ani fyzický stav.','Nejde o certifikaci, penetrační test ani záruku bezpečnosti.','Neznámý stav není považován za vyhovující.','Fail-safe/fail-secure a výpadky se musí testovat jen podle schváleného bezpečného postupu.']
