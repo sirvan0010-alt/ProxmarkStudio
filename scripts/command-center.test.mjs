@@ -48,7 +48,7 @@ const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileA
 const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS, requiresRfActivityConfirmation } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
-const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
+const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
@@ -730,6 +730,25 @@ test('work order migration preserves valid legacy records and rejects unknown fu
   const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
   assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
   assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
+})
+
+test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
+  const raw = JSON.stringify({ schemaVersion: 1, readers: [{ id: 'reader-1' }], credentials: [], attempts: [] })
+  const map = new Map([[WIRELESS_LEDGER_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadWirelessLedger(storage), /Evidence bezdrátových testů neprošla kontrolou/)
+  assert.equal(storage.getItem(WIRELESS_LEDGER_KEY), raw)
+  const backup = [...map.keys()].find((key) => key.startsWith(WIRELESS_LEDGER_KEY + '.backup.'))
+  assert.ok(backup, 'invalid source should have a backup')
+  assert.match(storage.getItem(backup), /REDACTED/i)
+})
+
+test('malformed wireless ledger is backed up and never replaced with an empty ledger', () => {
+  const raw = '{broken-json'
+  const map = new Map([[WIRELESS_LEDGER_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadWirelessLedger(storage), /Evidence bezdrátových testů je poškozená/)
+  assert.equal(storage.getItem(WIRELESS_LEDGER_KEY), raw)
 })
 
 test('invalid local-storage snapshots are copied to a backup without overwriting the source', () => {
