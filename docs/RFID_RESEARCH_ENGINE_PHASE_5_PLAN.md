@@ -678,3 +678,55 @@ At the time this specification is added:
 - Existing six-strategy simulator and existing offline analysis must be preserved.
 - The P0 contracts, profile registry, manifest codec, protocol validators, metrics, transport backpressure and golden suite must each be checked against the actual branch before coding.
 - CI status and physical PM5/BWM validation are separate gates; this document does not claim either has passed.
+
+
+## 9. Six-workstream delivery roadmap (approved 20 December 2026)
+
+The six workstreams below are the execution plan for completing the protocol-aware Research Engine. They are ordered by dependency; implementation status must be updated from evidence, not inferred from this plan.
+
+### Workstream 1 — Contracts, evidence and golden tests (P0)
+- Freeze versioned profile, frame, validation-result, capability and run-manifest contracts.
+- Add an explicit unknown/unverified profile and provenance for every observation.
+- Establish deterministic golden fixtures and a runner that exercises production code.
+- Cover malformed lengths, partial bits, mixed lengths, unknown profiles, tampering, redaction and cross-strategy deduplication.
+- Exit criteria: schema and semantic validation pass; imports remain data-only; fixtures are reproducible.
+
+### Workstream 2 — Protocol primitives (P1)
+- Implement pure offline CRC-8/CRC-16, protocol-scoped BCC, explicitly named XOR-LRC and additive two's-complement LRC, plus bit/byte parity primitives.
+- Every CRC definition records width, polynomial, init, refin, refout, xorout, coverage, residue/check convention and transmitted byte order.
+- Preserve bit length and bit order; do not silently pad partial-byte frames.
+- Exit criteria: positive and negative golden vectors, edge cases and cross-checks against documented protocol references pass.
+
+### Workstream 3 — LF/HF decoders and structured identifiers (P2)
+- Add protocol-specific parsers for complete, documented LF/HF frame formats, beginning with complete EM410x framing and its header, row parity, column parity and stop bit.
+- Add typed field extraction only for profiles with documented layouts; unknown fields remain unknown.
+- Keep byte parity, bit-level parity and matrix parity as separate concepts.
+- Exit criteria: complete-frame fixtures and single-bit corruption tests; no decoder infers a technology from length alone.
+
+### Workstream 4 — Protocol profile families (P3)
+- Add versioned profiles for ISO/IEC 14443-A, 14443-B, ISO/IEC 15693 and FeliCa, then expand only with verified specifications and test vectors.
+- For ISO14443-A, model UID lengths 4/7/10, cascade levels CL1–CL3, Cascade Tag 0x88, SAK/ATQA/ATS and frame-specific CRC/BCC rules.
+- Distinguish anti-collision, selection, activation and application-layer outcomes; discovery is not authentication.
+- Exit criteria: profile-specific fixtures and explicit unsupported/unverified states for incomplete evidence.
+
+### Workstream 5 — RF frame evidence and Proxmark integration (P4)
+- Define a raw-frame evidence model with bit length, parity, CRC presence, timestamps/timing where available, antenna/field metadata, device/firmware/client provenance and capture limitations.
+- Audit the actual PM5/BWM client/plugin API before claiming capture support; diagnostics-only adapters must remain labelled diagnostics-only.
+- Add capability discovery and bounded capture parsing only where the connected hardware and API demonstrably support it.
+- Exit criteria: recorded adapter contract tests and a physical PM5/BWM smoke test; unavailable measurements remain null with a reason.
+
+### Workstream 6 — Optimization, benchmarks and product integration (P5)
+- Benchmark parsers and analyzers against fixed datasets before optimizing.
+- Add cancellation, bounded memory, streaming/paging for large captures and deterministic result ordering.
+- Integrate results into read-only UI projections, export and evidence history without duplicating protocol logic in UI code.
+- Exit criteria: benchmark baseline, regression suite, privacy/redaction checks, build/CI and documented hardware verification status.
+
+### Dependency and status rules
+- Workstreams 1 and 2 establish the contracts and primitives required by later work.
+- Workstream 3 and 4 may proceed incrementally once the required primitives and fixtures exist.
+- Workstream 5 is gated by verified PM5/BWM API capability; parser work must not be presented as frame-capture support.
+- Workstream 6 is last for optimization, but cancellation and bounded resource use are required from the first implementation.
+- Status vocabulary: `not-started`, `in-progress`, `implemented`, `tests-passing`, `hardware-verified`, `blocked`. A status may advance only with direct evidence.
+
+### Initial implementation slice
+The first code slice is the protocol-primitives module: generic parameterized CRC calculation/validation, explicit XOR and additive LRC variants, ISO14443-A cascade-block BCC primitive, and separately typed bit-parity helpers. It is an offline library and does not issue device commands or infer protocol identity.
