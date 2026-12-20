@@ -19,24 +19,17 @@ export function redactSensitiveOutput(value: string): string {
     .replace(DUMP_LINE, '[REDACTED SENSITIVE OUTPUT]')
 }
 
-export function sanitizeMacroRunResult<T extends {
-  context?: { lastOutput?: string; lastCommand?: string; lastResult?: { output?: string } | null }
-  events?: Array<Record<string, unknown>>
-}>(result: T): T {
-  const copy = structuredClone(result)
+export function sanitizeMacroRunResult<T>(result: T): T {
+  const copy = structuredClone(result) as Record<string, any>
   if (copy.context) {
     if (typeof copy.context.lastOutput === 'string') copy.context.lastOutput = redactSensitiveOutput(copy.context.lastOutput)
     if (typeof copy.context.lastCommand === 'string') copy.context.lastCommand = redactSensitiveOutput(copy.context.lastCommand)
-    if (copy.context.lastResult && typeof copy.context.lastResult.output === 'string') {
-      copy.context.lastResult.output = redactSensitiveOutput(copy.context.lastResult.output)
-    }
+    if (copy.context.lastResult && typeof copy.context.lastResult.output === 'string') copy.context.lastResult.output = redactSensitiveOutput(copy.context.lastResult.output)
   }
   if (Array.isArray(copy.events)) {
     for (const event of copy.events) {
-      for (const key of ['detail', 'output', 'title']) {
-        if (typeof event[key] === 'string') event[key] = redactSensitiveOutput(event[key] as string)
-      }
+      for (const key of ['detail', 'output', 'title']) if (typeof event[key] === 'string') event[key] = redactSensitiveOutput(event[key])
     }
   }
-  return copy
+  return copy as T
 }
