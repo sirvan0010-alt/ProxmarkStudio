@@ -22,6 +22,7 @@ function compile(relativePath, outputName) {
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
+compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
@@ -29,7 +30,8 @@ compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
-const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT } = require(path.join(temp, 'catalog.js'))
+const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
+const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
@@ -43,7 +45,7 @@ const macro = (steps) => ({
   createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), steps,
 })
 const baseOptions = (calls) => ({
-  classifyCommand: () => ({ allowed: true, risk: 'read-only', requiresConfirmation: false }),
+  classifyCommand: () => ({ allowed: true, automationAllowed: true, risk: 'read-only', requiresConfirmation: false }),
   executeCommand: async (value) => {
     calls.push(value)
     return { status: 0, output: value === 'detect' ? 'Detected ISO14443-A' : 'OK', durationMs: 1 }
@@ -88,7 +90,7 @@ test('blocks a command rejected by the runtime policy', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
     ...baseOptions(calls),
-    classifyCommand: () => ({ allowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
+    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
   })
   assert.equal(result.status, 'error')
   assert.deepEqual(calls, [])
@@ -98,8 +100,19 @@ test('does not execute a command when confirmation is declined', async () => {
   const calls = []
   const result = await executeMacro(macro([command('confirm', 'sensitive command')]), {
     ...baseOptions(calls),
-    classifyCommand: () => ({ allowed: true, risk: 'sensitive-read', requiresConfirmation: true }),
+    classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
     confirmCommand: async () => false,
+  })
+  assert.equal(result.status, 'error')
+  assert.deepEqual(calls, [])
+})
+
+test('refuses non-allowlisted macro commands even if the user confirms', async () => {
+  const calls = []
+  const result = await executeMacro(macro([command('danger', 'hf 15 slixwritepwd')]), {
+    ...baseOptions(calls),
+    classifyCommand: () => ({ allowed: true, automationAllowed: false, risk: 'sensitive-read', requiresConfirmation: true }),
+    confirmCommand: async () => true,
   })
   assert.equal(result.status, 'error')
   assert.deepEqual(calls, [])
@@ -370,4 +383,21 @@ test('installation assessment rejects malformed or duplicate checklist entries',
   const assessment = createInstallationAssessment()
   assessment.checks[1] = { ...assessment.checks[0] }
   assert.ok(validateInstallationAssessment(assessment).length > 0)
+})
+
+
+test('catalogue blocks dangerous write, recovery and emulation operations from automation') {
+  for (const commandText of ['hf 15 slixwritepwd', 'hf mfp chkey', 'hf iclass blacktears', 'lf em 4x70 autorecover', 'hf mfu sim']) {
+    assert.equal(isDangerousForAutomation(commandText), true, commandText)
+  }
+  assert.equal(isDangerousForAutomation('hf 14a info'), false)
+}
+
+test('central command gate requires confirmation for non-automation commands') {
+  let called = false
+  const classify = () => ({ allowed: true, automationAllowed: false, requiresConfirmation: true, reason: 'sensitive' })
+  await assert.rejects(() => executeCommandWithPolicy('danger', classify, async () => false, async () => { called = true }), /nebyl uživatelem potvrzen/i)
+  assert.equal(called, false)
+  const result = await executeCommandWithPolicy('safe', () => ({ allowed: true, automationAllowed: true, requiresConfirmation: false }), async () => true, async () => 'ok')
+  assert.equal(result, 'ok')
 })
