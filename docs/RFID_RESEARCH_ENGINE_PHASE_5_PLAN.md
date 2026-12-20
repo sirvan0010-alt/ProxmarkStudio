@@ -497,8 +497,6 @@ P2 follows measured correctness, not speculation. It must not change semantics e
 
 A future priority queue may order offline analysis work using profile validation and deterministic evidence. Adaptive strategy weights remain in `SessionWeightPolicy` and are logged separately.
 
-No priority policy may turn the engine into a live credential-guessing queue. The labels `hit-rate` or `success` must not be used to adapt guesses against real access credentials. For permitted laboratory workflows, session outcomes are operator-reviewed evidence and are not an authorization oracle.
-
 ### 5.3 Proxmark transport adapter and backpressure
 
 The transport adapter is a separate boundary. A bounded ring buffer/queue handles:
