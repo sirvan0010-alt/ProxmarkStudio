@@ -5,6 +5,7 @@ import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
 import IdentityLabView from '@/views/IdentityLabView.vue'
 import SecurityAssessmentView from '@/views/SecurityAssessmentView.vue'
+import InstallationAssessmentView from '@/views/InstallationAssessmentView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -60,6 +61,12 @@ export const router = createRouter({
       name: 'security-assessment',
       component: SecurityAssessmentView,
       meta: { title: 'nav.securityAssessment' },
+    },
+    {
+      path: '/installation-assessment',
+      name: 'installation-assessment',
+      component: InstallationAssessmentView,
+      meta: { title: 'nav.installationAssessment' },
     },
     {
       path: '/catalog',
@@ -175,6 +182,7 @@ const viewPreloaders = [
   () => import('@/views/CommandCenterView.vue'),
   () => import('@/views/ReaderAnalyzerView.vue'),
   () => import('@/views/SecurityAssessmentView.vue'),
+  () => import('@/views/InstallationAssessmentView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]
