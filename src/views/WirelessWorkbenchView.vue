@@ -23,8 +23,8 @@ const errorMessage = ref('')
 const shutdownBusy = ref(false)
 const shutdownPrompt = ref(false)
 
-const wirelessConnected = computed(() => connection.isConnected && (connection.transport === 'ble' || connection.transport === 'tcp'))
-const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
+const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
+const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
 const readers = computed(() => ledger.value.readers)
 const credentials = computed(() => ledger.value.credentials)
 const pending = computed(() => selectedReaderId.value ? pendingCredentialAttempts(ledger.value, selectedReaderId.value) : [])
@@ -82,7 +82,7 @@ function recordOutcome(attemptId: string, outcome: 'allowed' | 'denied' | 'incon
 
 async function safeShutdown() {
   errorMessage.value = ''
-  if (connection.transport === 'usb' || connection.transport === 'spp') {
+  if (connection.transport === 'usb') {
     errorMessage.value = 'Aktivní spojení není bezdrátové. Bezpečné ukončení proveď na obrazovce daného připojení.'
     return
   }
