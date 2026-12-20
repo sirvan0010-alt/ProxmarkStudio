@@ -150,6 +150,7 @@ docs/RFID_RESEARCH_ENGINE_PORT.md
 docs/SECURITY_HARDENING.md
 docs/WIRELESS_WORKBENCH_PLAN.md
 docs/WIRELESS_WORKBENCH_RECOVERY.md
+docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md
 plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/ConnectionForegroundService.kt
 schemas/run-manifest-p0.schema.json
 scripts/command-center.test.mjs
