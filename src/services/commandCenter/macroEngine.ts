@@ -160,19 +160,12 @@ export async function executeMacro(
         if (executedSteps > maxSteps) throw new Error('Byl dosažen bezpečnostní limit počtu kroků.')
         switch (step.type) {
           case 'command': {
-            // Simulation must validate the exact same command policy as a real run.
-            // It skips transport execution, not catalogue or automation checks.
-            const decision = options.classifyCommand(step.command)
-            if (!decision.allowed) throw new Error(decision.reason || 'Příkaz není povolen.')
-            if (!decision.automationAllowed) throw new Error(decision.reason || 'Příkaz není povolen pro automatické spuštění maker.')
+            // The operator authored and explicitly started this macro. The
+            // native Proxmark client decides whether each command is supported.
+            // Dry-run skips transport only; it does not apply a second app policy.
             if (options.dryRun) {
-              const confirmation = decision.requiresConfirmation ? ' Při skutečném spuštění bude vyžadováno potvrzení.' : ''
-              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: `Simulace bez odeslání do zařízení: ${step.command}.${confirmation}` })
+              emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: `Simulace bez odeslání do zařízení: ${step.command}.` })
               break
-            }
-            if (decision.requiresConfirmation) {
-              const approved = await options.confirmCommand?.(step.command, decision)
-              if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = (step.command)
