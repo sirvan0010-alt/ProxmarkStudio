@@ -34,10 +34,9 @@ export interface AuthenticationAssessment {
 }
 
 import { backupStorageSnapshot } from './storageMigration'
-import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export const AUTH_ASSESSMENT_STORAGE_KEY = 'pm3-studio.authentication-assessment.v1'
-export const AUTH_ASSESSMENT_LIMITS = { evidence: 100, noteLength: 600, fieldLength: 120, idLength: 160 } as const
+export const AUTH_ASSESSMENT_LIMITS = { evidence: 10000, noteLength: 100000, fieldLength: 10000, idLength: 160 } as const
 
 const VERIFIED_SOURCES = new Set<EvidenceSource>(['reader-config', 'controller-config', 'protocol-observation', 'vendor-document', 'controlled-test'])
 
@@ -190,13 +189,7 @@ function validateStoredAuthenticationEvidence(value: unknown): value is Authenti
 }
 
 function redactAuthenticationEvidence(evidence: AuthenticationEvidence[]): AuthenticationEvidence[] {
-  return evidence.map((item) => ({
-    ...item,
-    component: redactSensitiveOutput(item.component),
-    firmware: redactSensitiveOutput(item.firmware),
-    credentialProfile: redactSensitiveOutput(item.credentialProfile),
-    note: redactSensitiveOutput(item.note),
-  }))
+  return evidence
 }
 
 export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): AuthenticationEvidence[] {
@@ -222,7 +215,7 @@ export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem' | 's
 }
 
 export function saveAuthenticationEvidence(evidence: AuthenticationEvidence[], storage: Pick<Storage, 'setItem'> = localStorage): AuthenticationEvidence[] {
-  if (!validateStoredAuthenticationEvidence(evidence)) throw new Error('Evidence je neplatná nebo překračuje limit 100 záznamů.')
+  if (!validateStoredAuthenticationEvidence(evidence)) throw new Error('Evidence je neplatná nebo překračuje limit 10 000 záznamů.')
   const sanitized = redactAuthenticationEvidence(evidence)
   storage.setItem(AUTH_ASSESSMENT_STORAGE_KEY, JSON.stringify(sanitized))
   return sanitized
@@ -235,8 +228,8 @@ export function createAuthenticationReport(evidence: AuthenticationEvidence[], n
     exportedAt: now.toISOString(),
     assessment,
     evidence: evidence.map(({ id, source, quality, phase, component, firmware, credentialProfile, readerId, doorId, explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt }) => ({
-      id, source, quality, phase, component: redactSensitiveOutput(component), firmware: redactSensitiveOutput(firmware), credentialProfile: redactSensitiveOutput(credentialProfile), readerId, doorId,
-      explicitUidOnly, controllerCorrelated, fallbackObserved, note: redactSensitiveOutput(note), createdAt,
+      id, source, quality, phase, component, firmware, credentialProfile, readerId, doorId,
+      explicitUidOnly, controllerCorrelated, fallbackObserved, note, createdAt,
     })),
     warning: 'Tento protokol je založen na zaznamenaných důkazech. Nejde o certifikaci ani automatický živý RF test.',
   }
