@@ -298,11 +298,11 @@ function stop() {
         <div class="panel-body">
           <label class="field">
             <span class="field-label">Název makra</span>
-            <input v-model="draft.name" class="input" maxlength="100">
+            <input v-model="draft.name" class="input" >
           </label>
           <label class="field">
             <span class="field-label">Popis</span>
-            <input v-model="draft.description" class="input" maxlength="300">
+            <input v-model="draft.description" class="input" >
           </label>
 
           <div class="macros-page__add">
@@ -329,17 +329,17 @@ function stop() {
               </div>
               <label v-if="step.type === 'command'" class="field">
                 <span class="field-label">Příkaz klienta</span>
-                <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz musí být v ověřeném katalogu">
+                <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz bude předán nativnímu Proxmark klientovi">
               </label>
               <div v-else-if="step.type === 'ask'" class="macros-page__condition">
-                <label class="field"><span class="field-label">Otázka pro technika</span><input v-model="step.question" class="input" maxlength="500"></label>
-                <label class="field"><span class="field-label">Název proměnné pro výsledek</span><input v-model="step.variable" class="input" maxlength="80"></label>
+                <label class="field"><span class="field-label">Otázka pro technika</span><input v-model="step.question" class="input" ></label>
+                <label class="field"><span class="field-label">Název proměnné pro výsledek</span><input v-model="step.variable" class="input" ></label>
                 <small class="muted">Technik zadá allowed, denied nebo inconclusive. Jde o ručně zaznamenaný výsledek, ne automatické ověření čtečky.</small>
               </div>
-              <label v-else-if="step.type === 'capture'" class="field"><span class="field-label">Název pozorování</span><input v-model="step.observationTitle" class="input" maxlength="120"></label>
+              <label v-else-if="step.type === 'capture'" class="field"><span class="field-label">Název pozorování</span><input v-model="step.observationTitle" class="input" ></label>
               <label v-else-if="step.type === 'delay'" class="field">
                 <span class="field-label">Délka čekání (ms)</span>
-                <input v-model.number="step.durationMs" class="input" type="number" min="0" max="60000">
+                <input v-model.number="step.durationMs" class="input" type="number" min="0" max="86400000">
               </label>
               <div v-else-if="step.type === 'condition'" class="macros-page__condition">
                 <span class="muted">Podmínka nad výstupem posledního příkazu</span>
