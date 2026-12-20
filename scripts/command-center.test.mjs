@@ -726,9 +726,11 @@ test('work order workspace keeps customers, sites, doors, readers and evidence r
   assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('stejného zákazníka')))
 })
 
-test('work order migration preserves valid legacy records and rejects unknown future schemas', () => {
+test('work order migration preserves valid legacy records and rejects incomplete or unknown schemas', () => {
   const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
   assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
+  assert.throws(() => migrateWorkOrderWorkspace({ customers: [], sites: [], doors: [], workOrders: [], evidence: [] }), /neúplná.*chybí kolekce readers/i)
+  assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 1, customers: [], sites: [], doors: [], readers: [], workOrders: [] }), /neúplná.*chybí kolekce evidence/i)
   assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
 })
 
