@@ -178,7 +178,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Čtečka (volitelné)<select v-model="evidenceReaderId"><option value="">Bez vazby na čtečku</option><option v-for="item in evidenceReaders" :key="item.id" :value="item.id">{{ item.model }}</option></select></label>
         <label>Dveře (volitelné)<select v-model="evidenceDoorId"><option value="">Bez vazby na dveře</option><option v-for="item in workspace.doors" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Název důkazu<input v-model="evidenceTitle" required maxlength="200" /></label>
-        <label>Popis<textarea v-model="evidenceDescription" rows="3" maxlength="2000" /></label>
+        <label>Popis<textarea v-model="evidenceDescription" rows="5" maxlength="1000000" /></label>
         <label>Zdroj / původ<input v-model="evidenceSource" maxlength="300" /></label>
         <button type="submit" :disabled="!!loadError || !selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
       </form>
