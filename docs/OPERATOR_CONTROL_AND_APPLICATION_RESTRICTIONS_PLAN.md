@@ -1,6 +1,6 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** operator-first command path and research-data restrictions repaired in source; CI verification pending; Identity Lab hardware workflow remains in the main RFID plan  
+**Status:** upstream parity audit completed; operator-first command paths and research-data restrictions repaired in source; CI verification pending.  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
 **Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
@@ -195,3 +195,7 @@ The repair is accepted only when:
 - Fork source files and PR #4 were inspected at the audited branch head above.
 - This document is an audit/plan, not a claim that the restrictions have already been removed.
 - No local build or physical PM5/BWM smoke test was performed during this audit.
+
+## 9. Complete upstream comparison
+
+The full comparison and 83-file addition inventory are maintained in `docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md`. All 299 files in the original upstream tree are present in the working branch; no original file was removed. The parity plan is the authoritative checklist for future changes.
