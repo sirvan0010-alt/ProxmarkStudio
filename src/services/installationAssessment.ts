@@ -6,7 +6,6 @@ export interface InstallationAssessment { schemaVersion: 1; siteName: string; re
 export interface InstallationFinding { id: string; category: string; title: string; severity: CheckSeverity; status: CheckStatus; impact: string; recommendation: string; evidence: string; note: string }
 export interface InstallationReport { generatedAt: string; siteName: string; readerModel: string; controllerModel: string; assessor: string; overall: 'satisfactory' | 'needs-improvement' | 'unsatisfactory' | 'insufficient-evidence'; coveragePercent: number | null; counts: Record<CheckStatus, number>; findings: InstallationFinding[]; limitations: string[]; disclaimer: string }
 import { backupStorageSnapshot } from './storageMigration'
-import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export const INSTALLATION_STORAGE_KEY = 'pm3-studio.installation-assessment.v1'
 export const INSTALLATION_CHECKS: InstallationCheckDefinition[] = [
@@ -64,7 +63,7 @@ export function validateInstallationAssessment(value: Partial<InstallationAssess
   if(!item||typeof item.id!=='string'||!allowed.has(item.id)||seen.has(item.id)){errors.push('Neplatný nebo duplicitní kontrolní bod.');continue}
   seen.add(item.id)
   if(!['good','issue','unknown','not-applicable'].includes(item.status)) errors.push('Neplatný stav kontrolního bodu.')
-  if(typeof item.note!=='string'||item.note.length>600||typeof item.evidence!=='string'||item.evidence.length>240) errors.push('Poznámka nebo důkaz je neplatný nebo příliš dlouhý.')
+  if(typeof item.note!=='string'||item.note.length>100000||typeof item.evidence!=='string'||item.evidence.length>100000) errors.push('Poznámka nebo důkaz je neplatný nebo příliš dlouhý.')
   if(typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt))) errors.push('Neplatné datum kontrolního bodu.')
  }
  for(const [label,field] of [['Objekt',value.siteName],['Čtečka',value.readerModel],['Řídicí jednotka',value.controllerModel],['Technik',value.assessor]] as const) if(typeof field!=='string'||field.length>120) errors.push(label+' je neplatné nebo může mít nejvýše 120 znaků.')
@@ -72,7 +71,7 @@ export function validateInstallationAssessment(value: Partial<InstallationAssess
  return errors
 }
 function redactInstallationAssessment(value:InstallationAssessment):InstallationAssessment{
- return {...value,siteName:redactSensitiveOutput(value.siteName),readerModel:redactSensitiveOutput(value.readerModel),controllerModel:redactSensitiveOutput(value.controllerModel),assessor:redactSensitiveOutput(value.assessor),checks:value.checks.map((item)=>({...item,note:redactSensitiveOutput(item.note),evidence:redactSensitiveOutput(item.evidence)}))}
+ return value
 }
 export function saveInstallationAssessment(value:InstallationAssessment,storage:Pick<Storage,'setItem'>=localStorage):InstallationAssessment{
  const errors=validateInstallationAssessment(value);if(errors.length)throw new Error(errors.join(' '))
