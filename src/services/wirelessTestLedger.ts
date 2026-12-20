@@ -65,6 +65,7 @@ export function addTestCredential(
   if (!label || label.length > 100) throw new Error('Označení testovací karty musí mít 1 až 100 znaků.')
   if (!technology || technology.length > 60) throw new Error('Technologie musí mít 1 až 60 znaků.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
+  if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
   const record = { id: id('credential'), label, technology, source: input.source, notes: (input.notes ?? '').trim().slice(0, 300), createdAt: now.toISOString() }
   ledger.credentials.push(record)
   return record
@@ -121,8 +122,12 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   if (!value || typeof value !== 'object') return false
   const data = value as Partial<WirelessTestLedger>
   if (data.schemaVersion !== 1 || !Array.isArray(data.readers) || !Array.isArray(data.credentials) || !Array.isArray(data.attempts)) return false
-  const readerIds = new Set(data.readers.map((item) => item?.id))
-  const credentialIds = new Set(data.credentials.map((item) => item?.id))
+  if (data.readers.length > 1000 || data.credentials.length > 1000 || data.attempts.length > 10000) return false
+  if (data.readers.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string') ||
+      data.credentials.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string' || !['customer-issued', 'simulator-only'].includes(item.source)) ||
+      data.attempts.some((item) => !item || typeof item.id !== 'string' || !['planned', 'allowed', 'denied', 'inconclusive', 'error'].includes(item.outcome))) return false
+  const readerIds = new Set(data.readers.map((item) => item.id))
+  const credentialIds = new Set(data.credentials.map((item) => item.id))
   if (readerIds.size !== data.readers.length || credentialIds.size !== data.credentials.length) return false
   const attemptKeys = new Set<string>()
   for (const attempt of data.attempts) {
