@@ -14,7 +14,7 @@ export function redactSensitiveOutput(value: string): string {
   // Streaming output can contain terminal colors. Strip ANSI before matching
   // labels so styling cannot split a sensitive label from its value.
   const plain = value
-    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\\\)/g, '')
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
     .replace(/\x1b\[[0-9;?]*[@-~]/g, '')
     .replace(/\r(?!\n)/g, '\n')
   return plain
