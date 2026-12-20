@@ -24,7 +24,6 @@ function compile(relativePath, outputName) {
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
-compile('src/services/syntheticResearchEngine.ts', 'syntheticResearchEngine.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
@@ -322,6 +321,14 @@ test('synthetic fixture identity includes namespace and scenario scope', () => {
   const duplicate = generateSyntheticFixtures(createSyntheticSeed('scope-a', 'same'), ['bit-changes'], 1)[0]
   assert.equal(sameSyntheticFixture(first, duplicate), true)
   assert.equal(sameSyntheticFixture(first, second), false)
+})
+
+
+test('synthetic identity equality also distinguishes protocol scopes', () => {
+  const hf = generateSyntheticFixtures(createSyntheticSeed('same-scope', 'same-seed', 'hf-simulator'), ['bit-changes'], 1)[0]
+  const lf = generateSyntheticFixtures(createSyntheticSeed('same-scope', 'same-seed', 'lf-simulator'), ['bit-changes'], 1)[0]
+  assert.equal(hf.token.split(':').at(-1), lf.token.split(':').at(-1))
+  assert.equal(sameSyntheticFixture(hf, lf), false)
 })
 
 test('synthetic analysis handles fixed-width values and reports consistent per-position entropy', () => {
