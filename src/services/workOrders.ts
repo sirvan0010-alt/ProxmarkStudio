@@ -43,3 +43,8 @@ export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Sto
 }
 export function createWorkOrder(input:Omit<WorkOrderRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):WorkOrderRecord{return {...input,id:id('wo'),createdAt:stamp(now),updatedAt:stamp(now)}}
 export function createCustomer(input:Omit<CustomerRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):CustomerRecord{return {...input,id:id('customer'),createdAt:stamp(now),updatedAt:stamp(now)}}
+
+export function createSiteRecord(input:Omit<SiteRecord,'id'>):SiteRecord{return {...input,id:id('site')}}
+export function createDoorRecord(input:Omit<DoorRecord,'id'>):DoorRecord{return {...input,id:id('door')}}
+export function createReaderRecord(input:Omit<ReaderRecord,'id'>):ReaderRecord{return {...input,id:id('reader')}}
+export function createEvidenceRecord(input:Omit<EvidenceRecord,'id'|'createdAt'>,now=new Date()):EvidenceRecord{return {...input,id:id('evidence'),createdAt:stamp(now)}}
