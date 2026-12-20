@@ -48,6 +48,7 @@ watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.i
 
 function persist() {
   try {
+    if (loadError.value) throw new Error('Ukládání je zablokováno, protože původní data zakázek nebyla bezpečně načtena.')
     saveWorkOrderWorkspace(workspace.value)
     statusMessage.value = 'Změny jsou uloženy lokálně v tomto zařízení.'
   } catch (error) {
@@ -55,29 +56,34 @@ function persist() {
   }
 }
 function addCustomer() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!customerName.value.trim()) return
   const item = createCustomer({ name: customerName.value.trim(), contactName: customerContact.value.trim(), email: customerEmail.value.trim(), phone: customerPhone.value.trim(), notes: '' })
   workspace.value.customers.push(item); selectedCustomerId.value = item.id
   customerName.value = ''; customerContact.value = ''; customerEmail.value = ''; customerPhone.value = ''; persist()
 }
 function addSite() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedCustomerId.value || !siteName.value.trim()) return
   const item = createSiteRecord({ customerId: selectedCustomerId.value, name: siteName.value.trim(), address: siteAddress.value.trim(), notes: '' })
   workspace.value.sites.push(item); selectedSiteId.value = item.id
   siteName.value = ''; siteAddress.value = ''; persist()
 }
 function addDoor() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedSiteId.value || !doorName.value.trim()) return
   const item = createDoorRecord({ siteId: selectedSiteId.value, name: doorName.value.trim(), location: doorLocation.value.trim(), expectedBehavior: '' })
   workspace.value.doors.push(item); selectedDoorId.value = item.id
   doorName.value = ''; doorLocation.value = ''; persist()
 }
 function addReader() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedDoorId.value || !readerModel.value.trim()) return
   workspace.value.readers.push(createReaderRecord({ doorId: selectedDoorId.value, manufacturer: readerManufacturer.value.trim(), model: readerModel.value.trim(), serialNumber: readerSerial.value.trim(), firmware: readerFirmware.value.trim(), technology: readerTechnology.value.trim(), controllerId: readerController.value.trim(), notes: '' }))
   readerManufacturer.value = ''; readerModel.value = ''; readerSerial.value = ''; readerFirmware.value = ''; readerTechnology.value = ''; readerController.value = ''; persist()
 }
 function addWorkOrder() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedCustomerId.value || !selectedSiteId.value || !workOrderTitle.value.trim()) return
   const number = 'WO-' + new Date().toISOString().slice(0, 10).replaceAll('-', '') + '-' + String(workspace.value.workOrders.length + 1).padStart(3, '0')
   const item = createWorkOrder({ number, customerId: selectedCustomerId.value, siteId: selectedSiteId.value, status: 'draft' as WorkOrderStatus, title: workOrderTitle.value.trim(), scope: workOrderScope.value.trim() })
@@ -85,6 +91,7 @@ function addWorkOrder() {
   workOrderTitle.value = ''; workOrderScope.value = ''; persist()
 }
 function addEvidence() {
+  if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedWorkOrderId.value || !evidenceTitle.value.trim()) return
   workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim() }))
   evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; persist()
@@ -114,7 +121,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Kontaktní osoba<input v-model="customerContact" maxlength="200" /></label>
         <label>E-mail<input v-model="customerEmail" type="email" maxlength="200" /></label>
         <label>Telefon<input v-model="customerPhone" maxlength="80" /></label>
-        <button type="submit" :disabled="!customerName.trim()">Přidat zákazníka</button>
+        <button type="submit" :disabled="!!loadError || !customerName.trim()">Přidat zákazníka</button>
       </form>
       <ul><li v-for="customer in workspace.customers" :key="customer.id"><strong>{{ customer.name }}</strong><span>{{ customer.contactName }} {{ customer.email }} {{ customer.phone }}</span></li></ul>
     </section>
@@ -125,13 +132,13 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Zákazník<select v-model="selectedCustomerId" required><option value="" disabled>Vyberte zákazníka</option><option v-for="item in workspace.customers" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Název lokality<input v-model="siteName" required maxlength="200" /></label>
         <label>Adresa<input v-model="siteAddress" maxlength="300" /></label>
-        <button type="submit" :disabled="!selectedCustomerId || !siteName.trim()">Přidat lokalitu</button>
+        <button type="submit" :disabled="!!loadError || !selectedCustomerId || !siteName.trim()">Přidat lokalitu</button>
       </form>
       <form @submit.prevent="addDoor">
         <label>Lokalita<select v-model="selectedSiteId" required><option value="" disabled>Vyberte lokalitu</option><option v-for="item in sitesForCustomer" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Označení dveří<input v-model="doorName" required maxlength="160" /></label>
         <label>Umístění<input v-model="doorLocation" maxlength="200" /></label>
-        <button type="submit" :disabled="!selectedSiteId || !doorName.trim()">Přidat dveře</button>
+        <button type="submit" :disabled="!!loadError || !selectedSiteId || !doorName.trim()">Přidat dveře</button>
       </form>
       <ul><li v-for="site in workspace.sites" :key="site.id"><strong>{{ customerNameOf(site.customerId) }} / {{ site.name }}</strong><span>{{ site.address }} · {{ workspace.doors.filter(d => d.siteId === site.id).length }} dveří</span></li></ul>
     </section>
@@ -146,7 +153,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Firmware<input v-model="readerFirmware" maxlength="100" /></label>
         <label>Technologie / karta<input v-model="readerTechnology" maxlength="160" /></label>
         <label>Řídicí jednotka<input v-model="readerController" maxlength="160" /></label>
-        <button type="submit" :disabled="!selectedDoorId || !readerModel.trim()">Přidat čtečku</button>
+        <button type="submit" :disabled="!!loadError || !selectedDoorId || !readerModel.trim()">Přidat čtečku</button>
       </form>
       <ul><li v-for="reader in workspace.readers" :key="reader.id"><strong>{{ reader.manufacturer }} {{ reader.model }}</strong><span>{{ doorNameOf(reader.doorId) }} · {{ reader.technology }} · FW {{ reader.firmware }}</span></li></ul>
     </section>
@@ -158,7 +165,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Lokalita<select v-model="selectedSiteId" required><option value="" disabled>Vyberte lokalitu</option><option v-for="item in sitesForCustomer" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Název zakázky<input v-model="workOrderTitle" required maxlength="200" /></label>
         <label>Rozsah a zadání<textarea v-model="workOrderScope" rows="3" maxlength="2000" /></label>
-        <button type="submit" :disabled="!selectedCustomerId || !selectedSiteId || !workOrderTitle.trim()">Vytvořit zakázku</button>
+        <button type="submit" :disabled="!!loadError || !selectedCustomerId || !selectedSiteId || !workOrderTitle.trim()">Vytvořit zakázku</button>
       </form>
       <ul><li v-for="order in workspace.workOrders" :key="order.id"><strong>{{ order.number }} — {{ order.title }}</strong><span>{{ customerNameOf(order.customerId) }} / {{ siteNameOf(order.siteId) }} · {{ order.status }}</span></li></ul>
     </section>
@@ -173,11 +180,11 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Název důkazu<input v-model="evidenceTitle" required maxlength="200" /></label>
         <label>Popis<textarea v-model="evidenceDescription" rows="3" maxlength="2000" /></label>
         <label>Zdroj / původ<input v-model="evidenceSource" maxlength="300" /></label>
-        <button type="submit" :disabled="!selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
+        <button type="submit" :disabled="!!loadError || !selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
       </form>
       <ul><li v-for="item in workspace.evidence" :key="item.id"><strong>{{ item.title }}</strong><span>{{ item.kind }} · {{ item.source }} · {{ item.description }}</span></li></ul>
     </section>
-    <footer><span role="status">{{ statusMessage }}</span><button type="button" class="secondary" @click="persist">Uložit vše</button></footer>
+    <footer><span role="status">{{ statusMessage }}</span><button type="button" class="secondary" :disabled="!!loadError" @click="persist">Uložit vše</button></footer>
   </main>
 </template>
 
