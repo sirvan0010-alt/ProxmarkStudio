@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
 import { researchDeviceAdapter, type ResearchDiagnosticCommand, type ResearchDiagnosticResult } from '@/services/researchDeviceAdapter'
 import {
-  addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger,
+  addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
   type WirelessTestLedger,
 } from '@/services/wirelessTestLedger'
@@ -44,6 +44,16 @@ onMounted(() => {
   selectedReaderId.value = ledger.value.readers[0]?.id ?? ''
 })
 
+watch(wirelessConnected, (connected, previous) => {
+  if (previous && !connected && selectedReaderId.value) {
+    const uncertain = markPendingCredentialAttemptsUncertain(ledger.value, selectedReaderId.value)
+    if (uncertain.length) {
+      persist()
+      statusMessage.value = `Spojení se přerušilo. ${uncertain.length} rozpracovaných testů označeno jako NEJISTÉ; automaticky se neopakují.`
+    }
+  }
+})
+
 function persist() {
   saveWirelessLedger(ledger.value)
 }
@@ -77,7 +87,7 @@ function planNextBatch() {
     const batch = reserveNextCustomerBatch(ledger.value, selectedReaderId.value, 10)
     persist()
     statusMessage.value = batch.length
-      ? `Naplánováno ${batch.length} dosud netestovaných zákaznických karet. Každá je přiřazena pouze jednou k této čtečce.`
+      ? `Naplánováno ${batch.length} dosud netestovaných zákaznických karet. Každá je přiřazena pouze jednou k této čtečce. Nejisté pokusy po odpojení se automaticky neopakují.`
       : 'Žádné další nezaevidované zákaznické testovací karty. Přidej další kartu vydanou zákazníkem.'
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
 }
@@ -214,7 +224,7 @@ function openHome() { void router.push({ name: 'home' }) }
           <strong>Stav evidovaných karet pro tuto čtečku</strong>
           <div v-for="credential in credentialRows" :key="credential.id" class="wireless-workbench__attempt">
             <strong>{{ credential.label }}</strong>
-            <span class="muted">{{ credential.technology }} · {{ credential.attempt?.outcome || 'Dosud netestováno' }}</span>
+            <span class="muted">{{ credential.technology }} · {{ credential.attempt?.outcome === 'uncertain' ? 'NEJISTÝ – ověř ručně' : credential.attempt?.outcome || 'Dosud netestováno' }}</span>
           </div>
         </div>
         <div v-if="pending.length" class="wireless-workbench__attempts">
