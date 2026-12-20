@@ -37,7 +37,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
   }
   if (value.schemaVersion !== MACRO_SCHEMA_VERSION) errors.push('Nepodporovaná verze schématu makra.')
   if (!boundedText(value.id, 100)) errors.push('Makro nemá platné ID.')
-  if (!boundedText(value.name, 100)) errors.push('Název makra je povinný (max. 100 znaků).')
+  if (!boundedText(value.name, 512)) errors.push('Název makra je povinný (max. 512 znaků).')
   if (!Array.isArray(value.steps)) errors.push('Makro musí obsahovat seznam kroků.')
 
   const visit = (steps: unknown[], depth: number) => {
@@ -96,7 +96,7 @@ export function validateMacro(value: unknown): MacroValidationResult {
           if (!boundedText(raw.question, 10000) || !isSafeVariableName(raw.variable)) errors.push('Krok dotazu vyžaduje otázku a bezpečný název proměnné.')
                   break
         case 'capture':
-          if (!boundedText(raw.observationTitle, 512)) errors.push('Záznam pozorování vyžaduje název do 120 znaků.')
+          if (!boundedText(raw.observationTitle, 512)) errors.push('Záznam pozorování vyžaduje neprázdný název.')
                   break
         case 'output':
           if (!boundedText(raw.message, 1000000)) errors.push('Výstupní zpráva nesmí být prázdná.')
