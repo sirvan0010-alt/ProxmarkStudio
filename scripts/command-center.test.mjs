@@ -23,6 +23,7 @@ function compile(relativePath, outputName) {
 
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
+compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
@@ -37,6 +38,7 @@ compile('src/services/identityLab.ts', 'identityLab.js')
 compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
+const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
@@ -583,4 +585,20 @@ test('wireless ledger rejects duplicate inventory labels and credential-like val
   addTestCredential(ledger, { label: 'TEST-CARD-01', technology: 'ISO14443-A', source: 'customer-issued' })
   assert.throws(() => addTestCredential(ledger, { label: 'test-card-01', technology: 'ISO14443-A', source: 'customer-issued' }), /již existuje/)
   assert.throws(() => addTestCredential(ledger, { label: 'UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+})
+
+test('offline credential profile returns aggregate data only and counts duplicates', () => {
+  const report = analyzeCredentialProfile('04 A1 B2 C3\n04:A1:B2:C3\n11 22 33 44')
+  assert.equal(report.sampleCount, 3)
+  assert.equal(report.uniqueCount, 2)
+  assert.equal(report.duplicateCount, 1)
+  assert.deepEqual(report.byteLengthDistribution, [{ bytes: 4, count: 3 }])
+  assert.equal(JSON.stringify(report).includes('A1B2C3'), false)
+  assert.ok(report.meanByteEntropyBits >= 0 && report.meanByteEntropyBits <= 8)
+})
+
+test('offline credential profile rejects malformed, undersized and oversized samples', () => {
+  assert.throws(() => analyzeCredentialProfile('04A1B2C3'), /alespoň dva/)
+  assert.throws(() => analyzeCredentialProfile('04A1B2C3\nnot-hex'), /Řádek 2/)
+  assert.throws(() => analyzeCredentialProfile('00112233445566778899AABBCCDDEEFF11\n00112233445566778899AABBCCDDEEFF22'), /maximální délka/)
 })
