@@ -70,7 +70,7 @@ export function saveInstallationAssessment(value:InstallationAssessment,storage:
  const errors=validateInstallationAssessment(value);if(errors.length)throw new Error(errors.join(' '))
  storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify({...value,updatedAt:new Date().toISOString()}))
 }
-export function loadInstallationAssessment(storage:Pick<Storage,'getItem'>=localStorage):InstallationAssessment{
+export function loadInstallationAssessment(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):InstallationAssessment{
  const raw=storage.getItem(INSTALLATION_STORAGE_KEY);try{const parsed=JSON.parse(raw??'null');if(!parsed)return createInstallationAssessment();if(validateInstallationAssessment(parsed).length){backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw??'');return createInstallationAssessment()}return parsed}catch{if(raw)backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw);return createInstallationAssessment()}
 }
 export function buildInstallationReport(value:InstallationAssessment,now=new Date()):InstallationReport{
