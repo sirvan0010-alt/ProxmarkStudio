@@ -165,7 +165,7 @@ function exportReport() {
     </header>
 
     <div class="notice notice--warning">
-      <strong>Provozní omezení:</strong> tato verze pouze eviduje testovací profily a simuluje očekávané výsledky. Nečte, nekopíruje ani nevysílá UID či přístupové údaje a nekomunikuje se skutečnou čtečkou. Pro fyzické testy používej zákazníkem vydané testovací karty a předem schválený rozsah.
+      <strong>Rozlišení režimů:</strong> uložené sekvence a syntetické profily jsou simulace. Panel „Přímé ovládání nativního Proxmark klienta“ naproti tomu odesílá zadaný příkaz do skutečně připojeného zařízení a zobrazuje jeho úplný výstup.
     </div>
 
     <div v-if="loadBlocked" class="notice notice--error" role="alert">Evidence Identity Lab nebyla bezpečně načtena. Přidávání, odebírání a ukládání je zablokováno, aby nedošlo k přepsání původních dat. {{ error }}</div>
