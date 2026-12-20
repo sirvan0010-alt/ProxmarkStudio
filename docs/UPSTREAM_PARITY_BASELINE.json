@@ -1600,7 +1600,7 @@
     {
       "path": "src/components/TabBar.vue",
       "upstreamBlobSha": "fe76029ffd6f1fd3790c45f030857aaf8ff473ec",
-      "currentBlobSha": "f0feebad659b7293eb80e157b1dbb58e8b67a34f",
+      "currentBlobSha": "0f54f59ebb6a062d7c0484da8c516d65bc133dc1",
       "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
@@ -1618,7 +1618,7 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "fb36c1b57084d7481073eab9ce27208f85eed440",
+      "currentBlobSha": "eba444d1e51ee3e55a01cdd5f527027791613846",
       "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
@@ -1630,7 +1630,7 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "727a45e032ff3241861099b2bb1f12b5a2952382",
+      "currentBlobSha": "bd98ddcd1b2542722b84e48547d7da82c8cb9fa1",
       "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
     },
     {
