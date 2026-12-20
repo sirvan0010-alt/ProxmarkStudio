@@ -196,14 +196,14 @@ export async function executeMacro(
             // Preserve the complete native response. Capture is an operator-requested
             // research record, not a redacted summary or a synthetic interpretation.
             const source = context.lastOutput
-            const protocol = /\\bISO\\s*14443(?:-[A-Z])?\\b/i.test(source) ? 'ISO 14443'
-              : /\\bISO\\s*15693\\b/i.test(source) ? 'ISO 15693'
-              : /\\bHID\\s+Prox\\b/i.test(source) ? 'HID Prox'
-              : /\\bEM410x\\b/i.test(source) ? 'EM410x'
+            const protocol = /\bISO\s*14443(?:-[A-Z])?\b/i.test(source) ? 'ISO 14443'
+              : /\bISO\s*15693\b/i.test(source) ? 'ISO 15693'
+              : /\bHID\s+Prox\b/i.test(source) ? 'HID Prox'
+              : /\bEM410x\b/i.test(source) ? 'EM410x'
               : 'Neurčeno'
-            const outcome = /authentication\\s+(?:failed|denied|rejected)|\\bdenied\\b/i.test(source) ? 'rejected'
-              : /authentication\\s+(?:succeeded|successful)|\\bauthenticated\\b/i.test(source) ? 'authentication-observed'
-              : /\\b(?:tag detected|card detected|found tag|UID present)\\b/i.test(source) ? 'tag-detected'
+            const outcome = /authentication\s+(?:failed|denied|rejected)|\bdenied\b/i.test(source) ? 'rejected'
+              : /authentication\s+(?:succeeded|successful)|\bauthenticated\b/i.test(source) ? 'authentication-observed'
+              : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
             if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
             const observation = { title: (step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: context.lastCommand, rawOutput: source, capturedAt: new Date().toISOString() }
