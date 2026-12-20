@@ -1,0 +1,166 @@
+# RFID Research Engine — Source Inventory, Defect Register and Integration Plan
+
+> Status: source audit and migration specification. This document records the existing implementation before further porting so that features and design intent are not lost.
+
+## 1. Source of truth
+
+- Source repository: `sirvan0010-alt/proxmark`
+- Source branch: `main`
+- Source directory: `src/PM5Control.Core/WirelessSecurityLab/Rfid/`
+- Target repository: `sirvan0010-alt/ProxmarkStudio`
+- Target branch: `feature/wireless-workbench`
+- Source README describes this as an **offline** module with no direct Proxmark communication. Hardware transport, RFID test client, full ISO14443-A frame parser, GUI and session management were explicitly deferred.
+
+The source repository remains the canonical reference until each target component has been reviewed, tested and accepted. Porting must not silently replace or delete source functionality.
+
+## 2. Complete feature inventory
+
+### 2.1 Candidate model — `UidCandidate.cs`
+
+The model stores:
+- byte value (`Uid`);
+- protocol label (`Protocol`);
+- bit length derived from byte length;
+- hexadecimal representation;
+- generation source label;
+- mutable score.
+
+The source equality comparer currently compares byte arrays only. It does not include protocol, which can collapse distinct protocol-scoped records. See defect R-03.
+
+### 2.2 Six generation strategies — `FuzzingStrategy.cs` and `UidGenerator.cs`
+
+The flags are combinable; the source generator unions the selected strategy outputs and de-duplicates them.
+
+| Strategy | Source flag | Recorded behavior |
+|---|---|---|
+| Bit changes | `BitFlip` | Produces one-bit mutation variants across the supplied byte array. |
+| Nibble changes | `NibbleByteMutation` | Produces high- and low-nibble mutation variants. |
+| Sequential changes | `IncrementalDecremental` | Produces bounded increment/decrement variants around the input value. |
+| Pattern values | `PatternBased` | Includes structural pattern variants such as reversed/repeated forms and a limited short-length sequence family. |
+| Checksum variants | `ChecksumBrute` | Varies the final byte while retaining the preceding bytes; this is a generic byte-variation strategy, not proof of a protocol checksum. |
+| Manufacturer-prefix variants | `ManufacturerPrefix` | Retains the first byte and varies the remaining bytes; the implementation uses exhaustive small suffix spaces for short values and random values for longer suffixes. |
+
+The default output limit is 1,000. The current implementation materializes/de-duplicates generated results before applying `Take(maxCandidates)`; therefore the limit does not currently bound the work or memory used during generation.
+
+**Migration classification:** preserve the six strategy concepts and their names in the feature inventory. Any future executable generator must be isolated to non-RF synthetic fixtures and must not emit protocol-valid access identifiers or feed Proxmark command execution. Live test workflows use customer-issued test credentials supplied by the site owner.
+
+### 2.3 Pattern analysis — `UidPatternAnalyzer.cs`
+
+The source analyses a collection of known byte arrays and currently attempts to calculate:
+- common leading prefix and a matching-sample confidence ratio;
+- Shannon entropy separately for each byte position across the supplied samples;
+- whether the sorted values appear to form an arithmetic sequence;
+- whether the final byte appears consistent with XOR or LRC over the preceding bytes;
+- the apparent checksum position.
+
+Important semantic note: these are observations about a supplied dataset. A matching prefix, entropy value, apparent sequence or checksum relation is not proof of issuer, card family, protocol validity or access authorization.
+
+### 2.4 Analysis report — `PatternReport.cs`
+
+The report model contains:
+- common prefix bytes;
+- prefix confidence;
+- per-position byte entropy;
+- sequential-correlation flag;
+- checksum type enum (`None`, `Xor`, `Lrc`, `Bcc`, `Crc`);
+- optional checksum position.
+
+The enum advertises BCC and CRC values, but the inspected detection/recalculation implementation does not currently implement them. See R-07.
+
+### 2.5 Checksum analysis — `ChecksumAnalyzer.cs`
+
+The source:
+- tests whether the last byte equals XOR of all preceding bytes;
+- tests whether the last byte is the two's-complement additive LRC of preceding bytes;
+- can append a recalculated XOR or LRC byte to a supplied prefix.
+
+It does not currently implement BCC or CRC despite those enum members. A coincidental XOR/LRC match must not be presented as a verified protocol checksum. Protocol-specific framing, byte order, coverage and checksum rules would need authoritative protocol documentation and test vectors.
+
+### 2.6 Manufacturer recognition — `ManufacturerPrefixAnalyzer.cs`
+
+The source contains a small first-byte lookup table for several manufacturer names and returns a name when the first byte matches. It also contains a method that retains a supplied prefix byte while varying the rest of a value.
+
+This is only a heuristic lookup in the current code. It is not a reliable general manufacturer-identification method across protocols, identifier lengths, card families or issuer-specific allocation schemes. It needs source citations, protocol/length context and an explicit confidence/evidence status before it can be used in a customer report.
+
+### 2.7 Candidate scoring — `CandidateScorer.cs`
+
+The source assigns a weighted score using three signals:
+- common-prefix similarity;
+- an entropy comparison;
+- a checksum-type match.
+
+It then sorts candidates by descending score. The current entropy term compares per-position entropy calculated across a dataset with entropy calculated across the bytes inside one candidate. Those are different statistical quantities and are not directly comparable. See R-05.
+
+**Migration classification:** retain the concept of transparent, explainable evidence scoring for aggregate defensive analysis. Do not rank or recommend guessed identifiers derived from a real credential.
+
+### 2.8 Evidence history — `EvidenceLog.cs`
+
+The source records timestamps and event types for generation, analysis and explicit emulation. The current records can retain a candidate object (including its raw byte value) and analysis details can include a raw common prefix.
+
+The target application must not copy raw credential bytes, prefixes, keys, dumps or derived candidate values into persistent history, exports or cloud-AI prompts. Evidence should instead record operation metadata, scope, operator, reader/work-order reference, result category and redaction status.
+
+## 3. Defect register and required corrections
+
+| ID | Area | Verified issue | Required correction | Validation |
+|---|---|---|---|---|
+| R-01 | Generator resource limits | The result cap is applied after generation and de-duplication. | Apply strict bounds before expensive work; use bounded iteration and cancellation; reject invalid limits. For target implementation, keep any generated fixtures non-RF and synthetic-only. | Large-input test proves bounded memory/work; zero, negative and excessive limits are rejected. |
+| R-02 | Generator input validation | Only null and empty input are checked; strategy and length assumptions are not centrally validated. | Add explicit input-size and supported-shape validation, clear errors and deterministic behavior. | Boundary, malformed and unsupported-length tests. |
+| R-03 | Equality semantics | `UidEqualityComparer` compares bytes but ignores protocol. | Include protocol identity (and any other identity-defining metadata) in equality and hash code; normalize protocol labels consistently. | Same bytes/same protocol de-duplicate; same bytes/different protocols remain distinct. |
+| R-04 | Sequence analysis | The current conversion truncates values to at most eight bytes and assumes big-endian ordering; mixed lengths can be compared misleadingly. | Make width and ordering explicit, reject mixed-width comparisons or analyse each width separately; avoid prediction outputs in the target application. | Tests for mixed lengths, >8-byte values, ordering and overflow. |
+| R-05 | Scoring statistics | Dataset per-position entropy is compared with within-candidate byte-distribution entropy. | Remove the invalid comparison. Define a mathematically consistent metric with documented sample space, normalization and confidence, or omit the entropy score. | Hand-calculated fixtures and tests for small/constant/uniform datasets. |
+| R-06 | Manufacturer mapping | First-byte-only mapping is treated as a manufacturer result without sufficient protocol/length evidence. | Replace with a versioned, cited, protocol- and length-aware registry; distinguish confirmed, probable and unknown; never infer issuer from an unsupported prefix alone. | Tests against documented reference vectors and unknown values. |
+| R-07 | Checksum coverage | Enum includes BCC/CRC but code implements only XOR/LRC. Generic matches can be coincidental. | Either implement protocol-specific variants from authoritative specifications and test vectors, or mark unsupported types explicitly. Never claim generic XOR/LRC match proves a card protocol. | Positive and negative vectors per supported protocol; unsupported types return explicit status. |
+| R-08 | Evidence privacy | Evidence entries can retain raw candidate bytes and common prefixes. | Replace raw values with metadata-only records; make redaction explicit; avoid raw credential data in storage, exports, logs and remote requests. | Tests search serialized history/export/prompt payloads for supplied fixture secrets. |
+| R-09 | Analysis input hygiene | Null entries, inconsistent lengths and duplicate samples need explicit policy. | Validate and report rejected samples; define duplicate handling and minimum sample counts for each statistic. | Tests for null, empty, mixed-length, duplicate and single-sample input. |
+| R-10 | Reproducibility | Random manufacturer-suffix generation uses a system RNG directly. | If retained for a synthetic simulator, inject a deterministic test-only random source; do not make real credential-like values or RF-valid identifiers. | Repeatable seeded simulator tests; production randomness cannot leak into test expectations. |
+
+## 4. Target architecture and integration plan
+
+The port is staged so that the original feature set is documented first, defects are corrected second, and only then are approved components integrated.
+
+### Stage A — Preserve and document
+- Keep this inventory and defect register under version control.
+- Keep the original source repository and commit history intact.
+- Track every source module as `not started`, `reviewed`, `corrected`, `ported`, `tested` or `deferred`.
+- Record any intentional change in behavior and its reason.
+
+### Stage B — Correct the reusable foundations
+- Correct protocol-aware equality and input validation.
+- Correct statistical definitions and sequence-width handling.
+- Correct evidence retention and redaction.
+- Add tests for every defect register item.
+- Keep manufacturer/checksum claims evidence-based and protocol-specific.
+- Do not connect candidate generation or candidate scoring to hardware commands.
+
+### Stage C — Integrate safe offline analysis
+- Extend the existing Identity Lab analysis service with defensively useful aggregate inventory statistics.
+- Keep raw samples transient and avoid persisting or exporting raw credential values.
+- Provide anonymized summaries, explicit limitations and data-quality warnings.
+- Keep synthetic simulator tokens in a separate type/namespace from RF protocol identifiers so they cannot be passed to the Proxmark execution engine.
+
+### Stage D — Integrate operational evidence and customer tests
+- Use the existing Work Orders, Security Assessment and reader-scoped test ledger.
+- Live test queues contain only customer-issued test credentials entered/provided for the engagement.
+- Scope each test to a reader and work order; de-duplicate already tested credentials without exposing their values in reports.
+- Persist states such as planned, reserved, started, completed and uncertain. After a disconnect, uncertain operations require operator review; they are not silently replayed.
+- Keep access outcome, card recognition and cryptographic authentication as separate evidence fields.
+
+### Stage E — Verification and release
+- Run unit tests, TypeScript/Vue builds and platform CI.
+- Review privacy and command-policy tests.
+- Perform hardware smoke tests only with explicitly authorized customer test credentials and documented scope.
+- Do not merge the port until tests and review are complete.
+
+## 5. Current target implementation status
+
+At the time this document was added:
+- `credentialProfileAnalysis.ts` provides bounded offline aggregate sample analysis.
+- `IdentityLabView.vue` exposes the analysis UI.
+- `scripts/command-center.test.mjs` contains tests for the aggregate service.
+- `docs/RFID_RESEARCH_ENGINE_PORT.md` records the initial port review.
+- The six-strategy generator, candidate scorer and raw evidence logger have **not** been ported into ProxmarkStudio.
+- CI and hardware validation remain separate acceptance gates; a source commit is not evidence that a build or hardware test passed.
+
+## 6. Non-regression rule
+
+No source feature is considered intentionally removed merely because it is not yet ported. Each item must have an explicit disposition in this document and in the implementation plan. Any future change to scope must update this inventory before implementation.
