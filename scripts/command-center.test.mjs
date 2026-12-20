@@ -849,3 +849,54 @@ test('background lifecycle blocks direct hardware commands and aborts a paused m
   await assert.rejects(waiting, /přerušeno/)
   setAppForeground(true)
 })
+
+
+test('Android background transition pauses after the in-flight macro command without replay', async () => {
+  setAppForeground(true)
+  const calls = []
+  let markStarted
+  let releaseFirst
+  const started = new Promise((resolve) => { markStarted = resolve })
+  const blocked = new Promise((resolve) => { releaseFirst = resolve })
+  const options = {
+    ...baseOptions(calls),
+    executeCommand: async (value) => {
+      calls.push(value)
+      if (value === 'hw status') {
+        markStarted()
+        await blocked
+      }
+      return { status: 0, output: 'OK', durationMs: 1 }
+    },
+  }
+  const running = executeMacro(macro([command('first', 'hw status'), command('second', 'hw tune')]), options)
+  await started
+  setAppForeground(false)
+  releaseFirst()
+  await new Promise(resolve => setTimeout(resolve, 15))
+  assert.deepEqual(calls, ['hw status'])
+  setAppForeground(true)
+  const result = await running
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['hw status', 'hw tune'])
+})
+
+test('queued hardware command is rejected if the app backgrounds before it reaches the client', async () => {
+  setAppForeground(true)
+  let markStarted
+  let releaseFirst
+  const started = new Promise((resolve) => { markStarted = resolve })
+  const blocked = new Promise((resolve) => { releaseFirst = resolve })
+  const first = runCommandExclusive(async () => {
+    markStarted()
+    await blocked
+    return 'first'
+  })
+  await started
+  const second = runCommandExclusive(async () => 'must-not-run')
+  setAppForeground(false)
+  releaseFirst()
+  assert.equal(await first, 'first')
+  await assert.rejects(second, /Aplikace je na pozadí/)
+  setAppForeground(true)
+})
