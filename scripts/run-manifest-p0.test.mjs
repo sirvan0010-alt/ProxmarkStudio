@@ -76,6 +76,16 @@ test('P0 rejects candidates over declared run limits and invalid profile referen
   assert.ok(validateRunManifestP0(badProfile).some((item) => item.path === 'candidates[0]'))
 })
 
+test('P0 rejects dangling validation results and malformed telemetry', () => {
+  const dangling = baseManifest()
+  dangling.validationResults[0].candidateKey = 'missing-candidate'
+  assert.ok(validateRunManifestP0(dangling).some((item) => item.path === 'validationResults[0]'))
+
+  const badTelemetry = baseManifest()
+  badTelemetry.telemetry = [{ timestampIso: 'not-a-date' }]
+  assert.ok(validateRunManifestP0(badTelemetry).some((item) => item.path === 'telemetry[0]'))
+})
+
 test('sealed synthetic manifest round-trips and imports as unverified/non-executable', async () => {
   const sealed = await sealRunManifestP0(baseManifest())
   const result = await validateImportedRunManifestP0(JSON.stringify(sealed))
