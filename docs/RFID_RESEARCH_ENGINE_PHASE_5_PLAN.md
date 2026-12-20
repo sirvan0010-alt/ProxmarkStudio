@@ -743,7 +743,7 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 | P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50668566414. Broader protocol profiles and additional profile-specific vectors remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | in-progress | Initial versioned registry for ISO14443-A/B, ISO15693 and FeliCa committed; exact ID/version resolution, typed identifier fields and CRC/profile vectors implemented. Six registry tests and application type-check passed in CI run 50668566414. Normative edition/clause mapping, command-specific frame coverage and full parsers remain outstanding. |
-| P4 RF frame evidence / PM5 integration | in-progress | Lossless binary `.trace` parser/serializer added in `src/services/proxmarkTraceEvidence.ts`; real upstream fixture `hf_14a_mfu.trace` (372 bytes, 22 records) added to tests. Direct live trace-buffer API and file-picker/UI integration remain outstanding; no hardware capture claim. |
+| P4 RF frame evidence / PM5 integration | in-progress | Lossless binary `.trace` parser/serializer, real upstream fixture, and Trace Analysis file-picker/import/export view implemented and type-checked. P1/P3 annotation integration, direct live trace-buffer API and physical PM5/BWM verification remain outstanding; no hardware capture claim. |
 | P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
 
 Do not promote a workstream to `tests-passing` until the corresponding CI run is green. Do not promote P4 to `hardware-verified` until a physical PM5/BWM test is recorded.
@@ -772,8 +772,8 @@ Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d
 
 ### Remaining P4 tasks
 
-1. Run `pnpm test:proxmark-trace` in CI and keep the upstream fixture round-trip green.
-2. **Implemented in source:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export. CI/type-check still pending for this view.
+1. **Passed in CI:** `pnpm test:proxmark-trace`; the upstream fixture round-trips byte-for-byte.
+2. **Implemented and type-checked:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export.
 3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes (next P4 task).
 4. **Audited:** current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. Saved native `.trace` files can be imported now; a direct live capture integration still requires an explicit plugin API.
-5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests are software verification only, not hardware verification.
+5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests and UI type-check are software verification only, not hardware verification.
