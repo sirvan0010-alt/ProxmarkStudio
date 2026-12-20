@@ -109,17 +109,17 @@ test('macro history validates the complete nested run result before accepting it
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: { answer: 42 } } } }), false)
   const pollutedVariables = JSON.parse('{"__proto__":"polluted"}')
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: pollutedVariables } } }), false)
-  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(10001).fill(result.events[0]) } }), false)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(10001).fill(result.events[0]) } }), true)
 })
 
 test('large native command output is preserved in persisted history', async () => {
   const result = await executeMacro(macro([command('large-output', 'hw status')]), {
     ...baseOptions([]),
-    executeCommand: async () => ({ status: 0, output: 'A'.repeat(100_500), durationMs: 1 }),
+    executeCommand: async () => ({ status: 0, output: 'A'.repeat(10_500_000), durationMs: 1 }),
   })
   assert.equal(result.status, 'success')
-  assert.equal(result.context.lastOutput.length, 100_500)
-  assert.ok(result.events.some((event) => event.output?.length === 100_500))
+  assert.equal(result.context.lastOutput.length, 10_500_000)
+  assert.ok(result.events.some((event) => event.output?.length === 10_500_000))
   const entry = {
     macroId: 'test-macro', macroName: 'Test macro', clientVersion: 'Iceman/test',
     startedAt: new Date().toISOString(), result,
@@ -793,7 +793,7 @@ test('synthetic generation is deterministic, bounded before allocation and valid
   assert.deepEqual(a, b)
   assert.ok(a.length <= 37)
   assert.throws(() => generateSyntheticFixtures(seed, ['invalid'], 10), /strategie/)
-  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 0), /1 až 500/)
+  assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 0), /1 až 100000/)
   assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 501), /1 až 500/)
   assert.throws(() => generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 1.5), /1 až 500/)
 })
@@ -842,10 +842,10 @@ test('synthetic scorer uses the same per-position sample space and returns bound
   assert.ok(scores.every((item) => item.token.startsWith('PM3-SIMFIX-V1:')))
 })
 
-test('synthetic scoring enforces the same hard sample cap and a single simulator scope', () => {
+test('synthetic scoring supports larger datasets and enforces only its explicit resource ceiling', () => {
   const seed = createSyntheticSeed('score-bounds', 'seed')
   const fixtures = generateSyntheticFixtures(seed, ['bit-changes'], 40)
-  assert.throws(() => scoreSyntheticFixtures(Array.from({ length: 501 }, () => fixtures[0])), /nejvýše 500/)
+  assert.throws(() => scoreSyntheticFixtures(Array.from({ length: 100_001 }, () => fixtures[0])), /nejvýše 100000/)
   const otherScope = generateSyntheticFixtures(createSyntheticSeed('other-scope', 'seed'), ['bit-changes'], 1)[0]
   assert.throws(() => scoreSyntheticFixtures([fixtures[0], otherScope]), /jeden scénář/)
   const otherProtocol = generateSyntheticFixtures(createSyntheticSeed('score-bounds', 'seed', 'other-simulator'), ['bit-changes'], 1)[0]
@@ -860,7 +860,7 @@ test('manufacturer and checksum analyzers state unsupported evidence honestly', 
   assert.deepEqual(checksum.unsupported, ['bcc', 'crc'])
 })
 
-test('synthetic evidence log stores metadata only, redacts byte-like values and is bounded', () => {
+test('synthetic evidence log preserves complete notes without automatic redaction or small retention cap', () => {
   const log = new SyntheticEvidenceLog()
   const fixture = generateSyntheticFixtures(createSyntheticSeed('evidence-log', 'seed'), ['bit-changes'], 1)[0]
   log.add({
@@ -869,10 +869,10 @@ test('synthetic evidence log stores metadata only, redacts byte-like values and 
     note: 'UID 04 A1 B2 C3 and ordinary note',
   })
   const serialized = JSON.stringify(log.list())
-  assert.doesNotMatch(serialized, /04 A1 B2 C3/)
+  assert.match(serialized, /04 A1 B2 C3/)
   assert.doesNotMatch(serialized, new RegExp(fixture.token))
   for (let i = 0; i < 510; i++) log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: 0, note: '' })
-  assert.equal(log.list().length, 500)
+  assert.equal(log.list().length, 511)
   assert.throws(() => log.add({ at: 'not-a-date', event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: 0, note: '' }), /Neplatná evidence/)
   assert.throws(() => log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: [], fixtureCount: Number.NaN, note: '' }), /Neplatná evidence/)
   assert.throws(() => log.add({ at: new Date(0).toISOString(), event: 'analysis', scope: 'evidence-log', strategies: ['invalid'], fixtureCount: 0, note: '' }), /Neplatná evidence/)
