@@ -50,12 +50,12 @@ export const IDENTITY_LAB_LIMITS = { identities: Number.MAX_SAFE_INTEGER, sequen
 
 export function validateLabIdentity(input: Partial<LabIdentity>): string[] {
   const errors: string[] = []
-  if (!input.label?.trim() || input.label.trim().length > 80) errors.push('Název identity musí mít 1 až 80 znaků.')
-  if (!input.technology?.trim() || input.technology.trim().length > 60) errors.push('Technologie musí mít 1 až 60 znaků.')
+  if (!input.label?.trim() || input.label.trim().length > 512) errors.push('Název identity nesmí být prázdný.')
+  if (!input.technology?.trim() || input.technology.trim().length > 256) errors.push('Technologie nesmí být prázdná.')
   if (input.kind !== 'synthetic' && input.kind !== 'customer-test') errors.push('Neplatný zdroj identity.')
   if (!['allow', 'deny', 'unknown'].includes(input.expectedAccess ?? '')) errors.push('Neplatné očekávané chování.')
   if (!['simulated-allow', 'simulated-deny', 'simulated-unknown'].includes(input.simulatedAccess ?? '')) errors.push('Neplatná simulovaná odpověď.')
-  if ((input.notes ?? '').length > 100000) errors.push('Poznámka může mít nejvýše 100 000 znaků.')
+  
   return errors
 }
 
@@ -67,7 +67,7 @@ export function createLabIdentity(input: Omit<LabIdentity, 'id' | 'createdAt'>, 
 
 export function validateLabSequence(input: Partial<LabSequence>, identities: LabIdentity[]): string[] {
   const errors: string[] = []
-  if (!input.name?.trim() || input.name.trim().length > 80) errors.push('Název scénáře musí mít 1 až 80 znaků.')
+  if (!input.name?.trim() || input.name.trim().length > 512) errors.push('Název scénáře nesmí být prázdný.')
   if (!Array.isArray(input.identityIds) || input.identityIds.length < 1 || input.identityIds.length > IDENTITY_LAB_LIMITS.identities) errors.push('Vyber alespoň jednu testovací identitu.')
   else if (input.identityIds.some((id) => !identities.some((identity) => identity.id === id))) errors.push('Scénář obsahuje neexistující identitu.')
   if (!Number.isInteger(input.repeatEach) || (input.repeatEach ?? 0) < 1 || (input.repeatEach ?? 0) > IDENTITY_LAB_LIMITS.repeatEach) errors.push('Počet opakování musí být kladné celé číslo.')
