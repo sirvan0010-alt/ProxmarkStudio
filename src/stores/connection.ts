@@ -144,7 +144,7 @@ export const useConnectionStore = defineStore('connection', () => {
     // The port is gone, so closing the client session may block on the dead
     // handle.  Do not make the UI wait for it.
     try {
-      await withTimeout(pm3.disconnect(), 3000, 'disconnect timed out')
+      await withTimeout(pm3.disconnect({ waitForIdle: false }), 3000, 'disconnect timed out')
     } catch {
       /* the device is already gone */
     }
@@ -442,7 +442,7 @@ export const useConnectionStore = defineStore('connection', () => {
       bridgePort.value = null
       toast.error(settings.t('toast.bleDisconnected'))
       try {
-        await pm3.disconnect()
+        await pm3.disconnect({ waitForIdle: false })
       } catch {
         /* ignore */
       }
@@ -464,7 +464,7 @@ export const useConnectionStore = defineStore('connection', () => {
       connectedAt.value = null
       toast.error(settings.t('home.deviceLostToast'), settings.t('home.tcpLinkLostBody'))
       try {
-        await pm3.disconnect()
+        await pm3.disconnect({ waitForIdle: false })
       } catch {
         /* ignore */
       }
