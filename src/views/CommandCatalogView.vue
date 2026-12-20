@@ -71,6 +71,7 @@ function addButton() {
     quickActions.add({
       name: selected.value.command.slice(0, 60),
       command: selected.value.command,
+      actionType: 'command',
       category: categoryLabel(selected.value.category),
       icon: 'terminal',
       color: 'blue',
