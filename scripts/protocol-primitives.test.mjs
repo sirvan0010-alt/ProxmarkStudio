@@ -26,6 +26,15 @@ test('CRC-8/MAXIM validates reflected input/output', () => {
   assert.equal(computeCrc(bytes('123456789'), params), 0xa1)
 })
 
+
+test('CRC-16/X-25 reflected convention and little-endian wire order are explicit', () => {
+  const params = { id: 'CRC-16/X-25', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: true, refout: true, xorout: 0xffff }
+  const value = computeCrc(bytes('123456789'), params)
+  assert.equal(value, 0x906e)
+  assert.deepEqual(crcToBytes(value, 16, 'little-endian'), [0x6e, 0x90])
+  assert.equal(validateCrc(bytes('123456789'), [0x6e, 0x90], params, 'little-endian').valid, true)
+})
+
 test('XOR-LRC and additive two-complement LRC are distinct', () => {
   assert.equal(computeXorLrc([0x01, 0x02, 0x03, 0x04]), 0x04)
   assert.equal(computeAdditiveLrc([0x01, 0x02, 0x03, 0x04]), 0xf6)
