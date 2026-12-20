@@ -8,7 +8,7 @@ export const EMBEDDED_CLIENT_VERSION_LABEL = 'Iceman/master/release (no_git)'
 export function resolveClientCommit(version: string): string {
   const label = version.trim()
   if (label === EMBEDDED_CLIENT_VERSION_LABEL) return EMBEDDED_CLIENT_COMMIT
-  const match = label.match(/^Iceman\/[^/\s]+\/.*-g([0-9a-f]{7,40})$/i)
+  const match = label.match(/^Iceman\/[^/\s]+\/v?\d+\.\d+(?:-[A-Za-z0-9.]+)*-g([0-9a-f]{7,40})$/i)
   if (match) return match[1]
   return ''
 }
@@ -91,7 +91,7 @@ export function classifyCatalogCommand(
   const entry = findCatalogEntry(catalog, command)
   const compatible = isVerifiedForClient(entry, clientCommit)
   const exact = Boolean(entry && normalizeCommand(command) === normalizeCommand(entry.command))
-  const firmwareCommit = firmwareVersion.match(/g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
+  const firmwareCommit = firmwareVersion.trim().match(/^v?\d+\.\d+(?:-[A-Za-z0-9.]+)*-g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
   const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
