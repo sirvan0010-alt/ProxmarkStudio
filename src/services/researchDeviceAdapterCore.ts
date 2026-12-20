@@ -37,11 +37,16 @@ export function createResearchDeviceAdapter(
       if (!session.open || session.offline) throw new Error('Proxmark není připojen k aktivní hardwarové relaci.')
       const clientVersion = await transport.version()
       let streamed = ''
+      let overflow = false
       const result = await transport.executeStream(command, (chunk) => {
         // Redact the complete stream after execution; secrets may span BLE/TCP event chunks.
-        streamed = (streamed + chunk).slice(-250000)
+        if (streamed.length + chunk.length > 250000) { overflow = true; return }
+        if (!overflow) streamed += chunk
       })
-      const safeOutput = redact(result.output || streamed).slice(-100000)
+      const rawOutput = result.output || streamed
+      const safeOutput = overflow || rawOutput.length > 250000
+        ? '[Výstup překročil bezpečný limit; obsah nebyl zobrazen.]'
+        : redact(rawOutput).slice(-100000)
       if (safeOutput) onChunk(safeOutput)
       return {
         command: command as ResearchDiagnosticCommand,
