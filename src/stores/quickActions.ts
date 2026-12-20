@@ -72,9 +72,8 @@ function loadActions(): { actions: QuickAction[]; error: string } {
     catch (backupError) { return { actions: [], error: 'Knihovna tlačítek je poškozená a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
     return { actions: [], error: 'Knihovna tlačítek je poškozená. Původní obsah byl zálohován a zápis je zablokován. ' + (cause instanceof Error ? cause.message : String(cause)) }
   }
-  const legacy = Array.isArray(parsed)
   let rawActions: unknown[] | null = null
-  if (legacy) rawActions = parsed
+  if (Array.isArray(parsed)) rawActions = parsed
   else if (isRecord(parsed) && parsed.version === QUICK_ACTIONS_SCHEMA_VERSION && Array.isArray(parsed.actions)) {
     rawActions = parsed.actions
   }
