@@ -6,6 +6,7 @@ export interface InstallationAssessment { schemaVersion: 1; siteName: string; re
 export interface InstallationFinding { id: string; category: string; title: string; severity: CheckSeverity; status: CheckStatus; impact: string; recommendation: string; evidence: string; note: string }
 export interface InstallationReport { generatedAt: string; siteName: string; readerModel: string; controllerModel: string; assessor: string; overall: 'satisfactory' | 'needs-improvement' | 'unsatisfactory' | 'insufficient-evidence'; coveragePercent: number | null; counts: Record<CheckStatus, number>; findings: InstallationFinding[]; limitations: string[]; disclaimer: string }
 import { backupStorageSnapshot } from './storageMigration'
+import { redactSensitiveOutput } from './commandCenter/redaction'
 
 export const INSTALLATION_STORAGE_KEY = 'pm3-studio.installation-assessment.v1'
 export const INSTALLATION_CHECKS: InstallationCheckDefinition[] = [
@@ -53,25 +54,52 @@ export function createInstallationAssessment(now = new Date()): InstallationAsse
 }
 export function validateInstallationAssessment(value: Partial<InstallationAssessment>): string[] {
  const errors:string[]=[]
- if(!Array.isArray(value.checks)) return ['Chybí seznam kontrolních bodů.']
+ if(!value||typeof value!=='object'||Array.isArray(value)) return ['Struktura posouzení instalace je neplatná.']
+ if(value.schemaVersion!==1) errors.push('Nepodporovaná verze posouzení instalace.')
+ if(!Array.isArray(value.checks)) return [...errors,'Chybí seznam kontrolních bodů.']
  if(value.checks.length!==INSTALLATION_CHECKS.length) errors.push('Seznam kontrolních bodů neodpovídá aktuální verzi.')
  const allowed=new Set(INSTALLATION_CHECKS.map(x=>x.id))
  const seen=new Set<string>()
  for(const item of value.checks){
-  if(!item||!allowed.has(item.id)||seen.has(item.id)) errors.push('Neplatný nebo duplicitní kontrolní bod.')
-  else seen.add(item.id)
+  if(!item||typeof item.id!=='string'||!allowed.has(item.id)||seen.has(item.id)){errors.push('Neplatný nebo duplicitní kontrolní bod.');continue}
+  seen.add(item.id)
   if(!['good','issue','unknown','not-applicable'].includes(item.status)) errors.push('Neplatný stav kontrolního bodu.')
-  if((item.note??'').length>600||(item.evidence??'').length>240) errors.push('Poznámka nebo důkaz je příliš dlouhý.')
+  if(typeof item.note!=='string'||item.note.length>600||typeof item.evidence!=='string'||item.evidence.length>240) errors.push('Poznámka nebo důkaz je neplatný nebo příliš dlouhý.')
+  if(typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt))) errors.push('Neplatné datum kontrolního bodu.')
  }
- for(const [label,field] of [['Objekt',value.siteName],['Čtečka',value.readerModel],['Řídicí jednotka',value.controllerModel],['Technik',value.assessor]] as const) if((field??'').length>120) errors.push(label+' může mít nejvýše 120 znaků.')
+ for(const [label,field] of [['Objekt',value.siteName],['Čtečka',value.readerModel],['Řídicí jednotka',value.controllerModel],['Technik',value.assessor]] as const) if(typeof field!=='string'||field.length>120) errors.push(label+' je neplatné nebo může mít nejvýše 120 znaků.')
+ if(typeof value.updatedAt!=='string'||!Number.isFinite(Date.parse(value.updatedAt))) errors.push('Neplatné datum posouzení.')
  return errors
 }
-export function saveInstallationAssessment(value:InstallationAssessment,storage:Pick<Storage,'setItem'>=localStorage):void{
+function redactInstallationAssessment(value:InstallationAssessment):InstallationAssessment{
+ return {...value,siteName:redactSensitiveOutput(value.siteName),readerModel:redactSensitiveOutput(value.readerModel),controllerModel:redactSensitiveOutput(value.controllerModel),assessor:redactSensitiveOutput(value.assessor),checks:value.checks.map((item)=>({...item,note:redactSensitiveOutput(item.note),evidence:redactSensitiveOutput(item.evidence)}))}
+}
+export function saveInstallationAssessment(value:InstallationAssessment,storage:Pick<Storage,'setItem'>=localStorage):InstallationAssessment{
  const errors=validateInstallationAssessment(value);if(errors.length)throw new Error(errors.join(' '))
- storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify({...value,updatedAt:new Date().toISOString()}))
+ const sanitized=redactInstallationAssessment({...value,updatedAt:new Date().toISOString()})
+ storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify(sanitized))
+ return sanitized
 }
 export function loadInstallationAssessment(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):InstallationAssessment{
- const raw=storage.getItem(INSTALLATION_STORAGE_KEY);try{const parsed=JSON.parse(raw??'null');if(!parsed)return createInstallationAssessment();if(validateInstallationAssessment(parsed).length){backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw??'');return createInstallationAssessment()}return parsed}catch{if(raw)backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw);return createInstallationAssessment()}
+ const raw=storage.getItem(INSTALLATION_STORAGE_KEY)
+ if(raw===null)return createInstallationAssessment()
+ let parsed:unknown
+ try{parsed=JSON.parse(raw)}catch(error){
+  const backup=backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  throw new Error('Evidence posouzení instalace je poškozená. Obnovitelná záloha byla vytvořena jako '+backup+'. '+(error instanceof Error?error.message:String(error)))
+ }
+ const errors=validateInstallationAssessment(parsed as Partial<InstallationAssessment>)
+ if(errors.length){
+  const backup=backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  throw new Error(errors.join(' ')+' Původní data zůstala zachována; záloha: '+backup+'.')
+ }
+ const sanitized=redactInstallationAssessment(parsed as InstallationAssessment)
+ const serialized=JSON.stringify(sanitized)
+ if(serialized!==raw){
+  backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  storage.setItem(INSTALLATION_STORAGE_KEY,serialized)
+ }
+ return sanitized
 }
 export function buildInstallationReport(value:InstallationAssessment,now=new Date()):InstallationReport{
  const defs=new Map(INSTALLATION_CHECKS.map(x=>[x.id,x]))
