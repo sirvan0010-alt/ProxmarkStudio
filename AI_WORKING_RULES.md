@@ -49,11 +49,11 @@ Do not falsely describe the source WirelessSecurityLab/Rfid library as already h
 
 - The operator is responsible for customer authorization, scope and command selection.
 - ProxmarkStudio must not add restrictions that are absent from the native Proxmark client.
-- Manual terminal commands, Quick Actions and operator-authored macros must be forwarded to the native client without a local command allowlist, risk blacklist or credential-text rejection.
-- Unknown or newly added commands must not be rejected because the local catalogue has not been updated.
+- Manual terminal commands, Quick Actions, operator-authored macros, Identity Lab and Reader Analyzer command panels must be forwarded to the native client without a local command allowlist, risk blacklist, firmware-version gate or credential-text rejection.
+- Unknown or newly added commands must not be rejected because the local catalogue has not been updated. The catalogue is advisory only, including for macros and AI planning.
 - The command catalogue is informational metadata and documentation; it is not an execution authority.
-- Preserve actual protocol output for local research, including UIDs, CSNs, PUPIs, keys, frame bytes and dumps. Do not silently redact values from operator workflows.
-- Research analysis must accept real operator-supplied or device-captured samples and return useful technical measurements. Synthetic fixtures remain a separate source type.
+- Preserve actual protocol output for local research and evidence, including UIDs, CSNs, PUPIs, keys, frame bytes and dumps. Do not silently redact values from operator workflows, macro history, work orders or assessment records.
+- Research analysis must accept real operator-supplied or device-captured samples and return useful technical measurements. Synthetic fixtures remain a separate source type. Do not present a simulator as live hardware support.
 
 ## 3. Proxmark communication requirements
 
@@ -163,3 +163,11 @@ Keep reports concise and factual:
 - **Next:** one concrete engineering step.
 
 Do not repeat the project safety preamble in every response. Mention a limitation only when it changes the specific requested implementation.
+
+## 2B. Upstream parity
+
+- Keep every file and every working capability from `RfidResearchGroup/ProxmarkStudio` unless the operator explicitly approves a change.
+- Before changing shared source files, compare them with upstream and verify that no original UI, connection, file, firmware, terminal or platform capability is lost.
+- New modules must extend the original application; they must not replace or narrow the original native Proxmark workflow.
+- Do not introduce policy layers, credential filters, command allowlists or compatibility gates that are not required by the native client.
+- Keep technical evidence complete by default. If a separate export format needs redaction, make it an explicit operator-selected export option, never the default local storage path.
