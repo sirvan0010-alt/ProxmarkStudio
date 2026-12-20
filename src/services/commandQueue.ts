@@ -6,6 +6,7 @@
 let tail: Promise<void> = Promise.resolve()
 let pending = 0
 let activeAutomations = 0
+let acceptingCommands = true
 let idleWaiters: Array<() => void> = []
 
 export function isCommandQueueBusy(): boolean {
@@ -29,6 +30,7 @@ export function beginAutomation(): () => void {
 }
 
 export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
+  if (!acceptingCommands) return Promise.reject(new Error('Příkazový kanál se bezpečně odpojuje.'))
   pending += 1
   const run = tail.then(async () => task())
   tail = run.then(() => undefined, () => undefined).finally(() => {
@@ -57,4 +59,17 @@ export async function waitForCommandIdle(timeoutMs = 15000): Promise<boolean> {
     const timer = setTimeout(() => finish(false), Math.max(0, timeoutMs))
     idleWaiters.push(onIdle)
   })
+}
+
+/** Temporarily blocks new commands, waits for the current queue, then disconnects. */
+export async function runAfterCommandQueueIdle<T>(task: () => Promise<T>, timeoutMs = 15000): Promise<T> {
+  if (!acceptingCommands) throw new Error('Příkazový kanál se již odpojuje.')
+  acceptingCommands = false
+  try {
+    const idle = await waitForCommandIdle(timeoutMs)
+    if (!idle) throw new Error('Nelze odpojit: příkaz nebo automatizace stále běží.')
+    return await task()
+  } finally {
+    acceptingCommands = true
+  }
 }
