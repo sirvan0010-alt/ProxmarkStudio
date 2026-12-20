@@ -49,8 +49,12 @@ export function emptyWirelessLedger(): WirelessTestLedger {
 
 export function addReader(ledger: WirelessTestLedger, label: string, siteLabel = '', now = new Date()): ReaderRecord {
   const clean = label.trim()
-  if (!clean || clean.length > 100) throw new Error('Označení čtečky musí mít 1 až 100 znaků.')
-  const record = { id: id('reader'), label: clean, siteLabel: siteLabel.trim().slice(0, 100), createdAt: now.toISOString() }
+  const cleanSite = siteLabel.trim()
+  if (!clean || clean.length > 100 || containsCredentialMaterial(clean) ||
+      cleanSite.length > 100 || containsCredentialMaterial(cleanSite)) {
+    throw new Error('Označení čtečky a lokality musí mít nejvýše 100 znaků a nesmí obsahovat UID, klíče ani surová RFID data.')
+  }
+  const record = { id: id('reader'), label: clean, siteLabel: cleanSite, createdAt: now.toISOString() }
   ledger.readers.push(record)
   return record
 }
@@ -129,6 +133,7 @@ export function markPendingCredentialAttemptsUncertain(
   now = new Date(),
 ): ReaderCredentialAttempt[] {
   const changed: ReaderCredentialAttempt[] = []
+  if (containsCredentialMaterial(note)) throw new Error('Poznámka nesmí obsahovat UID, klíče, hesla ani surová RFID data.')
   for (const attempt of ledger.attempts) {
     if (attempt.readerId !== readerId || attempt.outcome !== 'planned') continue
     attempt.outcome = 'uncertain'
@@ -148,15 +153,30 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
   const data = value as Partial<WirelessTestLedger>
   if (data.schemaVersion !== 1 || !Array.isArray(data.readers) || !Array.isArray(data.credentials) || !Array.isArray(data.attempts)) return false
   if (data.readers.length > 1000 || data.credentials.length > 1000 || data.attempts.length > 10000) return false
-  if (data.readers.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string') ||
-      data.credentials.some((item) => !item || typeof item.id !== 'string' || typeof item.label !== 'string' || !['customer-issued', 'simulator-only'].includes(item.source)) ||
-      data.attempts.some((item) => !item || typeof item.id !== 'string' || !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
+  const validText = (item: unknown, max: number, allowEmpty = false) =>
+    typeof item === 'string' && item.length <= max && (allowEmpty || item.trim().length > 0) && !containsCredentialMaterial(item)
+  const validDate = (item: unknown) => typeof item === 'string' && Number.isFinite(Date.parse(item))
+  if (data.readers.some((item) => !item ||
+      !validText(item.id, 150) || !validText(item.label, 100) ||
+      !validText(item.siteLabel, 100, true) || !validDate(item.createdAt))) return false
+  if (data.credentials.some((item) => !item ||
+      !validText(item.id, 150) || !validText(item.label, 100) ||
+      !validText(item.technology, 60) || !validText(item.notes, 300, true) ||
+      !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
+  if (data.attempts.some((item) => !item ||
+      !validText(item.id, 150) || !validText(item.readerId, 150) ||
+      !validText(item.credentialId, 150) || !validDate(item.plannedAt) ||
+      (item.completedAt !== undefined && !validDate(item.completedAt)) ||
+      (item.note !== undefined && !validText(item.note, 300, true)) ||
+      !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
   const readerIds = new Set(data.readers.map((item) => item.id))
   const credentialIds = new Set(data.credentials.map((item) => item.id))
   if (readerIds.size !== data.readers.length || credentialIds.size !== data.credentials.length) return false
+  const attemptIds = new Set<string>()
   const attemptKeys = new Set<string>()
   for (const attempt of data.attempts) {
-    if (!readerIds.has(attempt.readerId) || !credentialIds.has(attempt.credentialId)) return false
+    if (!readerIds.has(attempt.readerId) || !credentialIds.has(attempt.credentialId) || attemptIds.has(attempt.id)) return false
+    attemptIds.add(attempt.id)
     const key = `${attempt.readerId}:${attempt.credentialId}`
     if (attemptKeys.has(key)) return false
     attemptKeys.add(key)
