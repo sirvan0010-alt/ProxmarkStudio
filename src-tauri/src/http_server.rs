@@ -142,15 +142,17 @@ fn json_header() -> Header {
 
 fn html_response() -> Response<std::io::Cursor<Vec<u8>>> {
     let mut response = Response::from_string(HTML);
-    response.add_header(
-        Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap(),
-    );
+    response.add_header(Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"Referrer-Policy"[..], &b"no-referrer"[..]).unwrap());
+    response.add_header(Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]).unwrap());
     response
 }
 
 fn json_response(value: serde_json::Value, status: u16) -> Response<std::io::Cursor<Vec<u8>>> {
     let mut response = Response::from_string(value.to_string()).with_status_code(StatusCode(status));
     response.add_header(json_header());
+    response.add_header(Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]).unwrap());
     response
 }
 
