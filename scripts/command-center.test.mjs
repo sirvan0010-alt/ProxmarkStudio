@@ -404,9 +404,9 @@ test('catalogue blocks dangerous write, recovery and emulation operations from a
     assert.equal(isDangerousForAutomation(commandText), true, commandText)
   }
   assert.equal(isDangerousForAutomation('hf 14a info'), false)
-}
+})
 
-test('central command gate requires confirmation for non-automation commands') {
+test('central command gate requires confirmation for non-automation commands', async () => {
   let called = false
   const classify = () => ({ allowed: true, automationAllowed: false, requiresConfirmation: true, reason: 'sensitive' })
   await assert.rejects(() => executeCommandWithPolicy('danger', classify, async () => false, async () => { called = true }), /nebyl uživatelem potvrzen/i)
@@ -417,7 +417,7 @@ test('central command gate requires confirmation for non-automation commands') {
 
 
 test('redaction masks short UID values, keys and unlabelled hexadecimal credentials', () => {
-  const safe = redactSensitiveOutput('UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\n04A1B2C3')
+  const safe = redactSensitiveOutput('UID: 04 A1 B2 C3\nKey A: FF FF FF FF FF FF\n04A1B2C3')
   assert.doesNotMatch(safe, /04 A1 B2 C3|FF FF FF FF FF FF|04A1B2C3/i)
   assert.match(safe, /REDACTED/i)
 })
