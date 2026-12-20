@@ -5,6 +5,8 @@ import {
   Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
+import { executeCommandWithPolicy } from '@/services/commandCenter/commandExecution'
+import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 import { useConnectionStore } from '@/stores/connection'
 import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
@@ -114,36 +116,37 @@ function duplicateAction(action: QuickAction) {
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
-  const verdict = commandCatalog.classify(action.command, connection.clientVersion, connection.device?.firmware ?? '')
-  if (!verdict.allowed) {
-    toast.warning('Příkaz zablokován', verdict.reason ?? 'Příkaz není povolen centrální bezpečnostní politikou.')
-    return
-  }
-  const mustConfirm = action.confirm || verdict.requiresConfirmation || !verdict.automationAllowed
-  const confirmation = settings.t('qa.runConfirm') + '\n\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') + '\n' + (verdict.reason ?? '') + '\n\n' + action.command + '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.
-  if (mustConfirm && !window.confirm(confirmation)) return
   runningId.value = action.id
   outputTitle.value = action.name
-  output.value = `> ${action.command}\n\n`
+  output.value = `> ${redactSensitiveOutput(action.command)}\\n\\n`
   outputStatus.value = 'running'
   try {
-    const result = await executeStream(action.command, (chunk) => {
-      output.value = (output.value + chunk).slice(-100000)
-    })
-    if (result.status === 0) outputStatus.value = 'success'
-    else outputStatus.value = 'error'
-    if (!output.value.trimEnd().endsWith(result.output.trimEnd())) {
-      // The stream is authoritative for display; result.output is retained only as a fallback.
-      if (output.value === `> ${action.command}\n\n` && result.output) output.value += result.output
+    const result = await executeCommandWithPolicy(
+      action.command,
+      (command) => commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''),
+      async (command, verdict) => window.confirm(
+        settings.t('qa.runConfirm') + '\\n\\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
+        '\\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
+        '\\n\\n' + redactSensitiveOutput(command) +
+        '\\n\\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
+      ),
+      (command) => executeStream(command, (chunk) => {
+        output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000)
+      }),
+    )
+    outputStatus.value = result.status === 0 ? 'success' : 'error'
+    if (!output.value.trimEnd().endsWith(redactSensitiveOutput(result.output).trimEnd())) {
+      if (output.value === `> ${redactSensitiveOutput(action.command)}\\n\\n` && result.output) output.value += redactSensitiveOutput(result.output)
     }
   } catch (error) {
     outputStatus.value = 'error'
-    output.value += `\n[!] ${errorMessage(error)}`
+    output.value += `\\n[!] ${redactSensitiveOutput(errorMessage(error))}`
     if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
     runningId.value = null
   }
 }
+
 function exportJson() {
   const payload = JSON.stringify({ schemaVersion: QUICK_ACTIONS_SCHEMA_VERSION, exportedAt: new Date().toISOString(), actions: store.actions }, null, 2)
   const blob = new Blob([payload], { type: 'application/json' })
