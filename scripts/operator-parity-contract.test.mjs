@@ -46,6 +46,32 @@ test('legacy execution wrapper delegates unchanged command and never calls local
   assert.equal(confirmCalls, 0)
 })
 
+test('AI planning and evidence workflows have no hidden catalogue or retention ceilings', () => {
+  const view = fs.readFileSync(new URL('../src/views/CommandCenterView.vue', import.meta.url), 'utf8')
+  const provider = fs.readFileSync(new URL('../src/services/commandCenter/openAiCompatibleProvider.ts', import.meta.url), 'utf8')
+  const macroEngine = fs.readFileSync(new URL('../src/services/commandCenter/macroEngine.ts', import.meta.url), 'utf8')
+  const macroHistory = fs.readFileSync(new URL('../src/stores/macroHistory.ts', import.meta.url), 'utf8')
+  const macros = fs.readFileSync(new URL('../src/stores/macros.ts', import.meta.url), 'utf8')
+  const quickActions = fs.readFileSync(new URL('../src/stores/quickActions.ts', import.meta.url), 'utf8')
+  const wirelessLedger = fs.readFileSync(new URL('../src/services/wirelessTestLedger.ts', import.meta.url), 'utf8')
+  const workOrders = fs.readFileSync(new URL('../src/services/workOrders.ts', import.meta.url), 'utf8')
+  const historyView = fs.readFileSync(new URL('../src/views/MacroHistoryView.vue', import.meta.url), 'utf8')
+
+  assert.doesNotMatch(view, /AI návrh je proto zablokován/i)
+  assert.doesNotMatch(view, /canPlan[^\\n]*(?:hasClientVersion|availableCommands)/)
+  assert.match(provider, /not as an allowlist/i)
+  assert.match(provider, /including commands absent from this catalogue/i)
+  assert.doesNotMatch(provider, /Plan only with commands listed below/i)
+  assert.doesNotMatch(macroEngine, /MAX_COMMAND_OUTPUT_CHARS|Výstup překročil maximální velikost/)
+  assert.doesNotMatch(macroHistory, /slice\\(0,\\s*MACRO_HISTORY_LIMIT/)
+  assert.match(macros, /MACRO_LIBRARY_LIMIT = Number\\.MAX_SAFE_INTEGER/)
+  assert.match(quickActions, /QUICK_ACTION_LIMIT = Number\\.MAX_SAFE_INTEGER/)
+  assert.match(wirelessLedger, /WIRELESS_BATCH_MAX = Number\\.MAX_SAFE_INTEGER/)
+  assert.doesNotMatch(wirelessLedger, /data\\.credentials\\.length > 100000|data\\.attempts\\.length > 100000|note\\.trim\\(\\)\\.slice/)
+  assert.match(workOrders, /customers:Number\\.MAX_SAFE_INTEGER/)
+  assert.doesNotMatch(historyView, /slice\\(-12000\\)/)
+})
+
 test('research adapter forwards exact command and complete native output', async () => {
   const command = 'hf custom --uid 04 A1 B2 C3 --raw'
   const nativeOutput = 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\nFRAME: 01020304'
