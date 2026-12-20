@@ -267,6 +267,11 @@ test('Reader Analyzer classifies common reader response categories', () => {
   assert.equal(classifyReaderResponse('No response - timeout'), 'timeout')
   assert.equal(classifyReaderResponse('Valid ISO14443-A tag detected'), 'recognized')
   assert.equal(classifyReaderResponse('Unknown protocol'), 'unsupported')
+  assert.equal(classifyReaderResponse('Authentication failed'), 'rejected')
+  assert.equal(classifyReaderResponse('No authentication requested'), 'unknown')
+  assert.equal(classifyReaderResponse('SAK: 08'), 'further-negotiation')
+  assert.equal(classifyReaderResponse('This documentation mentions SAK but no protocol data'), 'unknown')
+  assert.equal(classifyReaderResponse('A challenge is discussed in this paragraph'), 'unknown')
 })
 
 test('Reader Analyzer redacts UID and key material from report evidence', () => {
@@ -608,7 +613,8 @@ test('whole-installation assessment covers card, keys, OSDP/Wiegand, controller,
 test('unknown installation controls prevent a satisfactory security conclusion', () => {
   const report = buildInstallationReport(createInstallationAssessment())
   assert.equal(report.overall, 'insufficient-evidence')
-  assert.equal(report.findings.length, 0)
+  assert.equal(report.findings.length, 2)
+  assert.ok(report.findings.every((item) => item.severity === 'critical' && item.status === 'unknown'))
   assert.ok(report.limitations.some((item) => item.includes('Neznámý stav')))
 })
 test('critical installation findings are prioritised and lead to unsatisfactory status', () => {
@@ -1071,4 +1077,22 @@ test('unscoped legacy evidence never combines into a false mixed verdict', () =>
 test('authentication evidence requires reader and door IDs as a pair', () => {
   assert.ok(validateAuthenticationEvidence(evidence({ readerId: 'reader-only' })).length > 0)
   assert.equal(validateAuthenticationEvidence(evidence({ readerId: 'reader-1', doorId: 'door-1' })).length, 0)
+})
+
+test('catalogue blocks commands with destructive or ambiguous source-confirmed behavior', () => {
+  const catalogue = JSON.parse(fs.readFileSync(path.join(root, 'src/data/command-catalog-iceman-86a854f.json'), 'utf8'))
+  for (const commandText of ['hf iclass liberate', 'hf mfu otptear', 'hf mfdes value', 'lf hitag ta']) {
+    const verdict = classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT)
+    assert.equal(verdict.allowed, false, commandText)
+    assert.equal(verdict.automationAllowed, false, commandText)
+  }
+  const factoryWrite = classifyCatalogCommand(catalogue, 'pm5 factory --load factory.bin', EMBEDDED_CLIENT_COMMIT)
+  assert.equal(factoryWrite.allowed, false)
+  assert.equal(factoryWrite.manualBlocked, true)
+  assert.equal(factoryWrite.automationAllowed, false)
+  for (const commandText of ['pm5 powersave', 'pm5 bwm idle', 'pm5 bwm name', 'pm5 bwm powersave', 'pm5 bwm unplug', 'pm5 bwm wifi sleep']) {
+    const entry = catalogue.entries.find((item) => item.command === commandText)
+    assert.equal(entry.risk, 'configuration', commandText)
+    assert.equal(classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT).automationAllowed, false)
+  }
 })

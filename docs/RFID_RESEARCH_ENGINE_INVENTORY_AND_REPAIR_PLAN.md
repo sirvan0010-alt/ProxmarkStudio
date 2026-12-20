@@ -278,3 +278,29 @@ Therefore the UI/macro Stop operation must not be presented as a guaranteed nati
 ### Catalogue correction: `auto` is not read-only
 
 The original risk review incorrectly treated `auto` as a passive technology-detection command. The pinned Proxmark client source at `client/src/cmdmain.c` shows that `CmdAuto` runs LF/HF searches and, when its last MIFARE Classic info command matches, dispatches `hf mf autopwn -f mfc_default_keys`. The catalogue entry is therefore now `restricted`, its unsupported read-only review has been removed, and the runtime denylist blocks both `auto` and `autopwn` from quick actions and macros. This deliberately overrides the external review's suggestion to make all ten previously reviewed commands automation-eligible.
+
+
+## Další opravy F06, F14 a N2 — 20 December 2026
+
+### F06 — konzervativní klasifikace výstupu čtečky
+- Parser nyní vyhodnocuje jednotlivé řádky, ne libovolný výskyt slov v celém textu.
+- Negativní autentizační výroky (failed/denied/no authentication) se vyhodnocují před pozitivními indikátory.
+- Samotný výskyt slov `challenge`, `SAK` nebo `ATS` v běžném textu už nevede k pozitivní klasifikaci; protokolové značky musí být na řádku ve tvaru pole.
+- Přidány regresní testy pro zamítnutí, negaci, platné pole SAK a falešné pozitivní věty.
+- K dispozici stále nejsou skutečné anonymizované výstupy PM3/PM5. Testy proto ověřují syntetické řetězce a nesmějí být prezentovány jako ověření proti reálnému provoznímu korpusu.
+
+### F14 — neověřené kritické body jsou otevřené nálezy
+- Kritické kontrolní body ve stavu `unknown` se nyní objeví v zákaznickém souhrnu jako otevřené nálezy s prioritou a doporučením.
+- Stav nálezu je zobrazen přímo v reportu; výsledek instalace zůstává `insufficient-evidence`, dokud kritické důkazy chybí.
+- Ostatní neověřené body zůstávají ve statistikách a omezeních; nejsou automaticky označeny jako závada.
+
+### N2 — oprava nesprávných rizikových štítků katalogu
+Kontrola připnutého upstream zdroje `RfidResearchGroup/proxmark3` na revizi `86a854f88975fe39fcbea6e852518edbb53e2d74` potvrdila, že:
+- `hf iclass liberate` provádí zápis/změnu na kartě; nově je `restricted`.
+- `hf mfu otptear` zapisuje do OTP oblasti; nově je `restricted`.
+- `hf mfdes value` zahrnuje i modifikační operace; celá skupina je konzervativně `restricted`.
+- `lf hitag ta` má nejednoznačně popsané chování nad zaznamenanými autentizacemi; je `restricted` do samostatné revize.
+- `pm5 factory` a PM5/BWM power-save, idle, name, unplug a Wi-Fi sleep příkazy jsou označeny jako `configuration`, nikoli read-only. Zápis factory dat přes `--load` je blokován i pro ruční rychlé akce.
+- Příkazy s rizikem změny konfigurace nejsou povoleny v automatických makrech.
+
+Validace: nové regresní testy jsou přidány; čeká se na CI pro výsledný commit. Žádné příkazy z této revize nebyly spuštěny na fyzickém zařízení.

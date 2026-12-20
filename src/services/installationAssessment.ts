@@ -75,7 +75,9 @@ export function loadInstallationAssessment(storage:Pick<Storage,'getItem'|'setIt
 }
 export function buildInstallationReport(value:InstallationAssessment,now=new Date()):InstallationReport{
  const defs=new Map(INSTALLATION_CHECKS.map(x=>[x.id,x]))
- const findings:InstallationFinding[]=value.checks.filter(x=>x.status==='issue').map(x=>{
+ const openCriticalUnknown=value.checks.filter(x=>x.status==='unknown'&&defs.get(x.id)?.defaultSeverity==='critical')
+ const findingRecords=[...value.checks.filter(x=>x.status==='issue'),...openCriticalUnknown]
+ const findings:InstallationFinding[]=findingRecords.map(x=>{
   const d=defs.get(x.id)!;return {id:x.id,category:d.category,title:d.title,severity:d.defaultSeverity,status:x.status,impact:d.impact,recommendation:recommendations[x.id],evidence:x.evidence,note:x.note}
  }).sort((a,b)=>severityWeight[b.severity]-severityWeight[a.severity])
  const counts={good:0,issue:0,unknown:0,'not-applicable':0}

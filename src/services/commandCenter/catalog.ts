@@ -79,7 +79,8 @@ export function isDangerousForAutomation(command: string): boolean {
 export function isBlockedForManualExecution(command: string): boolean {
   const value = normalizeCommand(command).toLowerCase()
   return isDangerousForAutomation(value) ||
-    /\b(?:tear|legrec|lookup|unhash|pinreset)\b/i.test(value)
+    /\b(?:tear|legrec|lookup|unhash|pinreset)\b/i.test(value) ||
+    /\bpm5\s+factory\s+--load\b/i.test(value)
 }
 
 export function classifyCatalogCommand(
