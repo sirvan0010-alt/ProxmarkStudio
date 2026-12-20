@@ -412,17 +412,24 @@ Accepted independent-review corrections are mandatory: P0 includes a minimal pro
 
 The plan also defines golden-fixture and CI acceptance gates, manifest integrity/redaction rules, profile versioning, unknown/unverified fallbacks and explicit non-goals. Protocol parsing and transformations are for synthetic data, owner-provided laboratory samples and explicitly authorized offline analysis. They must not be connected to unattended live credential guessing, key recovery, cloning, replay, bypass or third-party access attempts.
 
-**Status:** specification recorded; implementation has not been claimed. Each P0/P1/P2 item must be mapped to the current source before coding to avoid duplicate modules. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
+**Status:** the initial P0 runtime manifest codec is now implemented in `src/services/runManifestP0.ts`, with seven contract tests. It provides deterministic canonical JSON hashing, semantic validation of core manifest invariants, digest sealing, sensitive export redaction and import downgrade to unverified/non-executable data. Static golden fixtures, full schema conformance and production-backed exact dedup/canonical-key runner remain outstanding. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
 
 
 ## Phase 5 delivery status — 20 December 2026
 
 Six ordered workstreams are now defined in `RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`: P0 contracts/golden tests, P1 protocol primitives, P2 LF/HF decoders, P3 protocol profiles, P4 RF frame evidence/PM5 integration, and P5 optimization/product integration.
 
+Initial P0 runtime implementation:
+- Added `src/services/runManifestP0.ts` with deterministic canonical JSON serialization, SHA-256 manifest sealing, core semantic contract validation, sensitive export redaction and fail-closed import.
+- Imported manifests are downgraded to `unverified`; `canExecuteHardwareActions` is always `false`, including for a valid hash.
+- Sensitive exports remove candidate-level values/results and telemetry; lab-authorized exports omit simulator-only values.
+- Added `scripts/run-manifest-p0.test.mjs` with seven contract tests. CI run 50667231279 passed P0 tests, P1 protocol tests and application type-check.
+- Remaining P0 work: immutable static fixtures for all six planned scenarios, full JSON Schema conformance, production-backed canonical-key/dedup and Bloom false-positive guard tests.
+
 Initial P1 implementation:
 - Added `src/services/protocolPrimitives.ts` with parameterized CRC-8/CRC-16 calculation and validation, explicit XOR-LRC and additive two's-complement LRC, ISO14443-A four-byte cascade-block BCC, and byte parity helpers.
 - The module is pure/offline and does not issue Proxmark commands or infer a protocol from a checksum match.
-- CRC parameter representation, byte coverage and transmitted CRC byte order must be supplied by a versioned profile. Partial-bit frame CRC is not yet implemented.
+- CRC parameter representation, byte coverage and transmitted CRC byte order must be supplied by a versioned profile. Exact-bit CRC is implemented; full protocol-frame parsing remains separate.
 - Status: implementation and golden-test harness committed; GitHub Actions result pending. Local build was not run. Do not mark hardware-verified.
 
 
@@ -443,4 +450,4 @@ Initial P1 implementation:
 
 ### CI wiring update
 - Added `.github/workflows/rfid-primitives.yml`, a focused Node 22 workflow for protocol golden tests and application type-checking on the working branch and relevant pull-request changes.
-- The workflow file and test command are present on the branch. Focused CI run 50666929324 passed both protocol golden tests and application type-check. No hardware verification is implied.
+- The workflow now runs both P1 protocol vectors and P0 manifest contract tests. CI run 50667231279 passed both suites and application type-check. No hardware verification is implied.
