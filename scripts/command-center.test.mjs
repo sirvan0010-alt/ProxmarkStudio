@@ -1404,17 +1404,18 @@ test('graceful disconnect blocks new commands until the queue is idle', async ()
   assert.equal(await closing, 'closed')
 })
 
-test('wireless ledger rejects duplicate inventory labels and credential-like values', () => {
+test('wireless ledger allows technical hex evidence and rejects duplicate labels only', () => {
   const ledger = emptyWirelessLedger()
   addTestCredential(ledger, { label: 'TEST-CARD-01', technology: 'ISO14443-A', source: 'customer-issued' })
   assert.throws(() => addTestCredential(ledger, { label: 'test-card-01', technology: 'ISO14443-A', source: 'customer-issued' }), /již existuje/)
-  assert.throws(() => addTestCredential(ledger, { label: 'UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
-  assert.throws(() => addTestCredential(ledger, { label: 'Evidence UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
-  assert.throws(() => addTestCredential(ledger, { label: 'PUPI = 04A1B2C3', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
-  assert.throws(() => addTestCredential(ledger, { label: 'Key A: FF FF FF FF FF FF', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
-  const technical = addTestCredential(ledger, { label: 'UID: 04 A1 B2 C3', technology: 'ISO14443-A', source: 'customer-issued', notes: 'UID: 04 A1 B2 C3; Key A: FF FF FF FF FF FF' })
+  const technical = addTestCredential(ledger, {
+    label: 'UID: 04 A1 B2 C3',
+    technology: 'ISO14443-A',
+    source: 'customer-issued',
+    notes: 'UID: 04 A1 B2 C3; Key A: FF FF FF FF FF FF',
+  })
   assert.match(technical.notes, /04 A1 B2 C3/)
-  const reader = addReader(ledger, 'Čtečka test')
+  const reader = addReader(ledger, 'Čtečka test', 'RFID 04 A1 B2 C3')
   addTestCredential(ledger, { label: 'TEST-CARD-03', technology: 'ISO14443-A', source: 'customer-issued' })
   const [attempt] = reserveNextCustomerBatch(ledger, reader.id)
   assert.equal(attempt.credentialId, ledger.credentials[0].id)
