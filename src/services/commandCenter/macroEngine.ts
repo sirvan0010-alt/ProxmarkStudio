@@ -18,6 +18,34 @@ function isAborted(signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted)
 }
 
+/** Buffer complete terminal lines before redaction so secrets split across BLE
+ * chunks are never forwarded to the UI in partial form. */
+function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
+  let pending = ''
+  return {
+    push(chunk: string) {
+      pending += chunk
+      while (pending.length) {
+        const lf = pending.indexOf('\\n')
+        const cr = pending.indexOf('\\r')
+        const candidates = [lf, cr].filter((index) => index >= 0)
+        if (!candidates.length) break
+        const boundary = Math.min(...candidates)
+        // A trailing CR may be the first half of a CRLF split across chunks.
+        if (pending[boundary] === '\\r' && boundary === pending.length - 1) break
+        const end = boundary + (pending[boundary] === '\\r' && pending[boundary + 1] === '\\n' ? 2 : 1)
+        onSafeLine(redactSensitiveOutput(pending.slice(0, end)))
+        pending = pending.slice(end)
+      }
+    },
+    flush() {
+      if (!pending) return
+      onSafeLine(redactSensitiveOutput(pending))
+      pending = ''
+    },
+  }
+}
+
 function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context: MacroRunContext): boolean {
   const source = step.source === 'last-output'
     ? context.lastOutput
@@ -93,14 +121,23 @@ export async function executeMacro(
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = redactSensitiveOutput(step.command)
-            const result = await options.executeCommand(step.command, () => { /* raw stream stays in memory only */ })
+            let receivedStreamData = false
+            const lineBuffer = createRedactedLineBuffer((safeLine) => options.onCommandChunk?.(step.id, safeLine))
+            const result = await options.executeCommand(step.command, (chunk) => {
+              receivedStreamData = true
+              lineBuffer.push(chunk)
+            })
+            // Some execution adapters return only a final result and do not
+            // stream chunks. Preserve their output path without duplicating
+            // data for adapters that do stream.
+            if (!receivedStreamData) lineBuffer.push(result.output)
+            lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const safeOutput = redactSensitiveOutput(result.output)
             const safeResult = { ...result, output: safeOutput }
             context.lastCommand = redactSensitiveOutput(step.command)
             context.lastResult = safeResult
             context.lastOutput = safeOutput
-            options.onCommandChunk?.(step.id, safeOutput)
             if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${safeOutput.slice(-2000)}`)
             emit({
               stepId: step.id,
