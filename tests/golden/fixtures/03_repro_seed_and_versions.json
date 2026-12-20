@@ -1,0 +1,23 @@
+{
+  "fixtureId": "03_repro_seed_and_versions",
+  "description": "Same seed, scenario, strategies and engine versions reproduce the same synthetic simulator output.",
+  "namespace": "PM3-SIMFIX-V1",
+  "scope": "p0-repro-fixture",
+  "protocolScope": "generic-simulator",
+  "seedMaterial": "golden-seed-2026",
+  "strategies": [
+    "bit-changes",
+    "pattern-values"
+  ],
+  "maxCandidates": 20,
+  "engineVersion": "synthetic-engine/1",
+  "strategyVersions": {
+    "BitFlip": "1.0.0",
+    "NibbleByteMutation": "1.0.0",
+    "IncrementalDecremental": "1.0.0",
+    "PatternBased": "1.0.0",
+    "ChecksumBrute": "1.0.0",
+    "ManufacturerPrefix": "1.0.0"
+  },
+  "expectedDeterministic": true
+}
