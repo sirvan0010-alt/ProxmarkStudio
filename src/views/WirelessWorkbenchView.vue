@@ -18,6 +18,10 @@ const selectedReaderId = ref('')
 const readerLabel = ref('')
 const siteLabel = ref('')
 const credentialLabel = ref('')
+const credentialIdentifier = ref('')
+const credentialRawData = ref('')
+const credentialNotes = ref('')
+const attemptNote = ref('')
 const technology = ref('ISO/IEC 14443-A')
 const statusMessage = ref('')
 const errorMessage = ref('')
@@ -82,8 +86,11 @@ function createCredential() {
   errorMessage.value = ''
   try {
     if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
-    addTestCredential(ledger.value, { label: credentialLabel.value, technology: technology.value, source: 'customer-issued' })
+    addTestCredential(ledger.value, { label: credentialLabel.value, technology: technology.value, source: 'customer-issued', identifier: credentialIdentifier.value, rawData: credentialRawData.value, notes: credentialNotes.value })
     credentialLabel.value = ''
+    credentialIdentifier.value = ''
+    credentialRawData.value = ''
+    credentialNotes.value = ''
     persist()
     statusMessage.value = 'Zákaznická testovací karta byla zaevidována.'
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
@@ -105,7 +112,8 @@ function planNextBatch() {
 function recordOutcome(attemptId: string, outcome: 'allowed' | 'denied' | 'inconclusive' | 'error') {
   try {
     if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
-    completeCredentialAttempt(ledger.value, attemptId, outcome)
+    completeCredentialAttempt(ledger.value, attemptId, outcome, attemptNote.value)
+    attemptNote.value = ''
     persist()
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
 }
@@ -228,6 +236,9 @@ function openHome() { void router.push({ name: 'home' }) }
         <div class="wireless-workbench__form">
           <label class="field"><span class="field-label">Označení zákaznické testovací karty</span><input v-model="credentialLabel" class="input" maxlength="100" placeholder="Např. TEST-RECEPCE-01"></label>
           <label class="field"><span class="field-label">Technologie</span><select v-model="technology" class="input"><option>ISO/IEC 14443-A</option><option>ISO/IEC 14443-B</option><option>ISO/IEC 15693</option><option>LF 125 kHz</option><option>Jiná / neurčeno</option></select></label>
+          <label class="field"><span class="field-label">UID / CSN / PUPI / IDm</span><input v-model="credentialIdentifier" class="input" maxlength="100000" placeholder="Volitelná identifikační hodnota"></label>
+          <label class="field"><span class="field-label">Poznámky / metadata</span><input v-model="credentialNotes" class="input" maxlength="100000"></label>
+          <label class="field" style="grid-column:1/-1"><span class="field-label">Zachycená data / dump / rámce</span><textarea v-model="credentialRawData" class="input" rows="3" maxlength="1000000" spellcheck="false"></textarea></label>
           <button class="btn btn--outline" :disabled="ledgerLoadBlocked" @click="createCredential">Přidat kartu</button>
         </div>
         <div class="actions-row">
@@ -239,9 +250,12 @@ function openHome() { void router.push({ name: 'home' }) }
           <div v-for="credential in credentialRows" :key="credential.id" class="wireless-workbench__attempt">
             <strong>{{ credential.label }}</strong>
             <span class="muted">{{ credential.technology }} · {{ credential.attempt?.outcome === 'uncertain' ? 'NEJISTÝ – ověř ručně' : credential.attempt?.outcome || 'Dosud netestováno' }}</span>
+            <small v-if="credential.identifier">UID/ID: {{ credential.identifier }}</small>
+            <details v-if="credential.rawData || credential.notes"><summary>Technická data a poznámky</summary><pre>{{ credential.rawData }}</pre><p>{{ credential.notes }}</p></details>
           </div>
         </div>
         <div v-if="pending.length" class="wireless-workbench__attempts">
+          <label class="field"><span class="field-label">Poznámka / úplný výsledek aktuálního testu</span><textarea v-model="attemptNote" class="input" rows="3" maxlength="100000" spellcheck="false"></textarea></label>
           <div v-for="attempt in pending" :key="attempt.id" class="wireless-workbench__attempt">
             <strong>{{ credentials.find(item => item.id === attempt.credentialId)?.label || 'Neznámá karta' }}</strong>
             <span class="muted">{{ credentials.find(item => item.id === attempt.credentialId)?.technology }}</span>
