@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
 import { mockSetConnected } from './mockBackend'
 import { stripAnsi } from '@/utils/ansi'
+import { runCommandExclusive, waitForCommandIdle } from './commandQueue'
 
 export interface SessionInfo {
   open: boolean
@@ -131,7 +132,11 @@ export async function connect(port?: string | null): Promise<SessionInfo> {
   return invoke<SessionInfo>('plugin:proxmark3|connect', { port: port ?? null })
 }
 
-export async function disconnect(): Promise<SessionInfo> {
+export async function disconnect(options: { waitForIdle?: boolean; timeoutMs?: number } = {}): Promise<SessionInfo> {
+  if (options.waitForIdle !== false) {
+    const idle = await waitForCommandIdle(options.timeoutMs ?? 15000)
+    if (!idle) throw new Error('Nelze odpojit: příkaz Proxmark stále běží.')
+  }
   if (!isTauri) {
     await delay(280)
     mockSession = { open: false, offline: false, port: '', version: MOCK_CLIENT_VERSION }
@@ -142,6 +147,7 @@ export async function disconnect(): Promise<SessionInfo> {
 }
 
 export async function execute(command: string): Promise<CommandOutput> {
+  return runCommandExclusive(async () => {
   if (!isTauri) {
     await delay(320)
     if (!mockSession.open) throw new Error('No Proxmark3 session is open')
@@ -154,12 +160,14 @@ export async function execute(command: string): Promise<CommandOutput> {
     }
   }
   return invoke<CommandOutput>('plugin:proxmark3|execute', { command })
+  })
 }
 
 export async function executeStream(
   command: string,
   onChunk: (chunk: string) => void,
 ): Promise<CommandOutput> {
+  return runCommandExclusive(async () => {
   if (!isTauri) {
     if (!mockSession.open) throw new Error('No Proxmark3 session is open')
     const started = performance.now()
@@ -186,6 +194,7 @@ export async function executeStream(
   } finally {
     unlisten()
   }
+  })
 }
 
 export async function status(): Promise<SessionInfo> {
