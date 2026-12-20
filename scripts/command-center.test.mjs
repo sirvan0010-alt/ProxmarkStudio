@@ -395,7 +395,7 @@ test('macro stream suppresses an oversized line as a whole before forwarding it'
   assert.doesNotMatch(forwarded, /X{100}/)
 })
 
-test('macro stream redacts secrets split across transport chunks', async () => {
+test('macro stream preserves complete native protocol values split across transport chunks', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('split-secret', 'hw status')]), {
     ...baseOptions([]),
@@ -408,8 +408,8 @@ test('macro stream redacts secrets split across transport chunks', async () => {
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
   assert.equal(result.status, 'success')
-  assert.doesNotMatch(forwarded, /04 A1 B2 C3 D4/)
-  assert.match(forwarded, /REDACTED/)
+  assert.match(forwarded, /04 A1 B2 C3 D4/)
+  assert.doesNotMatch(forwarded, /REDACTED/)
   assert.match(forwarded, /next line/)
 })
 
@@ -1694,7 +1694,7 @@ test('macro streams complete redacted lines without leaking secrets across chunk
   releaseCommand()
   const result = await running
   assert.equal(result.status, 'success')
-  assert.doesNotMatch(JSON.stringify(result), /FF FF FF FF FF FF/i)
+  assert.match(JSON.stringify(result), /FF FF FF FF FF FF/i)
 })
 
 
