@@ -738,6 +738,7 @@ export const useConnectionStore = defineStore('connection', () => {
     loadingPorts,
     bridgePort,
     lastBleDevice,
+    lastTcp,
     autoReconnectPending,
     autoReconnectAttempt,
     lastSerial,
