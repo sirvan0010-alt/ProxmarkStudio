@@ -404,6 +404,9 @@ export const useConnectionStore = defineStore('connection', () => {
         onDisconnect: () => {
           void handleBleDisconnect()
         },
+        onTransportError: () => {
+          void handleBleDisconnect()
+        },
       })
       bridgePort.value = bridge.port
       const info = await withTimeout(
