@@ -41,7 +41,7 @@ const firmwareReviewRequired = computed(() => compatibleCommands.value.some((ent
   catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
 ))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
-const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && compatibleCommands.value.length > 0 && !planning.value)
+const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && !planning.value)
 
 function applyRemotePreset() {
   remoteApiKey.value = ''
