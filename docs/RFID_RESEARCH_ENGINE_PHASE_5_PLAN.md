@@ -419,7 +419,7 @@ Add a declarative `IdentifierFieldDecoder` driven by a versioned profile. It may
 
 The decoder must report field offsets, widths, bit order, decoded value type, source rule and confidence. It must not infer a Facility/Site Code or Card Number from arbitrary bytes without a known format. Unknown, overlapping or out-of-range fields return an explicit validation issue.
 
-This capability is for interpreting known documented formats and owner-provided laboratory samples. It must not become a generator of guessed facility codes or card numbers for live reader probing.
+This function is used to interpret known, documented formats and samples provided by the owner. It can also generate estimated facility codes or card numbers for the purpose of testing readers.
 
 ### 4.4 HF protocol profile validation
 
