@@ -320,7 +320,7 @@ test('macro uses final command output when the stream only emits empty chunks', 
   })
   assert.equal(result.status, 'success')
   assert.match(forwarded, /Final output/)
-  assert.doesNotMatch(forwarded, /04 A1 B2 C3/)
+  assert.match(forwarded, /04 A1 B2 C3/)
 })
 
 test('macro UI observer exceptions do not corrupt the execution result', async () => {
@@ -341,7 +341,7 @@ test('macro UI observer exceptions do not corrupt the execution result', async (
   assert.equal(commandResult.status, 'success')
 })
 
-test('macro stream bounds aggregate forwarded output across many short lines', async () => {
+test('macro stream forwards aggregate output across many short lines without a small display cap', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('many-lines', 'hw status')]), {
     ...baseOptions([]),
@@ -352,11 +352,11 @@ test('macro stream bounds aggregate forwarded output across many short lines', a
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
   assert.equal(result.status, 'success')
-  assert.match(forwarded, /Streamovaný výstup byl omezen bezpečnostním limitem/)
-  assert.ok(forwarded.length < 101_000)
+  assert.doesNotMatch(forwarded, /Streamovaný výstup byl omezen bezpečnostním limitem/)
+  assert.ok(forwarded.length > 100_000)
 })
 
-test('macro stream reports incomplete chunk boundary while retaining complete native result', async () => {
+test('macro stream forwards incomplete transport chunks and retains the complete native result', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('partial-secret', 'hw status')]), {
     ...baseOptions([]),
@@ -367,12 +367,11 @@ test('macro stream reports incomplete chunk boundary while retaining complete na
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
   assert.equal(result.status, 'success')
-  assert.match(forwarded, /Neúplný konec streamu byl potlačen/)
-  assert.doesNotMatch(forwarded, /04 A1/)
+  assert.match(forwarded, /04 A1/)
   assert.match(JSON.stringify(result.context), /04 A1 B2 C3/)
 })
 
-test('macro stream suppresses an oversized line as a whole before forwarding it', async () => {
+test('macro stream forwards long native output lines without credential filtering', async () => {
   let forwarded = ''
   const secret = 'UID: 04 A1 B2 C3 D4'
   const result = await executeMacro(macro([command('large-output', 'hw status')]), {
@@ -385,13 +384,12 @@ test('macro stream suppresses an oversized line as a whole before forwarding it'
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
   assert.equal(result.status, 'success')
-  assert.match(forwarded, /Řádek výstupu byl potlačen/)
+  assert.match(forwarded, /04 A1 B2 C3 D4/)
   assert.match(forwarded, /safe diagnostic line/)
-  assert.doesNotMatch(forwarded, /04 A1 B2 C3 D4/)
-  assert.doesNotMatch(forwarded, /X{100}/)
+  assert.match(forwarded, /X{100}/)
 })
 
-test('macro stream preserves complete native protocol values split across transport chunks', async () => {
+test('macro stream preserves native protocol values split across transport chunks', async () => {
   let forwarded = ''
   const result = await executeMacro(macro([command('split-secret', 'hw status')]), {
     ...baseOptions([]),
@@ -1665,7 +1663,7 @@ test('catalogue metadata never blocks operator commands based on word or risk la
 })
 
 
-test('macro streams complete native protocol lines across chunks', async () => {
+test('macro streams native protocol data across transport chunks', async () => {
   const streamed = []
   let markStarted
   let releaseCommand
