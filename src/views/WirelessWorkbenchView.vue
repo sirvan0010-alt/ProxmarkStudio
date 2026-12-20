@@ -174,6 +174,10 @@ function openHome() { void router.push({ name: 'home' }) }
           </div>
           <div class="muted">{{ connection.device?.firmware || connection.clientVersion || 'Verze zařízení zatím neověřena' }}</div>
         </div>
+        <div v-if="connection.autoReconnectPending" class="notice notice--warning">
+          Spojení se přerušilo. Automaticky se pokouším obnovit transport (pokus {{ connection.autoReconnectAttempt + 1 }}/3).
+          Příkazy se po obnovení nikdy automaticky neopakují; rozpracovaný výsledek je nutné ověřit.
+        </div>
         <div class="actions-row">
           <button class="btn btn--primary" @click="openHome"><RefreshCw :size="14" /> Připojit / změnit spojení</button>
           <button v-if="canReconnect" class="btn btn--outline" :disabled="busy" @click="reconnectLast"><RefreshCw :size="14" /> Obnovit poslední spojení</button>
