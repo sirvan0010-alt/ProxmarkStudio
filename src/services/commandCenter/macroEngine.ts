@@ -22,6 +22,7 @@ function isAborted(signal?: AbortSignal): boolean {
  * chunks are never forwarded to the UI in partial form. */
 const MAX_STREAM_LINE_CHARS = 64_000
 const MAX_COMMAND_OUTPUT_CHARS = 100_000
+const MAX_STREAM_FORWARD_CHARS = 100_000
 
 function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
   let pending = ''
@@ -135,7 +136,9 @@ export async function executeMacro(
     const safeEvent = Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === 'string' ? redactSensitiveOutput(value) : value])) as Omit<MacroRunEvent, 'runId' | 'timestamp'>
     const complete: MacroRunEvent = { ...safeEvent, runId, timestamp: new Date().toISOString() }
     events.push(complete)
-    options.onEvent?.(complete)
+    // UI observers must not be able to interrupt a hardware command or leave
+    // the engine without a terminal result. The event remains in result.events.
+    try { options.onEvent?.(complete) } catch { /* observer failure is non-fatal */ }
   }
 
   const runSteps = async (steps: MacroStep[]): Promise<void> => {
@@ -169,7 +172,18 @@ export async function executeMacro(
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = redactSensitiveOutput(step.command)
             let receivedStreamData = false
-            const lineBuffer = createRedactedLineBuffer((safeLine) => options.onCommandChunk?.(step.id, safeLine))
+            let forwardedStreamChars = 0
+            let streamTruncated = false
+            const lineBuffer = createRedactedLineBuffer((safeLine) => {
+              if (streamTruncated) return
+              if (forwardedStreamChars + safeLine.length > MAX_STREAM_FORWARD_CHARS) {
+                streamTruncated = true
+                try { options.onCommandChunk?.(step.id, '[Streamovaný výstup byl omezen bezpečnostním limitem.]') } catch { /* observer failure is non-fatal */ }
+                return
+              }
+              forwardedStreamChars += safeLine.length
+              try { options.onCommandChunk?.(step.id, safeLine) } catch { /* observer failure is non-fatal */ }
+            })
             const result = await options.executeCommand(step.command, (chunk) => {
               if (!chunk) return
               receivedStreamData = true
@@ -178,7 +192,10 @@ export async function executeMacro(
             // Some execution adapters return only a final result and do not
             // stream chunks. Preserve their output path without duplicating
             // data for adapters that do stream.
-            if (!receivedStreamData) lineBuffer.push(result.output)
+            // The adapter's returned output is a complete final snapshot, not
+            // an arbitrary transport fragment; terminate it so the last line
+            // can be safely redacted and forwarded even without a trailing LF.
+            if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\\n') || result.output.endsWith('\\r') ? result.output : result.output + '\\n')
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const redactedOutput = redactSensitiveOutput(result.output)
