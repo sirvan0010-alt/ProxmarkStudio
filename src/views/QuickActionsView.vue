@@ -7,7 +7,6 @@ import {
 import { executeStream } from '@/services/pm3'
 import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 import { useConnectionStore } from '@/stores/connection'
-import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
@@ -18,7 +17,6 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import { beginAutomation } from '@/services/commandQueue'
 
 const connection = useConnectionStore()
-const commandCatalog = useCommandCatalogStore()
 const store = useQuickActionsStore()
 const macroStore = useMacrosStore()
 const macroHistory = useMacroHistoryStore()
