@@ -1,4 +1,5 @@
 import type { PlannerProvider, PlannerRequest } from './types'
+import { redactSensitiveOutput } from './redaction'
 
 export interface OpenAICompatibleProviderOptions {
   kind: 'local' | 'remote'
@@ -157,7 +158,7 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
         help: item.help?.slice(0, 2000),
       })),
       ...(this.kind === 'local' && request.context.observation
-        ? { observation: { lastCommand: request.context.observation.lastCommand, output: request.context.observation.output.slice(-12000) } }
+        ? { observation: { lastCommand: redactSensitiveOutput(request.context.observation.lastCommand), output: redactSensitiveOutput(request.context.observation.output).slice(-12000) } }
         : {}),
     }
     const payload = {
