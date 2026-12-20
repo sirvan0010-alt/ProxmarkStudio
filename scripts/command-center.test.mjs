@@ -21,6 +21,8 @@ function compile(relativePath, outputName) {
   fs.writeFileSync(outputPath, result.outputText)
 }
 
+compile('src/services/commandQueue.ts', 'commandQueue.js')
+compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
@@ -34,6 +36,8 @@ compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
 compile('src/services/identityLab.ts', 'identityLab.js')
 compile('src/services/authenticationAssessment.ts', 'authenticationAssessment.js')
 compile('src/services/installationAssessment.ts', 'installationAssessment.js')
+const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy } = require(path.join(temp, 'commandQueue.js'))
+const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, validateWirelessLedger } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
 const { validateMacro } = require(path.join(temp, 'macroValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
@@ -521,4 +525,41 @@ test('invalid local-storage snapshots are copied to a backup without overwriting
   assert.ok(backupKey.startsWith('legacy.backup.'))
   assert.equal(storage.getItem('legacy'), 'UID: A1 B2 C3 D4')
   assert.match(storage.getItem(backupKey), /REDACTED/i)
+})
+
+
+test('command queue serializes operations and drains after a rejected task', async () => {
+  const order = []
+  const first = runCommandExclusive(async () => { order.push('first-start'); await new Promise(resolve => setTimeout(resolve, 10)); order.push('first-end') })
+  const failed = runCommandExclusive(async () => { order.push('second'); throw new Error('expected') })
+  const third = runCommandExclusive(async () => { order.push('third') })
+  await Promise.all([first, failed.catch(() => undefined), third])
+  assert.deepEqual(order, ['first-start', 'first-end', 'second', 'third'])
+  assert.equal(isCommandQueueBusy(), false)
+  assert.equal(await waitForCommandIdle(10), true)
+})
+
+test('customer-issued batch reserves unique reader-scoped cards and excludes simulator identities', () => {
+  const ledger = emptyWirelessLedger()
+  const reader = addReader(ledger, 'Vstup A')
+  for (let i = 0; i < 12; i += 1) addTestCredential(ledger, { label: 'TEST-' + (i + 1), technology: 'ISO14443-A', source: 'customer-issued' })
+  addTestCredential(ledger, { label: 'SIM-ONLY', technology: 'ISO14443-A', source: 'simulator-only' })
+  const first = reserveNextCustomerBatch(ledger, reader.id, 10)
+  assert.equal(first.length, 10)
+  assert.equal(new Set(first.map(item => item.credentialId)).size, 10)
+  const second = reserveNextCustomerBatch(ledger, reader.id, 10)
+  assert.equal(second.length, 2)
+  assert.ok(second.every(item => !first.some(prev => prev.credentialId === item.credentialId)))
+  assert.equal(validateWirelessLedger(ledger), true)
+})
+
+test('planned tests resume after interruption and completed credentials are not re-queued for same reader', () => {
+  const ledger = emptyWirelessLedger()
+  const reader = addReader(ledger, 'Čtečka B')
+  const card = addTestCredential(ledger, { label: 'Zákaznická karta 01', technology: 'LF 125 kHz', source: 'customer-issued' })
+  const [planned] = reserveNextCustomerBatch(ledger, reader.id)
+  assert.equal(pendingCredentialAttempts(ledger, reader.id).length, 1)
+  completeCredentialAttempt(ledger, planned.id, 'denied')
+  assert.equal(reserveNextCustomerBatch(ledger, reader.id).length, 0)
+  assert.equal(ledger.attempts[0].credentialId, card.id)
 })
