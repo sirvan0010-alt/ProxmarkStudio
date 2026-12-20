@@ -96,7 +96,7 @@ test('runs commands sequentially and takes only the matching output branch', asy
 test('macro redacts command output from context, events and returned errors', async () => {
   const result = await executeMacro(macro([command('sensitive-output', 'hf search')]), {
     ...baseOptions([]),
-    executeCommand: async () => ({ status: 1, output: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF', durationMs: 1 }),
+    executeCommand: async () => ({ status: 1, output: 'UID: 04 A1 B2 C3\nKey A: FF FF FF FF FF FF', durationMs: 1 }),
   })
   assert.equal(result.status, 'error')
   assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3|FF FF FF FF FF FF/i)
@@ -994,16 +994,16 @@ test('macro streams complete redacted lines without leaking secrets across chunk
     ...baseOptions([]),
     executeCommand: async (_value, onChunk) => {
       onChunk('Key A: FF FF ')
-      onChunk('FF FF FF\\r\\n')
+      onChunk('FF FF FF\r\n')
       markStarted()
       await blocked
-      onChunk('Ready\\n')
-      return { status: 0, output: 'Key A: FF FF FF FF FF FF\\r\\nReady\\n', durationMs: 1 }
+      onChunk('Ready\n')
+      return { status: 0, output: 'Key A: FF FF FF FF FF FF\r\nReady\n', durationMs: 1 }
     },
     onCommandChunk: (_stepId, chunk) => streamed.push(chunk),
   })
   await started
-  assert.match(streamed.join(''), /Key A: \\[REDACTED\\]/i)
+  assert.match(streamed.join(''), /Key A: \[REDACTED\]/i)
   assert.doesNotMatch(streamed.join(''), /FF FF FF FF FF FF/i)
   releaseCommand()
   const result = await running
