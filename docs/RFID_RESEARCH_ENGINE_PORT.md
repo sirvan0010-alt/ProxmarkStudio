@@ -122,7 +122,7 @@ Added `src/services/protocolProfileRegistry.ts` with versioned profile descripto
 - CRC mappings are cross-checked against the pinned Proxmark reference implementation `common/crc16.c` at commit `c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9`: CRC_A; X-25 for Type B and ISO15693; XMODEM for FeliCa. CRC bytes are represented little-endian as emitted by that reference implementation.
 - Six registry tests cover exact lookup, unknown fallback, typed identifier lengths, CRC check values and Type A frame-rule distinctions.
 
-This is a profile registry foundation, not a complete parser. Normative ISO/JIS edition and clause mapping, command-specific CRC coverage, Type B activation fields, ISO15693 inventory modes, FeliCa polling/service parsing, ATQA/SAK compatibility and ATS parsing remain explicit follow-up work. Each profile is marked `implementation-reference-pending-normative-review` until those checks are completed.
+Six P3 registry tests and application type-check passed in focused CI run 50668566414. This is a profile registry foundation, not a complete parser. Normative ISO/JIS edition and clause mapping, command-specific CRC coverage, Type B activation fields, ISO15693 inventory modes, FeliCa polling/service parsing, ATQA/SAK compatibility and ATS parsing remain explicit follow-up work. Each profile is marked `implementation-reference-pending-normative-review` until those checks are completed.
 
 ## P0 run-manifest codec implementation — 20 December 2026
 
