@@ -14,6 +14,7 @@ import {
 } from '@mnlphlp/plugin-blec'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { base64ToBytes, bytesToBase64 } from '@/utils/format'
+import { SerializedBleWriteQueue } from './serializedBleWriteQueue'
 import { startBleBridge, stopBleBridge, writeBleBridge } from './backend'
 import {
   DEFAULT_BLE_RX,
@@ -190,9 +191,9 @@ function chooseUart(
 }
 
 class BleUart {
-  private chain: Promise<void> = Promise.resolve()
   private chunkSize = 20
   private closed = false
+  private readonly queue: SerializedBleWriteQueue
 
   constructor(
     private readonly connection: BleConnection,
@@ -201,7 +202,10 @@ class BleUart {
     readonly notifyUuid: string,
     private readonly writeType: WriteType,
     private readonly onNotification: (bytes: Uint8Array) => void,
-  ) {}
+    onWriteFailure: (error: unknown) => void,
+  ) {
+    this.queue = new SerializedBleWriteQueue(onWriteFailure)
+  }
 
   async open() {
     try {
@@ -216,39 +220,29 @@ class BleUart {
   }
 
   send(bytes: Uint8Array) {
-    if (this.closed) return Promise.resolve()
+    if (this.closed) return Promise.reject(new Error('BLE UART is closed'))
     const copy = new Uint8Array(bytes)
-    const task = this.chain.then(async () => {
+    return this.queue.send(async () => {
       for (let offset = 0; offset < copy.length; offset += this.chunkSize) {
         if (this.closed) return
         const chunk = copy.slice(offset, offset + this.chunkSize)
         await this.connection.send(this.writeUuid, [...chunk], this.writeType, this.serviceUuid)
       }
     })
-    // Keep the queue usable after one failed write, while returning the failure
-    // to this caller so the connection layer can report and tear down the link.
-    this.chain = task.catch(() => undefined)
-    return task
   }
 
   async close() {
     this.closed = true
-
-    // Let an already-started GATT write finish before tearing down the link.
-    // Queued chunks observe the closed flag and stop before sending another chunk.
-    // Bound the drain so a stuck BLE plugin cannot block session shutdown forever.
+    // Drain the in-flight write, but do not let a stuck plugin block shutdown.
     let drainTimer: ReturnType<typeof setTimeout> | undefined
     try {
       await Promise.race([
-        this.chain,
-        new Promise<void>((resolve) => {
-          drainTimer = setTimeout(resolve, 3000)
-        }),
+        this.queue.close(),
+        new Promise<void>((resolve) => { drainTimer = setTimeout(resolve, 3000) }),
       ])
     } finally {
       if (drainTimer !== undefined) clearTimeout(drainTimer)
     }
-
     try {
       await this.connection.unsubscribe(this.notifyUuid, this.serviceUuid)
     } catch {
@@ -281,10 +275,18 @@ export async function openBleBridge(
   let uart: BleUart | null = null
   let connection: BleConnection | null = null
   let bridgeStarted = false
+  let disconnectNotified = false
+  let bridgeClientSeen = false
+  let closePromise: Promise<void> | null = null
+  const notifyDisconnect = () => {
+    if (intentionalClose || disconnectNotified) return
+    disconnectNotified = true
+    options.onDisconnect?.()
+  }
 
   try {
     connection = await bleConnect(device.address, () => {
-      if (!intentionalClose) options.onDisconnect?.()
+      notifyDisconnect()
     })
     const services = await connection.listServices()
     const uartConfig = chooseUart(services, options.config ?? {})
@@ -306,7 +308,12 @@ export async function openBleBridge(
       (bytes) => {
         void writeBleBridge(bytesToBase64(bytes)).catch((error) => {
           options.onTransportError?.(error)
+          notifyDisconnect()
         })
+      },
+      (error) => {
+        options.onTransportError?.(error)
+        notifyDisconnect()
       },
     )
     await uart.open()
@@ -315,42 +322,50 @@ export async function openBleBridge(
       try {
         void uart?.send(base64ToBytes(event.payload.data)).catch((error) => {
           options.onTransportError?.(error)
+          notifyDisconnect()
         })
       } catch {
         /* ignore malformed frames */
       }
     })
     unlistenState = await listen<BridgeStateEvent>('bridge://state', (event) => {
-      if (!event.payload.connected && !intentionalClose) {
-        options.onDisconnect?.()
+      if (event.payload.connected) {
+        bridgeClientSeen = true
+      } else if (bridgeClientSeen) {
+        // The bridge emits an initial disconnected state before the Proxmark
+        // client opens its loopback TCP socket. Ignore that startup state.
+        notifyDisconnect()
       }
     })
 
     const activeUart = uart
     const activeConnection = connection
-    const close = async () => {
-      if (intentionalClose) return
+    const close = () => {
+      if (closePromise) return closePromise
       intentionalClose = true
-      unlistenData?.()
-      unlistenState?.()
-      unlistenData = null
-      unlistenState = null
-      await activeUart.close()
-      try {
-        await bleDisconnect(activeConnection.address)
-      } catch {
-        /* already disconnected */
-      }
-      if (bridgeStarted) {
-        bridgeStarted = false
+      closePromise = (async () => {
+        unlistenData?.()
+        unlistenState?.()
+        unlistenData = null
+        unlistenState = null
+        await activeUart.close()
         try {
-          await stopBleBridge()
+          await bleDisconnect(activeConnection.address)
         } catch {
-          /* already stopped */
+          /* already disconnected */
         }
-      }
-      uart = null
-      connection = null
+        if (bridgeStarted) {
+          bridgeStarted = false
+          try {
+            await stopBleBridge()
+          } catch {
+            /* already stopped */
+          }
+        }
+        uart = null
+        connection = null
+      })()
+      return closePromise
     }
 
     return {
