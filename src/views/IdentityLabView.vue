@@ -24,6 +24,7 @@ const selectedSequenceId = ref('')
 const run = ref<LabSequenceRun | null>(null)
 const message = ref('')
 const error = ref('')
+const loadBlocked = ref(false)
 const profileSamples = ref('')
 const profileReport = ref<CredentialProfileReport | null>(null)
 const profileError = ref('')
@@ -34,17 +35,26 @@ const syntheticError = ref('')
 const selectedSequence = computed(() => sequences.value.find((item) => item.id === selectedSequenceId.value) ?? null)
 
 onMounted(() => {
-  const saved = loadIdentityLab()
-  identities.value = saved.identities
-  sequences.value = saved.sequences
+  try {
+    const saved = loadIdentityLab()
+    identities.value = saved.identities
+    sequences.value = saved.sequences
+  } catch (cause) {
+    loadBlocked.value = true
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
 })
 
 function persist() {
-  saveIdentityLab({ identities: identities.value, sequences: sequences.value })
+  if (loadBlocked.value) throw new Error('Zápis Identity Lab je zablokován, protože původní evidence nebyla bezpečně načtena.')
+  const saved = saveIdentityLab({ identities: identities.value, sequences: sequences.value })
+  identities.value = saved.identities
+  sequences.value = saved.sequences
 }
 
 function addIdentity() {
   error.value = ''; message.value = ''
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
     if (identities.value.length >= 100) throw new Error('Je dosažen limit 100 identit.')
     const identity = createLabIdentity({ label: identityLabel.value, technology: technology.value, kind: identityKind.value, expectedAccess: expectedAccess.value, simulatedAccess: simulatedAccess.value, notes: notes.value })
@@ -57,6 +67,7 @@ function addIdentity() {
 }
 
 function removeIdentity(id: string) {
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   identities.value = identities.value.filter((item) => item.id !== id)
   sequences.value = sequences.value.map((item) => ({ ...item, identityIds: item.identityIds.filter((identityId) => identityId !== id) })).filter((item) => item.identityIds.length > 0)
   selectedIds.value = selectedIds.value.filter((item) => item !== id)
@@ -66,6 +77,7 @@ function removeIdentity(id: string) {
 
 function addSequence() {
   error.value = ''; message.value = ''
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
     if (sequences.value.length >= 50) throw new Error('Je dosažen limit 50 scénářů.')
     const sequence = createLabSequence({ name: sequenceName.value, identityIds: selectedIds.value, repeatEach: repeatEach.value, stopOnMismatch: stopOnMismatch.value }, identities.value)
@@ -134,6 +146,8 @@ function exportReport() {
       <strong>Provozní omezení:</strong> tato verze pouze eviduje testovací profily a simuluje očekávané výsledky. Nečte, nekopíruje ani nevysílá UID či přístupové údaje a nekomunikuje se skutečnou čtečkou. Pro fyzické testy používej zákazníkem vydané testovací karty a předem schválený rozsah.
     </div>
 
+    <div v-if="loadBlocked" class="notice notice--error" role="alert">Evidence Identity Lab nebyla bezpečně načtena. Přidávání, odebírání a ukládání je zablokováno, aby nedošlo k přepsání původních dat. {{ error }}</div>
+
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ScanSearch :size="15" /> Offline analýza profilu vzorku</strong><span class="badge">BEZ ULOŽENÍ</span></header>
       <div class="panel-body identity-lab__stack">
@@ -181,11 +195,11 @@ function exportReport() {
           <label class="field"><span class="field-label">Simulovaná reakce (jen ukázka)</span><select v-model="simulatedAccess" class="input"><option value="simulated-allow">Povoleno</option><option value="simulated-deny">Odmítnuto</option><option value="simulated-unknown">Bez jednoznačné odpovědi</option></select></label>
           <label class="field identity-lab__wide"><span class="field-label">Poznámka (bez UID, klíčů a tajných údajů)</span><input v-model="notes" class="input" maxlength="500" placeholder="Např. karta pro testovací skupinu recepce"></label>
         </div>
-        <button class="btn btn--primary" :disabled="!identityLabel.trim()" @click="addIdentity"><Plus :size="14" /> Přidat identitu</button>
+        <button class="btn btn--primary" :disabled="loadBlocked || !identityLabel.trim()" @click="addIdentity"><Plus :size="14" /> Přidat identitu</button>
         <div v-if="!identities.length" class="muted">Zatím nejsou přidány žádné testovací identity.</div>
         <article v-for="identity in identities" :key="identity.id" class="identity-lab__identity">
           <label class="identity-lab__identity-main"><input v-model="selectedIds" type="checkbox" :value="identity.id"><span><strong>{{ identity.label }}</strong><small>{{ identity.technology }} · {{ identity.kind === 'synthetic' ? 'syntetická' : 'zákaznická testovací' }} · {{ identity.expectedAccess === 'allow' ? 'očekáváno povolení' : identity.expectedAccess === 'deny' ? 'očekáváno odmítnutí' : 'neurčeno' }} · simulace: {{ identity.simulatedAccess }}</small><small v-if="identity.notes">{{ identity.notes }}</small></span></label>
-          <button class="btn btn--icon btn--outline" :aria-label="'Odebrat ' + identity.label" @click="removeIdentity(identity.id)"><Trash2 :size="14" /></button>
+          <button class="btn btn--icon btn--outline" :aria-label="'Odebrat ' + identity.label" :disabled="loadBlocked" @click="removeIdentity(identity.id)"><Trash2 :size="14" /></button>
         </article>
       </div>
     </section>
@@ -200,7 +214,7 @@ function exportReport() {
         </div>
         <p class="muted">Vyber identity výše a vytvoř scénář. Simulovanou reakci nastavuješ ručně u každé identity. Scénář porovná očekávání s touto modelovou odpovědí; nejde o skutečné rozhodnutí čtečky.</p>
         <div class="identity-lab__actions">
-          <button class="btn btn--primary" :disabled="!selectedIds.length" @click="addSequence"><Plus :size="14" /> Uložit scénář</button>
+          <button class="btn btn--primary" :disabled="loadBlocked || !selectedIds.length" @click="addSequence"><Plus :size="14" /> Uložit scénář</button>
           <select v-model="selectedSequenceId" class="input identity-lab__select"><option value="">Vyber scénář…</option><option v-for="sequence in sequences" :key="sequence.id" :value="sequence.id">{{ sequence.name }}</option></select>
           <button class="btn btn--outline" :disabled="!selectedSequence" @click="executeSequence"><Play :size="14" /> Spustit simulaci</button>
         </div>
