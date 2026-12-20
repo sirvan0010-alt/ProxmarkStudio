@@ -413,3 +413,14 @@ Accepted independent-review corrections are mandatory: P0 includes a minimal pro
 The plan also defines golden-fixture and CI acceptance gates, manifest integrity/redaction rules, profile versioning, unknown/unverified fallbacks and explicit non-goals. Protocol parsing and transformations are for synthetic data, owner-provided laboratory samples and explicitly authorized offline analysis. They must not be connected to unattended live credential guessing, key recovery, cloning, replay, bypass or third-party access attempts.
 
 **Status:** specification recorded; implementation has not been claimed. Each P0/P1/P2 item must be mapped to the current source before coding to avoid duplicate modules. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
+
+
+## Phase 5 delivery status — 20 December 2026
+
+Six ordered workstreams are now defined in `RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`: P0 contracts/golden tests, P1 protocol primitives, P2 LF/HF decoders, P3 protocol profiles, P4 RF frame evidence/PM5 integration, and P5 optimization/product integration.
+
+Initial P1 implementation:
+- Added `src/services/protocolPrimitives.ts` with parameterized CRC-8/CRC-16 calculation and validation, explicit XOR-LRC and additive two's-complement LRC, ISO14443-A four-byte cascade-block BCC, and byte parity helpers.
+- The module is pure/offline and does not issue Proxmark commands or infer a protocol from a checksum match.
+- CRC parameter representation, byte coverage and transmitted CRC byte order must be supplied by a versioned profile. Partial-bit frame CRC is not yet implemented.
+- Status: implementation committed; TypeScript build/CI and golden-vector tests pending. Do not mark hardware-verified.
