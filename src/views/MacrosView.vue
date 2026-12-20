@@ -2,7 +2,6 @@
 import { computed, ref } from 'vue'
 import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
-import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream } from '@/services/pm3'
@@ -14,7 +13,6 @@ import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace,
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
-const catalog = useCommandCatalogStore()
 const store = useMacrosStore()
 const history = useMacroHistoryStore()
 const workOrders = ref<WorkOrderWorkspace>(createWorkOrderWorkspace())
@@ -202,19 +200,6 @@ async function run(dryRun: boolean) {
     const result = await executeMacro(macro, {
       dryRun,
       signal: controller.signal,
-      classifyCommand: (command) => {
-        const verdict = catalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
-        return {
-          allowed: verdict.automationAllowed,
-          automationAllowed: verdict.automationAllowed,
-          risk: verdict.entry?.risk ?? 'unknown',
-          reason: verdict.reason,
-          requiresConfirmation: verdict.requiresConfirmation,
-        }
-      },
-      confirmCommand: async (command, decision) => window.confirm(
-        `Povolit příkaz s rizikem ${decision.risk}?\n${decision.reason ?? ''}\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
-      ),
       executeCommand: async (command, onChunk) => executeStream(command, onChunk),
       askOperator: async (question) => {
         const answer = window.prompt(question + '\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
