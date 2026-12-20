@@ -97,7 +97,7 @@ Porting rules:
 
 - Do not silently drop, rename or replace a source feature. Record its disposition as not-started, reviewed, corrected, ported, tested or deferred in the inventory.
 - Preserve source provenance: source path, source commit, original behavior, target path, intentional differences and tests.
-- Correct the defect register before claiming parity. In particular: bound generation before allocation; validate limits and input shape; include protocol in equality; use statistically comparable entropy metrics; handle width/order/overflow explicitly; make manufacturer identification evidence-based; implement only verified checksum definitions; redact sensitive evidence; define null/mixed-length/duplicate handling; make simulator randomness deterministic.
+- Correct the defect register before claiming parity. In particular: bound generation before allocation; validate limits and input shape; include protocol in equality; use statistically comparable entropy metrics; handle width/order/overflow explicitly; make manufacturer identification evidence-based; implement only verified checksum definitions; preserve complete operator evidence locally and offer redaction only as an explicit export choice; define null/mixed-length/duplicate handling; make simulator randomness deterministic.
 - Do not call a function implemented merely because a UI control exists. It is implemented only when the algorithm/service exists; tested only when a test passes; hardware-verified only when the exact device operation was exercised and recorded.
 - Keep the original source repository intact. Never overwrite the source project as part of a port.
 
@@ -133,9 +133,10 @@ Canonical policy and audit plan: [Operator Control and Application Restrictions]
 - Use explicit states such as queued, running, completed, failed, cancelled and uncertain.
 - Reader/work-order de-duplication must be scoped by stable reader and engagement identifiers.
 - Reconnection must not replay commands automatically. Require operator review for uncertain outcomes.
-- Avoid raw credentials, keys, dumps and unnecessary personal data in logs, local history, exports and remote AI prompts.
-- Redaction must be tested, not assumed.
-- Do not send device output or sensitive observations to a cloud model unless the feature explicitly requires it, the user has consented and the data has passed the documented privacy preflight.
+- Preserve complete native command output and operator-supplied technical data in local research, history and evidence. Do not silently redact or truncate UID, CSN, PUPI, keys, frames or dumps.
+- If an export format offers redaction, it must be an explicit operator-selected export option; never alter the source record.
+- Local AI may receive the complete operator-selected evidence. Remote AI may receive it after the operator selects the provider and confirms the disclosed data transfer. Do not add a credential-pattern rejection or silent data filter.
+- Do not expose provider credentials or unrelated application secrets to an AI provider.
 - Preserve user data during migrations; back up malformed/unsupported records before replacing them with defaults.
 
 ## 7. Required engineering workflow for every task
