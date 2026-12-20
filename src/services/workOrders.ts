@@ -1,3 +1,6 @@
+import { backupStorageSnapshot } from './storageMigration'
+import { redactSensitiveOutput } from './commandCenter/redaction'
+
 export type WorkOrderStatus = 'draft' | 'in-progress' | 'review' | 'completed' | 'archived'
 export type EvidenceKind = 'photo-reference' | 'configuration' | 'protocol-observation' | 'test-result' | 'document' | 'note'
 export interface CustomerRecord { id:string; name:string; contactName:string; email:string; phone:string; notes:string; createdAt:string; updatedAt:string }
@@ -7,8 +10,6 @@ export interface ReaderRecord { id:string; doorId:string; manufacturer:string; m
 export interface EvidenceRecord { id:string; workOrderId:string; readerId:string; doorId:string; kind:EvidenceKind; title:string; description:string; source:string; createdAt:string }
 export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
 export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
-import { backupStorageSnapshot } from './storageMigration'
-
 export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
 export const WORK_ORDER_LIMITS = { customers:500, sites:1000, doors:5000, readers:5000, workOrders:2000, evidence:20000, text:2000 } as const
 const id = (prefix:string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
@@ -37,6 +38,19 @@ export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrde
  if(isRecord(input)&&!('schemaVersion' in input)){const empty=createWorkOrderWorkspace(now);const candidate={...empty,...input,schemaVersion:1} as WorkOrderWorkspace;const errors=validateWorkOrderWorkspace(candidate);if(errors.length)throw new Error(errors.join(' '));return candidate}
  throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
 }
+/** Redact credential-like material from free-text fields before local persistence. */
+export function redactWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace{
+ const clean=(text:string)=>redactSensitiveOutput(text)
+ return {
+  ...value,
+  customers:value.customers.map((item)=>({...item,name:clean(item.name),contactName:clean(item.contactName),notes:clean(item.notes)})),
+  sites:value.sites.map((item)=>({...item,name:clean(item.name),notes:clean(item.notes)})),
+  doors:value.doors.map((item)=>({...item,name:clean(item.name),location:clean(item.location),expectedBehavior:clean(item.expectedBehavior)})),
+  readers:value.readers.map((item)=>({...item,manufacturer:clean(item.manufacturer),model:clean(item.model),notes:clean(item.notes)})),
+  workOrders:value.workOrders.map((item)=>({...item,title:clean(item.title),scope:clean(item.scope)})),
+  evidence:value.evidence.map((item)=>({...item,title:clean(item.title),description:clean(item.description),source:clean(item.source)})),
+ }
+}
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
  const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
  if(!raw)return createWorkOrderWorkspace()
@@ -44,7 +58,7 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
  let migrated:WorkOrderWorkspace
  try{
   const parsed=JSON.parse(raw)
-  migrated=migrateWorkOrderWorkspace(parsed)
+  migrated=redactWorkOrderWorkspace(migrateWorkOrderWorkspace(parsed))
  }catch(error){
   let backupKey:string
   try{
@@ -66,8 +80,12 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
  }
  return migrated
 }
-export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Storage,'setItem'>=localStorage,now=new Date()):void{
- const next={...value,updatedAt:stamp(now)};const errors=validateWorkOrderWorkspace(next);if(errors.length)throw new Error(errors.join(' '));storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
+export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Storage,'setItem'>=localStorage,now=new Date()):WorkOrderWorkspace{
+ const next=redactWorkOrderWorkspace({...value,updatedAt:stamp(now)})
+ const errors=validateWorkOrderWorkspace(next)
+ if(errors.length)throw new Error(errors.join(' '))
+ storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
+ return next
 }
 export function createWorkOrder(input:Omit<WorkOrderRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):WorkOrderRecord{return {...input,id:id('wo'),createdAt:stamp(now),updatedAt:stamp(now)}}
 export function createCustomer(input:Omit<CustomerRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):CustomerRecord{return {...input,id:id('customer'),createdAt:stamp(now),updatedAt:stamp(now)}}
