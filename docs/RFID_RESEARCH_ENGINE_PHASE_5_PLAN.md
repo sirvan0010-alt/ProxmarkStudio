@@ -562,7 +562,7 @@ Canonicalization or profile rule changes require a version bump and an explicit 
 
 ### 7.1 Golden fixture layout and required scenarios
 
-Suggested layout (create during P0 implementation after the current test harness is mapped; do not duplicate an existing runner):
+Implemented layout: `tests/golden/fixtures/` contains the six immutable scenario inputs listed below; `scripts/rfid-golden-fixtures.test.mjs` exercises the production services. Keep fixtures synthetic-only and version changes explicitly.
 
 ```
 tests/
@@ -676,7 +676,7 @@ At the time this specification is added:
 
 - This document is a design/implementation plan, not an implementation.
 - Existing six-strategy simulator and existing offline analysis must be preserved.
-- P0 now has an initial runtime manifest codec and contract tests; the remaining P0 golden-fixture runner, exact canonical-key/dedup implementation, profile registry, protocol validators, metrics and transport backpressure still require branch-backed implementation and evidence.
+- P0 now has an initial runtime manifest codec, profile-scoped canonical-key builder, exact-set dedup index, six static fixtures and a production-backed runner. Full JSON Schema conformance, broader semantic cross-field validation, profile registry, remaining protocol validators, metrics and transport backpressure still require implementation and evidence.
 - CI status and physical PM5/BWM validation are separate gates; this document does not claim either has passed.
 
 
@@ -737,7 +737,7 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 | Workstream | Status | Evidence / next exit gate |
 |---|---|---|
 | P0 Contracts, evidence and golden tests | in-progress | Runtime manifest codec, profile-scoped canonical keys, exact-set dedup index and six static fixtures are implemented; 7 contract tests plus the production-backed six-fixture runner and application type-check passed in CI run 50667497992. Full JSON Schema conformance and broader manifest semantic checks remain outstanding. |
-| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and fixture runner remain outstanding. |
+| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and additional profile-specific vectors remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
 | P4 RF frame evidence / PM5 integration | not-started | Existing adapter is diagnostics-oriented; raw-frame capture capability must be proven against actual PM5/BWM APIs. |
