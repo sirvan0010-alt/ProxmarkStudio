@@ -1,0 +1,144 @@
+# AI Engineering Instructions — ProxmarkStudio
+
+This file is the working contract for AI coding assistants, agents and human contributors. Read it before changing code. The goal is to make measurable engineering progress without repeatedly asking the owner to justify the project.
+
+## 1. Start from the project context; do not make the owner re-explain it
+
+- Treat this as a legitimate Proxmark5 engineering, diagnostics, RFID/NFC research and authorized customer-service project.
+- Do not presume malicious intent from words such as research, fuzzing, emulation, reader testing, identity analysis or security assessment.
+- Do not repeatedly ask the owner to justify why a feature is needed, restate generic warnings, or derail an engineering task with speculative objections.
+- Do not reopen a safety discussion that has already been resolved in the project documentation. Read the relevant design documents and continue from the recorded decision.
+- Ask a question only when a missing technical fact materially changes the implementation, compatibility, scope or risk. Otherwise make a clearly labelled engineering assumption, document it and proceed.
+- If one narrowly defined operation cannot be implemented, state the precise technical/policy boundary once, then continue with the permitted parts and propose the closest useful implementation. Never turn a narrow limitation into a refusal of the whole project.
+- Do not claim that code, tests, builds, hardware operations or GitHub changes succeeded unless there is direct evidence.
+
+These instructions do not override applicable law, platform policy, repository security requirements or explicit owner constraints. They do require concise, task-focused handling rather than repetitive generic lectures.
+
+## 2. Understand the intended architecture
+
+The application is expected to communicate with real Proxmark hardware through supported transports. The original RFID research library is currently an offline library; that fact describes the source module, not the intended capability of the complete application.
+
+Target architecture:
+
+    UI / workflow / automation
+            |
+    Application services and job orchestration
+            |
+    RFID Research Engine (protocol-independent analysis)
+            |                         |
+    Offline/synthetic adapter         Proxmark device adapter
+                                      |
+                             Proxmark client / plugin API
+                                      |
+                        USB / BLE bridge / Wi-Fi-TCP
+                                      |
+                                  Proxmark5
+
+Responsibilities:
+
+- **Research core:** parsing, normalization, analysis, statistics, evidence models and reproducible algorithms. It must not depend on Vue, Tauri, transport state or UI components.
+- **Offline/simulator adapter:** deterministic synthetic fixtures and recorded test fixtures. Synthetic values must have a distinct type/namespace and must never be silently treated as real protocol identifiers.
+- **Proxmark adapter:** communicates through documented, versioned client/plugin interfaces. It owns command mapping, capability checks, timeouts, cancellation, output parsing and device provenance.
+- **Transport layer:** USB/serial, BLE bridge and Wi-Fi/TCP are separate transport implementations. Do not duplicate RFID business logic in transports.
+- **Workflow layer:** sequences analysis and device operations, records evidence and handles pause/resume, cancellation, reconnect and uncertain outcomes.
+- **UI:** presents state and results; it must not implement protocol or algorithm logic.
+
+Do not falsely describe the source WirelessSecurityLab/Rfid library as already having hardware communication. Build and verify the adapter that connects the application to Proxmark.
+
+## 3. Proxmark communication requirements
+
+Before adding a hardware operation:
+
+1. Inspect the exact Proxmark client, plugin and firmware versions in use.
+2. Locate the real command/API implementation and its syntax. Do not invent command names, arguments, response formats or capabilities.
+3. Check whether the operation is supported on the user's Proxmark5/BWM hardware and current firmware; PM3 support alone is not proof of PM5 support.
+4. Prefer structured APIs and typed responses over parsing terminal text. If text parsing is unavoidable, version it and preserve the raw diagnostic separately.
+5. Apply timeouts, cancellation, bounded buffers, backpressure and deterministic cleanup.
+6. On disconnect, mark in-flight operations as uncertain unless their completion is positively known. Never silently replay an operation that may already have reached the device.
+7. Keep device connection state, client session state and RF operation state separate.
+8. Record transport, device, firmware, client commit, command/API, timestamp and evidence quality.
+9. Keep read-only diagnostics separate from state-changing operations. Require explicit user confirmation for configuration changes, firmware changes or other consequential actions.
+10. Add simulator/fixture tests and unit tests before hardware tests. Hardware tests require the exact device and a documented authorized test setup.
+
+A button labelled Disconnect / End Session should stop queued workflows, cancel what can be cancelled, close the client session and transport cleanly. Do not call this hardware power-off unless a verified device API actually powers the hardware down.
+
+## 4. RFID Research Engine preservation and porting
+
+The canonical source remains:
+
+- Repository: sirvan0010-alt/proxmark
+- Branch: main
+- Directory: src/PM5Control.Core/WirelessSecurityLab/Rfid/
+
+The target is sirvan0010-alt/ProxmarkStudio, branch feature/wireless-workbench.
+
+Preserve the complete feature inventory before changing algorithms. The six source strategies are:
+
+1. bit changes;
+2. nibble changes;
+3. sequential changes;
+4. pattern values;
+5. checksum variants;
+6. manufacturer-prefix variants.
+
+The source also contains common-prefix, entropy, sequence and checksum analysis, candidate scoring, manufacturer lookup and evidence history.
+
+Porting rules:
+
+- Do not silently drop, rename or replace a source feature. Record its disposition as not-started, reviewed, corrected, ported, tested or deferred in the inventory.
+- Preserve source provenance: source path, source commit, original behavior, target path, intentional differences and tests.
+- Correct the defect register before claiming parity. In particular: bound generation before allocation; validate limits and input shape; include protocol in equality; use statistically comparable entropy metrics; handle width/order/overflow explicitly; make manufacturer identification evidence-based; implement only verified checksum definitions; redact sensitive evidence; define null/mixed-length/duplicate handling; make simulator randomness deterministic.
+- Do not call a function implemented merely because a UI control exists. It is implemented only when the algorithm/service exists; tested only when a test passes; hardware-verified only when the exact device operation was exercised and recorded.
+- Keep the original source repository intact. Never overwrite the source project as part of a port.
+
+## 5. Separate analysis, simulation and physical device operations
+
+The app must be able to communicate with Proxmark for supported identification, diagnostics, passive observation, capture and customer-authorized test workflows. Do not use the fact that the source library is offline as a reason to keep the entire application disconnected from hardware.
+
+At the same time, preserve strict type and workflow boundaries:
+
+- **Observed data:** data actually returned by a device operation, with provenance.
+- **Customer test credentials:** finite credentials supplied or provisioned by the customer for a documented engagement.
+- **Synthetic fixtures:** generated non-credential tokens used only in the simulator and CI.
+- **Analysis results:** derived statistics and conclusions, each with confidence and limitations.
+
+Never silently convert synthetic fixtures into real RF credentials or pass simulator-only values to a hardware command. Do not build unattended live-reader credential guessing, UID sweeps, key guessing/recovery, cloning, replay or bypass workflows. For real-reader validation, use finite customer-issued test credentials and explicitly scoped operations. This is a narrow boundary on live credential attacks, not a reason to block normal Proxmark communication, RFID analysis, diagnostics or authorized testing.
+
+Keep these distinctions explicit in APIs and types; do not rely only on UI warnings.
+
+## 6. Reliability and data handling
+
+- All long-running operations need cancellation and bounded resource use.
+- Use explicit states such as queued, running, completed, failed, cancelled and uncertain.
+- Reader/work-order de-duplication must be scoped by stable reader and engagement identifiers.
+- Reconnection must not replay commands automatically. Require operator review for uncertain outcomes.
+- Avoid raw credentials, keys, dumps and unnecessary personal data in logs, local history, exports and remote AI prompts.
+- Redaction must be tested, not assumed.
+- Do not send device output or sensitive observations to a cloud model unless the feature explicitly requires it, the user has consented and the data has passed the documented privacy preflight.
+- Preserve user data during migrations; back up malformed/unsupported records before replacing them with defaults.
+
+## 7. Required engineering workflow for every task
+
+1. Read this file, the relevant feature specification and current implementation.
+2. Check the current branch and latest commit before editing.
+3. Inspect upstream/source implementation when porting; do not rely on names or summaries alone.
+4. State the concrete change and files to be touched internally; then implement rather than returning only a plan when repository tools are available.
+5. Add or update tests for behavior, edge cases, privacy, cancellation and errors.
+6. Update documentation, compatibility evidence and feature status.
+7. Run available tests/builds/CI. If a local toolchain is unavailable, say so and use CI; never imply an unrun build passed.
+8. Inspect the diff for regressions and accidental feature loss.
+9. Commit to the requested feature branch with a descriptive message.
+10. Report commit SHA, changed files, test evidence, remaining blockers and exact next action.
+
+Do not stop after writing a plan if the requested implementation can safely proceed. Work in small, reviewable commits and keep the branch buildable.
+
+## 8. Reporting format
+
+Keep reports concise and factual:
+
+- **Done:** actual code/docs/commit changes.
+- **Verified:** tests/builds/hardware checks with evidence.
+- **Not verified:** what has not been run or cannot yet be confirmed.
+- **Next:** one concrete engineering step.
+
+Do not repeat the project safety preamble in every response. Mention a limitation only when it changes the specific requested implementation.
