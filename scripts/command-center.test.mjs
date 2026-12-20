@@ -55,7 +55,7 @@ const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isD
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
-const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace } = require(path.join(temp, 'workOrders.js'))
+const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
 const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
@@ -730,6 +730,37 @@ test('work order migration preserves valid legacy records and rejects unknown fu
   const legacy = { customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] }
   assert.equal(migrateWorkOrderWorkspace(legacy).schemaVersion, 1)
   assert.throws(() => migrateWorkOrderWorkspace({ schemaVersion: 99 }), /Nepodporovaná verze/)
+})
+
+test('invalid work-order data is backed up and never replaced with an empty workspace', () => {
+  const raw = '{broken-work-order-json'
+  const map = new Map([[WORK_ORDERS_STORAGE_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadWorkOrderWorkspace(storage), /Data zakázek se nepodařilo načíst/)
+  assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
+  const backup = [...map.keys()].find((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.'))
+  assert.ok(backup, 'invalid work-order source should have a backup')
+  assert.equal(storage.getItem(backup), raw)
+})
+
+test('work-order backup failure is explicit and leaves the original record untouched', () => {
+  const raw = JSON.stringify({ schemaVersion: 99, customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
+  const storage = {
+    getItem: (key) => key === WORK_ORDERS_STORAGE_KEY ? raw : null,
+    setItem: (key) => { if (key !== WORK_ORDERS_STORAGE_KEY) throw new Error('quota exceeded') },
+  }
+  assert.throws(() => loadWorkOrderWorkspace(storage), /záloha selhala.*Původní záznam nebyl změněn ani přepsán/i)
+  assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
+})
+
+test('valid legacy work-order migration does not overwrite the source when storage write fails', () => {
+  const raw = JSON.stringify({ customers: [], sites: [], doors: [], readers: [], workOrders: [], evidence: [] })
+  const storage = {
+    getItem: (key) => key === WORK_ORDERS_STORAGE_KEY ? raw : null,
+    setItem: () => { throw new Error('quota exceeded') },
+  }
+  assert.throws(() => loadWorkOrderWorkspace(storage), /migraci se nepodařilo uložit.*Původní záznam zůstal zachován/i)
+  assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
