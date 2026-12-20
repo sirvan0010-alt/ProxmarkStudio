@@ -245,3 +245,8 @@ Každá další změna se hodnotí proti originálnímu upstreamu a proti nativn
 - fyzický Proxmark5/BWM test prošel.
 
 Úspěch jedné vrstvy se nesmí vydávat za ověření dalších vrstev.
+
+
+## 8. Pojistka proti regresím způsobeným AI
+
+Povinný kontrakt je v `docs/AI_CHANGE_GUARDRAILS.md`. CI nyní spouští `test:operator-parity`, který ověřuje zachování původních vstupních souborů, průchod neznámých příkazů přes katalog, ignorování legacy policy callbacků a přesné předání příkazu i úplného výstupu nativního klienta. Každá změna příkazových, transportních, evidenčních nebo exportních cest musí tento test zachovat. Samotný textový pokyn AI není pojistka; rozhodující je behaviorální test v CI.
