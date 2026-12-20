@@ -20,28 +20,66 @@ function isAborted(signal?: AbortSignal): boolean {
 
 /** Buffer complete terminal lines before redaction so secrets split across BLE
  * chunks are never forwarded to the UI in partial form. */
+const MAX_STREAM_LINE_CHARS = 64_000
+const MAX_COMMAND_OUTPUT_CHARS = 100_000
+
 function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
   let pending = ''
+  let discardingOversizedLine = false
+  let pendingCarriageReturn = false
+
+  const flushLine = (ending: string) => {
+    if (discardingOversizedLine) {
+      onSafeLine('[Řádek výstupu byl potlačen: překročil bezpečný limit délky.]')
+    } else {
+      onSafeLine(redactSensitiveOutput(pending + ending))
+    }
+    pending = ''
+    discardingOversizedLine = false
+  }
+
   return {
     push(chunk: string) {
-      pending += chunk
-      while (pending.length) {
-        const lf = pending.indexOf('\n')
-        const cr = pending.indexOf('\r')
-        const candidates = [lf, cr].filter((index) => index >= 0)
-        if (!candidates.length) break
-        const boundary = Math.min(...candidates)
-        // A trailing CR may be the first half of a CRLF split across chunks.
-        if (pending[boundary] === '\r' && boundary === pending.length - 1) break
-        const end = boundary + (pending[boundary] === '\r' && pending[boundary + 1] === '\n' ? 2 : 1)
-        onSafeLine(redactSensitiveOutput(pending.slice(0, end)))
-        pending = pending.slice(end)
+      let index = 0
+      if (pendingCarriageReturn) {
+        pendingCarriageReturn = false
+        const hasLf = chunk.startsWith('\n')
+        flushLine(hasLf ? '\r\n' : '\r')
+        if (hasLf) index = 1
+      }
+
+      for (; index < chunk.length; index += 1) {
+        const character = chunk[index]
+        if (character === '\r' || character === '\n') {
+          if (character === '\r' && index === chunk.length - 1) {
+            pendingCarriageReturn = true
+            continue
+          }
+          if (character === '\r' && chunk[index + 1] === '\n') {
+            flushLine('\r\n')
+            index += 1
+          } else {
+            flushLine(character)
+          }
+          continue
+        }
+
+        if (discardingOversizedLine) continue
+        if (pending.length >= MAX_STREAM_LINE_CHARS) {
+          pending = ''
+          discardingOversizedLine = true
+          continue
+        }
+        pending += character
       }
     },
     flush() {
-      if (!pending) return
-      onSafeLine(redactSensitiveOutput(pending))
-      pending = ''
+      if (pendingCarriageReturn) {
+        pendingCarriageReturn = false
+        flushLine('\r')
+      } else if (pending.length || discardingOversizedLine) {
+        flushLine('')
+      }
     },
   }
 }
@@ -139,7 +177,10 @@ export async function executeMacro(
             if (!receivedStreamData) lineBuffer.push(result.output)
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
-            const safeOutput = redactSensitiveOutput(result.output)
+            const redactedOutput = redactSensitiveOutput(result.output)
+            const safeOutput = redactedOutput.length > MAX_COMMAND_OUTPUT_CHARS
+              ? '[Výstup byl zkrácen po redakci; zachováno posledních ' + MAX_COMMAND_OUTPUT_CHARS + ' znaků.]\\n' + redactedOutput.slice(-MAX_COMMAND_OUTPUT_CHARS)
+              : redactedOutput
             const safeResult = { ...result, output: safeOutput }
             context.lastCommand = redactSensitiveOutput(step.command)
             context.lastResult = safeResult
