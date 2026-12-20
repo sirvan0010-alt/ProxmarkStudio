@@ -61,7 +61,9 @@ export function validateQuickActions(value: unknown): QuickAction[] {
 }
 
 function loadActions(): { actions: QuickAction[]; error: string } {
-  const raw = localStorage.getItem(QUICK_ACTIONS_STORAGE_KEY)
+  let raw: string | null
+  try { raw = localStorage.getItem(QUICK_ACTIONS_STORAGE_KEY) }
+  catch (cause) { return { actions: [], error: 'Knihovnu tlačítek nelze z místního úložiště přečíst. ' + (cause instanceof Error ? cause.message : String(cause)) } }
   if (raw === null) return { actions: [], error: '' }
   let parsed: unknown
   try { parsed = JSON.parse(raw) }
