@@ -6,12 +6,14 @@ import {
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
 import { useConnectionStore } from '@/stores/connection'
+import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
 import { errorMessage } from '@/utils/format'
 
 const connection = useConnectionStore()
+const commandCatalog = useCommandCatalogStore()
 const store = useQuickActionsStore()
 const toast = useToastStore()
 const settings = useSettingsStore()
@@ -112,7 +114,14 @@ function duplicateAction(action: QuickAction) {
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
-  if (action.confirm && !window.confirm(`${settings.t('qa.runConfirm')}\n\n${action.command}\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.`)) return
+  const verdict = commandCatalog.classify(action.command, connection.clientVersion, connection.device?.firmware ?? '')
+  if (!verdict.allowed) {
+    toast.warning('Příkaz zablokován', verdict.reason ?? 'Příkaz není povolen centrální bezpečnostní politikou.')
+    return
+  }
+  const mustConfirm = action.confirm || verdict.requiresConfirmation || !verdict.automationAllowed
+  const confirmation = settings.t('qa.runConfirm') + '\n\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') + '\n' + (verdict.reason ?? '') + '\n\n' + action.command + '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.
+  if (mustConfirm && !window.confirm(confirmation)) return
   runningId.value = action.id
   outputTitle.value = action.name
   output.value = `> ${action.command}\n\n`
