@@ -9,7 +9,7 @@ const HEX_BYTES = /\b(?:0x)?(?:[0-9a-f]{2}[\s:-]+){3,}[0-9a-f]{2}\b/gi
 const LONG_HEX = /\b(?:0x)?[0-9a-f]{8,}\b/gi
 const DUMP_LINE = /^(.*\b(?:dump|raw\s*capture|key\s*table|klíče)\b.*)$/gim
 
-export function redactSensitiveOutput(value: string): string {
+export function redactSensitiveOutputForExport(value: string): string {
   if (typeof value !== 'string' || !value) return ''
   const plain = value
     .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
@@ -37,3 +37,6 @@ export function preserveMacroRunResult<T>(result: T): T {
 
 /** @deprecated Use preserveMacroRunResult; this compatibility alias does not redact data. */
 export const sanitizeMacroRunResult = preserveMacroRunResult
+
+/** @deprecated Use redactSensitiveOutputForExport only after an explicit export-redaction choice. */
+export const redactSensitiveOutput = redactSensitiveOutputForExport
