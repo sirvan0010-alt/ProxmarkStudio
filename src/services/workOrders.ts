@@ -78,12 +78,20 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
   throw new Error('Data zakázek se nepodařilo načíst. Záloha byla vytvořena jako '+backupKey+'; původní záznam zůstal zachován. '+(error instanceof Error?error.message:String(error)))
  }
 
- // Persist a migration only after parsing and validation have succeeded. If
- // storage is full, the original serialized value remains untouched.
+ // Keep an exact, local-only recovery copy before any schema migration or
+ // privacy redaction changes the serialized source. Never overwrite first.
+ const serialized=JSON.stringify(migrated)
+ if(serialized!==raw){
+  try{
+   backupStorageSnapshot(storage,WORK_ORDERS_STORAGE_KEY,raw)
+  }catch(error){
+   throw new Error('Data zakázek jsou čitelná, ale před migrací se nepodařilo vytvořit obnovitelnou zálohu. Původní záznam nebyl změněn. '+(error instanceof Error?error.message:String(error)))
+  }
+ }
  try{
-  storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(migrated))
+  storage.setItem(WORK_ORDERS_STORAGE_KEY,serialized)
  }catch(error){
-  throw new Error('Data zakázek jsou platná, ale migraci se nepodařilo uložit. Původní záznam zůstal zachován; uvolni místo a zkus načtení znovu. '+(error instanceof Error?error.message:String(error)))
+  throw new Error('Data zakázek jsou platná, ale migraci se nepodařilo uložit. Původní záznam zůstal zachován a případná záloha nebyla změněna; uvolni místo a zkus načtení znovu. '+(error instanceof Error?error.message:String(error)))
  }
  return migrated
 }
