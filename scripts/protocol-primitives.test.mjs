@@ -84,6 +84,7 @@ test('byte parity is separate and correctly handles even/odd parity', () => {
   assert.equal(computeByteParityBit(0x07, 'odd'), 0)
   assert.equal(validateByteParity(0x07, 1, 'even'), true)
   assert.equal(validateByteParity(0x07, 0, 'even'), false)
+  assert.throws(() => computeByteParityBit(0x07, 'invalid'), /even or odd/)
 })
 
 test('CRC rejects malformed bytes and mismatched CRC lengths', () => {
