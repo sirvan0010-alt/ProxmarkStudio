@@ -62,3 +62,12 @@ These findings are preserved here so the original project is not silently discar
 - no candidate ranking derived from a live credential;
 - no key guessing, key recovery, replay, cloning or bypass;
 - no treating RF anticollision, UID recognition or an emulation response as proof that access was granted.
+
+
+## Complete source inventory and repair backlog
+
+The detailed, source-by-source inventory, the six strategy descriptions, the verified defect register (R-01 through R-10), validation requirements and staged target integration plan are maintained in:
+
+- [RFID Research Engine — Source Inventory, Defect Register and Integration Plan](./RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md)
+
+That document is the canonical feature-preservation checklist. Update it whenever a source feature is ported, corrected, deferred or intentionally redesigned. This shorter port note remains the summary of what is currently present in ProxmarkStudio.
