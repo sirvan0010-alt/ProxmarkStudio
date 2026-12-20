@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { backupStorageSnapshot } from '@/services/storageMigration'
+import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 
 export type QuickActionIcon = 'activity' | 'antenna' | 'book-open' | 'bug' | 'cpu' | 'database' | 'download' | 'file-search' | 'fingerprint' | 'radio' | 'scan' | 'shield' | 'terminal' | 'zap'
 export type QuickActionColor = 'blue' | 'green' | 'amber' | 'violet' | 'red' | 'cyan' | 'gray'
@@ -48,8 +49,8 @@ export function validateQuickActions(value: unknown): QuickAction[] {
     const icon = icons.includes(item.icon as QuickActionIcon) ? item.icon as QuickActionIcon : 'terminal'
     const color = colors.includes(item.color as QuickActionColor) ? item.color as QuickActionColor : 'blue'
     if (!name) throw new Error(`Button ${index + 1} has no name.`)
-    if (actionType === 'command' && (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command))) {
-      throw new Error(`Button "${name}" must contain one command line (maximum ${QUICK_ACTION_COMMAND_LIMIT} characters).`)
+    if (actionType === 'command' && (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command) || redactSensitiveOutput(command) !== command)) {
+      throw new Error(`Button "${name}" must contain one non-sensitive command line (maximum ${QUICK_ACTION_COMMAND_LIMIT} characters).`)
     }
     if (actionType === 'macro' && !macroId) throw new Error(`Button "${name}" must reference a saved macro.`)
     let id = typeof item.id === 'string' && item.id.length <= 100 ? item.id : makeId()
