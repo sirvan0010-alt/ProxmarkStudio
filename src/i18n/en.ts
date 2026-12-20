@@ -55,6 +55,7 @@ export const en = {
   'nav.readerAnalyzer': 'Reader Analyzer',
   'nav.identityLab': 'Identity Lab',
   'nav.securityAssessment': 'Security Assessment',
+  'nav.installationAssessment': 'Installation Assessment',
   'nav.catalog': 'Command catalogue',
   'nav.macros': 'Macros',
   'nav.history': 'Run history',
