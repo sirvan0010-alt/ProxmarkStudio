@@ -9,6 +9,8 @@ export interface QuickAction {
   id: string
   name: string
   command: string
+  actionType: 'command' | 'macro'
+  macroId?: string
   category: string
   icon: QuickActionIcon
   color: QuickActionColor
@@ -40,17 +42,20 @@ export function validateQuickActions(value: unknown): QuickAction[] {
     if (!isRecord(item)) throw new Error(`Button ${index + 1} is not a valid object.`)
     const name = typeof item.name === 'string' ? item.name.trim().slice(0, 60) : ''
     const command = typeof item.command === 'string' ? item.command.trim() : ''
+    const actionType = item.actionType === 'macro' ? 'macro' : 'command'
+    const macroId = typeof item.macroId === 'string' ? item.macroId.trim().slice(0, 100) : ''
     const category = typeof item.category === 'string' ? item.category.trim().slice(0, 32) : 'Custom'
     const icon = icons.includes(item.icon as QuickActionIcon) ? item.icon as QuickActionIcon : 'terminal'
     const color = colors.includes(item.color as QuickActionColor) ? item.color as QuickActionColor : 'blue'
     if (!name) throw new Error(`Button ${index + 1} has no name.`)
-    if (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command)) {
+    if (actionType === 'command' && (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command))) {
       throw new Error(`Button "${name}" must contain one command line (maximum ${QUICK_ACTION_COMMAND_LIMIT} characters).`)
     }
+    if (actionType === 'macro' && !macroId) throw new Error(`Button "${name}" must reference a saved macro.`)
     let id = typeof item.id === 'string' && item.id.length <= 100 ? item.id : makeId()
     if (ids.has(id)) id = makeId()
     ids.add(id)
-    return { id, name, command, category: category || 'Custom', icon, color, confirm: item.confirm !== false }
+    return { id, name, command, actionType, ...(macroId ? { macroId } : {}), category: category || 'Custom', icon, color, confirm: item.confirm !== false }
   })
 }
 
