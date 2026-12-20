@@ -594,7 +594,8 @@ test('offline credential profile returns aggregate data only and counts duplicat
   assert.equal(report.duplicateCount, 1)
   assert.deepEqual(report.byteLengthDistribution, [{ bytes: 4, count: 3 }])
   assert.equal(JSON.stringify(report).includes('A1B2C3'), false)
-  assert.ok(report.meanByteEntropyBits >= 0 && report.meanByteEntropyBits <= 8)
+  assert.ok(report.aggregateByteEntropyBits >= 0 && report.aggregateByteEntropyBits <= 8)
+  assert.equal(report.maxByteEntropyBits, 8)
 })
 
 test('offline credential profile rejects malformed, undersized and oversized samples', () => {
