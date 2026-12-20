@@ -53,6 +53,6 @@ This document records the current security boundaries introduced on the hybrid C
 ## Verification and remaining limitations
 
 - The Command Center CI suite tests macro allowlisting, dangerous command patterns, confirmation gating, output redaction, cloud payload omission/preflight, assessment confidence, evidence requirements, work-order relationships and migration backups.
-- Rust unit tests cover loopback-only binding and bearer-token comparison; the normal platform build also compiles the HTTP server.
+- Rust unit tests for loopback-only binding and bearer-token comparison are included in the server source. The current workflow compiles the server as part of platform builds; it does not yet execute the Rust unit-test target.
 - Live RF protocol capture, automatic cryptographic authentication detection, controller correlation and reader simulation remain unimplemented until the Proxmark adapter exposes a validated read-only observation interface.
 - Redaction is best-effort. The application must not store or transmit raw keys, credentials, full dumps or personal access data unless a separately reviewed, explicitly authorized workflow is implemented.
