@@ -209,6 +209,172 @@ Required initial fixtures:
 
 The golden dataset is immutable by default. A fixture change requires a documented reason, reviewer approval and explicit fixture/version update; do not casually regenerate expected scores to make a failing test pass.
 
+
+### 3.7 Normative P0 TypeScript contract
+
+The following reference types define the intended P0 boundary. They are specification types; they do not claim that these modules already exist in the application.
+
+```ts
+export type StrategyId =
+  | 'BitFlip'
+  | 'NibbleByteMutation'
+  | 'IncrementalDecremental'
+  | 'PatternBased'
+  | 'ChecksumBrute'
+  | 'ManufacturerPrefix';
+
+export type TransportKind = 'usb' | 'ble' | 'wifi' | 'tcp' | 'unknown';
+export type RfBand = 'LF' | 'HF' | 'UNKNOWN';
+export type ConfidenceLevel = 'confirmed' | 'heuristic' | 'unknown';
+export type DataClassification = 'synthetic' | 'lab_authorized' | 'sensitive_material';
+export type ManifestTrustLevel = 'synthetic' | 'lab_authorized' | 'unverified';
+
+export interface CapabilityAvailability<T = boolean> {
+  supported: boolean;
+  value: T | null;
+  unavailableReason?:
+    | 'not_supported_by_hardware'
+    | 'not_supported_by_transport'
+    | 'firmware_too_old'
+    | 'not_measured';
+}
+
+export interface DeviceCapabilities {
+  device: string;
+  firmware: string | null;
+  transport: TransportKind;
+  supportsRssi: CapabilityAvailability<boolean>;
+  supportsSnr: CapabilityAvailability<boolean>;
+  supportsFrameDelay: CapabilityAvailability<boolean>;
+  supportedProfiles?: string[];
+}
+
+export interface ProfileDescriptor {
+  profileId: string; // P0 must include "unknown"
+  version: string;
+  band: RfBand;
+  technology: string;
+  expectedByteLengths: number[];
+  bitOrder: 'msb' | 'lsb' | 'unknown';
+  byteOrder: 'big' | 'little' | 'mixed' | 'unknown';
+  confidence: ConfidenceLevel;
+  validationRules: string[];
+}
+
+export interface ScoreBreakdownItem {
+  metric: string;
+  rawValue: number | boolean | null;
+  weight: number;
+  contribution: number;
+  explanation: string;
+}
+
+export interface CandidateRecord {
+  // Profile-scoped key; never a global endian-insensitive key.
+  canonicalKey: string;
+  // Digest is integrity/dedup metadata, not anonymization.
+  valueDigestSha256: string;
+  // Permitted only for synthetic fixtures; omit from lab/sensitive exports.
+  syntheticValueHex?: string;
+  sourceStrategy: StrategyId;
+  baseScore: number;
+  breakdown: ScoreBreakdownItem[];
+  profileId: string;
+}
+
+export interface CorrelationSnapshot {
+  timestampIso: string;
+  frameDelayMs: number | null;
+  rssiDbm: number | null;
+  snrDb: number | null;
+  nackCount: number;
+  timeoutCount: number;
+  connectionState: 'connected' | 'degraded' | 'disconnected' | 'offline';
+  antennaState: string | null;
+  deviceId: string | null;
+  firmware: string | null;
+}
+
+export interface ValidationResultRecord {
+  candidateKey: string;
+  profileId: string;
+  status: 'valid' | 'invalid' | 'unverified';
+  checks: Array<{
+    name: string;
+    passed: boolean | null;
+    reason?: string;
+  }>;
+}
+
+export interface RunLimits {
+  maxCandidates: number;
+  maxDurationMs: number;
+  dedupMode: 'exact_set_plus_bloom' | 'exact_set_only';
+}
+
+export interface RunManifestP0 {
+  schemaVersion: '1.0.0';
+  runId: string;
+  createdAtIso: string;
+  seed: number;
+  engineVersion: string;
+  strategyVersions: Record<StrategyId, string>;
+  classification: DataClassification;
+  trustLevel: ManifestTrustLevel;
+  containsSensitiveMaterial: boolean;
+  limits: RunLimits;
+  inputSnapshot: {
+    hashSha256: string;
+    sampleCount: number;
+    encoding: 'hex' | 'base64';
+  };
+  profiles: ProfileDescriptor[]; // must include profileId "unknown"
+  deviceCapabilities: DeviceCapabilities;
+  candidates: CandidateRecord[];
+  validationResults: ValidationResultRecord[];
+  telemetry?: CorrelationSnapshot[];
+  integrity: {
+    manifestSha256: string;
+    reproducibilityScope: 'exact_engine_and_seed' | 'profile_or_version_shifted';
+  };
+}
+
+export interface ImportValidationIssue {
+  code:
+    | 'UNSUPPORTED_SCHEMA'
+    | 'SCHEMA_INVALID'
+    | 'INTEGRITY_MISMATCH'
+    | 'SENSITIVE_MATERIAL_FLAGGED'
+    | 'UNKNOWN_PROFILE';
+  message: string;
+  path?: string;
+}
+
+export interface ImportValidationResult {
+  accepted: boolean;
+  canExecuteHardwareActions: false;
+  trustLevel: ManifestTrustLevel;
+  issues: ImportValidationIssue[];
+  manifest?: RunManifestP0;
+}
+```
+
+Normative invariants:
+
+- `profiles` contains an explicit `unknown` descriptor even when a known profile is also present.
+- `strategyVersions` contains all six preserved strategy IDs. A missing strategy version is a schema failure, not a default.
+- If `supported === false`, the capability value is `null). If a feature is supported but was not measured in this run, its value may be `null` with `not_measured`.
+- Candidate/validation array counts must not exceed the manifest's declared limits or implementation hard caps.
+- `canonicalKey` is scoped to the profile/version/bit length/order context. It must not be generated by blindly reversing bytes or stripping meaningful bits.
+- A plain SHA-256 of a short identifier is not anonymization; it may be vulnerable to dictionary enumeration. For sensitive runs, export aggregate/redacted data and omit candidate-level values/digests where they could expose credential material. `syntheticValueHex` is only for synthetic fixtures.
+- A manifest import validator always returns `canExecuteHardwareActions: false), including for a valid, trusted, synthetic manifest.
+
+### 3.8 P0 JSON Schema artifact
+
+The versioned JSON Schema draft is stored at [`schemas/run-manifest-p0.schema.json`](../schemas/run-manifest-p0.schema.json). It formalizes the required P0 fields, six strategy IDs, explicit `unknown` profile, capability availability, candidate/validation records, telemetry bounds and integrity metadata.
+
+The schema is a contract artifact, not proof that runtime validation is implemented. The eventual codec must also enforce semantic cross-field rules that JSON Schema alone does not fully express: profile references resolve, candidate counts obey `limits`, timestamps are actually parsed as date-time, manifest hashes use the agreed canonical JSON algorithm, and sensitive exports remove candidate-level material. JSON Schema `format: date-time` must be asserted by the selected validator, not merely treated as an annotation.
+
 ## 4. P1 — Protocol-aware analysis and evidence
 
 P1 adds protocol intelligence as independently versioned analyzers and profile rules. It does not change the P0 manifest's required fields; new fields are optional or introduced through a documented schema-version migration.
