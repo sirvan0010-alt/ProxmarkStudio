@@ -208,7 +208,7 @@ test('macro uses final command output when the stream only emits empty chunks', 
     ...baseOptions([]),
     executeCommand: async (_value, onChunk) => {
       onChunk('')
-      return { status: 0, output: 'UID: 04 A1 B2 C3\\nFinal output', durationMs: 1 }
+      return { status: 0, output: 'UID: 04 A1 B2 C3\nFinal output', durationMs: 1 }
     },
     onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
   })
