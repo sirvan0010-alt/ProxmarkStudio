@@ -568,3 +568,19 @@ test('planned tests resume after interruption and completed credentials are not 
   assert.equal(reserveNextCustomerBatch(ledger, reader.id).length, 0)
   assert.equal(ledger.attempts[0].credentialId, card.id)
 })
+
+
+test('graceful disconnect blocks new commands until the queue is idle', async () => {
+  const release = beginAutomation()
+  const closing = require(path.join(temp, 'commandQueue.js')).runAfterCommandQueueIdle(async () => 'closed', 100)
+  await assert.rejects(runCommandExclusive(async () => 'must not run'), /odpojuje/)
+  release()
+  assert.equal(await closing, 'closed')
+})
+
+test('wireless ledger rejects duplicate inventory labels and credential-like values', () => {
+  const ledger = emptyWirelessLedger()
+  addTestCredential(ledger, { label: 'TEST-CARD-01', technology: 'ISO14443-A', source: 'customer-issued' })
+  assert.throws(() => addTestCredential(ledger, { label: 'test-card-01', technology: 'ISO14443-A', source: 'customer-issued' }), /již existuje/)
+  assert.throws(() => addTestCredential(ledger, { label: 'UID: A1 B2 C3 D4', technology: 'ISO14443-A', source: 'customer-issued' }), /inventární označení/)
+})
