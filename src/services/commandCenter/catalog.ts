@@ -105,9 +105,11 @@ export function classifyCatalogCommand(
         ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
         : entry.risk === 'unknown'
           ? 'Rizikovost příkazu není klasifikována.'
-          : isDangerousForAutomation(command)
-            ? 'Příkaz mění stav, emuluje, obnovuje nebo pracuje s citlivými operacemi. Automatické spuštění je zakázáno.'
-            : firmwareReviewRequired
+          : manualBlocked
+            ? 'Tento příkaz je zablokován i pro ruční rychlé akce kvůli emulaci, obnově nebo jiné vysoce rizikové operaci.'
+            : isDangerousForAutomation(command)
+              ? 'Příkaz mění stav, emuluje, obnovuje nebo pracuje s citlivými operacemi. Automatické spuštění je zakázáno.'
+              : firmwareReviewRequired
             ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
             : parameterReviewRequired
               ? 'Příkaz obsahuje parametry, které nejsou ověřeny v katalogu. Zkontrolujte syntaxi.'
