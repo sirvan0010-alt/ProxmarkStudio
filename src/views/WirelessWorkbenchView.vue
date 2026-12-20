@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
-import { researchDeviceAdapter, requiresRfActivityConfirmation, type ResearchDiagnosticCommand, type ResearchDiagnosticResult } from '@/services/researchDeviceAdapter'
+import { researchDeviceAdapter, type ResearchCommandResult } from '@/services/researchDeviceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
@@ -24,12 +24,9 @@ const errorMessage = ref('')
 const ledgerLoadBlocked = ref(false)
 const shutdownBusy = ref(false)
 const shutdownPrompt = ref(false)
-const diagnosticCommand = ref<ResearchDiagnosticCommand>('hw status')
-const diagnosticResult = ref<ResearchDiagnosticResult | null>(null)
+const diagnosticCommand = ref('hw status')
+const diagnosticResult = ref<ResearchCommandResult | null>(null)
 const diagnosticBusy = ref(false)
-const rfActivityConfirmed = ref(false)
-const diagnosticNeedsRfConfirmation = computed(() => requiresRfActivityConfirmation(diagnosticCommand.value))
-watch(diagnosticCommand, () => { rfActivityConfirmed.value = false })
 
 const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
 const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
@@ -97,7 +94,7 @@ function planNextBatch() {
   try {
     if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
     if (!selectedReaderId.value) throw new Error('Nejprve vyber nebo založ čtečku.')
-    const batch = reserveNextCustomerBatch(ledger.value, selectedReaderId.value, 10)
+    const batch = reserveNextCustomerBatch(ledger.value, selectedReaderId.value)
     persist()
     statusMessage.value = batch.length
       ? `Naplánováno ${batch.length} dosud netestovaných zákaznických karet. Každá je přiřazena pouze jednou k této čtečce. Nejisté pokusy po odpojení se automaticky neopakují.`
@@ -155,14 +152,10 @@ async function runDiagnostic() {
   statusMessage.value = ''
   diagnosticResult.value = null
   if (!wirelessConnected.value) { errorMessage.value = 'Nejprve připoj Proxmark přes BLE nebo Wi-Fi/TCP.'; return }
-  if (diagnosticNeedsRfConfirmation.value && !rfActivityConfirmed.value) {
-    errorMessage.value = 'Před RF/anténním testem potvrď oprávnění a bezpečný testovací prostor.'
-    return
-  }
   diagnosticBusy.value = true
   try {
-    diagnosticResult.value = await researchDeviceAdapter.runDiagnostic(diagnosticCommand.value, undefined, rfActivityConfirmed.value)
-    statusMessage.value = 'Diagnostika Proxmarku dokončena. Výstup byl před zobrazením redigován.'
+    diagnosticResult.value = await researchDeviceAdapter.runCommand(diagnosticCommand.value)
+    statusMessage.value = 'Příkaz byl předán nativnímu Proxmark klientovi.'
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
   finally { diagnosticBusy.value = false }
 }
@@ -208,21 +201,15 @@ function openHome() { void router.push({ name: 'home' }) }
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><Radio :size="16" /> Diagnostika skutečného Proxmarku</strong><span class="badge">DIAGNOSTIKA</span></header>
       <div class="panel-body">
-        <p class="muted">Tato část používá již aktivní Proxmark klientskou relaci přes USB/BLE/SPP/TCP. Neotevírá druhé spojení. Výstup se před zobrazením rediguje. Příkazy hw version/status pouze čtou stav; ostatní diagnostické příkazy mohou aktivovat RF/anténní část.</p>
+        <p class="muted">Příkaz se předává přímo do již aktivní nativní Proxmark klientské relace přes USB/BLE/SPP/TCP. Není zde lokální katalog, allowlist ani redakce protokolových dat.</p>
         <div class="actions-row">
-          <select v-model="diagnosticCommand" class="input" :disabled="!wirelessConnected || diagnosticBusy">
-            <option v-for="command in researchDeviceAdapter.listCommands()" :key="command" :value="command">{{ command }}</option>
-          </select>
-          <button class="btn btn--primary" :disabled="!wirelessConnected || busy || (diagnosticNeedsRfConfirmation && !rfActivityConfirmed)" @click="runDiagnostic"><RefreshCw :size="14" /> {{ diagnosticBusy ? 'Probíhá…' : 'Spustit diagnostiku' }}</button>
+          <input v-model="diagnosticCommand" class="input" :disabled="!wirelessConnected || diagnosticBusy" placeholder="Nativní Proxmark příkaz">
+          <button class="btn btn--primary" :disabled="!wirelessConnected || busy || !diagnosticCommand.trim()" @click="runDiagnostic"><RefreshCw :size="14" /> {{ diagnosticBusy ? 'Probíhá…' : 'Spustit příkaz' }}</button>
         </div>
-        <label v-if="diagnosticNeedsRfConfirmation" class="muted" style="display:flex;gap:8px;align-items:flex-start;margin:10px 0">
-          <input v-model="rfActivityConfirmed" type="checkbox" :disabled="diagnosticBusy">
-          <span>Potvrzuji, že mám oprávnění testovat toto zařízení a že je RF/anténní test bezpečný v aktuálním prostředí.</span>
-        </label>
         <div v-if="diagnosticResult" class="wireless-workbench__attempts">
           <strong>{{ diagnosticResult.command }} · návratový kód {{ diagnosticResult.status }}</strong>
           <small class="muted">Klient: {{ diagnosticResult.clientVersion }} · relace: {{ diagnosticResult.sessionPort }} · {{ diagnosticResult.durationMs }} ms</small>
-          <pre class="wireless-workbench__diagnostic">{{ diagnosticResult.redactedOutput }}</pre>
+          <pre class="wireless-workbench__diagnostic">{{ diagnosticResult.output }}</pre>
         </div>
       </div>
     </section>
@@ -231,7 +218,7 @@ function openHome() { void router.push({ name: 'home' }) }
       <header class="panel-head"><strong class="panel-title"><ClipboardList :size="16" /> Evidence testovacích karet podle čtečky</strong></header>
       <div class="panel-body">
         <div v-if="ledgerLoadBlocked" class="notice notice--error">Evidence je v režimu pouze pro čtení. Dokud nebude původní záznam obnoven nebo prověřen, nelze přidávat karty, plánovat testy ani ukládat změny.</div>
-        <div class="notice notice--warning">Pořadník obsahuje pouze zákazníkem vydané a schválené testovací karty. Aplikace negeneruje nové použitelné RFID identifikátory a nevysílá je do čtečky. Syntetické identity patří pouze do simulátoru.</div>
+        <div class="notice notice--warning">Evidence slouží k zaznamenání karet a výsledků práce operátora. Samotné příkazy a testovací postupy se provádějí přes nativního Proxmark klienta.</div>
         <div class="wireless-workbench__form">
           <label class="field"><span class="field-label">Čtečka / dveře</span><select v-model="selectedReaderId" class="input"><option value="">Vyber čtečku</option><option v-for="reader in readers" :key="reader.id" :value="reader.id">{{ reader.label }}{{ reader.siteLabel ? ' · ' + reader.siteLabel : '' }}</option></select></label>
           <label class="field"><span class="field-label">Nová čtečka</span><input v-model="readerLabel" class="input" maxlength="100" placeholder="Např. Hlavní vstup"></label>
@@ -244,7 +231,7 @@ function openHome() { void router.push({ name: 'home' }) }
           <button class="btn btn--outline" :disabled="ledgerLoadBlocked" @click="createCredential">Přidat kartu</button>
         </div>
         <div class="actions-row">
-          <button class="btn btn--primary" :disabled="ledgerLoadBlocked || !selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat dalších až 10 netestovaných karet</button>
+          <button class="btn btn--primary" :disabled="ledgerLoadBlocked || !selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat další netestované karty</button>
         </div>
         <p class="muted">{{ credentials.length }} karet v evidenci · {{ pending.length }} čeká na výsledek pro vybranou čtečku.</p>
         <div v-if="selectedReaderId" class="wireless-workbench__attempts">
