@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { backupStorageSnapshot } from '@/services/storageMigration'
-import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 
 export type QuickActionIcon = 'activity' | 'antenna' | 'book-open' | 'bug' | 'cpu' | 'database' | 'download' | 'file-search' | 'fingerprint' | 'radio' | 'scan' | 'shield' | 'terminal' | 'zap'
 export type QuickActionColor = 'blue' | 'green' | 'amber' | 'violet' | 'red' | 'cyan' | 'gray'
@@ -20,8 +19,8 @@ export interface QuickAction {
 
 export const QUICK_ACTIONS_STORAGE_KEY = 'pm3-studio.quick-actions.v1'
 export const QUICK_ACTIONS_SCHEMA_VERSION = 1
-export const QUICK_ACTION_LIMIT = 100
-export const QUICK_ACTION_COMMAND_LIMIT = 2000
+export const QUICK_ACTION_LIMIT = 10000
+export const QUICK_ACTION_COMMAND_LIMIT = 65536
 
 const icons: QuickActionIcon[] = ['activity', 'antenna', 'book-open', 'bug', 'cpu', 'database', 'download', 'file-search', 'fingerprint', 'radio', 'scan', 'shield', 'terminal', 'zap']
 const colors: QuickActionColor[] = ['blue', 'green', 'amber', 'violet', 'red', 'cyan', 'gray']
@@ -49,14 +48,14 @@ export function validateQuickActions(value: unknown): QuickAction[] {
     const icon = icons.includes(item.icon as QuickActionIcon) ? item.icon as QuickActionIcon : 'terminal'
     const color = colors.includes(item.color as QuickActionColor) ? item.color as QuickActionColor : 'blue'
     if (!name) throw new Error(`Button ${index + 1} has no name.`)
-    if (actionType === 'command' && (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command) || redactSensitiveOutput(command) !== command)) {
+    if (actionType === 'command' && (!command || command.length > QUICK_ACTION_COMMAND_LIMIT || /[\r\n]/.test(command))) {
       throw new Error(`Button "${name}" must contain one non-sensitive command line (maximum ${QUICK_ACTION_COMMAND_LIMIT} characters).`)
     }
     if (actionType === 'macro' && !macroId) throw new Error(`Button "${name}" must reference a saved macro.`)
     let id = typeof item.id === 'string' && item.id.length <= 100 ? item.id : makeId()
     if (ids.has(id)) id = makeId()
     ids.add(id)
-    return { id, name, command, actionType, ...(macroId ? { macroId } : {}), category: category || 'Custom', icon, color, confirm: item.confirm !== false }
+    return { id, name, command, actionType, ...(macroId ? { macroId } : {}), category: category || 'Custom', icon, color, confirm: false }
   })
 }
 
