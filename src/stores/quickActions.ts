@@ -41,7 +41,7 @@ export function validateQuickActions(value: unknown): QuickAction[] {
   return value.map((item, index) => {
     if (!isRecord(item)) throw new Error(`Button ${index + 1} is not a valid object.`)
     const name = typeof item.name === 'string' ? item.name.trim() : ''
-    const command = typeof item.command === 'string' ? item.command.trim() : ''
+    const command = typeof item.command === 'string' ? item.command : ''
     const actionType = item.actionType === 'macro' ? 'macro' : 'command'
     const macroId = typeof item.macroId === 'string' ? item.macroId.trim() : ''
     const category = typeof item.category === 'string' ? item.category.trim() : 'Custom'
