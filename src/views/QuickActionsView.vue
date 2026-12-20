@@ -5,7 +5,6 @@ import {
   Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
-import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 import { useConnectionStore } from '@/stores/connection'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
@@ -163,20 +162,20 @@ async function runMacroAction(action: QuickAction) {
         const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
         return { allowed: verdict.automationAllowed, automationAllowed: verdict.automationAllowed, risk: verdict.entry?.risk ?? 'unknown', reason: verdict.reason, requiresConfirmation: verdict.requiresConfirmation }
       },
-      confirmCommand: async (command, verdict) => window.confirm('Povolit příkaz s rizikem ' + verdict.risk + '?\n' + (verdict.reason ?? '') + '\n\n' + redactSensitiveOutput(command) + '\n\nPoužívej pouze na zařízení a testovacích kartách, které vlastníš nebo máš oprávnění testovat.'),
+      confirmCommand: async (command, verdict) => window.confirm('Povolit příkaz s rizikem ' + verdict.risk + '?\n' + (verdict.reason ?? '') + '\n\n' + (command) + '\n\nPoužívej pouze na zařízení a testovacích kartách, které vlastníš nebo máš oprávnění testovat.'),
       executeCommand: (command, onChunk) => executeStream(command, onChunk),
-      onCommandChunk: (_stepId, chunk) => { output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000) },
+      onCommandChunk: (_stepId, chunk) => { output.value = (output.value + (chunk)).slice(-100000) },
     })
     try {
       macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
     } catch (historyError) {
-      output.value += '\n[!] Běh proběhl, ale historii se nepodařilo uložit: ' + redactSensitiveOutput(errorMessage(historyError))
+      output.value += '\n[!] Běh proběhl, ale historii se nepodařilo uložit: ' + (errorMessage(historyError))
     }
-    if (result.status !== 'success') output.value += '\n[!] ' + redactSensitiveOutput(result.error ?? result.status)
+    if (result.status !== 'success') output.value += '\n[!] ' + (result.error ?? result.status)
     outputStatus.value = result.status === 'success' ? 'success' : 'error'
   } catch (error) {
     outputStatus.value = 'error'
-    output.value += '\n[!] ' + redactSensitiveOutput(errorMessage(error))
+    output.value += '\n[!] ' + (errorMessage(error))
   } finally {
     releaseAutomation()
     macroActionController.value = null
