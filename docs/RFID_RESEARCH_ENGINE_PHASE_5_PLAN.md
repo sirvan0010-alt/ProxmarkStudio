@@ -743,7 +743,37 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 | P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50668566414. Broader protocol profiles and additional profile-specific vectors remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
 | P3 Protocol profile families | in-progress | Initial versioned registry for ISO14443-A/B, ISO15693 and FeliCa committed; exact ID/version resolution, typed identifier fields and CRC/profile vectors implemented. Six registry tests and application type-check passed in CI run 50668566414. Normative edition/clause mapping, command-specific frame coverage and full parsers remain outstanding. |
-| P4 RF frame evidence / PM5 integration | not-started | Existing adapter is diagnostics-oriented; raw-frame capture capability must be proven against actual PM5/BWM APIs. |
+| P4 RF frame evidence / PM5 integration | in-progress | Lossless binary `.trace` parser/serializer added in `src/services/proxmarkTraceEvidence.ts`; real upstream fixture `hf_14a_mfu.trace` (372 bytes, 22 records) added to tests. Direct live trace-buffer API and file-picker/UI integration remain outstanding; no hardware capture claim. |
 | P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
 
 Do not promote a workstream to `tests-passing` until the corresponding CI run is green. Do not promote P4 to `hardware-verified` until a physical PM5/BWM test is recorded.
+
+
+## 11. P4 implementation note — native Proxmark .trace binary
+
+The first P4 implementation slice is a lossless parser/serializer for the native binary `.trace` file, not a live RF capture claim.
+
+### Verified upstream format
+
+Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9`.
+
+- [`include/pm3_cmd.h` — `tracelog_hdr_t`](https://github.com/RfidResearchGroup/proxmark3/blob/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9/include/pm3_cmd.h#L268-L282): 32-bit timestamp, 16-bit duration, 15-bit data length plus one response flag, followed by frame bytes and `ceil(data_len / 8)` parity bytes.
+- [`client/src/cmdtrace.c` — `trace load` / `trace save`](https://github.com/RfidResearchGroup/proxmark3/blob/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9/client/src/cmdtrace.c#L1597-L1695): the file is a sequence of binary records without a global file header. `trace save` downloads the device trace by default; `trace load` imports the binary file into the client buffer.
+- [Upstream golden trace](https://github.com/RfidResearchGroup/proxmark3/blob/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9/traces/hf_14a_mfu.trace): 372-byte production fixture, parsed into 22 records and round-tripped byte-for-byte by the new test.
+
+### Implemented contract
+
+- Parse record boundaries, timestamp/duration ticks, direction, frame bytes and packed parity bytes.
+- Preserve the native time units as device ticks; do not fabricate absolute wall-clock capture time.
+- Keep protocol profile unknown until a later verified decoder/annotation assigns one.
+- Do not infer bit length, CRC state, parity meaning or technology from this generic record.
+- Reject truncated/zero-length malformed records instead of skipping bytes.
+- Serialize the structured evidence back to the exact original native binary layout.
+
+### Remaining P4 tasks
+
+1. Run `pnpm test:proxmark-trace` in CI and keep the upstream fixture round-trip green.
+2. Add a file-picker/import UI for native `.trace` files and preserve original source filename/provenance.
+3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes.
+4. Audit the pinned Tauri plugin: current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. A future live capture integration requires an explicit plugin API or a native `trace save` file workflow.
+5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests are software verification only, not hardware verification.
