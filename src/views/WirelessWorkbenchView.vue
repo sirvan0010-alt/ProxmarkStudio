@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
+import { researchDeviceAdapter, type ResearchDiagnosticCommand, type ResearchDiagnosticResult } from '@/services/researchDeviceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
@@ -22,6 +23,9 @@ const statusMessage = ref('')
 const errorMessage = ref('')
 const shutdownBusy = ref(false)
 const shutdownPrompt = ref(false)
+const diagnosticCommand = ref<ResearchDiagnosticCommand>('hw status')
+const diagnosticResult = ref<ResearchDiagnosticResult | null>(null)
+const diagnosticBusy = ref(false)
 
 const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
 const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
@@ -32,7 +36,7 @@ const credentialRows = computed(() => credentials.value.map((credential) => ({
   ...credential,
   attempt: ledger.value.attempts.find((item) => item.readerId === selectedReaderId.value && item.credentialId === credential.id),
 })))
-const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value)
+const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value || diagnosticBusy.value)
 const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp || (connection.transport === 'spp' && connection.lastSerial)))
 
 onMounted(() => {
@@ -122,6 +126,19 @@ async function reconnectLast() {
   }
 }
 
+async function runDiagnostic() {
+  errorMessage.value = ''
+  statusMessage.value = ''
+  diagnosticResult.value = null
+  if (!wirelessConnected.value) { errorMessage.value = 'Nejprve připoj Proxmark přes BLE nebo Wi-Fi/TCP.'; return }
+  diagnosticBusy.value = true
+  try {
+    diagnosticResult.value = await researchDeviceAdapter.runDiagnostic(diagnosticCommand.value)
+    statusMessage.value = 'Diagnostika Proxmarku dokončena. Výstup byl před zobrazením redigován.'
+  } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
+  finally { diagnosticBusy.value = false }
+}
+
 function openHome() { void router.push({ name: 'home' }) }
 </script>
 
@@ -153,6 +170,24 @@ function openHome() { void router.push({ name: 'home' }) }
           <button class="btn btn--danger" :disabled="busy" @click="safeShutdown"><Power :size="14" /> Bezpečně ukončit relaci</button>
         </div>
         <p class="muted">Tato obrazovka pracuje jen s bezdrátovými relacemi. USB a sériové připojení zůstávají v běžné obrazovce zařízení.</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><strong class="panel-title"><Radio :size="16" /> Diagnostika skutečného Proxmarku</strong><span class="badge">READ-ONLY</span></header>
+      <div class="panel-body">
+        <p class="muted">Tato část používá již aktivní Proxmark klientskou relaci přes USB/BLE/SPP/TCP. Neotevírá druhé spojení. Dostupné jsou pouze předem ověřené read-only diagnostické příkazy; výstup se před zobrazením rediguje.</p>
+        <div class="actions-row">
+          <select v-model="diagnosticCommand" class="input" :disabled="!wirelessConnected || diagnosticBusy">
+            <option v-for="command in researchDeviceAdapter.listCommands()" :key="command" :value="command">{{ command }}</option>
+          </select>
+          <button class="btn btn--primary" :disabled="!wirelessConnected || busy" @click="runDiagnostic"><RefreshCw :size="14" /> {{ diagnosticBusy ? 'Probíhá…' : 'Spustit diagnostiku' }}</button>
+        </div>
+        <div v-if="diagnosticResult" class="wireless-workbench__attempts">
+          <strong>{{ diagnosticResult.command }} · návratový kód {{ diagnosticResult.status }}</strong>
+          <small class="muted">Klient: {{ diagnosticResult.clientVersion }} · relace: {{ diagnosticResult.sessionPort }} · {{ diagnosticResult.durationMs }} ms</small>
+          <pre class="wireless-workbench__diagnostic">{{ diagnosticResult.redactedOutput }}</pre>
+        </div>
       </div>
     </section>
 
@@ -217,6 +252,6 @@ function openHome() { void router.push({ name: 'home' }) }
 .wireless-workbench__form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin:14px 0}
 .wireless-workbench__attempts{display:grid;gap:10px;margin-top:12px}
 .wireless-workbench__attempt{display:grid;gap:7px;padding:12px;border:1px solid var(--border);border-radius:var(--radius)}
-.actions-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.wireless-workbench__diagnostic{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;padding:12px;background:var(--surface-2);border-radius:8px;font-size:12px}\n.actions-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 @media(max-width:600px){.wireless-workbench__status{align-items:flex-start;flex-direction:column}}
 </style>
