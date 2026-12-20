@@ -90,6 +90,7 @@ export function computeCrc(data: readonly number[], params: CrcParameters): numb
 }
 
 export function crcToBytes(value: number, width: CrcWidth, byteOrder: CrcByteOrder): number[] {
+  if (byteOrder !== 'big-endian' && byteOrder !== 'little-endian') throw new Error('Unsupported CRC byte order.')
   const max = (1 << width) - 1
   if (!Number.isInteger(value) || value < 0 || value > max) throw new Error('CRC value does not fit its width.')
   if (width !== 8 && width !== 16) throw new Error('Only CRC-8 and CRC-16 are supported.')
@@ -103,6 +104,8 @@ export function validateCrc(
   params: CrcParameters,
   byteOrder: CrcByteOrder,
 ): CrcValidation {
+  if (byteOrder !== 'big-endian' && byteOrder !== 'little-endian') throw new Error('Unsupported CRC byte order.')
+  assertCrcParameters(params)
   const expectedLength = params.width / 8
   if (!Array.isArray(received) || received.length !== expectedLength) {
     throw new Error(`Received CRC must contain exactly ${expectedLength} byte(s).`)
