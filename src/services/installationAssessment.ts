@@ -80,7 +80,10 @@ export function buildInstallationReport(value:InstallationAssessment,now=new Dat
  for(const x of value.checks) counts[x.status]++
  const applicable=counts.good+counts.issue+counts.unknown
  const coveragePercent=applicable?Math.round(((counts.good+counts.issue)/applicable)*100):null
- const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical')?'unsatisfactory':counts.issue>0?'needs-improvement':counts.unknown>0?'insufficient-evidence':'satisfactory'
- const limitations=['Hodnocení vychází pouze z ručně zadaných podkladů; aplikace sama neověřila konfiguraci ani fyzický stav.','Nejde o certifikaci, penetrační test ani záruku bezpečnosti.','Neznámý stav není považován za vyhovující.','Fail-safe/fail-secure a výpadky se musí testovat jen podle schváleného bezpečného postupu.']
+ const criticalIds = new Set(INSTALLATION_CHECKS.filter((item) => item.defaultSeverity === 'critical').map((item) => item.id))
+ const criticalUnverified = value.checks.some((item) => criticalIds.has(item.id) && (item.status === 'unknown' || item.status === 'not-applicable' || ((item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())))
+ const anyPositiveWithoutEvidence = value.checks.some((item) => (item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())
+ const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical')?'unsatisfactory':criticalUnverified||anyPositiveWithoutEvidence||counts.unknown>0?'insufficient-evidence':counts.issue>0?'needs-improvement':'satisfactory'
+ const limitations=['Kritické body bez konkrétního důkazu nebo označené jako neznámé/bráno jako mimo rozsah nemohou vést k výsledku Vyhovující.','Každý kladný nebo nepoužitelný kontrolní bod vyžaduje textový důkaz či zdůvodnění.','Hodnocení vychází pouze z ručně zadaných podkladů; aplikace sama neověřila konfiguraci ani fyzický stav.','Nejde o certifikaci, penetrační test ani záruku bezpečnosti.','Neznámý stav není považován za vyhovující.','Fail-safe/fail-secure a výpadky se musí testovat jen podle schváleného bezpečného postupu.']
  return {generatedAt:now.toISOString(),siteName:value.siteName,readerModel:value.readerModel,controllerModel:value.controllerModel,assessor:value.assessor,overall,coveragePercent,counts,findings,limitations,disclaimer:'Doporučení náhrady je požadavková specifikace, nikoli automatické potvrzení kompatibility konkrétního výrobku.'}
 }
