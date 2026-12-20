@@ -770,6 +770,12 @@ test('customer-issued batch reserves unique reader-scoped cards and excludes sim
   assert.equal(second.length, 2)
   assert.ok(second.every(item => !first.some(prev => prev.credentialId === item.credentialId)))
   assert.equal(validateWirelessLedger(ledger), true)
+  const tampered = JSON.parse(JSON.stringify(ledger))
+  tampered.credentials[0].notes = 'UID: 04 A1 B2 C3'
+  assert.equal(validateWirelessLedger(tampered), false)
+  const malformed = JSON.parse(JSON.stringify(ledger))
+  malformed.attempts[0].completedAt = 'not-a-date'
+  assert.equal(validateWirelessLedger(malformed), false)
 })
 
 
@@ -821,6 +827,7 @@ test('wireless ledger rejects duplicate inventory labels and credential-like val
   const [attempt] = reserveNextCustomerBatch(ledger, reader.id)
   assert.equal(attempt.credentialId, card.id)
   assert.throws(() => completeCredentialAttempt(ledger, attempt.id, 'allowed', 'Key A: FF FF FF FF FF FF'), /Poznámka nesmí/)
+  assert.throws(() => markPendingCredentialAttemptsUncertain(ledger, reader.id, 'UID: 04 A1 B2 C3'), /Poznámka nesmí/)
   assert.equal(attempt.outcome, 'planned')
 })
 
