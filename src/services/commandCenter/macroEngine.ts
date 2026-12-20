@@ -18,7 +18,7 @@ function isAborted(signal?: AbortSignal): boolean {
 }
 
 const MAX_COMMAND_OUTPUT_CHARS = 10_000_000
-const MAX_ERROR_CHARS = 100_000
+const MAX_ERROR_CHARS = 10_000
 
 function createVariableMap(source: Record<string, string> = {}): Record<string, string> {
   return Object.assign(Object.create(null) as Record<string, string>, source)
