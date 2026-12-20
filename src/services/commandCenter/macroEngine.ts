@@ -17,76 +17,8 @@ function isAborted(signal?: AbortSignal): boolean {
   return Boolean(signal?.aborted)
 }
 
-/** Buffer transport chunks so terminal output is forwarded in complete lines. */
-const MAX_STREAM_LINE_CHARS = 10_000_000
 const MAX_COMMAND_OUTPUT_CHARS = 10_000_000
-const MAX_STREAM_FORWARD_CHARS = 10_000_000
 const MAX_ERROR_CHARS = 100_000
-
-function createNativeOutputLineBuffer(onSafeLine: (line: string) => void) {
-  let pending = ''
-  let discardingOversizedLine = false
-  let pendingCarriageReturn = false
-
-  const flushLine = (ending: string) => {
-    if (discardingOversizedLine) {
-      onSafeLine('[Řádek výstupu byl potlačen: překročil bezpečný limit délky.]')
-    } else {
-      onSafeLine((pending + ending))
-    }
-    pending = ''
-    discardingOversizedLine = false
-  }
-
-  return {
-    push(chunk: string) {
-      let index = 0
-      if (pendingCarriageReturn) {
-        pendingCarriageReturn = false
-        const hasLf = chunk.startsWith('\n')
-        flushLine(hasLf ? '\r\n' : '\r')
-        if (hasLf) index = 1
-      }
-
-      for (; index < chunk.length; index += 1) {
-        const character = chunk[index]
-        if (character === '\r' || character === '\n') {
-          if (character === '\r' && index === chunk.length - 1) {
-            pendingCarriageReturn = true
-            continue
-          }
-          if (character === '\r' && chunk[index + 1] === '\n') {
-            flushLine('\r\n')
-            index += 1
-          } else {
-            flushLine(character)
-          }
-          continue
-        }
-
-        if (discardingOversizedLine) continue
-        if (pending.length >= MAX_STREAM_LINE_CHARS) {
-          pending = ''
-          discardingOversizedLine = true
-          continue
-        }
-        pending += character
-      }
-    },
-    flush() {
-      if (pendingCarriageReturn) {
-        pendingCarriageReturn = false
-        flushLine('\r')
-      } else if (pending.length || discardingOversizedLine) {
-        // An unterminated final fragment may be only the first half of a
-        // credential split by the transport. Never forward it as a full line.
-        onSafeLine('[Neúplný konec streamu byl potlačen; úplný redigovaný výstup je uveden ve výsledku příkazu.]')
-        pending = ''
-        discardingOversizedLine = false
-      }
-    },
-  }
-}
 
 function createVariableMap(source: Record<string, string> = {}): Record<string, string> {
   return Object.assign(Object.create(null) as Record<string, string>, source)
@@ -169,31 +101,14 @@ export async function executeMacro(
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
             context.lastCommand = (step.command)
             let receivedStreamData = false
-            let forwardedStreamChars = 0
-            let streamTruncated = false
-            const lineBuffer = createNativeOutputLineBuffer((safeLine) => {
-              if (streamTruncated) return
-              if (forwardedStreamChars + safeLine.length > MAX_STREAM_FORWARD_CHARS) {
-                streamTruncated = true
-                try { options.onCommandChunk?.(step.id, '[Streamovaný výstup byl omezen bezpečnostním limitem.]') } catch { /* observer failure is non-fatal */ }
-                return
-              }
-              forwardedStreamChars += safeLine.length
-              try { options.onCommandChunk?.(step.id, safeLine) } catch { /* observer failure is non-fatal */ }
-            })
             const result = await options.executeCommand(step.command, (chunk) => {
               if (!chunk) return
               receivedStreamData = true
-              lineBuffer.push(chunk)
+              try { options.onCommandChunk?.(step.id, chunk) } catch { /* observer failure is non-fatal */ }
             })
-            // Some execution adapters return only a final result and do not
-            // stream chunks. Preserve their output path without duplicating
-            // data for adapters that do stream.
-            // The adapter's returned output is a complete final snapshot, not
-            // an arbitrary transport fragment; terminate it so the last line
-            // can be safely redacted and forwarded even without a trailing LF.
-            if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\n') || result.output.endsWith('\r') ? result.output : result.output + '\n')
-            lineBuffer.flush()
+            if (!receivedStreamData && result.output) {
+              try { options.onCommandChunk?.(step.id, result.output) } catch { /* observer failure is non-fatal */ }
+            }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const nativeOutput = result.output
             const truncationNotice = '[Výstup překročil maximální velikost uloženého výsledku; zobrazen je pouze konec.]\n'
