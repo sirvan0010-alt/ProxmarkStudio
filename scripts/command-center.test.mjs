@@ -118,7 +118,8 @@ test('simulation traverses both condition branches without executing commands', 
 test('blocks a command rejected by the runtime policy', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked', 'unknown command')]), {
-    ...baseOptions(calls),    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
+    ...baseOptions(calls),
+    classifyCommand: () => ({ allowed: false, automationAllowed: false, risk: 'unknown', reason: 'Not in catalogue', requiresConfirmation: false }),
   })
   assert.equal(result.status, 'error')
   assert.deepEqual(calls, [])
@@ -237,7 +238,8 @@ test('hosted planner excludes observation at the provider boundary and rejects s
     context: {
       clientVersion: 'Iceman',
       firmwareVersion: 'test-fw',
-      deviceModel: 'Proxmark',      locale: 'cs',
+      deviceModel: 'Proxmark',
+      locale: 'cs',
       availableCommands: [],
       observation: { lastCommand: 'hf search', output: 'UID: 04 A1 B2 C3' },
     },
@@ -355,7 +357,8 @@ test('RFID research engine exposes all six bounded simulator strategies', () => 
   }
 })
 
-test('synthetic generation is deterministic, bounded before allocation and validates limits', () => {  const seed = createSyntheticSeed('bounded', 'seed-1')
+test('synthetic generation is deterministic, bounded before allocation and validates limits', () => {
+  const seed = createSyntheticSeed('bounded', 'seed-1')
   const a = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
   const b = generateSyntheticFixtures(seed, [...SYNTHETIC_STRATEGIES], 37)
   assert.deepEqual(a, b)
@@ -474,7 +477,8 @@ test('Identity Lab honours cancellation and caps the result count', () => {
   const identity = createLabIdentity({
     label: 'TEST', technology: 'ISO14443-A', kind: 'synthetic',
     expectedAccess: 'unknown', simulatedAccess: 'simulated-unknown', notes: '',
-  })  const sequence = createLabSequence({
+  })
+  const sequence = createLabSequence({
     name: 'Bounded run', identityIds: [identity.id], repeatEach: 10, stopOnMismatch: false,
   }, [identity])
   const controller = new AbortController()
@@ -593,7 +597,8 @@ test('critical installation findings are prioritised and lead to unsatisfactory 
 test('installation assessment rejects malformed or duplicate checklist entries', () => {
   const assessment = createInstallationAssessment()
   assessment.checks[1] = { ...assessment.checks[0] }
-  assert.ok(validateInstallationAssessment(assessment).length > 0)})
+  assert.ok(validateInstallationAssessment(assessment).length > 0)
+})
 
 
 
