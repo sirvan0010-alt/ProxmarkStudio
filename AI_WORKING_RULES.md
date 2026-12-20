@@ -45,6 +45,16 @@ Responsibilities:
 
 Do not falsely describe the source WirelessSecurityLab/Rfid library as already having hardware communication. Build and verify the adapter that connects the application to Proxmark.
 
+## 2A. Native client parity and operator responsibility
+
+- The operator is responsible for customer authorization, scope and command selection.
+- ProxmarkStudio must not add restrictions that are absent from the native Proxmark client.
+- Manual terminal commands, Quick Actions and operator-authored macros must be forwarded to the native client without a local command allowlist, risk blacklist or credential-text rejection.
+- Unknown or newly added commands must not be rejected because the local catalogue has not been updated.
+- The command catalogue is informational metadata and documentation; it is not an execution authority.
+- Preserve actual protocol output for local research, including UIDs, CSNs, PUPIs, keys, frame bytes and dumps. Do not silently redact values from operator workflows.
+- Research analysis must accept real operator-supplied or device-captured samples and return useful technical measurements. Synthetic fixtures remain a separate source type.
+
 ## 3. Proxmark communication requirements
 
 Before adding a hardware operation:
@@ -57,7 +67,7 @@ Before adding a hardware operation:
 6. On disconnect, mark in-flight operations as uncertain unless their completion is positively known. Never silently replay an operation that may already have reached the device.
 7. Keep device connection state, client session state and RF operation state separate.
 8. Record transport, device, firmware, client commit, command/API, timestamp and evidence quality.
-9. Keep read-only diagnostics separate from state-changing operations. Require explicit user confirmation for configuration changes, firmware changes or other consequential actions.
+9. Pass operator commands to the native Proxmark client. Do not impose an application-level command allowlist, word blacklist, credential-value filter, risk gate or per-command confirmation. The native client and connected hardware determine command support.
 10. Add simulator/fixture tests and unit tests before hardware tests. Hardware tests require the exact device and a documented authorized test setup.
 
 A button labelled Disconnect / End Session should stop queued workflows, cancel what can be cancelled, close the client session and transport cleanly. Do not call this hardware power-off unless a verified device API actually powers the hardware down.
