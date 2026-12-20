@@ -158,7 +158,7 @@ function exportEvidenceJson() {
             <dt>Jednotka časové značky</dt><dd>Surové tiky zařízení (bez převodu)</dd>
             <dt>Protokolový profil</dt><dd>Neznámý — z obecných záznamů se protokol neodhaduje</dd>
             <dt>Zdrojový příkaz</dt><dd>{{ capture.sourceCommand || 'Neuvedeno' }}</dd>
-            <dt>Klient / firmware</dt><dd>{{ capture.clientVersion || 'Unknown' }} / {{ capture.firmwareVersion || 'Unknown' }}</dd>
+            <dt>Klient / firmware</dt><dd>{{ capture.clientVersion || 'Neznámé' }} / {{ capture.firmwareVersion || 'Neznámé' }}</dd>
             <dt>Zařízení</dt><dd>{{ capture.deviceModel || 'Neznámé' }}</dd>
           </dl>
           <p class="notice">
