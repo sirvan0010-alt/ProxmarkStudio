@@ -235,7 +235,8 @@ export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): Syntheti
   if (!Array.isArray(fixtures) || fixtures.length < 2) throw new Error('Analýza vyžaduje alespoň dva syntetické vzorky.')
   if (fixtures.length > MAX_FIXTURES) throw new Error(`Analýza přijímá nejvýše ${MAX_FIXTURES} vzorků.`)
   const scopes = new Set(fixtures.map((item) => item.scope))
-  if (scopes.size !== 1) throw new Error('Vzorky musí pocházet z jednoho simulačního scénáře.')
+  const protocolScopes = new Set(fixtures.map((item) => item.protocolScope))
+  if (scopes.size !== 1 || protocolScopes.size !== 1) throw new Error('Vzorky musí pocházet z jednoho simulačního scénáře a protokolového profilu simulátoru.')
   const values = fixtures.map(tokenBytes)
   if (values.some((item) => item.length !== BYTE_LENGTH)) throw new Error('Smíšené délky syntetických tokenů nejsou podporovány.')
   const keys = fixtures.map((item) => item.token)
@@ -268,6 +269,9 @@ export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): Syntheti
 /** Scores only synthetic fixtures, using per-position frequencies from the same sample space as the report entropy. */
 export function scoreSyntheticFixtures(fixtures: SyntheticFixture[]): Array<{ token: string; score: number }> {
   if (!Array.isArray(fixtures) || fixtures.length < 2) throw new Error('Skórování vyžaduje alespoň dva syntetické vzorky.')
+  const scopes = new Set(fixtures.map((item) => item.scope))
+  const protocolScopes = new Set(fixtures.map((item) => item.protocolScope))
+  if (scopes.size !== 1 || protocolScopes.size !== 1) throw new Error('Skórování vyžaduje jeden scénář a jeden profil simulátoru.')
   const values = fixtures.map(tokenBytes)
   const frequencies = Array.from({ length: BYTE_LENGTH }, (_, position) => {
     const counts = new Map<number, number>()
