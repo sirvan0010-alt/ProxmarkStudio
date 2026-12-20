@@ -188,12 +188,19 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
 export function loadWirelessLedger(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): WirelessTestLedger {
   const raw = storage.getItem(WIRELESS_LEDGER_KEY)
   if (!raw) return emptyWirelessLedger()
+
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(raw)
-    if (validateWirelessLedger(parsed)) return parsed
-  } catch { /* malformed legacy data is backed up below */ }
-  backupStorageSnapshot(storage, WIRELESS_LEDGER_KEY, raw)
-  return emptyWirelessLedger()
+    parsed = JSON.parse(raw)
+  } catch {
+    const backupKey = backupStorageSnapshot(storage, WIRELESS_LEDGER_KEY, raw)
+    throw new Error(`Evidence bezdrátových testů je poškozená. Záloha byla vytvořena jako ${backupKey}; původní záznam zůstal zachován. Před dalším ukládáním data obnov nebo prověř.`)
+  }
+
+  if (validateWirelessLedger(parsed)) return parsed
+
+  const backupKey = backupStorageSnapshot(storage, WIRELESS_LEDGER_KEY, raw)
+  throw new Error(`Evidence bezdrátových testů neprošla kontrolou. Záloha byla vytvořena jako ${backupKey}; původní záznam zůstal zachován. Před dalším ukládáním data obnov nebo prověř.`)
 }
 
 export function saveWirelessLedger(ledger: WirelessTestLedger, storage: Pick<Storage, 'setItem'> = localStorage): void {
