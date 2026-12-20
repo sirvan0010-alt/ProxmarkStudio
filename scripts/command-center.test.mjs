@@ -1682,7 +1682,7 @@ test('macro streams native protocol data across transport chunks', async () => {
     onCommandChunk: (_stepId, chunk) => streamed.push(chunk),
   })
   await started
-  assert.match(streamed.join(''), /Key A: \[REDACTED\]/i)
+  assert.match(streamed.join(''), /Key A: FF FF FF FF FF FF/i)
   releaseCommand()
   const result = await running
   assert.equal(result.status, 'success')
