@@ -49,7 +49,7 @@ ResearchEngine (transport-independent TypeScript core)
 │   ├── CandidateScorer (deterministic baseScore + breakdown)
 │   └── SessionWeightPolicy (separate adaptive policy)
 ├── Evidence
-│   ├── EvidenceLog (redacted, provenance-aware)
+│   ├── EvidenceLog (complete operator-selected local evidence, provenance-aware; optional redacted export)
 │   ├── CorrelationSnapshot (time/RF/device observations)
 │   └── RunManifest / ManifestCodec
 └── adapters
@@ -552,7 +552,7 @@ Required test groups:
 9. ATQA/SAK/ATS profile validators include confirmed, heuristic, unknown and negative cases.
 10. Entropy/Hamming/zero/one/constant-mask metrics use hand-calculated small fixtures and sample-size warnings.
 11. Adaptive weight changes never alter `baseScore` or its breakdown and always record `weightDelta` plus reason.
-12. Manifest schema/version/hash/tamper/redaction/import tests; imported manifests always have `canExecuteHardwareActions === false`.
+12. Manifest schema/version/hash/tamper/explicit-redaction/import tests; imported manifests always have `canExecuteHardwareActions === false`.
 13. Transport tests cover chunk boundaries, backpressure, queue limits, disconnect, uncertain completion and no automatic replay.
 14. Audit persistence failures are visible; UI throttling cannot drop durable evidence.
 15. SummaryDto/UI refactors do not change engine outputs or golden manifest hashes.
@@ -592,7 +592,7 @@ Minimum scenario expectations:
 - `03_repro_seed_and_versions`: same seed, versions, input and configuration yield identical candidates, `baseScore`, breakdown and canonical manifest hash.
 - `04_unknown_profile_unverified`: unknown profile remains present; validations are `unverified`; unsupported telemetry remains null with an availability reason.
 - `05_checksum_xor_lrc_edge_cases`: include positive and negative XOR/LRC vectors, empty/short boundaries and malformed lengths; later P1 fixtures add CRC/BCC/parity vectors.
-- `06_manifest_import_tamper_and_redact`: changed content with stale hash is rejected as `INTEGRITY_MISMATCH`; imported data cannot authorize hardware actions; sensitive export does not leak candidate values.
+- `06_manifest_import_tamper_and_redact`: changed content with stale hash is rejected as `INTEGRITY_MISMATCH`; imported data cannot authorize hardware actions; explicitly redacted export does not leak selected candidate values.
 
 The golden runner must test the actual production canonicalizer and manifest codec, not a duplicate implementation that could pass while production code is wrong. A test that checks only `new Set(keys).size` is insufficient: it must assert the expected retained keys, dropped duplicate count and strategy provenance. The Bloom test must force or deterministically simulate a false positive; it must not rely on random probability.
 
