@@ -122,3 +122,12 @@ The first P1 code slice is present at `src/services/protocolPrimitives.ts`:
 - even/odd byte-parity calculation and validation.
 
 Limitations are intentional and must remain visible: no partial-bit CRC, no frame capture, no complete ISO14443-A anticollision parser, no EM410x frame decoder, and no claim that a passing error-detection check authenticates a credential. The module has not yet been hardware-tested. Golden-vector tests are now present in `scripts/protocol-primitives.test.mjs` and wired into the Build workflow as `test:protocol-primitives`; CI result is pending. Local build was not run.
+
+
+### P1 progress update — exact-bit CRC and cascade block construction
+The primitive module now also provides:
+- `computeCrcBits` for exact bit sequences, including partial-byte input without implicit padding;
+- `buildIso14443ACascadeBlock` for ISO14443-A UID lengths 4, 7 and 10 and cascade levels CL1–CL3, inserting CT (0x88) only where continuation is required;
+- runtime rejection of unsupported parity modes.
+
+Golden tests now include bit/byte equivalence for reflected and non-reflected CRC processing and cascade-block vectors. This still does not implement a complete ISO14443-A frame parser or RF capture. CI is pending; no local build or hardware test has been claimed.
