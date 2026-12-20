@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path'
 import {
   canonicalizeFrameKey,
   ExactCandidateIndex,
-  redactRunManifestForExport,
+  exportRunManifestP0,
   sealRunManifestP0,
   validateImportedRunManifestP0,
   RUN_MANIFEST_P0_STRATEGIES,
@@ -115,7 +115,7 @@ test('fixture 05: XOR-LRC and additive LRC retain distinct golden values', () =>
   }
 })
 
-test('fixture 06: tampering is rejected and sensitive exports remove candidate-level data', async () => {
+test('fixture 06: tampering is rejected and export redaction is explicit', async () => {
   const data = fixture('06_manifest_import_tamper_and_redact.json')
   const sealed = await sealRunManifestP0(makeManifest())
   const tampered = structuredClone(sealed)
@@ -126,12 +126,17 @@ test('fixture 06: tampering is rejected and sensitive exports remove candidate-l
   assert.ok(imported.issues.some((item) => item.code === data.tamper.expectedIssue))
 
   const sensitive = await sealRunManifestP0(makeManifest({ classification: 'sensitive_material', telemetry: true }))
-  const exported = await redactRunManifestForExport(sensitive)
+  const complete = await exportRunManifestP0(sensitive)
+  assert.deepEqual(complete.candidates, sensitive.candidates)
+  assert.deepEqual(complete.validationResults, sensitive.validationResults)
+  assert.deepEqual(complete.telemetry, sensitive.telemetry)
+  assert.equal(complete.deviceCapabilities.device, sensitive.deviceCapabilities.device)
+
+  const exported = await exportRunManifestP0(sensitive, { redactSensitive: true })
   assert.equal('candidates' in exported, true)
   assert.equal('validationResults' in exported, true)
   assert.equal('telemetry' in exported, false)
   assert.deepEqual(exported.candidates, [])
   assert.deepEqual(exported.validationResults, [])
-  assert.equal('telemetry' in exported, false)
   assert.equal(exported.deviceCapabilities.device, 'redacted')
 })
