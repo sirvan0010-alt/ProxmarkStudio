@@ -217,6 +217,22 @@ test('macro uses final command output when the stream only emits empty chunks', 
   assert.doesNotMatch(forwarded, /04 A1 B2 C3/)
 })
 
+test('macro stream suppresses an unterminated partial credential fragment', async () => {
+  let forwarded = ''
+  const result = await executeMacro(macro([command('partial-secret', 'hw status')]), {
+    ...baseOptions([]),
+    executeCommand: async (_value, onChunk) => {
+      onChunk('UID: 04 A1')
+      return { status: 0, output: 'UID: 04 A1 B2 C3', durationMs: 1 }
+    },
+    onCommandChunk: (_stepId, chunk) => { forwarded += chunk },
+  })
+  assert.equal(result.status, 'success')
+  assert.match(forwarded, /Neúplný konec streamu byl potlačen/)
+  assert.doesNotMatch(forwarded, /04 A1/)
+  assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3/)
+})
+
 test('macro stream suppresses an oversized line as a whole before forwarding it', async () => {
   let forwarded = ''
   const secret = 'UID: 04 A1 B2 C3 D4'
