@@ -47,6 +47,7 @@ export const zh: Record<TranslationKey, string> = {
   'nav.home': '主页',
   'nav.wirelessWorkbench': '无线工作台',
   'nav.traceAnalysis': 'Trace 分析',
+  'nav.traceAnalysisShort': 'Trace',
   'nav.wirelessWorkbenchShort': '无线',
   'nav.files': '文件',
   'nav.quickActions': '快捷按钮',
