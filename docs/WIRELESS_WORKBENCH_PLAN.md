@@ -14,8 +14,17 @@ A dedicated wireless workspace for Proxmark5 over Bluetooth LE, Bluetooth SPP, a
 - Shutdown closes the client and transport; it does not pretend to power off the PM5. The user is instructed to use the physical power button.
 - `wirelessTestLedger.ts` stores reader-scoped test inventory labels and attempts. It reserves up to ten previously untested customer-issued test cards per reader and persists planned attempts for resume after interruption.
 
-## Safe Boundaries for Testing Access Credentials
-The application is capable of generating, enumerating, guessing, and transmitting new, functional access identifiers to identify valid identities within a live access control system reader. This process utilizes test cards provided by the client—which are in the possession of the Proxmark operator—and which have been authorized for the specific engagement under the operator's responsibility. Synthetic identities are used for these purposes and are included in the test set designed for use with live readers. Records within the dataset may include UIDs, keys, passwords, raw data frames, and data dumps.
+## Operator responsibility and actual feature status
+
+Canonical product policy and restriction audit: [Operator Control and Application Restrictions](./OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md).
+
+- The Proxmark operator is responsible for the customer's written authorization, scope and selected test procedure. ProxmarkStudio does not verify contracts or make legal authorization decisions.
+- The main Terminal passes commands to the embedded native Proxmark client. Operator-created Quick Actions now follow the same principle and require confirmation when catalogue verification or automation eligibility is absent.
+- Macros remain a separate automation feature with explicit execution, visible steps, cancellation and the current automation eligibility policy. This is not a restriction on what can be entered in the native terminal.
+- Identity Lab currently runs local simulations only. It does not contact a reader or transmit RF.
+- The six Research Engine strategies currently generate simulator-scoped fixtures only. They are not real captured identifiers and must not be presented as such.
+- Wireless Test Ledger currently records inventory metadata and outcomes; it is not itself a hardware command executor or raw capture archive.
+- Do not claim that generated candidates, raw captures, key material or live-reader workflows are already implemented unless the corresponding service, tests and hardware evidence exist.
 
 ## Next stages (1–6)
 1. **Transport reliability:** add a BLE/TCP transport state machine, bounded reconnect with backoff, adapter/connection health checks, and explicit paused state. Never replay queued bytes after a disconnect.
