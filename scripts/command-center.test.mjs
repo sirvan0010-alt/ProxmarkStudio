@@ -77,6 +77,18 @@ test('runs commands sequentially and takes only the matching output branch', asy
   assert.deepEqual(calls, ['detect', 'hf 14a info'])
 })
 
+
+test('macro redacts command output from context, events and returned errors', async () => {
+  const result = await executeMacro(macro([command('sensitive-output', 'hf search')]), {
+    ...baseOptions([]),
+    executeCommand: async () => ({ status: 1, output: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF', durationMs: 1 }),
+  })
+  assert.equal(result.status, 'error')
+  assert.doesNotMatch(JSON.stringify(result.context), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.doesNotMatch(JSON.stringify(result.events), /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.doesNotMatch(result.error ?? '', /04 A1 B2 C3|FF FF FF FF FF FF/i)
+})
+
 test('simulation traverses both condition branches without executing commands', async () => {
   const calls = []
   const definition = macro([
