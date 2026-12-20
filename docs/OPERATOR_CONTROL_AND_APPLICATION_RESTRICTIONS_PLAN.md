@@ -1,6 +1,6 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** upstream parity audit completed; operator-first command paths and research-data restrictions repaired in source; CI verification pending.  
+**Status:** upstream parity audit completed; operator-first command paths repaired; complete manifest evidence is preserved by default; CI verification of latest changes pending.  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
 **Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
@@ -200,3 +200,8 @@ The repair is accepted only when:
 ## 9. Complete upstream comparison
 
 The full comparison and 83-file addition inventory are maintained in `docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md`. All 299 files in the original upstream tree are present in the working branch; no original file was removed. The parity plan is the authoritative checklist for future changes.
+
+
+## 10. AI non-regression guard
+
+All AI contributors must follow `docs/AI_CHANGE_GUARDRAILS.md`. `pnpm test:operator-parity` is part of the command-center CI suite and verifies the native pass-through contract, full output preservation and original upstream entry-point presence. A narrowing change requires explicit operator approval, a documented reason and regression coverage. This repository policy does not override platform security or the native client's own constraints.
