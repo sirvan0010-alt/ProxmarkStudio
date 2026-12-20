@@ -751,6 +751,11 @@ test('malformed wireless ledger is backed up and never replaced with an empty le
   assert.equal(storage.getItem(WIRELESS_LEDGER_KEY), raw)
 })
 
+test('backup failure is reported and never pretends recovery succeeded', () => {
+  const storage = { setItem: () => { throw new Error('quota exceeded') } }
+  assert.throws(() => backupStorageSnapshot(storage, 'legacy', 'corrupt'), /Zálohu poškozených dat se nepodařilo uložit/)
+})
+
 test('invalid local-storage snapshots are copied to a backup without overwriting the source', () => {
   const map = new Map([['legacy', 'UID: A1 B2 C3 D4']])
   const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
