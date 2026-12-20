@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2, ScanSearch } from 'lucide-vue-next'
 import { analyzeCredentialProfile, type CredentialProfileReport } from '@/services/credentialProfileAnalysis'
+import { SYNTHETIC_STRATEGIES, createSyntheticSeed, generateSyntheticFixtures, analyzeSyntheticFixtures, scoreSyntheticFixtures, SyntheticEvidenceLog, type SyntheticStrategy, type SyntheticAnalysis } from '@/services/syntheticResearchEngine'
 import {
   createLabIdentity, createLabSequence, loadIdentityLab, runLabSequence, saveIdentityLab,
   type ExpectedAccess, type SimulatedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
@@ -26,6 +27,9 @@ const error = ref('')
 const profileSamples = ref('')
 const profileReport = ref<CredentialProfileReport | null>(null)
 const profileError = ref('')
+const syntheticStrategies = ref<SyntheticStrategy[]>([...SYNTHETIC_STRATEGIES])
+const syntheticReport = ref<{ count: number; analysis: SyntheticAnalysis; topScore: number } | null>(null)
+const syntheticError = ref('')
 
 const selectedSequence = computed(() => sequences.value.find((item) => item.id === selectedSequenceId.value) ?? null)
 
@@ -88,6 +92,23 @@ function analyzeProfile() {
   catch (cause) { profileError.value = cause instanceof Error ? cause.message : String(cause) }
 }
 
+function runSyntheticResearch() {
+  syntheticError.value = ''
+  syntheticReport.value = null
+  try {
+    if (!syntheticStrategies.value.length) throw new Error('Vyber alespoň jednu strategii.')
+    const seed = createSyntheticSeed('identity-lab-preview', new Date().toISOString())
+    const fixtures = generateSyntheticFixtures(seed, syntheticStrategies.value, 200)
+    if (fixtures.length < 2) throw new Error('Pro analýzu vzniklo příliš málo syntetických vzorků.')
+    const analysis = analyzeSyntheticFixtures(fixtures)
+    const scores = scoreSyntheticFixtures(fixtures)
+    const evidence = new SyntheticEvidenceLog()
+    evidence.add({ at: new Date().toISOString(), event: 'generation', scope: seed.scope, strategies: [...syntheticStrategies.value], fixtureCount: fixtures.length, note: 'Lokální simulace; žádná RF komunikace.' })
+    evidence.add({ at: new Date().toISOString(), event: 'analysis', scope: seed.scope, strategies: [...syntheticStrategies.value], fixtureCount: fixtures.length, note: 'Agregovaná analýza syntetických dat.' })
+    syntheticReport.value = { count: fixtures.length, analysis, topScore: scores[0]?.score ?? 0 }
+  } catch (cause) { syntheticError.value = cause instanceof Error ? cause.message : String(cause) }
+}
+
 function exportReport() {
   if (!run.value) return
   const report = { schemaVersion: 1, exportedAt: new Date().toISOString(), mode: 'simulation-only', run: run.value, identities: identities.value.filter((item) => run.value?.results.some((result) => result.identityId === item.id)).map(({ id, label, technology: tech, kind, expectedAccess, simulatedAccess }) => ({ id, label, technology: tech, kind, expectedAccess })) }
@@ -125,6 +146,26 @@ function exportReport() {
           Průměrná entropie bajtů: {{ profileReport.aggregateByteEntropyBits }} bitu z 8<br>
           Délky: {{ profileReport.byteLengthDistribution.map(item => item.bytes + ' B × ' + item.count).join(', ') }}
           <ul><li v-for="(item, index) in profileReport.interpretation" :key="index">{{ item }}</li></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <header class="panel-head"><strong class="panel-title"><ScanSearch :size="15" /> RFID Research Engine · simulátor</strong><span class="badge">SYNTHETIC ONLY</span></header>
+      <div class="panel-body identity-lab__stack">
+        <p class="muted">Šest původních výzkumných strategií je dostupných v odděleném simulátoru. Vytváří pouze tokeny PM3-SIMFIX, nikoli UID/CSN ani data určená k vysílání. Výsledky se nepředávají Proxmark příkazovému enginu.</p>
+        <div class="identity-lab__form">
+          <label v-for="strategy in SYNTHETIC_STRATEGIES" :key="strategy" class="check-row"><input v-model="syntheticStrategies" type="checkbox" :value="strategy"><span>{{ strategy }}</span></label>
+        </div>
+        <div><button class="btn btn--outline" :disabled="!syntheticStrategies.length" @click="runSyntheticResearch"><Play :size="14" /> Spustit syntetický výzkumný běh</button></div>
+        <p v-if="syntheticError" class="notice notice--error">{{ syntheticError }}</p>
+        <div v-if="syntheticReport" class="identity-lab__summary">
+          <strong>{{ syntheticReport.count }} syntetických vzorků</strong><br>
+          Jedinečné: {{ syntheticReport.analysis.uniqueCount }} · duplicity: {{ syntheticReport.analysis.duplicateCount }}<br>
+          Společná délka prefixu: {{ syntheticReport.analysis.commonPrefixLength }} B · sekvenční vzor: {{ syntheticReport.analysis.sequentialPatternDetected ? 'detekován' : 'nedetekován' }}<br>
+          Kontrolní součet: {{ syntheticReport.analysis.checksumHint }} ({{ syntheticReport.analysis.checksumConfidence }}) · výrobce: neznámý / bez ověřeného registru<br>
+          Nejvyšší skóre v simulaci: {{ syntheticReport.topScore }}
+          <p class="muted">Tento běh je deterministický pro daný seed a výběr strategií. Žádné tokeny ani surové hodnoty se nezobrazují nebo neukládají.</p>
         </div>
       </div>
     </section>
