@@ -186,6 +186,29 @@ test('dry-run condition branches use isolated variable and output contexts', asy
   assert.equal(result.context.lastOutput, '')
 })
 
+test('macro variable names reject prototype-sensitive object keys', () => {
+  const definitions = [
+    macro([{ id: 'set', type: 'set-variable', title: 'Set', name: '__proto__', value: 'polluted', source: 'literal' }]),
+    macro([{ id: 'ask', type: 'ask', title: 'Ask', question: 'Result?', variable: 'constructor' }]),
+    macro([{ id: 'condition', type: 'condition', title: 'Condition', source: 'variable', variable: 'prototype', operator: 'is-empty', whenTrue: [], whenFalse: [] }]),
+  ]
+  for (const definition of definitions) {
+    const validation = validateMacro(definition)
+    assert.equal(validation.valid, false)
+    assert.match(validation.errors.join(' '), /bezpečný název|rezervované názvy/i)
+  }
+})
+
+test('macro execution uses a prototype-free variable context', async () => {
+  const result = await executeMacro(macro([
+    { id: 'set-safe', type: 'set-variable', title: 'Set safe', name: 'result', value: 'ok', source: 'literal' },
+  ]), baseOptions([]))
+  assert.equal(result.status, 'success')
+  assert.equal(Object.getPrototypeOf(result.context.variables), null)
+  assert.equal(result.context.variables.result, 'ok')
+  assert.equal(Object.prototype.polluted, undefined)
+})
+
 test('macro simulation enforces the runtime command allowlist without executing hardware', async () => {
   const calls = []
   const result = await executeMacro(macro([command('blocked-simulation', 'unknown command')]), {
