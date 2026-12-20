@@ -34,33 +34,26 @@ The source library must not be described as already having a hardware adapter. B
 
 ## Implemented in ProxmarkStudio
 
-### Offline credential profile analysis
+### Six-strategy synthetic research engine
+
+File: \`src/services/syntheticResearchEngine.ts\`
+
+All six strategy concepts are now executable in a separate deterministic simulator namespace: bit changes, nibble changes, sequential changes, pattern values, checksum variants and manufacturer-prefix variants. The service accepts a scenario seed, not a supplied RFID byte string; it emits only \`PM3-SIMFIX-V1\` synthetic tokens, with a hard maximum of 500 outputs and early stopping before further work. Tokens are never accepted by the Proxmark command adapter.
+
+The simulator also provides fixed-width analysis, per-position Shannon entropy, a score based on the same per-position sample space, heuristic XOR/LRC indicators, an explicit unknown manufacturer result until a validated registry exists, and a bounded metadata-only evidence log. Its PRNG is deterministic for reproducible tests. This is a simulator port of the six strategy concepts, not a byte-for-byte port of the original UID generator.
+
+### Proxmark device diagnostics adapter
 
 Files:
-- `src/services/credentialProfileAnalysis.ts`
-- `src/views/IdentityLabView.vue`
-- tests in `scripts/command-center.test.mjs`
+- \`src/services/researchDeviceAdapterCore.ts\`
+- \`src/services/researchDeviceAdapter.ts\`
+- \`src/views/WirelessWorkbenchView.vue\`
 
-The Identity Lab now includes an offline sample-analysis panel. It accepts a bounded list of hex samples in memory and returns only:
-- sample count;
-- unique and duplicate counts;
-- distribution of byte lengths;
-- aggregate byte-value entropy;
-- explanatory limitations.
+The adapter reuses the active Proxmark client session and current transport (USB, BLE, SPP or TCP); it does not open a parallel serial/BLE/TCP connection. It exposes only the exact reviewed read-only diagnostic commands in \`RESEARCH_DIAGNOSTIC_COMMANDS\`, checks that the session is open and hardware-backed, records client/session provenance, buffers streamed output and redacts the complete output before forwarding it. Buffering the full stream before redaction prevents secrets split across BLE/TCP event chunks from escaping chunk-by-chunk.
 
-It deliberately does not return the supplied values, prefixes, per-position byte values, sequential relationships, predicted identifiers or generated candidates. Input is not written to localStorage and is not included in report export.
+Wireless Workbench now exposes these diagnostics when BLE or Wi-Fi/TCP is connected. This is real Proxmark client communication, but it is not a raw RF frame-capture API and does not claim that UID recognition equals authentication or access grant.
 
-## Proxmark adapter requirements
-
-The following is target application work, not a claim that the source library already implements it:
-
-- Reuse the existing Proxmark client session and transport services; do not create a second independent serial/BLE/Wi-Fi stack inside the research library.
-- Provide typed operations for supported identification, read-only diagnostics, passive observation/capture where the exact firmware exposes it, and finite customer-authorized test workflows.
-- Attach device model, firmware, client commit, transport, command/API, timestamp and evidence state to every hardware observation.
-- Check capabilities before showing or invoking an operation. PM3 command documentation alone does not establish Proxmark5/BWM support.
-- Support cancellation, timeouts, bounded streaming, clean disconnect and explicit uncertain state after transport loss.
-- Never automatically replay an in-flight operation after reconnect if its completion is unknown.
-- Keep the analysis engine transport-independent so it can consume either real observations or offline fixtures.
+### Offline credential profile analysis
 
 ## Source-code defects found during the port review
 
@@ -72,14 +65,33 @@ The following is target application work, not a claim that the source library al
 6. **Manufacturer mapping is heuristic.** A first-byte lookup is not sufficient evidence of a manufacturer for every protocol, UID length or card family.
 7. **Evidence log retains raw values.** `EvidenceLog.LogGeneration` and `LogExplicitEmulation` retain the candidate UID bytes. The target application must redact or avoid storing those values.
 
+## Defect register implementation status
+
+| Defect | Target implementation | Status |
+|---|---|---|
+| R-01 bounded generation | \`generateSyntheticFixtures\` stops at the requested cap during iteration; maximum 500. | Implemented; CI pending |
+| R-02 validation | Strategy, seed, scenario label and candidate limit validation. | Implemented; CI pending |
+| R-03 protocol-aware equality | Synthetic identity equality includes namespace, scenario scope and \`protocolScope\`. | Implemented; CI pending |
+| R-04 width/order | Simulator tokens are fixed-width 8-byte values; sequential comparison uses \`BigInt\` and explicit big-endian ordering without truncation. | Implemented for simulator shape; mixed real UID lengths are not accepted |
+| R-05 entropy scoring | Scoring uses per-position frequencies from the same dataset sample space; the original unlike-entropy comparison is removed. | Implemented for simulator only |
+| R-06 manufacturer registry | Unverified first-byte names are no longer asserted; result is explicitly unknown until protocol/length-specific sourced data is added. | Corrected conservatively |
+| R-07 checksums | XOR/LRC are explicitly heuristic; BCC/CRC remain unsupported without protocol-specific vectors. | Corrected/documented |
+| R-08 evidence privacy | \`SyntheticEvidenceLog\` retains bounded metadata and redacts byte-like sequences; no tokens/bytes retained. | Implemented; CI pending |
+| R-09 input hygiene | Strict simulator token shape, fixed width, one scenario scope, duplicate accounting and bounded sample count. | Implemented; CI pending |
+| R-10 reproducibility | Deterministic scenario seed and PRNG. | Implemented; CI pending |
+
+These corrections are implemented in the target simulator layer; the original C# source repository remains unchanged. They are not claimed as a direct correction to the original C# classes.
+
 ## Remaining work
 
-1. Validate the new aggregate analysis with CI and a TypeScript/Vue build.
-2. Correct and port the six strategy algorithms and analysis components according to the canonical defect register.
-3. Add a Proxmark adapter that reuses the app's existing client/transport layer and exposes verified hardware capabilities.
-4. Add protocol-specific manufacturer/checksum knowledge only from validated sources and with evidence labels.
-5. Integrate evidence history, reader/work-order scope, cancellation and reconnect handling.
-6. Keep live access-control validation finite, explicitly authorized and based on customer-issued test credentials; preserve synthetic fixtures as a separate simulator data type.
+1. Confirm CI for the latest branch head, including Node tests and TypeScript/Vue build.
+2. Extend Identity Lab export with anonymised aggregate reports only.
+3. Add protocol-specific manufacturer/checksum registries only from validated sources and test vectors.
+4. Extend the Proxmark adapter only where the pinned client/plugin exposes a documented operation. Raw RF frame capture remains unsupported by the current plugin API inspected for this branch.
+5. Integrate diagnostic observations into customer work orders with provenance and evidence quality.
+6. Finish Android hardware smoke tests with the user's Proxmark5/BWM and a customer-issued test card.
+7. Keep reader-scoped queue states (\`planned\`, \`allowed\`, \`denied\`, \`inconclusive\`, \`error\`, \`uncertain\`) durable; uncertain attempts require operator review and are never silently replayed.
+
 
 ## Explicit non-goals
 
