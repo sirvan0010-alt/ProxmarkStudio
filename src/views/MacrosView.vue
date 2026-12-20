@@ -183,6 +183,10 @@ function saveMacro() {
 async function run(dryRun: boolean) {
   const macro = selectedMacro.value
   if (!macro || running.value || (!dryRun && !connection.isConnected)) return
+  if (history.loadError) {
+    runStatus.value = 'Nelze spustit: historie běhů není bezpečně načtena.'
+    return
+  }
   if (!dryRun && workOrderLoadError.value && macro.steps.some((step) => step.type === 'capture')) {
     runStatus.value = 'Nelze spustit: zakázková evidence není bezpečně načtena.'
     return
@@ -235,13 +239,17 @@ async function run(dryRun: boolean) {
       onEvent: (event) => { runEvents.value.push(event) },
     })
     runStatus.value = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
-    history.add({
-      macroId: macro.id,
-      macroName: macro.name,
-      clientVersion: connection.clientVersion,
-      startedAt,
-      result,
-    })
+    try {
+      history.add({
+        macroId: macro.id,
+        macroName: macro.name,
+        clientVersion: connection.clientVersion,
+        startedAt,
+        result,
+      })
+    } catch (historyError) {
+      runStatus.value += ' · Běh proběhl, ale jeho historii se nepodařilo uložit: ' + (historyError instanceof Error ? historyError.message : String(historyError))
+    }
   } catch (error) {
     runStatus.value = error instanceof Error ? error.message : String(error)
   } finally {
@@ -267,6 +275,7 @@ function stop() {
 
 <template>
   <div class="page macros-page">
+    <div v-if="history.loadError" class="notice notice--error" role="alert">Historie běhů není bezpečně načtena. Spouštění maker je do obnovení historie zablokováno. {{ history.loadError }}</div>
     <div v-if="store.loadError" class="notice notice--error" role="alert">Knihovna maker nebyla bezpečně načtena. Je pouze pro čtení; import, úpravy a mazání jsou zablokovány. {{ store.loadError }}</div>
     <div v-if="workOrderLoadError" class="notice notice--error" role="alert">Zakázková evidence nebyla bezpečně načtena. Krok „Zachytit pozorování“ nemůže zapisovat a je zablokován. {{ workOrderLoadError }}</div>
     <header class="page-head">
