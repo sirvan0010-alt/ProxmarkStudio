@@ -48,20 +48,21 @@ export interface SyntheticEvidenceEntry {
   readonly note: string
 }
 
-const MAX_FIXTURES = 500
-const MAX_EVIDENCE = 500
+const MAX_FIXTURES = 100_000
+const MAX_EVIDENCE = 100_000
 const BYTE_LENGTH = 8
 
 function normalizeScope(value: string): string {
-  const scope = value.trim().replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 48)
+  const scope = value.trim().replace(/[^a-zA-Z0-9._-]/g, '-')
   if (!scope) throw new Error('Simulační scénář musí mít neprázdné označení.')
+  if (scope.length > 512) throw new Error('Označení simulačního scénáře překračuje 512 znaků.')
   return scope
 }
 
 /** Creates an opaque, deterministic simulator seed from a scenario label. */
 export function createSyntheticSeed(scope: string, seedMaterial = 'default-fixture-seed', protocolScope = 'generic-simulator'): SyntheticSeed {
-  if (typeof seedMaterial !== 'string' || seedMaterial.length < 1 || seedMaterial.length > 128) {
-    throw new Error('Seed simulace musí mít 1 až 128 znaků.')
+  if (typeof seedMaterial !== 'string' || seedMaterial.length < 1 || seedMaterial.length > 4096) {
+    throw new Error('Seed simulace musí mít 1 až 4096 znaků.')
   }
   return Object.freeze({
     namespace: SYNTHETIC_FIXTURE_NAMESPACE,
@@ -317,10 +318,10 @@ export class SyntheticEvidenceLog {
       scope: normalizeScope(entry.scope),
       strategies: [...entry.strategies],
       fixtureCount: entry.fixtureCount,
-      note: entry.note.replace(/(?:[A-F0-9]{2}[: -]?){4,}/gi, '[REDACTED]').slice(0, 240),
+      note: entry.note,
     }
     this.entries.push(clean)
-    if (this.entries.length > MAX_EVIDENCE) this.entries.splice(0, this.entries.length - MAX_EVIDENCE)
+    if (this.entries.length > MAX_EVIDENCE) { this.entries.pop(); throw new Error('Evidence simulace dosáhla kapacity; starší záznamy nebyly odstraněny.') }
   }
   list(): readonly SyntheticEvidenceEntry[] { return this.entries.map((entry) => ({ ...entry, strategies: [...entry.strategies] })) }
   clear(): void { this.entries = [] }
