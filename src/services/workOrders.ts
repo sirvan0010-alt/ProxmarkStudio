@@ -1,0 +1,45 @@
+export type WorkOrderStatus = 'draft' | 'in-progress' | 'review' | 'completed' | 'archived'
+export type EvidenceKind = 'photo-reference' | 'configuration' | 'protocol-observation' | 'test-result' | 'document' | 'note'
+export interface CustomerRecord { id:string; name:string; contactName:string; email:string; phone:string; notes:string; createdAt:string; updatedAt:string }
+export interface SiteRecord { id:string; customerId:string; name:string; address:string; notes:string }
+export interface DoorRecord { id:string; siteId:string; name:string; location:string; expectedBehavior:string }
+export interface ReaderRecord { id:string; doorId:string; manufacturer:string; model:string; serialNumber:string; firmware:string; technology:string; controllerId:string; notes:string }
+export interface EvidenceRecord { id:string; workOrderId:string; readerId:string; doorId:string; kind:EvidenceKind; title:string; description:string; source:string; createdAt:string }
+export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
+export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
+export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
+export const WORK_ORDER_LIMITS = { customers:500, sites:1000, doors:5000, readers:5000, workOrders:2000, evidence:20000, text:2000 } as const
+const id = (prefix:string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
+const stamp = (now:Date) => now.toISOString()
+export function createWorkOrderWorkspace(now=new Date()):WorkOrderWorkspace { return {schemaVersion:1,customers:[],sites:[],doors:[],readers:[],workOrders:[],evidence:[],updatedAt:stamp(now)} }
+function isRecord(value:unknown):value is Record<string,unknown>{return typeof value==='object'&&value!==null&&!Array.isArray(value)}
+export function validateWorkOrderWorkspace(value:unknown):string[]{
+ const errors:string[]=[];if(!isRecord(value))return ['Neplatná struktura zakázek.']
+ const keys=['customers','sites','doors','readers','workOrders','evidence'] as const
+ const limits:Record<typeof keys[number],number>={customers:500,sites:1000,doors:5000,readers:5000,workOrders:2000,evidence:20000}
+ for(const key of keys){if(!Array.isArray(value[key])||(value[key] as unknown[]).length>limits[key])errors.push('Neplatný seznam '+key+'.')}
+ if(errors.length)return errors
+ const ids:Record<typeof keys[number],Set<string>>={customers:new Set(),sites:new Set(),doors:new Set(),readers:new Set(),workOrders:new Set(),evidence:new Set()}
+ for(const key of keys){for(const item of value[key] as unknown[]){if(!isRecord(item)||typeof item.id!=='string'||!item.id||ids[key].has(item.id))errors.push('Neplatné nebo duplicitní ID v '+key+'.');else ids[key].add(item.id)}}
+ const rows=(key:typeof keys[number])=>(value[key] as Record<string,unknown>[])
+ for(const site of rows('sites'))if(typeof site.customerId!=='string'||!ids.customers.has(site.customerId))errors.push('Lokalita odkazuje na neexistujícího zákazníka.')
+ for(const door of rows('doors'))if(typeof door.siteId!=='string'||!ids.sites.has(door.siteId))errors.push('Dveře odkazují na neexistující lokalitu.')
+ for(const reader of rows('readers'))if(typeof reader.doorId!=='string'||!ids.doors.has(reader.doorId))errors.push('Čtečka odkazuje na neexistující dveře.')
+ for(const order of rows('workOrders'))if(typeof order.customerId!=='string'||!ids.customers.has(order.customerId)||typeof order.siteId!=='string'||!ids.sites.has(order.siteId))errors.push('Zakázka odkazuje na neexistujícího zákazníka nebo lokalitu.')
+ for(const item of rows('evidence'))if(typeof item.workOrderId!=='string'||!ids.workOrders.has(item.workOrderId)||(item.readerId&& !ids.readers.has(String(item.readerId)))||(item.doorId&& !ids.doors.has(String(item.doorId))))errors.push('Důkaz odkazuje na neexistující zakázku, čtečku nebo dveře.')
+ return errors
+}
+export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrderWorkspace{
+ if(isRecord(input)&&input.schemaVersion===1){const candidate={...input,customers:Array.isArray(input.customers)?input.customers:[],sites:Array.isArray(input.sites)?input.sites:[],doors:Array.isArray(input.doors)?input.doors:[],readers:Array.isArray(input.readers)?input.readers:[],workOrders:Array.isArray(input.workOrders)?input.workOrders:[],evidence:Array.isArray(input.evidence)?input.evidence:[]} as unknown as WorkOrderWorkspace;const errors=validateWorkOrderWorkspace(candidate);if(errors.length)throw new Error(errors.join(' '));return candidate}
+ if(isRecord(input)&&!('schemaVersion' in input)){const empty=createWorkOrderWorkspace(now);const candidate={...empty,...input,schemaVersion:1} as WorkOrderWorkspace;const errors=validateWorkOrderWorkspace(candidate);if(errors.length)throw new Error(errors.join(' '));return candidate}
+ throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
+}
+export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
+ const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY);if(!raw)return createWorkOrderWorkspace()
+ try{const parsed=JSON.parse(raw);const migrated=migrateWorkOrderWorkspace(parsed);storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(migrated));return migrated}catch(error){const backup=WORK_ORDERS_STORAGE_KEY+'.backup.'+Date.now();try{storage.setItem(backup,raw)}catch{}throw new Error('Data zakázek se nepodařilo načíst. Původní obsah byl zachován v záloze '+backup+'. '+(error instanceof Error?error.message:''))}
+}
+export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Storage,'setItem'>=localStorage,now=new Date()):void{
+ const next={...value,updatedAt:stamp(now)};const errors=validateWorkOrderWorkspace(next);if(errors.length)throw new Error(errors.join(' '));storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
+}
+export function createWorkOrder(input:Omit<WorkOrderRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):WorkOrderRecord{return {...input,id:id('wo'),createdAt:stamp(now),updatedAt:stamp(now)}}
+export function createCustomer(input:Omit<CustomerRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):CustomerRecord{return {...input,id:id('customer'),createdAt:stamp(now),updatedAt:stamp(now)}}
