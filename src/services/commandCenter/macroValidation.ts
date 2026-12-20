@@ -121,6 +121,14 @@ export function validateMacro(value: unknown): MacroValidationResult {
   return { valid: errors.length === 0, errors: [...new Set(errors)], commandCount, stepCount }
 }
 
+export function macroContainsStep(steps: MacroStep[], targetType: MacroStep['type']): boolean {
+  return steps.some((step) => step.type === targetType || (
+    step.type === 'condition' && (
+      macroContainsStep(step.whenTrue, targetType) || macroContainsStep(step.whenFalse, targetType)
+    )
+  ))
+}
+
 export function assertValidMacro(value: unknown): asserts value is MacroDefinition {
   const result = validateMacro(value)
   if (!result.valid) throw new Error(result.errors.join('\n'))
