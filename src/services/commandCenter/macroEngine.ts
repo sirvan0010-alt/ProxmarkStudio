@@ -8,6 +8,7 @@ import type {
 } from './types'
 import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation'
 import { redactSensitiveOutput } from './redaction'
+import { waitForAppForeground } from '../appLifecycle'
 
 function makeRunId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -66,6 +67,10 @@ export async function executeMacro(
 
   const runSteps = async (steps: MacroStep[]): Promise<void> => {
     for (const step of steps) {
+      if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
+      // A macro pauses between steps while Android is backgrounded. The current
+      // native command is allowed to finish; no subsequent command is replayed.
+      await waitForAppForeground(options.signal)
       if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
       executedSteps += 1
       if (executedSteps > maxSteps) throw new Error('Byl dosažen bezpečnostní limit počtu kroků.')

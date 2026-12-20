@@ -21,6 +21,7 @@ function compile(relativePath, outputName) {
   fs.writeFileSync(outputPath, result.outputText)
 }
 
+compile('src/services/appLifecycle.ts', 'appLifecycle.js')
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
@@ -41,6 +42,7 @@ compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.
 compile('src/services/serializedBleWriteQueue.ts', 'serializedBleWriteQueue.js')
 compile('src/services/wirelessRecovery.ts', 'wirelessRecovery.js')
 const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
+const { setAppForeground, waitForAppForeground } = require(path.join(temp, 'appLifecycle.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { createResearchDeviceAdapter, RESEARCH_DIAGNOSTIC_COMMANDS } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
@@ -818,4 +820,31 @@ test('wireless automatic reconnect uses bounded exponential backoff and respects
   assert.equal(canAutoReconnect({ transport: 'tcp', intentionalDisconnect: false, hasSavedTarget: false, attempts: 0 }), false)
   assert.equal(canAutoReconnect({ transport: 'ble', intentionalDisconnect: false, hasSavedTarget: true, attempts: -1 }), false)
   assert.throws(() => getAutoReconnectDelayMs(0), /positive integer/)
+})
+
+
+test('Android background pauses macro between commands and foreground resumes it', async () => {
+  const { executeMacro } = require(path.join(temp, 'macroEngine.js'))
+  const calls = []
+  setAppForeground(false)
+  const running = executeMacro(macro([command('first', 'hw status'), command('second', 'hw tune')]), {
+    ...baseOptions(calls),
+    signal: new AbortController().signal,
+  })
+  await new Promise(resolve => setTimeout(resolve, 15))
+  assert.deepEqual(calls, [])
+  setAppForeground(true)
+  const result = await running
+  assert.equal(result.status, 'success')
+  assert.deepEqual(calls, ['hw status', 'hw tune'])
+})
+
+test('background lifecycle blocks direct hardware commands and aborts a paused macro safely', async () => {
+  setAppForeground(false)
+  await assert.rejects(runCommandExclusive(async () => 'must not run'), /Aplikace je na pozadí/)
+  const controller = new AbortController()
+  const waiting = waitForAppForeground(controller.signal)
+  controller.abort()
+  await assert.rejects(waiting, /přerušeno/)
+  setAppForeground(true)
 })

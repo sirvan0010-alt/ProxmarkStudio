@@ -1,3 +1,5 @@
+import { isAppForeground } from './appLifecycle'
+
 /**
  * Serializes every command sent to the embedded Proxmark client.
  * The native client is a single command stream; concurrent invokes can mix output
@@ -32,7 +34,12 @@ export function beginAutomation(): () => void {
 export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
   if (!acceptingCommands) return Promise.reject(new Error('Příkazový kanál se bezpečně odpojuje.'))
   pending += 1
-  const run = tail.then(async () => task())
+  const run = tail.then(async () => {
+    if (!isAppForeground()) {
+      throw new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.')
+    }
+    return task()
+  })
   tail = run.then(() => undefined, () => undefined).finally(() => {
     pending = Math.max(0, pending - 1)
     if (pending === 0 && activeAutomations === 0) {

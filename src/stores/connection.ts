@@ -26,6 +26,7 @@ import {
 } from '@/utils/tcp'
 import type { TranslationKey } from '@/i18n/en'
 import { waitForCommandIdle } from '@/services/commandQueue'
+import { isAppForeground } from '@/services/appLifecycle'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
@@ -123,6 +124,7 @@ export const useConnectionStore = defineStore('connection', () => {
 
   function startSessionWatch() {
     stopSessionWatch()
+    if (!isAppForeground()) return
     if (transport.value !== 'ble' && transport.value !== 'tcp') return
     sessionWatchTimer = window.setInterval(() => {
       void checkWirelessSession()
@@ -339,6 +341,20 @@ export const useConnectionStore = defineStore('connection', () => {
     } catch {
       /* no session yet */
     }
+  }
+
+  function handleAppVisibility(foreground: boolean) {
+    if (!isAndroid) return
+    if (!foreground) {
+      // Do not poll a native client while Android may suspend the WebView.
+      // Keep the transport open; reconnect/verification happens after resume.
+      stopSessionWatch()
+      stopDeviceWatch()
+      return
+    }
+    if (transport.value === 'ble' || transport.value === 'tcp') startSessionWatch()
+    if (transport.value === 'usb' || transport.value === 'spp') startDeviceWatch()
+    if (isConnected.value) void refreshSession()
   }
 
   async function refreshSession() {
@@ -719,6 +735,7 @@ export const useConnectionStore = defineStore('connection', () => {
     connectBle,
     connectTcp,
     disconnect,
+    handleAppVisibility,
     reconnect,
     clearError,
   }
