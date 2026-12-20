@@ -4,7 +4,6 @@ import bundledCatalog from '@/data/command-catalog-iceman-86a854f.json'
 import {
   classifyCatalogCommand,
   findCatalogEntry,
-  isVerifiedForClient,
   normalizeCommand,
   resolveClientCommit,
   type CommandCatalog,
