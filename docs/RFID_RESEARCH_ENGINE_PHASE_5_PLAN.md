@@ -18,7 +18,9 @@ The following six strategy identifiers are part of the compatibility contract an
 - `ChecksumBrute`
 - `ManufacturerPrefix`
 
-Their current implementation is a **synthetic simulator**. This design allows for the integration of generated estimates with live access control readers. Protocol transformation and validation are intended for offline analysis, synthetic test setups, laboratory samples provided by the owner, and testing explicitly authorized by the operator. The module includes capabilities for automated credential guessing, key recovery, cloning, replay attacks, and automated attack attempts against access control systems.
+Their current implementation is a **synthetic simulator**. The six strategies generate deterministic simulator-scoped fixtures; they do not currently generate protocol-valid customer credentials, accept captured identifiers, communicate with Proxmark hardware or execute tests against readers. The source inventory describes the original algorithms and known defects; it is not evidence that every described capability has been ported or implemented. Protocol transformation, validation and sample analysis must be separately implemented and tested against protocol-specific fixtures.
+
+The operator-control policy is documented in [Operator Control and Application Restrictions](./OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md). ProxmarkStudio does not decide whether an engagement is authorized. The native Proxmark client remains the command-capability authority; the application must not impose an unrelated manual-command blacklist.
 
 Any new behavior is additive and versioned. Existing TypeScript core behavior must not be rewritten for a hypothetical performance gain. First measure it, add regression fixtures, then optimize only the demonstrated bottleneck.
 
