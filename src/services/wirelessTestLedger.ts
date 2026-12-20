@@ -63,6 +63,7 @@ export function addTestCredential(
   const label = input.label.trim()
   const technology = input.technology.trim()
   if (!label || label.length > 100) throw new Error('Označení testovací karty musí mít 1 až 100 znaků.')
+  if (/\\b(uid|csn|pupi|key|password|pin)\\s*[:=]/i.test(label) || /(?:[a-f0-9]{2}[: -]?){4,}/i.test(label)) throw new Error('Do evidence ukládej pouze inventární označení zákaznické testovací karty, nikoli UID, klíče nebo surová data.')
   if (!technology || technology.length > 60) throw new Error('Technologie musí mít 1 až 60 znaků.')
   if (input.source !== 'customer-issued' && input.source !== 'simulator-only') throw new Error('Neplatný původ testovací identity.')
   if (ledger.credentials.some((item) => item.label.toLocaleLowerCase() === label.toLocaleLowerCase())) throw new Error('Toto označení testovací karty již existuje. Použij existující záznam, aby se stejná karta nezaevidovala dvakrát.')
