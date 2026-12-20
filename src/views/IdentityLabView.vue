@@ -151,14 +151,22 @@ function exportReport() {
     <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ScanSearch :size="15" /> Offline analýza profilu vzorku</strong><span class="badge">BEZ ULOŽENÍ</span></header>
       <div class="panel-body identity-lab__stack">
-        <p class="muted">Převzatá bezpečná část původního RFID Research Engine: souhrnná variabilita a kontrola duplicit. Vlož vzorky po jednom na řádek (hexadecimální bajty). Vstup zůstává pouze v paměti obrazovky; neukládá se, neexportuje ani se z něj negenerují další identity.</p>
+        <p class="muted">Offline analýza operátorem vložených nebo importovaných RFID vzorků. Výsledky zahrnují pozicové bajty a bity, společné prefixy/sufixy, rozdíly a sekvenční vzory. Vstup zůstává v paměti obrazovky.</p>
         <textarea v-model="profileSamples" class="input" rows="5" spellcheck="false" placeholder="04 A1 B2 C3&#10;04 A1 B2 C4&#10;04 A1 B2 C5"></textarea>
         <div><button class="btn btn--outline" :disabled="!profileSamples.trim()" @click="analyzeProfile"><ScanSearch :size="14" /> Analyzovat vzorek offline</button></div>
         <p v-if="profileError" class="notice notice--error">{{ profileError }}</p>
         <div v-if="profileReport" class="identity-lab__summary">
           <strong>{{ profileReport.sampleCount }} vzorků</strong> · {{ profileReport.uniqueCount }} jedinečných · {{ profileReport.duplicateCount }} duplicit<br>
           Průměrná entropie bajtů: {{ profileReport.aggregateByteEntropyBits }} bitu z 8<br>
-          Délky: {{ profileReport.byteLengthDistribution.map(item => item.bytes + ' B × ' + item.count).join(', ') }}
+          Délky: {{ profileReport.byteLengthDistribution.map(item => item.bytes + ' B × ' + item.count).join(', ') }}<br>
+          Společný prefix: {{ profileReport.commonPrefixHex || 'žádný' }} · společný sufix: {{ profileReport.commonSuffixHex || 'žádný' }}<br>
+          Konstantní pozice: {{ profileReport.fixedBytePositions.join(', ') || 'žádné' }} · proměnné pozice: {{ profileReport.variableBytePositions.join(', ') || 'žádné' }}<br>
+          Hammingova vzdálenost sousedních vzorků: {{ profileReport.adjacentHammingDistances.mean ?? 'nelze určit' }} bitů (min {{ profileReport.adjacentHammingDistances.min ?? '—' }}, max {{ profileReport.adjacentHammingDistances.max ?? '—' }})<br>
+          Sekvence: +1 {{ profileReport.adjacentSequence.incrementingPairs }}, −1 {{ profileReport.adjacentSequence.decrementingPairs }}, opakování {{ profileReport.adjacentSequence.repeatedPairs }}
+          <details><summary>Pozicová četnost bajtů a bitů</summary>
+            <div v-for="item in profileReport.positionalByteFrequencies" :key="item.position">Bajt {{ item.position }}: {{ item.frequencies.map(value => value.value + ' × ' + value.count + ' (' + value.percent + '%)').join(', ') }}</div>
+            <div v-for="item in profileReport.bitPositionFrequencies" :key="'bit-' + item.position">Bit {{ item.position }}: 1 = {{ item.ones }}, 0 = {{ item.zeros }}</div>
+          </details>
           <ul><li v-for="(item, index) in profileReport.interpretation" :key="index">{{ item }}</li></ul>
         </div>
       </div>
