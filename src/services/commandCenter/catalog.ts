@@ -72,7 +72,7 @@ export function isVerifiedForClient(
  */
 export function isDangerousForAutomation(command: string): boolean {
   const value = normalizeCommand(command).toLowerCase()
-  return /\\b(?:sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotectafi|slixwritepwd|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\\b/i.test(value)
+  return /\b(?:sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotectafi|slixwritepwd|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\b/i.test(value)
 }
 
 export function classifyCatalogCommand(
