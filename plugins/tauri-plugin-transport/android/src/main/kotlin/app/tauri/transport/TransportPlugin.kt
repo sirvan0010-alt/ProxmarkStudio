@@ -531,6 +531,31 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun startConnectionForeground(invoke: Invoke) {
+        try {
+            val intent = Intent(activity, ConnectionForegroundService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                activity.startForegroundService(intent)
+            } else {
+                activity.startService(intent)
+            }
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Could not start background connection service")
+        }
+    }
+
+    @Command
+    fun stopConnectionForeground(invoke: Invoke) {
+        try {
+            activity.stopService(Intent(activity, ConnectionForegroundService::class.java))
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Could not stop background connection service")
+        }
+    }
+
+    @Command
     fun close(invoke: Invoke) {
         closeAll()
         invoke.resolve()
