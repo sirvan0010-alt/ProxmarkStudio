@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { BrainCircuit, FolderOpen, Home, Settings, Zap } from 'lucide-vue-next'
+import { BrainCircuit, FolderOpen, Home, Settings, Zap, Radio } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
 const settings = useSettingsStore()
-const activeName = computed(() => ['catalog', 'macros', 'history', 'reader-analyzer', 'identity-lab', 'security-assessment', 'installation-assessment', 'work-orders'].includes(String(route.name)) ? 'command-center' : route.name)
+const activeName = computed(() => ['catalog', 'macros', 'history', 'reader-analyzer', 'identity-lab', 'security-assessment', 'installation-assessment', 'work-orders', 'wireless-workbench'].includes(String(route.name)) ? 'command-center' : route.name)
 
 const items = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
+  { name: 'wireless-workbench', to: '/wireless-workbench', label: settings.t('nav.wirelessWorkbench'), icon: Radio },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
   { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
