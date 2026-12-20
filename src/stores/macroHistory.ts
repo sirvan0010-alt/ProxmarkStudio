@@ -28,7 +28,9 @@ function isHistoryEntry(value: unknown): value is MacroHistoryEntry {
 }
 
 function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
-  const raw = localStorage.getItem(MACRO_HISTORY_STORAGE_KEY)
+  let raw: string | null
+  try { raw = localStorage.getItem(MACRO_HISTORY_STORAGE_KEY) }
+  catch (cause) { return { entries: [], error: 'Historii běhů nelze z místního úložiště přečíst. ' + (cause instanceof Error ? cause.message : String(cause)) } }
   if (raw === null) return { entries: [], error: '' }
   let parsed: unknown
   try { parsed = JSON.parse(raw) }
