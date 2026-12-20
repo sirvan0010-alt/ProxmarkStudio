@@ -23,6 +23,7 @@ const controllerCorrelated = ref(false)
 const fallbackObserved = ref(false)
 const note = ref('')
 const error = ref('')
+const loadBlocked = ref(false)
 const message = ref('')
 
 const assessment = computed(() => assessAuthenticationMode(evidence.value))
@@ -65,16 +66,22 @@ const confidenceLabel = computed(() => ({
 }[assessment.value.confidence]))
 
 onMounted(() => {
-  evidence.value = loadAuthenticationEvidence()
+  try { evidence.value = loadAuthenticationEvidence() }
+  catch (cause) {
+    loadBlocked.value = true
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
   try { workOrders.value = loadWorkOrderWorkspace() }
-  catch { error.value = 'Zakázkovou evidenci se nepodařilo načíst. Důkazy lze uložit i bez propojení na čtečku.' }
+  catch { if (!loadBlocked.value) error.value = 'Zakázkovou evidenci se nepodařilo načíst. Důkazy lze uložit i bez propojení na čtečku.' }
 })
 
 function persist() {
-  saveAuthenticationEvidence(evidence.value)
+  if (loadBlocked.value) throw new Error('Zápis evidence autentizace je zablokován, protože původní data nebyla bezpečně načtena.')
+  evidence.value = saveAuthenticationEvidence(evidence.value)
 }
 function addEvidence() {
   error.value = ''; message.value = ''
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
     if (evidence.value.length >= 100) throw new Error('Je dosažen limit 100 záznamů důkazů.')
     const item = createAuthenticationEvidence({
@@ -94,6 +101,7 @@ function addEvidence() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
 }
 function removeEvidence(id: string) {
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   evidence.value = evidence.value.filter((item) => item.id !== id)
   persist()
   message.value = 'Záznam byl odebrán.'
@@ -121,6 +129,8 @@ function printReport() { window.print() }
     <div class="notice notice--warning">
       <strong>Důležité:</strong> samotné přečtení UID, rozpoznání technologie ani požadavek na autentizaci nedokazují, že proběhla kryptografická autentizace. Tato obrazovka vyhodnocuje pouze zadané důkazy; zatím neprovádí živý RF pentest.
     </div>
+
+    <div v-if="loadBlocked" class="notice notice--error" role="alert">Evidence autentizace nebyla bezpečně načtena. Přidávání, odebírání a export jsou zablokovány, aby se nepřepsala původní data. {{ error }}</div>
 
     <section class="panel auth-assessment__result">
       <header class="panel-head">
@@ -188,8 +198,8 @@ function printReport() { window.print() }
         <label class="check-row"><input v-model="fallbackObserved" type="checkbox"><span>Byla doložena záložní / slabší cesta ověřování (fallback)</span></label>
         <label class="field"><span class="field-label">Poznámka k důkazu (bez UID, klíčů, hesel a surových dumpů)</span><textarea v-model="note" class="input" rows="3" maxlength="600" placeholder="Popiš, co přesně bylo ověřeno, odkud podklad pochází a pro jaký profil platí."></textarea></label>
         <div class="auth-assessment__actions">
-          <button class="btn btn--primary" :disabled="!component.trim() || !credentialProfile.trim()" @click="addEvidence"><Plus :size="14" /> Uložit důkaz a vyhodnotit</button>
-          <button class="btn btn--outline" :disabled="!evidence.length" @click="exportJson"><Download :size="14" /> Export JSON</button>
+          <button class="btn btn--primary" :disabled="loadBlocked || !component.trim() || !credentialProfile.trim()" @click="addEvidence"><Plus :size="14" /> Uložit důkaz a vyhodnotit</button>
+          <button class="btn btn--outline" :disabled="loadBlocked || !evidence.length" @click="exportJson"><Download :size="14" /> Export JSON</button>
           <button class="btn btn--outline" @click="printReport"><Printer :size="14" /> Tisk / PDF</button>
         </div>
         <p v-if="message" class="notice" role="status">{{ message }}</p>
@@ -204,7 +214,7 @@ function printReport() { window.print() }
         <article v-for="item in evidence" :key="item.id" class="auth-assessment__evidence">
           <div class="auth-assessment__evidence-head">
             <strong>{{ sourceLabels[item.source] }} · {{ phaseLabels[item.phase] }}</strong>
-            <button class="btn btn--icon btn--outline no-print" :aria-label="'Odebrat důkaz ' + item.id" @click="removeEvidence(item.id)"><Trash2 :size="14" /></button>
+            <button class="btn btn--icon btn--outline no-print" :aria-label="'Odebrat důkaz ' + item.id" :disabled="loadBlocked" @click="removeEvidence(item.id)"><Trash2 :size="14" /></button>
           </div>
           <div class="muted">{{ item.component }} · {{ item.firmware || 'Firmware neuveden' }} · {{ item.credentialProfile }}</div>
           <div v-if="item.readerId" class="muted">Propojeno se čtečkou: {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.manufacturer }} {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.model }} · {{ workOrders?.doors.find((door) => door.id === item.doorId)?.name }}</div>
