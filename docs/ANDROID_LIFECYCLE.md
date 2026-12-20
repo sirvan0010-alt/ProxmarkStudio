@@ -41,4 +41,15 @@ Výjimka baterie není záruka nepřetržitého BLE spojení. Android může apl
 
 ## Omezení
 
-První fáze nepřidává trvalou foreground service ani automatickou výjimku optimalizace baterie. Hardware smoke testy na fyzickém telefonu a Proxmarku jsou stále nutné.
+## Foreground service pro bezdrátové spojení
+
+- Při úspěšném navázání BLE nebo TCP/Wi-Fi relace se na Androidu spustí služba typu `connectedDevice`.
+- Služba zobrazí trvalé oznámení s možností vypnout režim na pozadí. Při ručním odpojení nebo ztrátě relace se služba zastaví.
+- Při návratu aplikace do popředí se služba znovu ověří/spustí, pokud je relace stále aktivní.
+- Služba pouze zvyšuje prioritu procesu. Vlastní GATT spojení zůstává spravováno stávajícím BLE pluginem; služba sama nepřenáší data a neodesílá příkazy.
+- Služba je záměrně `START_NOT_STICKY`: po ukončení procesu se nesmí předstírat, že stará relace stále existuje. Po novém spuštění se musí stav zařízení znovu ověřit.
+- Oznámení obsahuje akci pro vypnutí ochrany na pozadí. Vypnutí služby samo o sobě neodesílá příkaz do Proxmarku.
+- Android 14+ vyžaduje oprávnění `FOREGROUND_SERVICE_CONNECTED_DEVICE` a deklarovaný typ služby. Služba se spouští pouze při aktivní aplikaci po uživatelském navázání spojení.
+- Foreground service nezaručuje přežití při force-stop, restartu telefonu, vypnutí Bluetooth, ztrátě signálu ani agresivním zásahu výrobce systému.
+
+Výjimku optimalizace baterie si uživatel nastavuje sám. Hardware smoke testy na fyzickém telefonu a Proxmarku jsou stále nutné.
