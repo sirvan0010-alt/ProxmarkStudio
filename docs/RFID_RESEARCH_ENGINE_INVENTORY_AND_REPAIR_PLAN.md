@@ -412,7 +412,7 @@ Accepted independent-review corrections are mandatory: P0 includes a minimal pro
 
 The plan also defines golden-fixture and CI acceptance gates, manifest integrity/redaction rules, profile versioning, unknown/unverified fallbacks and explicit non-goals. Protocol parsing and transformations are for synthetic data, owner-provided laboratory samples and explicitly authorized offline analysis. They must not be connected to unattended live credential guessing, key recovery, cloning, replay, bypass or third-party access attempts.
 
-**Status:** the initial P0 runtime manifest codec is now implemented in `src/services/runManifestP0.ts`, with seven contract tests. It provides deterministic canonical JSON hashing, semantic validation of core manifest invariants, digest sealing, sensitive export redaction and import downgrade to unverified/non-executable data. Static golden fixtures, full schema conformance and production-backed exact dedup/canonical-key runner remain outstanding. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
+**Status:** the initial P0 runtime manifest codec is now implemented in `src/services/runManifestP0.ts`, with seven contract tests. It provides deterministic canonical JSON hashing, semantic validation of core manifest invariants, digest sealing, sensitive export redaction and import downgrade to unverified/non-executable data. Six static synthetic fixtures and a production-backed runner now cover profile-scoped canonical keys, exact-set deduplication, simulated Bloom false positives, deterministic simulator output, unknown-profile import, checksum edge cases, tampering and redaction. Full schema conformance and additional semantic cross-field checks remain outstanding. The TypeScript core remains the source of truth unless profiling demonstrates a concrete bottleneck. CI and physical PM5/BWM validation remain separate evidence gates.
 
 
 ## Phase 5 delivery status — 20 December 2026
@@ -423,8 +423,10 @@ Initial P0 runtime implementation:
 - Added `src/services/runManifestP0.ts` with deterministic canonical JSON serialization, SHA-256 manifest sealing, core semantic contract validation, sensitive export redaction and fail-closed import.
 - Imported manifests are downgraded to `unverified`; `canExecuteHardwareActions` is always `false`, including for a valid hash.
 - Sensitive exports remove candidate-level values/results and telemetry; lab-authorized exports omit simulator-only values.
-- Added `scripts/run-manifest-p0.test.mjs` with seven contract tests. CI run 50667231279 passed P0 tests, P1 protocol tests and application type-check.
-- Remaining P0 work: immutable static fixtures for all six planned scenarios, full JSON Schema conformance, production-backed canonical-key/dedup and Bloom false-positive guard tests.
+- Added `scripts/run-manifest-p0.test.mjs` with seven contract tests.
+- Added six immutable fixture files under `tests/golden/fixtures/` and `scripts/rfid-golden-fixtures.test.mjs`, which exercises the production canonical-key function, exact-set index, deterministic simulator, protocol checksum primitives and manifest import/redaction paths.
+- CI run 50667497992 passed P1 protocol tests, seven P0 contract tests, all six production-backed golden fixtures and application type-check.
+- Remaining P0 work: full JSON Schema conformance and additional semantic cross-field validation, including validation-result-to-candidate linkage and strict per-object constraints.
 
 Initial P1 implementation:
 - Added `src/services/protocolPrimitives.ts` with parameterized CRC-8/CRC-16 calculation and validation, explicit XOR-LRC and additive two's-complement LRC, ISO14443-A four-byte cascade-block BCC, and byte parity helpers.
@@ -450,4 +452,4 @@ Initial P1 implementation:
 
 ### CI wiring update
 - Added `.github/workflows/rfid-primitives.yml`, a focused Node 22 workflow for protocol golden tests and application type-checking on the working branch and relevant pull-request changes.
-- The workflow now runs both P1 protocol vectors and P0 manifest contract tests. CI run 50667231279 passed both suites and application type-check. No hardware verification is implied.
+- The workflow now runs P1 protocol vectors, P0 manifest contract tests and the six-fixture production-backed runner. CI run 50667497992 passed all suites and application type-check. No hardware verification is implied.
