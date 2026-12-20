@@ -36,8 +36,8 @@ const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
 const assumptionsExpanded = ref(false)
 
-const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion, goal.value))
-const firmwareReviewRequired = computed(() => compatibleCommands.value.some((entry) =>
+const availableCommands = computed(() => catalog.plannerCommands(connection.clientVersion, goal.value))
+const firmwareReviewRequired = computed(() => availableCommands.value.some((entry) =>
   catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
 ))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
@@ -250,7 +250,7 @@ function saveProposal() {
             <span class="field-label">Skutečná odpověď zařízení (volitelné)</span>
             <input v-model="observationCommand" class="input input--mono" placeholder="Příkaz, který zařízení právě provedlo">
             <textarea v-model="observationOutput" class="input command-center__textarea" rows="4"  placeholder="Vložte skutečný výstup z terminálu nebo předchozí diagnostiky…"></textarea>
-            <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další ověřený diagnostický krok.' : 'Analýza skutečného výstupu je dostupná pouze v lokálním režimu. Při vzdáleném plánování se výstup zařízení neposílá.' }}</span>
+            <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další diagnostický krok; katalog není seznam povolených příkazů.' : 'Vzdálený režim odešle celý výstup poskytovateli až po výslovném potvrzení.' }}</span>
             <button v-if="observationOutput" class="btn btn--ghost btn--sm" type="button" @click="clearObservation">Vymazat předaný výstup</button>
           </label>
         </div>
@@ -260,8 +260,8 @@ function saveProposal() {
           <span>Firmware: {{ connection.device?.firmware || 'nezjištěn' }}</span>
           <span>Ověřené read-only příkazy: {{ compatibleCommands.length }}</span>
         </div>
-        <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
-        <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Katalog zatím nemá ověřené příkazy pro tuto verzi klienta. AI návrh je proto zablokován, aby si příkazy nevymýšlela.</div>
+        <div v-if="!hasClientVersion" class="notice notice--warning">Verze klienta není dostupná. AI může připravit návrh, ale kompatibilitu příkazů nelze ověřit.</div>
+        <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Lokální katalog nemá odpovídající položky. AI může přesto navrhnout příkaz nativního klienta; neznámou syntaxi nebo podporu musí označit jako neověřenou.</div>
         <div v-if="firmwareReviewRequired" class="notice notice--warning">Katalogová revize firmware se liší nebo ji nelze ověřit. Jde pouze o informaci; příkaz předáváme nativnímu klientovi.</div>
         <div v-if="error" class="notice notice--error">{{ error }}</div>
         <div class="command-center__actions">
