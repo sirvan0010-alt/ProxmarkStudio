@@ -217,7 +217,7 @@ async function run(dryRun: boolean) {
       ),
       executeCommand: async (command, onChunk) => executeStream(command, onChunk),
       askOperator: async (question) => {
-        const answer = window.prompt(question + '\\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
+        const answer = window.prompt(question + '\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
         return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
       },
       onCapture: async (observation: CapturedObservation) => {
@@ -228,7 +228,7 @@ async function run(dryRun: boolean) {
           'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
           'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
           'Uloženo pouze strukturované pozorování; surový výstup, UID/CSN/PUPI a klíče se neukládají.'
-        ].join('\\n'), source: 'ProxmarkStudio macro capture' })
+        ].join('\n'), source: 'ProxmarkStudio macro capture' })
         const nextWorkspace = structuredClone(workOrders.value)
         nextWorkspace.evidence.push(evidence)
         workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
