@@ -331,7 +331,7 @@ function iconFor(icon: QuickActionIcon) {
           </label>
           <label v-if="draft.actionType === 'command'" class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
-            <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
+            <input v-model="draft.command" class="input input--mono" maxlength="65536" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
           </label>
           <label v-if="draft.actionType === 'macro'" class="field">
