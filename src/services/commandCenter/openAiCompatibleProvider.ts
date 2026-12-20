@@ -170,7 +170,7 @@ export class OpenAICompatiblePlanner implements PlannerProvider {
     const payload = {
       goal: request.goal,
       clientContext: safeContext,
-      instruction: 'Plan only with commands listed below. Keep the macro bounded and explain unknowns.',
+      instruction: 'Use the catalogue below as reference only, not as an allowlist. You may propose any command supported by the native Proxmark client, including commands absent from this catalogue. Mark uncertain syntax or device support explicitly and explain unknowns.',
       availableCommands: safeContext.availableCommands,
     }
     const serialized = JSON.stringify(payload)
