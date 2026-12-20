@@ -13,10 +13,16 @@ import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSIO
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
 import { errorMessage } from '@/utils/format'
+import { useMacrosStore } from '@/stores/macros'
+import { useMacroHistoryStore } from '@/stores/macroHistory'
+import { executeMacro } from '@/services/commandCenter/macroEngine'
+import { beginAutomation } from '@/services/commandQueue'
 
 const connection = useConnectionStore()
 const commandCatalog = useCommandCatalogStore()
 const store = useQuickActionsStore()
+const macroStore = useMacrosStore()
+const macroHistory = useMacroHistoryStore()
 const toast = useToastStore()
 const settings = useSettingsStore()
 
@@ -42,7 +48,7 @@ const colorOptions: { value: QuickActionColor; label: string }[] = [
   { value: 'red', label: 'Červená' }, { value: 'cyan', label: 'Tyrkysová' }, { value: 'gray', label: 'Šedá' },
 ]
 const blank = (): Omit<QuickAction, 'id'> => ({
-  name: '', command: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: true,
+  name: '', command: '', actionType: 'command', macroId: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: true,
 })
 
 const editorOpen = ref(false)
@@ -57,7 +63,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const categories = computed(() => [...new Set(store.actions.map((item) => item.category))].sort())
 const filteredActions = computed(() => {
   const term = filter.value.trim().toLowerCase()
-  return store.actions.filter((item) => !term || [item.name, item.command, item.category].some((value) => value.toLowerCase().includes(term)))
+  return store.actions.filter((item) => !term || [item.name, item.command, item.category, macroStore.macros.find((macro) => macro.id === item.macroId)?.name ?? ''].some((value) => value.toLowerCase().includes(term)))
 })
 const groupedActions = computed(() => {
   const groups = new Map<string, QuickAction[]>()
@@ -83,11 +89,11 @@ function openEdit(action: QuickAction) {
 function saveDraft() {
   const name = draft.value.name.trim()
   const command = draft.value.command.trim()
-  if (!name || !command) {
+  if (!name || (draft.value.actionType === 'command' && !command) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
     toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
-  if (/[\r\n]/.test(command)) {
+  if (draft.value.actionType === 'command' && /[\r\n]/.test(command)) {
     toast.warning(settings.t('qa.singleOnlyTitle'), settings.t('qa.singleOnlyBody'))
     return
   }
@@ -116,6 +122,10 @@ function duplicateAction(action: QuickAction) {
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
+  if (action.actionType === 'macro') {
+    await runMacroAction(action)
+    return
+  }
   runningId.value = action.id
   outputTitle.value = action.name
   output.value = `> ${redactSensitiveOutput(action.command)}\n\n`
@@ -147,6 +157,36 @@ async function runAction(action: QuickAction) {
   }
 }
 
+async function runMacroAction(action: QuickAction) {
+  const macro = macroStore.macros.find((item) => item.id === action.macroId)
+  if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
+  runningId.value = action.id
+  outputTitle.value = action.name
+  output.value = '> Makro · ' + macro.name + '\n\n'
+  outputStatus.value = 'running'
+  const startedAt = new Date().toISOString()
+  const releaseAutomation = beginAutomation()
+  try {
+    const result = await executeMacro(macro, {
+      classifyCommand: (command) => {
+        const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
+        return { allowed: verdict.automationAllowed, automationAllowed: verdict.automationAllowed, risk: verdict.entry?.risk ?? 'unknown', reason: verdict.reason, requiresConfirmation: verdict.requiresConfirmation }
+      },
+      confirmCommand: async (command, verdict) => window.confirm('Povolit příkaz s rizikem ' + verdict.risk + '?\n' + (verdict.reason ?? '') + '\n\n' + redactSensitiveOutput(command) + '\n\nPoužívej pouze na zařízení a testovacích kartách, které vlastníš nebo máš oprávnění testovat.'),
+      executeCommand: (command, onChunk) => executeStream(command, onChunk),
+      onCommandChunk: (_stepId, chunk) => { output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000) },
+    })
+    macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
+    if (result.status !== 'success') output.value += '\n[!] ' + redactSensitiveOutput(result.error ?? result.status)
+    outputStatus.value = result.status === 'success' ? 'success' : 'error'
+  } catch (error) {
+    outputStatus.value = 'error'
+    output.value += '\n[!] ' + redactSensitiveOutput(errorMessage(error))
+  } finally {
+    releaseAutomation()
+    runningId.value = null
+  }
+}
 function exportJson() {
   const payload = JSON.stringify({ schemaVersion: QUICK_ACTIONS_SCHEMA_VERSION, exportedAt: new Date().toISOString(), actions: store.actions }, null, 2)
   const blob = new Blob([payload], { type: 'application/json' })
@@ -185,6 +225,13 @@ async function onImportFile(event: Event) {
   } catch (error) {
     toast.error(settings.t('qa.importFailed'), errorMessage(error))
   }
+}
+function actionSummary(action: QuickAction) {
+  if (action.actionType === 'macro') return 'Makro · ' + (macroStore.macros.find((item) => item.id === action.macroId)?.name ?? 'Chybějící makro')
+  return action.command
+}
+function actionRunnable(action: QuickAction) {
+  return action.actionType !== 'macro' || macroStore.macros.some((item) => item.id === action.macroId)
 }
 function categoryLabel(category: string) {
   return category === 'General' ? 'Obecné' : category
@@ -249,10 +296,10 @@ function iconFor(icon: QuickActionIcon) {
               </div>
             </div>
             <h3 class="quick-card__name">{{ action.name }}</h3>
-            <code class="quick-card__command">{{ action.command }}</code>
+            <code class="quick-card__command">{{ actionSummary(action) }}</code>
             <div class="quick-card__bottom">
               <span class="quick-card__category">{{ categoryLabel(action.category) }}</span>
-              <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null" @click="runAction(action)">
+              <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null || !actionRunnable(action)" @click="runAction(action)">
                 <span v-if="runningId === action.id" class="spinner spinner--sm" />
                 <Zap v-else :size="13" />
                 {{ runningId === action.id ? settings.t('qa.running') : settings.t('qa.run') }}
@@ -286,9 +333,18 @@ function iconFor(icon: QuickActionIcon) {
             <input v-model="draft.name" class="input" maxlength="60" required placeholder="např. Stav zařízení">
           </label>
           <label class="field">
+            <span class="field-label">Typ tlačítka</span>
+            <select v-model="draft.actionType" class="input"><option value="command">Jeden příkaz</option><option value="macro">Celá automatizace / makro</option></select>
+          </label>
+          <label v-if="draft.actionType === 'command'" class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
             <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
+          </label>
+          <label v-if="draft.actionType === 'macro'" class="field">
+            <span class="field-label">Přiřazené makro</span>
+            <select v-model="draft.macroId" class="input" required><option value="">Vyber uložené makro</option><option v-for="macro in macroStore.macros" :key="macro.id" :value="macro.id">{{ macro.name }}</option></select>
+            <span class="muted" v-if="!macroStore.macros.length">Nejprve vytvoř makro v sekci Makra.</span>
           </label>
           <div class="quick-editor__row">
             <label class="field">
