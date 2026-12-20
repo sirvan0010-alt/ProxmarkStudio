@@ -92,6 +92,10 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function hasOnlyKeys(value: JsonRecord, allowed: readonly string[]): boolean {
+  return Object.keys(value).every((key) => allowed.includes(key))
+}
+
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
 }
@@ -101,7 +105,7 @@ function isIsoDate(value: unknown): value is string {
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
 }
 
-/** RFC-8785-like deterministic JSON for this manifest's JSON-only data model. */
+/** Deterministic manifest-specific canonical JSON for the JSON-only data model. */
 export function canonicalizeManifestJson(value: unknown): string {
   const active = new Set<object>()
   const encode = (item: unknown): string => {
@@ -178,7 +182,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   }
 
   const limits = value.limits
-  if (!isRecord(limits) || !Number.isInteger(limits.maxCandidates) || (limits.maxCandidates as number) < 0 ||
+  if (!isRecord(limits) || !hasOnlyKeys(limits, ['maxCandidates', 'maxDurationMs', 'dedupMode']) || !Number.isInteger(limits.maxCandidates) || (limits.maxCandidates as number) < 0 ||
       (limits.maxCandidates as number) > RUN_MANIFEST_P0_MAX_CANDIDATES ||
       !Number.isInteger(limits.maxDurationMs) || (limits.maxDurationMs as number) < 0 ||
       (limits.maxDurationMs as number) > 86_400_000 ||
@@ -187,7 +191,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   }
 
   const snapshot = value.inputSnapshot
-  if (!isRecord(snapshot) || typeof snapshot.hashSha256 !== 'string' || !SHA256_PATTERN.test(snapshot.hashSha256) ||
+  if (!isRecord(snapshot) || !hasOnlyKeys(snapshot, ['hashSha256', 'sampleCount', 'encoding']) || typeof snapshot.hashSha256 !== 'string' || !SHA256_PATTERN.test(snapshot.hashSha256) ||
       !Number.isInteger(snapshot.sampleCount) || (snapshot.sampleCount as number) < 0 ||
       (snapshot.sampleCount as number) > 1_000_000 || !['hex', 'base64'].includes(String(snapshot.encoding))) {
     issue('inputSnapshot is invalid.', 'inputSnapshot')
@@ -198,7 +202,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
     issue('profiles must contain 1..256 descriptors, including unknown.', 'profiles')
   } else {
     for (const [index, profile] of value.profiles.entries()) {
-      if (!isRecord(profile) || typeof profile.profileId !== 'string' || !profile.profileId.trim() ||
+      if (!isRecord(profile) || !hasOnlyKeys(profile, ['profileId', 'version', 'band', 'technology', 'expectedByteLengths', 'bitOrder', 'byteOrder', 'confidence', 'validationRules']) || typeof profile.profileId !== 'string' || !profile.profileId.trim() ||
           typeof profile.version !== 'string' || !profile.version.trim() ||
           !['LF', 'HF', 'UNKNOWN'].includes(String(profile.band)) ||
           typeof profile.technology !== 'string' || !Array.isArray(profile.expectedByteLengths) ||
@@ -219,14 +223,14 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   }
 
   const capabilities = value.deviceCapabilities
-  if (!isRecord(capabilities) || typeof capabilities.device !== 'string' || !capabilities.device.trim() ||
+  if (!isRecord(capabilities) || !hasOnlyKeys(capabilities, ['device', 'firmware', 'transport', 'supportsRssi', 'supportsSnr', 'supportsFrameDelay', 'supportedProfiles']) || typeof capabilities.device !== 'string' || !capabilities.device.trim() ||
       !(typeof capabilities.firmware === 'string' || capabilities.firmware === null) ||
       !['usb', 'ble', 'wifi', 'tcp', 'unknown'].includes(String(capabilities.transport))) {
     issue('deviceCapabilities header is invalid.', 'deviceCapabilities')
   } else {
     for (const key of ['supportsRssi', 'supportsSnr', 'supportsFrameDelay']) {
       const cap = capabilities[key]
-      if (!isRecord(cap) || typeof cap.supported !== 'boolean' ||
+      if (!isRecord(cap) || !hasOnlyKeys(cap, ['supported', 'value', 'unavailableReason']) || typeof cap.supported !== 'boolean' ||
           !(typeof cap.value === 'boolean' || cap.value === null) ||
           (cap.supported === false && cap.value !== null) ||
           (cap.unavailableReason !== undefined && cap.unavailableReason !== null &&
@@ -244,7 +248,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   } else {
     if (isRecord(limits) && candidates.length > Number(limits.maxCandidates)) issue('Candidate count exceeds declared run limit.', 'candidates')
     for (const [index, candidate] of candidates.entries()) {
-      if (!isRecord(candidate) || typeof candidate.canonicalKey !== 'string' || !candidate.canonicalKey || candidate.canonicalKey.length > 512 ||
+      if (!isRecord(candidate) || !hasOnlyKeys(candidate, ['canonicalKey', 'valueDigestSha256', 'syntheticValueHex', 'sourceStrategy', 'baseScore', 'breakdown', 'profileId']) || !Array.isArray(candidate.breakdown) || candidate.breakdown.length > 256 || typeof candidate.canonicalKey !== 'string' || !candidate.canonicalKey || candidate.canonicalKey.length > 512 ||
           typeof candidate.valueDigestSha256 !== 'string' || !SHA256_PATTERN.test(candidate.valueDigestSha256) ||
           !RUN_MANIFEST_P0_STRATEGIES.includes(candidate.sourceStrategy as StrategyId) ||
           !isFiniteNumber(candidate.baseScore) || !Array.isArray(candidate.breakdown) ||
@@ -260,7 +264,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
       if (candidateProfiles.has(candidate.canonicalKey)) issue('Duplicate canonicalKey; exact-set deduplication must be authoritative.', `candidates[${index}].canonicalKey`)
       candidateProfiles.set(candidate.canonicalKey, candidate.profileId)
       for (const [partIndex, part] of candidate.breakdown.entries()) {
-        if (!isRecord(part) || typeof part.metric !== 'string' || !part.metric.trim() || part.metric.length > 128 ||
+        if (!isRecord(part) || !hasOnlyKeys(part, ['metric', 'rawValue', 'weight', 'contribution', 'explanation']) || typeof part.metric !== 'string' || !part.metric.trim() || part.metric.length > 128 ||
             !(part.rawValue === null || typeof part.rawValue === 'boolean' || isFiniteNumber(part.rawValue)) ||
             !isFiniteNumber(part.weight) || !isFiniteNumber(part.contribution) ||
             typeof part.explanation !== 'string' || part.explanation.length > 2000) {
@@ -274,7 +278,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
     issue('validationResults must be an array within the P0 hard cap.', 'validationResults')
   } else {
     for (const [index, result] of value.validationResults.entries()) {
-      if (!isRecord(result) || typeof result.candidateKey !== 'string' || !result.candidateKey ||
+      if (!isRecord(result) || !hasOnlyKeys(result, ['candidateKey', 'profileId', 'status', 'checks']) || typeof result.candidateKey !== 'string' || !result.candidateKey ||
           typeof result.profileId !== 'string' || !profileIds.has(result.profileId) ||
           !['valid', 'invalid', 'unverified'].includes(String(result.status)) || !Array.isArray(result.checks) || result.checks.length > 256) {
         issue('Validation result is invalid.', `validationResults[${index}]`)
@@ -282,7 +286,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
       }
       if (candidateProfiles.get(result.candidateKey) !== result.profileId) issue('Validation result must reference an existing candidate with the same profile.', `validationResults[${index}]`)
       for (const [checkIndex, check] of result.checks.entries()) {
-        if (!isRecord(check) || typeof check.name !== 'string' || !check.name.trim() || check.name.length > 128 ||
+        if (!isRecord(check) || !hasOnlyKeys(check, ['name', 'passed', 'reason']) || typeof check.name !== 'string' || !check.name.trim() || check.name.length > 128 ||
             !(typeof check.passed === 'boolean' || check.passed === null) ||
             (check.reason !== undefined && (typeof check.reason !== 'string' || check.reason.length > 2000))) {
           issue('Validation check is invalid.', `validationResults[${index}].checks[${checkIndex}]`)
@@ -296,7 +300,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
       issue('telemetry must be an array within the P0 hard cap.', 'telemetry')
     } else {
       for (const [index, item] of value.telemetry.entries()) {
-        if (!isRecord(item) || !isIsoDate(item.timestampIso) ||
+        if (!isRecord(item) || !hasOnlyKeys(item, ['timestampIso', 'frameDelayMs', 'rssiDbm', 'snrDb', 'nackCount', 'timeoutCount', 'connectionState', 'antennaState', 'deviceId', 'firmware']) || !isIsoDate(item.timestampIso) ||
             !(item.frameDelayMs === null || (isFiniteNumber(item.frameDelayMs) && item.frameDelayMs >= 0)) ||
             !(item.rssiDbm === null || isFiniteNumber(item.rssiDbm)) || !(item.snrDb === null || isFiniteNumber(item.snrDb)) ||
             !Number.isInteger(item.nackCount) || (item.nackCount as number) < 0 ||
@@ -310,7 +314,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   }
 
   const integrity = value.integrity
-  if (!isRecord(integrity) || typeof integrity.manifestSha256 !== 'string' ||
+  if (!isRecord(integrity) || !hasOnlyKeys(integrity, ['manifestSha256', 'reproducibilityScope']) || typeof integrity.manifestSha256 !== 'string' ||
       !SHA256_PATTERN.test(integrity.manifestSha256) ||
       !['exact_engine_and_seed', 'profile_or_version_shifted'].includes(String(integrity.reproducibilityScope))) {
     issue('integrity is invalid.', 'integrity')
