@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useConnectionStore } from '@/stores/connection'
+import { executeStream } from '@/services/pm3'
 import { ClipboardList, Download, Play, Plus, ShieldCheck, Trash2, ScanSearch } from 'lucide-vue-next'
 import { analyzeCredentialProfile, type CredentialProfileReport } from '@/services/credentialProfileAnalysis'
 import { SYNTHETIC_STRATEGIES, createSyntheticSeed, generateSyntheticFixtures, analyzeSyntheticFixtures, scoreSyntheticFixtures, SyntheticEvidenceLog, type SyntheticStrategy, type SyntheticAnalysis } from '@/services/syntheticResearchEngine'
@@ -8,6 +10,11 @@ import {
   type ExpectedAccess, type SimulatedAccess, type LabIdentity, type LabSequence, type LabSequenceRun,
 } from '@/services/identityLab'
 
+const connection = useConnectionStore()
+const nativeCommand = ref('auto')
+const nativeOutput = ref('')
+const nativeBusy = ref(false)
+const nativeError = ref('')
 const identities = ref<LabIdentity[]>([])
 const sequences = ref<LabSequence[]>([])
 const selectedIds = ref<string[]>([])
@@ -95,6 +102,23 @@ function executeSequence() {
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
 }
 
+
+async function runNativeCommand() {
+  if (!connection.isConnected || nativeBusy.value || !nativeCommand.value.trim()) return
+  nativeBusy.value = true
+  nativeError.value = ''
+  nativeOutput.value = ''
+  try {
+    const result = await executeStream(nativeCommand.value, (chunk) => { nativeOutput.value += chunk })
+    if (!nativeOutput.value) nativeOutput.value = result.output
+    if (result.status !== 0) nativeError.value = `Nativní klient vrátil kód ${result.status}.`
+  } catch (cause) {
+    nativeError.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    nativeBusy.value = false
+  }
+}
+
 function analyzeProfile() {
   profileError.value = ''
   profileReport.value = null
@@ -147,6 +171,19 @@ function exportReport() {
     <div v-if="loadBlocked" class="notice notice--error" role="alert">Evidence Identity Lab nebyla bezpečně načtena. Přidávání, odebírání a ukládání je zablokováno, aby nedošlo k přepsání původních dat. {{ error }}</div>
 
     <section class="panel">
+      <header class="panel-head"><strong class="panel-title">Přímé ovládání nativního Proxmark klienta</strong><span class="badge">{{ connection.isConnected ? 'Připojeno' : 'Nepřipojeno' }}</span></header>
+      <div class="panel-body identity-lab__stack">
+        <p class="muted">Libovolný příkaz se předává přímo připojenému nativnímu klientovi. Katalog aplikace příkaz nefiltruje; podporu a výsledek určuje Proxmark.</p>
+        <div class="identity-lab__form">
+          <label class="field identity-lab__wide"><span class="field-label">Příkaz Proxmark</span><input v-model="nativeCommand" class="input" autocomplete="off" spellcheck="false" placeholder="např. auto, hf search, lf search, hf mf ..."></label>
+        </div>
+        <button class="btn btn--primary" :disabled="!connection.isConnected || nativeBusy || !nativeCommand.trim()" @click="runNativeCommand"><Play :size="14" /> {{ nativeBusy ? 'Probíhá…' : 'Spustit příkaz' }}</button>
+        <p v-if="nativeError" class="notice notice--error">{{ nativeError }}</p>
+        <pre v-if="nativeOutput" class="identity-lab__summary">{{ nativeOutput }}</pre>
+      </div>
+    </section>
+
+    <section class="panel">
       <header class="panel-head"><strong class="panel-title"><ScanSearch :size="15" /> Offline analýza profilu vzorku</strong><span class="badge">BEZ ULOŽENÍ</span></header>
       <div class="panel-body identity-lab__stack">
         <p class="muted">Offline analýza operátorem vložených nebo importovaných RFID vzorků. Výsledky zahrnují pozicové bajty a bity, společné prefixy/sufixy, rozdíly a sekvenční vzory. Vstup zůstává v paměti obrazovky.</p>
@@ -191,15 +228,15 @@ function exportReport() {
     </section>
 
     <section class="panel">
-      <header class="panel-head"><strong class="panel-title"><ShieldCheck :size="15" /> Evidence testovacích identit</strong><span class="muted">{{ identities.length }} / 100</span></header>
+      <header class="panel-head"><strong class="panel-title"><ShieldCheck :size="15" /> Evidence testovacích identit</strong><span class="muted">{{ identities.length }}</span></header>
       <div class="panel-body identity-lab__stack">
         <div class="identity-lab__form">
           <label class="field"><span class="field-label">Název / označení</span><input v-model="identityLabel" class="input" maxlength="80" placeholder="Např. TEST-ZAMESTNANEC-01"></label>
           <label class="field"><span class="field-label">Technologie</span><select v-model="technology" class="input"><option>ISO/IEC 14443-A</option><option>ISO/IEC 14443-B</option><option>ISO/IEC 15693</option><option>LF 125 kHz</option><option>Jiná / neurčeno</option></select></label>
           <label class="field"><span class="field-label">Původ</span><select v-model="identityKind" class="input"><option value="synthetic">Syntetická / laboratorní</option><option value="customer-test">Testovací karta zákazníka</option></select></label>
           <label class="field"><span class="field-label">Očekávané oprávnění</span><select v-model="expectedAccess" class="input"><option value="allow">Má být povoleno</option><option value="deny">Má být odmítnuto</option><option value="unknown">Zatím neurčeno</option></select></label>
-          <label class="field"><span class="field-label">Simulovaná reakce (jen ukázka)</span><select v-model="simulatedAccess" class="input"><option value="simulated-allow">Povoleno</option><option value="simulated-deny">Odmítnuto</option><option value="simulated-unknown">Bez jednoznačné odpovědi</option></select></label>
-          <label class="field identity-lab__wide"><span class="field-label">Poznámka (bez UID, klíčů a tajných údajů)</span><input v-model="notes" class="input" maxlength="500" placeholder="Např. karta pro testovací skupinu recepce"></label>
+          <label class="field"><span class="field-label">Simulovaná reakce (pouze pro simulátor)</span><select v-model="simulatedAccess" class="input"><option value="simulated-allow">Povoleno</option><option value="simulated-deny">Odmítnuto</option><option value="simulated-unknown">Bez jednoznačné odpovědi</option></select></label>
+          <label class="field identity-lab__wide"><span class="field-label">Poznámka / technická data</span><input v-model="notes" class="input" maxlength="100000" placeholder="Poznámka, UID, CSN, dump nebo laboratorní metadata"></label>
         </div>
         <button class="btn btn--primary" :disabled="loadBlocked || !identityLabel.trim()" @click="addIdentity"><Plus :size="14" /> Přidat identitu</button>
         <div v-if="!identities.length" class="muted">Zatím nejsou přidány žádné testovací identity.</div>
@@ -211,11 +248,11 @@ function exportReport() {
     </section>
 
     <section class="panel">
-      <header class="panel-head"><strong class="panel-title">Testovací scénáře</strong><span class="muted">{{ sequences.length }} / 50</span></header>
+      <header class="panel-head"><strong class="panel-title">Testovací scénáře</strong><span class="muted">{{ sequences.length }}</span></header>
       <div class="panel-body identity-lab__stack">
         <label class="field"><span class="field-label">Název scénáře</span><input v-model="sequenceName" class="input" maxlength="80"></label>
         <div class="identity-lab__form">
-          <label class="field"><span class="field-label">Opakování každé identity (1–10)</span><input v-model.number="repeatEach" class="input" type="number" min="1" max="10"></label>
+          <label class="field"><span class="field-label">Opakování každé identity</span><input v-model.number="repeatEach" class="input" type="number" min="1"></label>
           <label class="check-row"><input v-model="stopOnMismatch" type="checkbox"><span>Zastavit při odchylce od očekávání</span></label>
         </div>
         <p class="muted">Vyber identity výše a vytvoř scénář. Simulovanou reakci nastavuješ ručně u každé identity. Scénář porovná očekávání s touto modelovou odpovědí; nejde o skutečné rozhodnutí čtečky.</p>
