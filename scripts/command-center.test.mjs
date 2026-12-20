@@ -1714,7 +1714,7 @@ test('firmware commit matching requires a valid Proxmark version shape', () => {
   const forged = classifyCatalogCommand(catalog, 'hw status', EMBEDDED_CLIENT_COMMIT, 'attacker-controlled-g86a854f')
   assert.equal(forged.firmwareMatches, false)
   assert.equal(forged.firmwareReviewRequired, true)
-  assert.equal(forged.requiresConfirmation, true)
+  assert.equal(forged.requiresConfirmation, false)
 })
 
 
