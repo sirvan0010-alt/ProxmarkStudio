@@ -10,6 +10,8 @@ import {
   computeIso14443ABcc,
   buildIso14443ACascadeBlock,
   computeByteParityBit,
+  computeParityBit,
+  computeIso14443AParityBit,
   validateByteParity,
 } from '../src/services/protocolPrimitives.ts'
 
@@ -85,6 +87,11 @@ test('byte parity is separate and correctly handles even/odd parity', () => {
   assert.equal(validateByteParity(0x07, 1, 'even'), true)
   assert.equal(validateByteParity(0x07, 0, 'even'), false)
   assert.throws(() => computeByteParityBit(0x07, 'invalid'), /even or odd/)
+  assert.equal(computeIso14443AParityBit(0x07), 0)
+  assert.equal(computeIso14443AParityBit(0x01), 0)
+  assert.equal(computeParityBit([1, 0, 1, 1, 0], 'even'), 1)
+  assert.equal(computeParityBit([1, 0, 1, 1, 0], 'odd'), 0)
+  assert.throws(() => computeParityBit([1, 0, 2], 'even'), /must be 0 or 1/)
 })
 
 test('CRC rejects malformed bytes and mismatched CRC lengths', () => {
