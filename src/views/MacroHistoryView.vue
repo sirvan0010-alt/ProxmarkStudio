@@ -13,7 +13,6 @@ function sendToPlanner(entry: typeof history.entries[number]) {
     .filter((event) => Boolean(event.output))
     .map((event) => '[' + event.title + '] ' + (event.detail ?? '') + '\n' + event.output)
     .join('\n\n')
-    .slice(-12000)
   if (!outputs) return
   const goal = 'Navazující diagnostika po makru „' + entry.macroName + '“. Vyhodnoť skutečné odpovědi zařízení a navrhni další ověřený diagnostický krok.'
   plannerObservation.setObservation(goal, 'Makro: ' + entry.macroName, outputs)
