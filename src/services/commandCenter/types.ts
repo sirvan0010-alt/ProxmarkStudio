@@ -1,6 +1,5 @@
 import type { CommandOutput } from '@/services/pm3'
 
-export type MacroRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 
 export interface MacroDefinition {
   schemaVersion: 1
@@ -92,20 +91,10 @@ export interface MacroRunEvent {
   timestamp: string
 }
 
-export interface CommandPolicyDecision {
-  allowed: boolean
-  automationAllowed: boolean
-  risk: MacroRisk
-  reason?: string
-  requiresConfirmation: boolean
-}
-
 export interface MacroExecutionOptions {
   dryRun?: boolean
   signal?: AbortSignal
   maxSteps?: number
-  classifyCommand: (command: string) => CommandPolicyDecision
-  confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
   executeCommand: (command: string, onChunk: (chunk: string) => void) => Promise<CommandOutput>
   onCommandChunk?: (stepId: string, chunk: string) => void
   askOperator?: (question:string) => Promise<'allowed'|'denied'|'inconclusive'|null>
