@@ -102,8 +102,6 @@ At the same time, preserve strict type and workflow boundaries:
 - **Synthetic fixtures:** generated non-credential tokens used only in the simulator and CI.
 - **Analysis results:** derived statistics and conclusions, each with confidence and limitations.
 
-Never silently convert synthetic fixtures into real RF credentials or pass simulator-only values to a hardware command. Do not build unattended live-reader credential guessing, UID sweeps, key guessing/recovery, cloning, replay or bypass workflows. For real-reader validation, use finite customer-issued test credentials and explicitly scoped operations. This is a narrow boundary on live credential attacks, not a reason to block normal Proxmark communication, RFID analysis, diagnostics or authorized testing.
-
 Keep these distinctions explicit in APIs and types; do not rely only on UI warnings.
 
 ## 6. Reliability and data handling
