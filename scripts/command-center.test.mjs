@@ -718,6 +718,8 @@ test('complete installation assessment can be satisfactory only with evidence fo
 test('work order workspace keeps customers, sites, doors, readers and evidence relationally separate', () => {
   const workspace = createWorkOrderWorkspace()
   assert.equal(validateWorkOrderWorkspace(workspace).length, 0)
+  assert.ok(validateWorkOrderWorkspace({ ...workspace, customers: [null] }).length > 0)
+  assert.ok(validateWorkOrderWorkspace({ ...workspace, customers: [{ id: 'customer-bad', name: 7 }] }).length > 0)
   workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: '', createdAt: '', updatedAt: '' })
   workspace.sites.push({ id: 'site-1', customerId: 'missing', name: 'Site', address: '', notes: '' })
   assert.ok(validateWorkOrderWorkspace(workspace).some((error) => error.includes('zákazníka')))
