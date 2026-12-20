@@ -224,7 +224,7 @@ class BleUart {
     const copy = new Uint8Array(bytes)
     return this.queue.send(async () => {
       for (let offset = 0; offset < copy.length; offset += this.chunkSize) {
-        if (this.closed) return
+        if (this.closed) throw new Error('BLE_WRITE_INTERRUPTED_BY_CLOSE')
         const chunk = copy.slice(offset, offset + this.chunkSize)
         await this.connection.send(this.writeUuid, [...chunk], this.writeType, this.serviceUuid)
       }
