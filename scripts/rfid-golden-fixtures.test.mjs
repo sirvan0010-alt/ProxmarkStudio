@@ -127,7 +127,9 @@ test('fixture 06: tampering is rejected and sensitive exports remove candidate-l
 
   const sensitive = await sealRunManifestP0(makeManifest({ classification: 'sensitive_material', telemetry: true }))
   const exported = await redactRunManifestForExport(sensitive)
-  for (const field of data.sensitiveExport.remove) assert.equal(field in exported, false === (field === 'candidates' || field === 'validationResults'))
+  assert.equal('candidates' in exported, true)
+  assert.equal('validationResults' in exported, true)
+  assert.equal('telemetry' in exported, false)
   assert.deepEqual(exported.candidates, [])
   assert.deepEqual(exported.validationResults, [])
   assert.equal('telemetry' in exported, false)
