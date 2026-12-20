@@ -1,6 +1,6 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** upstream parity audit completed; operator-first command paths repaired; complete local evidence preserved by default; operator-parity, trace import/export, RFID golden tests and TypeScript checks passed on commit `9f30ac9`; full multi-platform build and physical PM5/BWM verification remain pending.  
+**Status:** upstream parity audit completed; operator-first command paths repaired; complete local evidence preserved by default; operator-parity, trace import/export, RFID golden tests and TypeScript checks passed on commit `0e0277c` (RFID CI run `50697576254`); full multi-platform build and physical PM5/BWM verification remain pending.  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
 **Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
