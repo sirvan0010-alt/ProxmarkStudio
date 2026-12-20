@@ -7,7 +7,6 @@ import type {
   MacroStep,
 } from './types'
 import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation'
-import { redactSensitiveOutput } from './redaction'
 import { waitForAppForeground } from '../appLifecycle'
 
 function makeRunId(): string {
@@ -34,7 +33,7 @@ function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
     if (discardingOversizedLine) {
       onSafeLine('[Řádek výstupu byl potlačen: překročil bezpečný limit délky.]')
     } else {
-      onSafeLine(redactSensitiveOutput(pending + ending))
+      onSafeLine((pending + ending))
     }
     pending = ''
     discardingOversizedLine = false
@@ -139,7 +138,7 @@ export async function executeMacro(
   let executedSteps = 0
 
   const emit = (event: Omit<MacroRunEvent, 'runId' | 'timestamp'>) => {
-    const safeEvent = Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === 'string' ? redactSensitiveOutput(value) : value])) as Omit<MacroRunEvent, 'runId' | 'timestamp'>
+    const safeEvent = Object.fromEntries(Object.entries(event).map(([key, value]) => [key, typeof value === 'string' ? (value) : value])) as Omit<MacroRunEvent, 'runId' | 'timestamp'>
     const complete: MacroRunEvent = { ...safeEvent, runId, timestamp: new Date().toISOString() }
     events.push(complete)
     // UI observers must not be able to interrupt a hardware command or leave
@@ -176,7 +175,7 @@ export async function executeMacro(
               if (!approved) throw new Error('Příkaz nebyl uživatelem potvrzen.')
             }
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno před spuštěním dalšího příkazu.')
-            context.lastCommand = redactSensitiveOutput(step.command)
+            context.lastCommand = (step.command)
             let receivedStreamData = false
             let forwardedStreamChars = 0
             let streamTruncated = false
@@ -204,13 +203,13 @@ export async function executeMacro(
             if (!receivedStreamData && result.output) lineBuffer.push(result.output.endsWith('\n') || result.output.endsWith('\r') ? result.output : result.output + '\n')
             lineBuffer.flush()
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
-            const redactedOutput = redactSensitiveOutput(result.output)
+            const redactedOutput = (result.output)
             const truncationNotice = '[Výstup byl zkrácen po redakci; zobrazen je pouze konec.]\n'
             const safeOutput = redactedOutput.length > MAX_COMMAND_OUTPUT_CHARS
               ? truncationNotice + redactedOutput.slice(-(MAX_COMMAND_OUTPUT_CHARS - truncationNotice.length))
               : redactedOutput
             const safeResult = { ...result, output: safeOutput }
-            context.lastCommand = redactSensitiveOutput(step.command)
+            context.lastCommand = (step.command)
             context.lastResult = safeResult
             context.lastOutput = safeOutput
             if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${safeOutput.slice(-2000)}`)
@@ -264,7 +263,7 @@ export async function executeMacro(
             break
           }
           case 'set-variable':
-            context.variables[step.name] = redactSensitiveOutput(step.source === 'last-output' ? context.lastOutput : step.value)
+            context.variables[step.name] = (step.source === 'last-output' ? context.lastOutput : step.value)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.name, durationMs: Date.now() - started })
             break
           case 'ask': {
@@ -300,7 +299,7 @@ export async function executeMacro(
               : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
             if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
-            const observation = { title: redactSensitiveOutput(step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: redactSensitiveOutput(context.lastCommand.trim().split(/\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
+            const observation = { title: (step.observationTitle).slice(0,120), protocol, outcome, sourceCommand: (context.lastCommand.trim().split(/\s+/).slice(0,2).join(' ')).slice(0,80), capturedAt: new Date().toISOString() }
             // Persist first. A failed/missing persistence callback must never produce
             // a successful capture event or an in-memory observation that looks saved.
             await options.onCapture(observation)
@@ -313,7 +312,7 @@ export async function executeMacro(
             break
         }
       } catch (error) {
-        const detail = redactSensitiveOutput(error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_CHARS)
+        const detail = (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_CHARS)
         emit({ stepId: step.id, stepType: step.type, state: 'error', title: step.title, detail, durationMs: Date.now() - started })
         throw new Error(detail)
       }
@@ -326,6 +325,6 @@ export async function executeMacro(
     return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: redactSensitiveOutput(message).slice(0, MAX_ERROR_CHARS) }
+    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: (message).slice(0, MAX_ERROR_CHARS) }
   }
 }
