@@ -1,0 +1,11 @@
+# Human review for capability, upstream parity and evidence changes.
+# Enable "Require review from Code Owners" in branch protection/rulesets to enforce these owners.
+/docs/UPSTREAM_PARITY_BASELINE.json @sirvan0010-alt
+/docs/AI_CHANGE_GUARDRAILS.md @sirvan0010-alt
+/docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md @sirvan0010-alt
+/scripts/operator-parity-contract.test.mjs @sirvan0010-alt
+/scripts/upstream-parity-baseline.test.mjs @sirvan0010-alt
+/src/services/commandCenter/ @sirvan0010-alt
+/src/services/researchDeviceAdapterCore.ts @sirvan0010-alt
+/src/services/proxmarkTraceEvidence.ts @sirvan0010-alt
+/src/views/TerminalView.vue @sirvan0010-alt
