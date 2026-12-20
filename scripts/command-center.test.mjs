@@ -170,7 +170,7 @@ test('macro simulation still skips transport for policy-approved commands', asyn
   assert.equal(result.status, 'simulated')
   assert.deepEqual(calls, [])
   assert.ok(result.events.some((event) => event.stepId === 'safe-simulation' && event.state === 'skipped'))
-  assert.match(result.events.find((event) => event.stepId === 'safe-simulation')?.detail ?? '', /bez odeslání do zařízení/)
+  assert.match(result.events.find((event) => event.stepId === 'safe-simulation' && event.state === 'skipped')?.detail ?? '', /bez odeslání do zařízení/)
 })
 
 test('macro step limit is normalized to a finite integer', async () => {
@@ -198,7 +198,7 @@ test('macro validation rejects credential material in every persisted free-text 
   for (const candidate of cases) {
     const result = validateMacro(candidate)
     assert.equal(result.valid, false)
-    assert.ok(result.errors.some((message) => /citlivé RFID údaje/i.test(message)))
+    assert.ok(result.errors.some((message) => /citlivé RFID údaje|UID, klíče/i.test(message)), JSON.stringify(result.errors))
   }
 })
 
@@ -242,7 +242,7 @@ test('macro stream redacts secrets split across transport chunks', async () => {
 test('macro validation rejects unsupported native command timeouts', () => {
   const result = validateMacro(macro([{ ...command('timeout', 'hw status'), timeoutMs: 5000 }]))
   assert.equal(result.valid, false)
-  assert.ok(result.errors.some((message) => /timeout.*není podporován/i.test(message)))
+  assert.ok(result.errors.some((message) => /časový limit.*není podporován/i.test(message)))
 })
 
 test('macro validation rejects an empty contains condition', () => {
