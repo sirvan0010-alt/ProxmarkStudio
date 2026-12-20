@@ -69,10 +69,10 @@ The engine owns its complete run state, strategy metadata, deterministic scoring
 
 - **ResearchEngine:** orchestration of offline analysis, deterministic fixture processing, strategy provenance, limits and run lifecycle.
 - **ProtocolProfileRegistry:** versioned descriptors and references to validators; it does not infer a confirmed protocol from a weak prefix or one matching checksum.
-- **Analyzers:** pure, bounded functions. They do not open transports, issue Proxmark commands or persist raw credentials.
+- **Analyzers:** pure, bounded functions. They do not open transports or issue Proxmark commands. They accept complete selected samples and return measurements without silently changing the source data.
 - **CandidateScorer:** computes reproducible base metrics only.
 - **SessionWeightPolicy:** optionally computes a separate session-specific ordering adjustment and records every change and reason. It never overwrites base scores.
-- **EvidenceLog:** stores redacted metadata, validation results, provenance and uncertainty. Raw credential material is not copied into ordinary persistent history.
+- **EvidenceLog:** stores complete operator-selected local technical evidence, validation results, provenance and uncertainty. It never silently redacts source records. Optional redaction operates only on a separate export copy selected by the operator.
 - **Transport adapter:** owns framing, flow control, buffering, disconnect handling and device capability observations. It does not own research strategy, scoring or retry policy.
 - **UI/CLI:** consumes DTOs and paged events. It may request an explicitly permitted operation but cannot bypass service/adapter policy.
 
@@ -375,7 +375,7 @@ Normative invariants:
 
 The versioned JSON Schema draft is stored at [`schemas/run-manifest-p0.schema.json`](../schemas/run-manifest-p0.schema.json). It formalizes the required P0 fields, six strategy IDs, explicit `unknown` profile, capability availability, candidate/validation records, telemetry bounds and integrity metadata.
 
-The schema remains the normative contract artifact. `src/services/runManifestP0.ts` now provides initial runtime semantic validation, deterministic canonical JSON hashing, integrity sealing, sensitive export redaction and fail-closed import. Its current checks cover the six strategy versions, explicit `unknown` profile, core profile/candidate references, declared candidate limits, timestamps, capability availability and digest format. The full JSON Schema still contains constraints not yet duplicated in the runtime validator; keep both test suites aligned and add a schema validator before claiming complete schema conformance. JSON Schema `format: date-time` must be asserted, not merely treated as an annotation.
+The schema remains the normative contract artifact. `src/services/runManifestP0.ts` now provides initial runtime semantic validation, deterministic canonical JSON hashing, integrity sealing, optional explicit export redaction and integrity-checked import. Its current checks cover the six strategy versions, explicit `unknown` profile, core profile/candidate references, declared candidate limits, timestamps, capability availability and digest format. The full JSON Schema still contains constraints not yet duplicated in the runtime validator; keep both test suites aligned and add a schema validator before claiming complete schema conformance. JSON Schema `format: date-time` must be asserted, not merely treated as an annotation.
 
 ## 4. P1 — Protocol-aware analysis and evidence
 
