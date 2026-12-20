@@ -224,7 +224,7 @@ The following work is now present on \`feature/wireless-workbench\`:
 
 The service and adapter tests have been added to \`scripts/command-center.test.mjs\`. They cover all six strategies, deterministic output, bounds, protocol-scoped equality, fixed-width analysis, score range, manufacturer/checksum uncertainty, evidence redaction, real-session adapter gating, read-only command allowlisting, stream redaction, and uncertain attempts after disconnect.
 
-**These tests are not yet declared passing.** GitHub Actions has repeatedly cancelled superseded runs while rapid commits were being added. The latest branch head must complete a full run before the port is marked tested. No physical Proxmark5/BWM hardware validation has been performed by CI.
+**Test status update (20 December 2026):** the Command Center engine suite passed 77/77 tests on the implementation head used for this follow-up. The cross-platform build matrix was still running when this note was prepared; do not treat the whole branch as fully CI-green until every platform job completes. No physical Proxmark5/BWM hardware validation has been performed by CI.
 
 ### Remaining gaps
 
@@ -254,3 +254,22 @@ The Wireless Workbench diagnostic panel previously grouped passive client/device
 The adapter now classifies `hw version` and `hw status` as passive metadata reads. All other diagnostic commands require an explicit per-run operator acknowledgement before dispatch. The UI clears the acknowledgement when the selected command changes; the adapter independently enforces the gate so callers cannot bypass it by skipping the UI. Output remains redacted and bounded.
 
 This is an authorization/interaction gate, not proof that a command is electrically passive or universally harmless. The operator must still confirm that the device and test environment are in scope.
+
+
+## 12. Terénní bezpečnostní opravy — 20 December 2026
+
+The follow-up review identified local AI endpoint trust, firmware-version handling, manual quick-action policy, and macro output streaming issues. The following corrections are now present on `feature/wireless-workbench`:
+
+| Area | Correction | Boundary / remaining validation |
+|---|---|---|
+| Local AI endpoint | Local mode accepts only localhost or explicit private/loopback/link-local IP literals; arbitrary hostnames including `.local` are rejected. Requests use `redirect: 'error'`. | This is URL-level validation; the runtime/network stack and platform-specific routing still need integration testing. |
+| Client version identity | The embedded no-git release label is recognized only by exact equality. Git-derived versions must match the expected Iceman version format and end in a commit hash. | The client version must still be read from the actual PM5/BWM installation to confirm the release label in use. |
+| Firmware mismatch | A firmware SHA mismatch or unavailable firmware SHA now requires operator confirmation instead of automatically disabling an exact, reviewed, read-only macro command. Client compatibility, exact command syntax and the risk review remain mandatory. | Confirmation is not proof of firmware compatibility. The actual firmware/command matrix remains to be tested on hardware. |
+| Manual quick actions | Emulation, password-protection, tear, recovery and selected credential-analysis operations are denied at the catalogue policy layer, even when upstream metadata labels them `sensitive-read`. | This denylist is defense in depth, not a substitute for reviewing every catalogue entry and its arguments. |
+| Macro output | The macro engine buffers terminal output to complete lines, redacts each line, then forwards only sanitized lines to the UI. | The returned full output is still separately redacted before entering macro context/history. Real BLE chunk patterns still require hardware testing. |
+
+### Command cancellation remains blocked on a verified native implementation
+
+The current pinned Tauri plugin exposes `execute_stream` and an `input` operation, but no explicit cancel operation or cancellation token. In the pinned plugin source, `execute_stream` runs the client command synchronously under the process-wide Proxmark mutex; `input` writes bytes to the client stdin pipe. That does **not** establish that sending Ctrl-C or any other byte safely interrupts every command or releases the native mutex.
+
+Therefore the UI/macro Stop operation must not be presented as a guaranteed native command abort. A JavaScript timeout or `Promise.race()` alone would only stop waiting while the native command could continue to occupy the client and queue. A proper timeout/cancel feature requires a separately reviewed native plugin/client change with an explicit interruption contract and tests for queue recovery. Until then, a timed-out or disconnected in-flight command must be treated as uncertain and must not be replayed automatically.
