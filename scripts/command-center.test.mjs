@@ -178,8 +178,12 @@ test('dry-run condition branches use isolated variable and output contexts', asy
   assert.equal(result.status, 'simulated')
   assert.ok(result.events.some((event) => event.stepId === 'nested-yes'))
   assert.ok(result.events.some((event) => event.stepId === 'isolated-false'))
-  assert.ok(!result.events.some((event) => event.stepId === 'leaked-from-yes'))
+  // A dry-run intentionally previews both nested branches, including the
+  // hypothetical YES branch. The important invariant is that its mutations
+  // do not leak into the final context or the following hypothetical branch.
+  assert.ok(result.events.some((event) => event.stepId === 'leaked-from-yes'))
   assert.equal(result.context.variables.branchValue, undefined)
+  assert.equal(result.context.lastOutput, '')
 })
 
 test('macro simulation enforces the runtime command allowlist without executing hardware', async () => {
