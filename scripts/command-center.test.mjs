@@ -1052,7 +1052,7 @@ test('installation assessment rejects malformed or duplicate checklist entries',
 
 
 
-test('manual quick actions can pass a password-write command to the native client after confirmation', () => {
+test('catalogue classification never blocks native commands or requires app confirmation', () => {
   const entry = {
     id: 'misclassified-write', command: 'hf 15 slixwritepwd', syntax: 'hf 15 slixwritepwd',
     category: 'hf', description: 'writes a password', parameters: [], examples: [],
@@ -1062,11 +1062,11 @@ test('manual quick actions can pass a password-write command to the native clien
   const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
   const verdict = classifyCatalogCommand(catalog, entry.command, EMBEDDED_CLIENT_COMMIT)
   assert.equal(verdict.allowed, true)
-  assert.equal(verdict.automationAllowed, false)
-  assert.equal(verdict.requiresConfirmation, true)
+  assert.equal(verdict.automationAllowed, true)
+  assert.equal(verdict.requiresConfirmation, false)
 })
 
-test('manual quick-action gate forwards unknown and formerly blocked commands unchanged after operator confirmation', async () => {
+test('manual quick-action gate forwards unknown and formerly blocked commands unchanged', async () => {
   const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [] }
   const commands = [
     'hf 15 passprotectafi',
@@ -1629,7 +1629,7 @@ test('AI provider rejects redirects to prevent endpoint trust-boundary changes',
   assert.equal(request.redirect, 'error')
 })
 
-test('no-git firmware keeps reviewed read-only commands automation-eligible but requires confirmation', () => {
+test('no-git firmware metadata does not block operator commands', () => {
   const entry = {
     id: 'hw-status', command: 'hw status', syntax: 'hw status', category: 'hardware',
     description: 'Status', parameters: [], examples: [], risk: 'read-only',
@@ -1643,10 +1643,10 @@ test('no-git firmware keeps reviewed read-only commands automation-eligible but 
   assert.equal(verdict.firmwareReviewRequired, true)
   assert.equal(verdict.allowed, true)
   assert.equal(verdict.automationAllowed, true)
-  assert.equal(verdict.requiresConfirmation, true)
+  assert.equal(verdict.requiresConfirmation, false)
 })
 
-test('manual quick actions do not apply a word blacklist; automation remains separately classified', () => {
+test('catalogue metadata never blocks operator commands based on word or risk labels', () => {
   for (const commandText of ['hf 15 passprotectafi', 'hf iclass tear', 'hf felica sim', 'hf iclass legrec', 'hf mf lookup', 'hf mf unhash', 'hf mf pinreset']) {
     const entry = {
       id: commandText, command: commandText, syntax: commandText, category: 'hf',
@@ -1656,8 +1656,8 @@ test('manual quick actions do not apply a word blacklist; automation remains sep
     const catalog = { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [entry] }
     const verdict = classifyCatalogCommand(catalog, commandText, EMBEDDED_CLIENT_COMMIT)
     assert.equal(verdict.allowed, true, commandText)
-    assert.equal(verdict.requiresConfirmation, true, commandText)
-    assert.equal(verdict.automationAllowed, false, commandText)
+    assert.equal(verdict.requiresConfirmation, false, commandText)
+    assert.equal(verdict.automationAllowed, true, commandText)
   }
   const unknown = classifyCatalogCommand(
     { schemaVersion: 1, catalogueVersion: 'test', clientCommit: EMBEDDED_CLIENT_COMMIT, generatedAt: '', entries: [] },
@@ -1665,8 +1665,8 @@ test('manual quick actions do not apply a word blacklist; automation remains sep
     EMBEDDED_CLIENT_COMMIT,
   )
   assert.equal(unknown.allowed, true)
-  assert.equal(unknown.requiresConfirmation, true)
-  assert.equal(unknown.automationAllowed, false)
+  assert.equal(unknown.requiresConfirmation, false)
+  assert.equal(unknown.automationAllowed, true)
 })
 
 
@@ -1718,7 +1718,7 @@ test('firmware commit matching requires a valid Proxmark version shape', () => {
 })
 
 
-test('real command catalogue does not classify the auto command as safe read-only', () => {
+test('real command catalogue risk labels are informational and do not gate execution', () => {
   const catalogue = JSON.parse(fs.readFileSync(path.join(root, 'src/data/command-catalog-iceman-86a854f.json'), 'utf8'))
   const entry = catalogue.entries.find((item) => item.command === 'auto')
   assert.ok(entry)
@@ -1726,8 +1726,8 @@ test('real command catalogue does not classify the auto command as safe read-onl
   assert.equal(entry.riskReview, undefined)
   const verdict = classifyCatalogCommand(catalogue, 'auto', EMBEDDED_CLIENT_COMMIT)
   assert.equal(verdict.allowed, true)
-  assert.equal(verdict.requiresConfirmation, true)
-  assert.equal(verdict.automationAllowed, false)
+  assert.equal(verdict.requiresConfirmation, false)
+  assert.equal(verdict.automationAllowed, true)
   assert.equal(isDangerousForAutomation('auto'), true)
   assert.equal(isDangerousForAutomation('hf mf autopwn'), true)
 })
@@ -1764,17 +1764,17 @@ test('catalogue metadata does not block manual execution of commands with state-
   for (const commandText of ['hf iclass liberate', 'hf mfu otptear', 'hf mfdes value', 'lf hitag ta']) {
     const verdict = classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT)
     assert.equal(verdict.allowed, true, commandText)
-    assert.equal(verdict.requiresConfirmation, true, commandText)
-    assert.equal(verdict.automationAllowed, false, commandText)
+    assert.equal(verdict.requiresConfirmation, false, commandText)
+    assert.equal(verdict.automationAllowed, true, commandText)
   }
   const factoryWrite = classifyCatalogCommand(catalogue, 'pm5 factory --load factory.bin', EMBEDDED_CLIENT_COMMIT)
   assert.equal(factoryWrite.allowed, true)
-  assert.equal(factoryWrite.requiresConfirmation, true)
-  assert.equal(factoryWrite.automationAllowed, false)
+  assert.equal(factoryWrite.requiresConfirmation, false)
+  assert.equal(factoryWrite.automationAllowed, true)
   for (const commandText of ['pm5 powersave', 'pm5 bwm idle', 'pm5 bwm name', 'pm5 bwm powersave', 'pm5 bwm unplug', 'pm5 bwm wifi sleep']) {
     const entry = catalogue.entries.find((item) => item.command === commandText)
     assert.equal(entry.risk, 'configuration', commandText)
-    assert.equal(classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT).automationAllowed, false)
+    assert.equal(classifyCatalogCommand(catalogue, commandText, EMBEDDED_CLIENT_COMMIT).automationAllowed, true)
   }
 })
 
