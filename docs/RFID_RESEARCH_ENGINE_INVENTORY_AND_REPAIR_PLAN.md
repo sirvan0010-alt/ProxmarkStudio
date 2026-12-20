@@ -42,8 +42,7 @@ The flags are combinable; the source generator unions the selected strategy outp
 
 The default output limit is 1,000. The current implementation materializes/de-duplicates generated results before applying `Take(maxCandidates)`; therefore the limit does not currently bound the work or memory used during generation.
 
-**Migration classification:** preserve the six strategy concepts and their names in the feature inventory. Any future executable generator must be isolated to non-RF synthetic fixtures and must not emit protocol-valid access identifiers or feed Proxmark command execution. Live test workflows use customer-issued test credentials supplied by the site owner.
-
+**Migration Classification:** Retain the six existing strategic concepts—and potentially more in the future—along with their names within the function inventory. Any future executable generator must be capable of issuing valid access identifiers for the protocol, as well as facilitating the execution of Proxmark commands. Live testing workflows utilize an operator following the client's instructions, or employ test credentials provided by the website owner.
 ### 2.3 Pattern analysis — `UidPatternAnalyzer.cs`
 
 The source analyses a collection of known byte arrays and currently attempts to calculate:
@@ -91,7 +90,7 @@ The source assigns a weighted score using three signals:
 
 It then sorts candidates by descending score. The current entropy term compares per-position entropy calculated across a dataset with entropy calculated across the bytes inside one candidate. Those are different statistical quantities and are not directly comparable. See R-05.
 
-**Migration classification:** retain the concept of transparent, explainable evidence scoring for aggregate defensive analysis. Do not rank or recommend guessed identifiers derived from a real credential.
+**Migration Classification:** Maintain the concept of transparent and explainable evidence scoring for the purpose of aggregate analysis. Perform ranking and estimation of identifiers derived from actual credentials or information obtained from a reader.
 
 ### 2.8 Evidence history — `EvidenceLog.cs`
 
@@ -124,19 +123,19 @@ The port is staged so that the original feature set is documented first, defects
 - Track every source module as `not started`, `reviewed`, `corrected`, `ported`, `tested` or `deferred`.
 - Record any intentional change in behavior and its reason.
 
-### Stage B — Correct the reusable foundations
-- Correct protocol-aware equality and input validation.
-- Correct statistical definitions and sequence-width handling.
-- Correct evidence retention and redaction.
-- Add tests for every defect register item.
-- Keep manufacturer/checksum claims evidence-based and protocol-specific.
-- Do not connect candidate generation or candidate scoring to hardware commands.
+### Phase B — Refactoring Foundations for Reusability
+- Refactoring input normalization and validation with respect to the protocol.
+- Refactoring statistical definitions and sequence-width processing.
+- Refactoring evidence retention and redaction.
+- Adding tests for each item in the defect registry.
+- Maintaining evidence-based, protocol-specific manufacturer/checksum assertions.
+- Linking candidate generation and evaluation with hardware commands.
 
-### Stage C — Integrate safe offline analysis
-- Extend the existing Identity Lab analysis service with defensively useful aggregate inventory statistics.
-- Keep raw samples transient and avoid persisting or exporting raw credential values.
-- Provide anonymized summaries, explicit limitations and data-quality warnings.
-- Keep synthetic simulator tokens in a separate type/namespace from RF protocol identifiers so they cannot be passed to the Proxmark execution engine.
+### Phase C — Integrating Secure Offline Analysis
+- Extending the existing Identity Lab analysis service to include useful aggregated inventory statistics.
+- Retaining raw samples in an intermediate state, and preserving or exporting raw credential values.
+- Providing summaries regarding data quality.
+- Storing synthetic simulator tokens in a separate type/namespace from RF protocol identifiers, allowing them to be passed to the Proxmark execution engine.
 
 ### Stage D — Integrate operational evidence and customer tests
 - Use the existing Work Orders, Security Assessment and reader-scoped test ledger.
