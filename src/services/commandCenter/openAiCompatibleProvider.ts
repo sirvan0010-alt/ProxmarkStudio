@@ -13,13 +13,16 @@ export interface OpenAICompatibleProviderOptions {
 
 /** Conservative preflight: prevent obvious credential material from entering a hosted prompt. */
 export function containsSensitiveRfidData(value: string): boolean {
-  return /\bUID\s*[:=]/i.test(value) ||
-    /\b(?:KEY(?:\s*[AB])?|PASSWORD|SECRET|HESLO|KL[IÍ]Č)\s*[:=]/i.test(value) ||
-    /\b(?:dump|raw\s+rf|raw\s+capture|authentication\s+exchange|auth\s+exchange|v[yý]pis\s+blok[uů])\b/i.test(value) ||
-    /\b(?:[0-9a-f]{2}[\s:-]*){6,}\b/i.test(value) ||
-    /\b[0-9a-f]{16,}\b/i.test(value)
+  const patterns = [
+    /\b(?:UID|CSN|PUPI|IDm|TAG\s*ID|CARD\s*ID)\s*[:=]/i,
+    /\b(?:KEY(?:\s*[AB])?|PASSWORD|SECRET|HESLO|KL[IÍ]Č|SCBK|PIN)\s*[:=]/i,
+    /\b(?:dump|raw\s+rf|raw\s+capture|authentication\s+exchange|auth\s+exchange|v[yý]pis\s+blok[uů])\b/i,
+    /\b(?:0x)?(?:[0-9a-f]{2}[\s:-]+){3,}[0-9a-f]{2}\b/i,
+    /\b(?:0x)?[0-9a-f]{8,}\b/i,
+    /\b(?:sector|blok|block)\s*\d+\b.*\b(?:key|kl[ií]č)\b/i,
+  ]
+  return patterns.some((pattern) => pattern.test(value))
 }
-
 function normalizeEndpoint(value: string, kind: 'local' | 'remote'): string {
   const parsed = new URL(value.trim())
   if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('AI endpoint musí používat HTTP nebo HTTPS.')
