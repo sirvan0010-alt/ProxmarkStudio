@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { MacroRunResult } from '@/services/commandCenter/types'
-import { sanitizeMacroRunResult } from '@/services/commandCenter/redaction'
+import { preserveMacroRunResult } from '@/services/commandCenter/redaction'
 import { backupStorageSnapshot } from '@/services/storageMigration'
 import { isMacroHistoryEntry } from '@/services/commandCenter/macroHistoryValidation'
 
@@ -40,7 +40,7 @@ function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
     catch (backupError) { return { entries: [], error: 'Historie je neplatná a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
     return { entries: [], error: 'Historie obsahuje neplatné nebo neúplné záznamy. Původní obsah byl zálohován a zápis je zablokován.' }
   }
-  const safe = entries.map((entry) => sanitizeMacroRunResult(entry as MacroHistoryEntry))
+  const safe = entries.map((entry) => preserveMacroRunResult(entry as MacroHistoryEntry))
   const canonical = JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: safe })
   if (canonical !== raw) {
     try {
@@ -65,7 +65,7 @@ export const useMacroHistoryStore = defineStore('macroHistory', () => {
   function add(entry: MacroHistoryEntry) {
     assertWritable()
     if (!isMacroHistoryEntry(entry)) throw new Error('Nový záznam historie má neplatnou strukturu.')
-    const safe = sanitizeMacroRunResult(entry)
+    const safe = preserveMacroRunResult(entry)
     const next = [safe, ...entries.value]
     try {
       localStorage.setItem(MACRO_HISTORY_STORAGE_KEY, JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: next }))
