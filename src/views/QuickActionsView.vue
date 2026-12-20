@@ -141,14 +141,13 @@ async function runAction(action: QuickAction) {
         '\n\n' + redactSensitiveOutput(command) +
         '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
       ),
-      (command) => executeStream(command, (chunk) => {
-        output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000)
-      }),
+      // Do not render transport chunks independently: a UID/key can be split
+      // across BLE chunks and evade per-chunk redaction. Render only the complete,
+      // redacted command result after the adapter has finished.
+      (command) => executeStream(command, () => undefined),
     )
+    output.value = `> ${redactSensitiveOutput(action.command)}\\n\\n${redactSensitiveOutput(result.output).slice(-100000)}`
     outputStatus.value = result.status === 0 ? 'success' : 'error'
-    if (!output.value.trimEnd().endsWith(redactSensitiveOutput(result.output).trimEnd())) {
-      if (output.value === `> ${redactSensitiveOutput(action.command)}\n\n` && result.output) output.value += redactSensitiveOutput(result.output)
-    }
   } catch (error) {
     outputStatus.value = 'error'
     output.value += `\n[!] ${redactSensitiveOutput(errorMessage(error))}`
