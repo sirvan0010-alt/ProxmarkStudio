@@ -76,7 +76,7 @@ export async function ensureBluetoothPermissions(): Promise<boolean> {
   try {
     return await checkPermissions(true)
   } catch {
-    return true
+    return false
   }
 }
 
@@ -144,7 +144,7 @@ function chooseUart(
     const write = service.characteristics.find((item) =>
       sameUuid(item.uuid, configuredWrite ?? DEFAULT_BLE_RX),
     )
-    if (!notify || !write) return null
+    if (!notify || !write || !canNotify(notify) || !canWrite(write)) return null
     return { service: service.uuid, notify, write, writeType: writeTypeFor(write) }
   }
 
@@ -218,14 +218,17 @@ class BleUart {
   send(bytes: Uint8Array) {
     if (this.closed) return Promise.resolve()
     const copy = new Uint8Array(bytes)
-    this.chain = this.chain.then(async () => {
+    const task = this.chain.then(async () => {
       for (let offset = 0; offset < copy.length; offset += this.chunkSize) {
         if (this.closed) return
         const chunk = copy.slice(offset, offset + this.chunkSize)
         await this.connection.send(this.writeUuid, [...chunk], this.writeType, this.serviceUuid)
       }
     })
-    return this.chain
+    // Keep the queue usable after one failed write, while returning the failure
+    // to this caller so the connection layer can report and tear down the link.
+    this.chain = task.catch(() => undefined)
+    return task
   }
 
   async close() {
@@ -241,6 +244,7 @@ class BleUart {
 export interface OpenBleBridgeOptions {
   config?: BleUartConfig
   onDisconnect?: () => void
+  onTransportError?: (error: unknown) => void
 }
 
 /**
@@ -284,8 +288,8 @@ export async function openBleBridge(
       uartConfig.notify.uuid,
       uartConfig.writeType,
       (bytes) => {
-        void writeBleBridge(bytesToBase64(bytes)).catch(() => {
-          /* socket may already be closed */
+        void writeBleBridge(bytesToBase64(bytes)).catch((error) => {
+          options.onTransportError?.(error)
         })
       },
     )
@@ -293,7 +297,9 @@ export async function openBleBridge(
 
     unlistenData = await listen<BridgeDataEvent>('bridge://data', (event) => {
       try {
-        void uart?.send(base64ToBytes(event.payload.data))
+        void uart?.send(base64ToBytes(event.payload.data)).catch((error) => {
+          options.onTransportError?.(error)
+        })
       } catch {
         /* ignore malformed frames */
       }
