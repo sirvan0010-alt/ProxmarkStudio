@@ -241,10 +241,14 @@ export async function executeMacro(
                 context.lastResult = branchBaseline.lastResult
                 context.observations = [...branchBaseline.observations]
               }
-              await runSteps(step.whenTrue)
-              restoreBranchBaseline()
-              await runSteps(step.whenFalse)
-              restoreBranchBaseline()
+              try {
+                await runSteps(step.whenTrue)
+                restoreBranchBaseline()
+                await runSteps(step.whenFalse)
+              } finally {
+                // Restore even when a branch fails or cancellation interrupts the preview.
+                restoreBranchBaseline()
+              }
               break
             }
             const passed = checkCondition(step, context)
