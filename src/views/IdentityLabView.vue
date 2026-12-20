@@ -122,7 +122,7 @@ function exportReport() {
         <p v-if="profileError" class="notice notice--error">{{ profileError }}</p>
         <div v-if="profileReport" class="identity-lab__summary">
           <strong>{{ profileReport.sampleCount }} vzorků</strong> · {{ profileReport.uniqueCount }} jedinečných · {{ profileReport.duplicateCount }} duplicit<br>
-          Průměrná entropie bajtů: {{ profileReport.meanByteEntropyBits }} bitu z 8<br>
+          Průměrná entropie bajtů: {{ profileReport.aggregateByteEntropyBits }} bitu z 8<br>
           Délky: {{ profileReport.byteLengthDistribution.map(item => item.bytes + ' B × ' + item.count).join(', ') }}
           <ul><li v-for="(item, index) in profileReport.interpretation" :key="index">{{ item }}</li></ul>
         </div>
