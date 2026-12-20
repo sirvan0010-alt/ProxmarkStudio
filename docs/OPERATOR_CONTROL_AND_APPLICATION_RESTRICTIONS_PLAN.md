@@ -1,11 +1,11 @@
 # Operator Control and Application Restrictions — Audit and Repair Plan
 
-**Status:** upstream parity audit completed; operator-first command paths repaired; complete manifest evidence is preserved by default; CI verification of latest changes pending.  
+**Status:** upstream parity audit completed; operator-first command paths repaired; complete local evidence preserved by default; operator-parity, trace import/export, RFID golden tests and TypeScript checks passed on commit `9f30ac9`; full multi-platform build and physical PM5/BWM verification remain pending.  
 **Target repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Target branch:** `feature/wireless-workbench`  
 **Initial audit head:** `a008ebc4055407ba550d0bfbf7a5f8fddfb23efc`  \n**Current implementation head:** see the latest branch commit  
 **Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — open, draft  
-**Audit date:** 2026-12-20
+**Audit date:** 2026-12-21
 
 ## 1. Product principle
 
@@ -24,7 +24,7 @@ The application must not repeatedly demand that the operator prove or re-enter a
 
 ## 2. Official application comparison
 
-The official [RfidResearchGroup/ProxmarkStudio](https://github.com/RfidResearchGroup/ProxmarkStudio) implementation was inspected on 2026-12-20.
+The official [RfidResearchGroup/ProxmarkStudio](https://github.com/RfidResearchGroup/ProxmarkStudio) implementation and its full Git tree were rechecked on 2026-12-21.
 
 Relevant upstream implementation:
 - `README.md`: describes an integrated terminal using the same command grammar as the native `pm3` client.
