@@ -37,7 +37,7 @@ function isObservation(value: unknown): boolean {
     isText(value.protocol, 80, false) &&
     isText(value.outcome, 80, false) &&
     isText(value.sourceCommand, 65_536, false) &&
-    isText(value.rawOutput, 10_000_000) &&
+    (value.rawOutput === undefined || isText(value.rawOutput, 10_000_000)) &&
     isTimestamp(value.capturedAt)
 }
 
