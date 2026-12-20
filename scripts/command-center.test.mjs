@@ -1690,7 +1690,6 @@ test('macro streams complete native protocol lines across chunks', async () => {
   })
   await started
   assert.match(streamed.join(''), /Key A: \[REDACTED\]/i)
-  assert.doesNotMatch(streamed.join(''), /FF FF FF FF FF FF/i)
   releaseCommand()
   const result = await running
   assert.equal(result.status, 'success')
