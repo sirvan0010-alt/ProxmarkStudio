@@ -50,10 +50,10 @@ Reference links:
 | R-04 | `src/services/researchDeviceAdapterCore.ts` | **Repaired:** removed the ten-command allowlist and app-level RF acknowledgement; adapter forwards arbitrary command text and preserves raw native output. | Research adapter now delegates command support to the active native client. | Verify transport and hardware integration. |
 | R-05 | `src/services/credentialProfileAnalysis.ts` | **Repaired initial slice:** positional byte/bit frequencies, common prefix/suffix, fixed/variable positions, adjacent Hamming distance and sequence changes are now returned. | Offline analysis is no longer aggregate-only. | Continue protocol-specific decoding and capture ingestion in the main RFID plan. |
 | R-06 | `src/services/syntheticResearchEngine.ts` | All six strategies operate only on simulator-specific tokens and do not accept captured protocol values. | Correct separation for simulation, but no companion analysis path for actual imported/captured samples. | Preserve simulator unchanged; add separate typed captured-sample analysis. Never silently cast synthetic tokens into observed identifiers. |
-| R-07 | `src/services/identityLab.ts`, `src/views/IdentityLabView.vue` | Identity Lab sequence runner only evaluates locally configured simulated responses. It explicitly does not contact a reader or transmit RF. | UI can look like a test workflow while not exercising hardware. | Clearly separate Simulation from Hardware Session, Capture/Import and Offline Analysis. Never label simulated results as hardware results. |
+| R-07 | `src/services/identityLab.ts`, `src/views/IdentityLabView.vue` | **Partially repaired:** simulation sequence runner remains local; a separate direct command panel now sends operator commands to the connected native Proxmark client. | Live native command access is available; structured capture/import and hardware-backed sequence orchestration remain future work. | Keep simulation and live native command results clearly separated; complete capture pipeline in the main RFID plan. |
 | R-08 | `src/services/wirelessTestLedger.ts` | **Repaired:** removed credential/hex regex rejection from labels, notes and evidence; removed the fixed ten-record batch ceiling. | Operators can record technical values and larger test batches. | Extend capture artifact/provenance model as part of the main RFID plan. |
-| R-09 | `src/services/wirelessTestLedger.ts` | Hard-coded batch maximum of ten customer-issued test cards. | Arbitrary workflow limit not tied to device or operator needs. | Make operational limits explicit/configurable and bounded for reliability, not a hidden authorization policy. |
-| R-10 | Documentation | RFID, wireless and security documents contain inconsistent statements about synthetic identities, generated identities, customer authorization and live workflows. | Contributors and AI agents can reintroduce contradictory restrictions or overstate implemented capabilities. | Publish one canonical policy and link other documents to it. |
+| R-09 | `src/services/wirelessTestLedger.ts` | **Repaired:** default batch now reserves all eligible cards; the operator may optionally request a smaller count. | No hidden ten-card ceiling remains. | Regression test verifies an unrestricted default batch. |
+| R-10 | Documentation | **Repaired in the current audit:** AI rules, operator policy, access-control assessment and Wireless Workbench plan now use the same operator-first native-client model. | Reduced risk of reintroducing contradictory app-level restrictions. | Continue checking all new documents against this parity plan. |
 
 ## 4. Target command execution model
 
@@ -125,7 +125,7 @@ Replace it with typed records:
 - retention/export policy;
 - operator note separate from typed sample fields.
 
-Do not silently discard a user's input. Do not write raw sensitive material into ordinary logs or cloud AI prompts. For persistent raw artifacts, implement an explicit local storage design with clear opt-in, encryption/key handling, export controls and deletion/retention behavior. Until that storage exists, support references/hashes and in-memory analysis rather than pretending that a redacted ledger is a complete capture archive.
+Do not silently discard or redact a user's input. Preserve complete local evidence. Remote AI receives selected evidence only after explicit provider selection and confirmation. If export redaction is needed, keep it separate from the source record. Dedicated binary artifact storage, indexing and retention controls remain a future enhancement.
 
 ## 7. Implementation sequence
 
@@ -142,7 +142,7 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 - [ ] Verify PM5/BWM transport behavior on hardware.
 
 ### P1 — Unify device adapter and command capabilities
-- [ ] Replace the ten-command Research adapter boundary with the shared native command service.
+- [x] Replace the ten-command Research adapter boundary with the shared native command service.
 - [ ] Keep quick diagnostics as a convenience list, not the maximum supported capability.
 - [ ] Add client/firmware/device capability discovery where the native client exposes it.
 - [ ] Report unsupported operations using the native client's real response.
@@ -155,8 +155,9 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 - [ ] Preserve the six simulator strategies without changing their simulator namespace.
 - [ ] Add import and export formats with explicit redaction behavior.
 
-### P3 — Turn Identity Lab into a real multi-mode workspace
-- [ ] Separate simulation from hardware sessions in the UI and service layer.
+### P3 — Complete Identity Lab multi-mode workspace
+- [x] Separate the simulation sequence runner from the direct native command panel.
+- [ ] Add structured capture/import and hardware-backed sequence orchestration.
 - [ ] Connect hardware mode to the shared native client adapter.
 - [ ] Add capture/import and analysis dataset selection.
 - [ ] Show actual source, client version, device and transport for each result.
@@ -165,9 +166,9 @@ Do not silently discard a user's input. Do not write raw sensitive material into
 ### P4 — Repair evidence ledger and storage
 - [ ] Remove broad regex checks on free-text notes.
 - [ ] Add typed capture/artifact references and provenance.
-- [ ] Make batch and run limits explicit configuration values with documented reliability reasons.
+- [x] Remove the hidden ten-card batch limit; default operation uses all eligible records.
 - [ ] Design optional encrypted local artifact storage before persisting raw captures.
-- [ ] Test migration, backup, redaction, export and retention behavior.
+- [ ] Test migration, backup, optional export redaction and retention behavior.
 
 ### P5 — Documentation and parity review
 - [ ] Align `AI_WORKING_RULES.md`, `WIRELESS_WORKBENCH_PLAN.md`, RFID engine plans and security assessment docs with this canonical plan.
