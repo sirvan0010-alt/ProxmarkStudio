@@ -30,6 +30,8 @@ export interface AuthenticationAssessment {
   requiresManualReview: boolean
 }
 
+import { backupStorageSnapshot } from './storageMigration'
+
 export const AUTH_ASSESSMENT_STORAGE_KEY = 'pm3-studio.authentication-assessment.v1'
 export const AUTH_ASSESSMENT_LIMITS = { evidence: 100, noteLength: 600, fieldLength: 120 } as const
 
@@ -136,7 +138,7 @@ export function loadAuthenticationEvidence(storage: Pick<Storage, 'getItem'> = l
     const parsed = JSON.parse(storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY) ?? '[]')
     if (!Array.isArray(parsed)) return []
     return parsed.filter((item) => validateAuthenticationEvidence(item).length === 0).slice(0, AUTH_ASSESSMENT_LIMITS.evidence)
-  } catch { return [] }
+  } catch { const raw = storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY); if (raw) backupStorageSnapshot(storage, AUTH_ASSESSMENT_STORAGE_KEY, raw); return [] }
 }
 
 export function saveAuthenticationEvidence(evidence: AuthenticationEvidence[], storage: Pick<Storage, 'setItem'> = localStorage): void {
