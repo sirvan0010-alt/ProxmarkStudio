@@ -207,6 +207,10 @@ export function buildIso14443ACascadeBlock(uid: readonly number[], cascadeLevel:
 
 export type ParityKind = 'even' | 'odd'
 
+function assertParityKind(parity: ParityKind): void {
+  if (parity !== 'even' && parity !== 'odd') throw new Error('Parity kind must be even or odd.')
+}
+
 export function countByteBits(value: number): number {
   assertByte(value, 'value')
   let current = value
@@ -220,11 +224,13 @@ export function countByteBits(value: number): number {
 
 /** Returns the parity bit that makes data bits plus parity bit even or odd. */
 export function computeByteParityBit(value: number, parity: ParityKind): 0 | 1 {
+  assertParityKind(parity)
   const isOdd = (countByteBits(value) & 1) === 1
   return (parity === 'even' ? isOdd : !isOdd) ? 1 : 0
 }
 
 export function validateByteParity(value: number, parityBit: number, parity: ParityKind): boolean {
+  assertParityKind(parity)
   assertByte(parityBit, 'parityBit')
   if (parityBit !== 0 && parityBit !== 1) throw new Error('Parity bit must be 0 or 1.')
   return computeByteParityBit(value, parity) === parityBit
