@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import type { MacroRunResult } from '@/services/commandCenter/types'
 import { sanitizeMacroRunResult } from '@/services/commandCenter/redaction'
 import { backupStorageSnapshot } from '@/services/storageMigration'
+import { isMacroHistoryEntry } from '@/services/commandCenter/macroHistoryValidation'
 
 export interface MacroHistoryEntry {
   macroId: string
@@ -16,16 +17,6 @@ export const MACRO_HISTORY_STORAGE_KEY = 'pm3-studio.macro-history.v1'
 export const MACRO_HISTORY_LIMIT = 100
 export const MACRO_HISTORY_SCHEMA_VERSION = 2
 
-function isHistoryEntry(value: unknown): value is MacroHistoryEntry {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const item = value as Partial<MacroHistoryEntry>
-  const result = item.result
-  return typeof item.macroId === 'string' && typeof item.macroName === 'string' &&
-    typeof item.clientVersion === 'string' && typeof item.startedAt === 'string' &&
-    Number.isFinite(Date.parse(item.startedAt)) && !!result && typeof result === 'object' &&
-    typeof result.runId === 'string' && ['success', 'error', 'cancelled', 'simulated'].includes(result.status) &&
-    Array.isArray(result.events)
-}
 
 function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
   let raw: string | null
@@ -44,7 +35,7 @@ function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
     (parsed as { schemaVersion: unknown }).schemaVersion === MACRO_HISTORY_SCHEMA_VERSION &&
     'entries' in parsed && Array.isArray((parsed as { entries: unknown }).entries)
       ? (parsed as { entries: unknown[] }).entries : null
-  if (!entries || entries.length > MACRO_HISTORY_LIMIT || entries.some((entry) => !isHistoryEntry(entry))) {
+  if (!entries || entries.length > MACRO_HISTORY_LIMIT || entries.some((entry) => !isMacroHistoryEntry(entry))) {
     try { backupStorageSnapshot(localStorage, MACRO_HISTORY_STORAGE_KEY, raw) }
     catch (backupError) { return { entries: [], error: 'Historie je neplatná a záloha selhala. Původní data zůstala zachována. ' + (backupError instanceof Error ? backupError.message : String(backupError)) } }
     return { entries: [], error: 'Historie obsahuje neplatné nebo neúplné záznamy. Původní obsah byl zálohován a zápis je zablokován.' }
@@ -73,7 +64,7 @@ export const useMacroHistoryStore = defineStore('macroHistory', () => {
 
   function add(entry: MacroHistoryEntry) {
     assertWritable()
-    if (!isHistoryEntry(entry)) throw new Error('Nový záznam historie má neplatnou strukturu.')
+    if (!isMacroHistoryEntry(entry)) throw new Error('Nový záznam historie má neplatnou strukturu.')
     const safe = sanitizeMacroRunResult(entry)
     const next = [safe, ...entries.value].slice(0, MACRO_HISTORY_LIMIT)
     try {
