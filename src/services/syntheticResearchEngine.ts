@@ -18,11 +18,13 @@ export type SyntheticStrategy = typeof SYNTHETIC_STRATEGIES[number]
 export interface SyntheticSeed {
   readonly namespace: typeof SYNTHETIC_FIXTURE_NAMESPACE
   readonly scope: string
+  readonly protocolScope: string
   readonly seedMaterial: string
 }
 export interface SyntheticFixture {
   readonly namespace: typeof SYNTHETIC_FIXTURE_NAMESPACE
   readonly scope: string
+  readonly protocolScope: string
   readonly strategy: SyntheticStrategy
   readonly token: string
 }
@@ -57,13 +59,14 @@ function normalizeScope(value: string): string {
 }
 
 /** Creates an opaque, deterministic simulator seed from a scenario label. */
-export function createSyntheticSeed(scope: string, seedMaterial = 'default-fixture-seed'): SyntheticSeed {
+export function createSyntheticSeed(scope: string, seedMaterial = 'default-fixture-seed', protocolScope = 'generic-simulator'): SyntheticSeed {
   if (typeof seedMaterial !== 'string' || seedMaterial.length < 1 || seedMaterial.length > 128) {
     throw new Error('Seed simulace musí mít 1 až 128 znaků.')
   }
   return Object.freeze({
     namespace: SYNTHETIC_FIXTURE_NAMESPACE,
     scope: normalizeScope(scope),
+    protocolScope: normalizeScope(protocolScope),
     seedMaterial,
   })
 }
@@ -97,21 +100,22 @@ function fixture(seed: SyntheticSeed, strategy: SyntheticStrategy, bytes: number
   return Object.freeze({
     namespace: SYNTHETIC_FIXTURE_NAMESPACE,
     scope: seed.scope,
+    protocolScope: seed.protocolScope,
     strategy,
-    token: `${SYNTHETIC_FIXTURE_NAMESPACE}:${seed.scope}:${hex}`,
+    token: `${SYNTHETIC_FIXTURE_NAMESPACE}:${seed.scope}:${seed.protocolScope}:${hex}`,
   })
 }
 
 /** Equality includes the simulator namespace and scenario scope, not token bytes alone. */
 export function sameSyntheticFixture(a: SyntheticFixture, b: SyntheticFixture): boolean {
   return a.namespace === b.namespace && b.namespace === SYNTHETIC_FIXTURE_NAMESPACE &&
-    a.scope === b.scope && a.token === b.token
+    a.scope === b.scope && a.protocolScope === b.protocolScope && a.token === b.token
 }
 
 function tokenBytes(value: SyntheticFixture): number[] {
   if (!value || value.namespace !== SYNTHETIC_FIXTURE_NAMESPACE ||
       typeof value.token !== 'string' ||
-      !value.token.startsWith(`${SYNTHETIC_FIXTURE_NAMESPACE}:${value.scope}:`)) {
+      !value.token.startsWith(`${SYNTHETIC_FIXTURE_NAMESPACE}:${value.scope}:${value.protocolScope}:`)) {
     throw new Error('Vstup není platný token syntetického simulátoru.')
   }
   const hex = value.token.slice(value.token.lastIndexOf(':') + 1)
