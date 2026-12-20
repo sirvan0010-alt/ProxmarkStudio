@@ -49,7 +49,7 @@ watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.i
 function persist() {
   try {
     if (loadError.value) throw new Error('Ukládání je zablokováno, protože původní data zakázek nebyla bezpečně načtena.')
-    saveWorkOrderWorkspace(workspace.value)
+    workspace.value = saveWorkOrderWorkspace(workspace.value)
     statusMessage.value = 'Změny jsou uloženy lokálně v tomto zařízení.'
   } catch (error) {
     statusMessage.value = error instanceof Error ? error.message : String(error)
