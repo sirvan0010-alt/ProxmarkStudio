@@ -152,7 +152,7 @@ test('simulation traverses both condition branches without executing commands', 
 test('macro validation rejects credential material from persisted command strings', () => {
   const result = validateMacro(macro([command('credential', 'hf mf chk --key FF FF FF FF FF FF')]))
   assert.equal(result.valid, false)
-  assert.ok(result.errors.some((item) => item.includes('citlivé RFID údaje')))
+  assert.ok(result.errors.some((item) => item.includes('Příkaz makra nesmí obsahovat UID, klíče, hesla')))
 })
 
 test('blocks a command rejected by the runtime policy', async () => {
