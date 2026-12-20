@@ -26,14 +26,14 @@ function createRedactedLineBuffer(onSafeLine: (line: string) => void) {
     push(chunk: string) {
       pending += chunk
       while (pending.length) {
-        const lf = pending.indexOf('\\n')
-        const cr = pending.indexOf('\\r')
+        const lf = pending.indexOf('\n')
+        const cr = pending.indexOf('\r')
         const candidates = [lf, cr].filter((index) => index >= 0)
         if (!candidates.length) break
         const boundary = Math.min(...candidates)
         // A trailing CR may be the first half of a CRLF split across chunks.
-        if (pending[boundary] === '\\r' && boundary === pending.length - 1) break
-        const end = boundary + (pending[boundary] === '\\r' && pending[boundary + 1] === '\\n' ? 2 : 1)
+        if (pending[boundary] === '\r' && boundary === pending.length - 1) break
+        const end = boundary + (pending[boundary] === '\r' && pending[boundary + 1] === '\n' ? 2 : 1)
         onSafeLine(redactSensitiveOutput(pending.slice(0, end)))
         pending = pending.slice(end)
       }
