@@ -705,6 +705,9 @@ The six workstreams below are the execution plan for completing the protocol-awa
 
 ### Workstream 4 — Protocol profile families (P3)
 - Add versioned profiles for ISO/IEC 14443-A, 14443-B, ISO/IEC 15693 and FeliCa, then expand only with verified specifications and test vectors.
+- Initial registry implemented in `src/services/protocolProfileRegistry.ts`: exact ID/version resolution, typed UID/PUPI/IDm/PMm/System Code fields, family-scoped CRC definitions and phase-specific Type A CRC/BCC/parity rules.
+- CRC parameter mapping cross-checked against the pinned Proxmark reference implementation (`common/crc16.c`, commit `c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9`): CRC-A, X-25 for Type B/ISO15693 and XMODEM for FeliCa. Normative standard edition/clause mapping is explicitly pending review; this first registry slice does not claim complete protocol parsers.
+- Unknown IDs/versions resolve to an explicit unknown profile. The registry does not infer a family from UID length or prefix.
 - For ISO14443-A, model UID lengths 4/7/10, cascade levels CL1–CL3, Cascade Tag 0x88, SAK/ATQA/ATS and frame-specific CRC/BCC rules.
 - Distinguish anti-collision, selection, activation and application-layer outcomes; discovery is not authentication.
 - Exit criteria: profile-specific fixtures and explicit unsupported/unverified states for incomplete evidence.
@@ -739,7 +742,7 @@ The first code slice is the protocol-primitives module: generic parameterized CR
 | P0 Contracts, evidence and golden tests | in-progress | Runtime manifest codec, profile-scoped canonical keys, exact-set dedup index and six static fixtures are implemented; 8 contract tests plus the production-backed six-fixture runner, P1 protocol tests and application type-check passed in CI run 50667762869. Full JSON Schema conformance and broader manifest semantic checks remain outstanding. |
 | P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed; 14/14 golden tests and application type-check passed in CI run 50666929324. Broader protocol profiles and additional profile-specific vectors remain outstanding. |
 | P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
-| P3 Protocol profile families | not-started | Needs verified profile definitions and protocol-specific fixtures. |
+| P3 Protocol profile families | in-progress | Initial versioned registry for ISO14443-A/B, ISO15693 and FeliCa committed; exact ID/version resolution, typed identifier fields and CRC/profile vectors implemented. Focused CI run pending. Normative edition/clause mapping, command-specific frame coverage and full parsers remain outstanding. |
 | P4 RF frame evidence / PM5 integration | not-started | Existing adapter is diagnostics-oriented; raw-frame capture capability must be proven against actual PM5/BWM APIs. |
 | P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
 
