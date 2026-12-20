@@ -10,7 +10,8 @@ export interface EvidenceRecord { id:string; workOrderId:string; readerId:string
 export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
 export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
 export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
-export const WORK_ORDER_LIMITS = { customers:500, sites:1000, doors:5000, readers:5000, workOrders:2000, evidence:20000, text:2000 } as const
+/* No product-level record ceiling: actual storage/runtime capacity is the only bound. */
+export const WORK_ORDER_LIMITS = { customers:Number.MAX_SAFE_INTEGER, sites:Number.MAX_SAFE_INTEGER, doors:Number.MAX_SAFE_INTEGER, readers:Number.MAX_SAFE_INTEGER, workOrders:Number.MAX_SAFE_INTEGER, evidence:Number.MAX_SAFE_INTEGER, text:Number.MAX_SAFE_INTEGER } as const
 const id = (prefix:string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
 const stamp = (now:Date) => now.toISOString()
 export function createWorkOrderWorkspace(now=new Date()):WorkOrderWorkspace { return {schemaVersion:1,customers:[],sites:[],doors:[],readers:[],workOrders:[],evidence:[],updatedAt:stamp(now)} }
@@ -20,7 +21,7 @@ export function validateWorkOrderWorkspace(value:unknown):string[]{
  if(value.schemaVersion!==1)errors.push('Nepodporovaná verze evidence zakázek.')
  if(typeof value.updatedAt!=='string')errors.push('Chybí datum aktualizace evidence zakázek.')
  const keys=['customers','sites','doors','readers','workOrders','evidence'] as const
- const limits:Record<typeof keys[number],number>={customers:500,sites:1000,doors:5000,readers:5000,workOrders:2000,evidence:20000}
+ const limits:Record<typeof keys[number],number>=WORK_ORDER_LIMITS
  for(const key of keys){if(!Array.isArray(value[key])||(value[key] as unknown[]).length>limits[key])errors.push('Neplatný seznam '+key+'.')}
  if(errors.length)return errors
  const ids:Record<typeof keys[number],Set<string>>={customers:new Set(),sites:new Set(),doors:new Set(),readers:new Set(),workOrders:new Set(),evidence:new Set()}
@@ -64,9 +65,11 @@ export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrde
  throw new Error('Nepodporovaná verze dat zakázek; původní data musí zůstat zachována v záloze.')
 }
 /** Local evidence is preserved verbatim; no UID/key/hex filtering is applied. */
-export function redactWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace {
+export function preserveWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace {
   return value
 }
+/** @deprecated Use preserveWorkOrderWorkspace; this legacy name never redacts data. */
+export const redactWorkOrderWorkspace = preserveWorkOrderWorkspace
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
  const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
  if(raw===null)return createWorkOrderWorkspace()
