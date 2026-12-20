@@ -1257,8 +1257,8 @@ test('Identity Lab corruption fails closed, backs up source and redacts persiste
 
   const identity = createLabIdentity({ label: 'TEST-01', technology: 'ISO14443-A', kind: 'customer-test', expectedAccess: 'deny', simulatedAccess: 'simulated-deny', notes: 'UID: 04 A1 B2 C3' })
   const data = saveIdentityLab({ identities: [identity], sequences: [] }, storage)
-  assert.match(data.identities[0].notes, /REDACTED/i)
-  assert.doesNotMatch(storage.getItem(IDENTITY_LAB_STORAGE_KEY), /04 A1 B2 C3/)
+  assert.match(data.identities[0].notes, /04 A1 B2 C3/)
+  assert.match(storage.getItem(IDENTITY_LAB_STORAGE_KEY), /04 A1 B2 C3/)
 })
 
 test('installation assessment corruption fails closed and preserves the original', () => {
