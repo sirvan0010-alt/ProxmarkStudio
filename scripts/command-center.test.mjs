@@ -673,6 +673,9 @@ test('hosted planner receives complete operator-selected observations and RFID v
   const userPayload = requestBody.messages.find((message) => message.role === 'user')?.content ?? ''
   assert.match(userPayload, /04 A1 B2 C3/)
   assert.match(userPayload, /lastCommand/)
+  assert.match(userPayload, /not as an allowlist/i)
+  assert.match(userPayload, /including commands absent from this catalogue/i)
+  assert.doesNotMatch(userPayload, /Plan only with commands listed below/i)
   assert.deepEqual(await provider.plan({ ...request, goal: 'Analyze UID: 04 A1 B2 C3' }), { ok: true })
   assert.equal(calls, 2)
 })
