@@ -195,7 +195,7 @@ function openHome() { void router.push({ name: 'home' }) }
     </section>
 
     <section class="panel">
-      <header class="panel-head"><strong class="panel-title"><Radio :size="16" /> Diagnostika skutečného Proxmarku</strong><span class="badge">READ-ONLY</span></header>
+      <header class="panel-head"><strong class="panel-title"><Radio :size="16" /> Diagnostika skutečného Proxmarku</strong><span class="badge">DIAGNOSTIKA</span></header>
       <div class="panel-body">
         <p class="muted">Tato část používá již aktivní Proxmark klientskou relaci přes USB/BLE/SPP/TCP. Neotevírá druhé spojení. Výstup se před zobrazením rediguje. Příkazy hw version/status pouze čtou stav; ostatní diagnostické příkazy mohou aktivovat RF/anténní část.</p>
         <div class="actions-row">
