@@ -16,7 +16,9 @@ function compile(relativePath, outputName) {
   const result = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   })
-  fs.writeFileSync(path.join(temp, outputName), result.outputText)
+  const outputPath = path.join(temp, outputName)
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true })
+  fs.writeFileSync(outputPath, result.outputText)
 }
 
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
@@ -24,6 +26,7 @@ compile('src/services/commandCenter/macroEngine.ts', 'macroEngine.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
 compile('src/services/commandCenter/redaction.ts', 'redaction.js')
+compile('src/services/commandCenter/redaction.ts', 'commandCenter/redaction.js')
 compile('src/services/storageMigration.ts', 'storageMigration.js')
 compile('src/services/workOrders.ts', 'workOrders.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
