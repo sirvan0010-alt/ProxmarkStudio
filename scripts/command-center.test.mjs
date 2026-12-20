@@ -58,9 +58,9 @@ const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js')
 const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, redactReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
-const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence } = require(path.join(temp, 'identityLab.js'))
-const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence } = require(path.join(temp, 'authenticationAssessment.js'))
-const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment } = require(path.join(temp, 'installationAssessment.js'))
+const { createLabIdentity, createLabSequence, runLabSequence, validateLabIdentity, validateLabSequence, loadIdentityLab, saveIdentityLab, IDENTITY_LAB_STORAGE_KEY } = require(path.join(temp, 'identityLab.js'))
+const { assessAuthenticationMode, createAuthenticationEvidence, validateAuthenticationEvidence, loadAuthenticationEvidence, saveAuthenticationEvidence, AUTH_ASSESSMENT_STORAGE_KEY, createAuthenticationReport } = require(path.join(temp, 'authenticationAssessment.js'))
+const { INSTALLATION_CHECKS, createInstallationAssessment, buildInstallationReport, validateInstallationAssessment, loadInstallationAssessment, saveInstallationAssessment, INSTALLATION_STORAGE_KEY } = require(path.join(temp, 'installationAssessment.js'))
 
 const command = (id, value) => ({ id, type: 'command', title: id, command: value })
 const storageKeys = (storage) => [...storage.map.keys()]
@@ -796,6 +796,61 @@ test('valid legacy work-order migration does not overwrite the source when stora
   assert.throws(() => loadWorkOrderWorkspace(storage), /migraci se nepodařilo uložit.*Původní záznam zůstal zachován/i)
   assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), raw)
   assert.ok([...storageKeys(storage)].some((key) => key.startsWith(WORK_ORDERS_STORAGE_KEY + '.backup.')))
+})
+
+test('Identity Lab corruption fails closed, backs up source and redacts persisted notes', () => {
+  const raw = '{broken-identity-lab'
+  const map = new Map([[IDENTITY_LAB_STORAGE_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadIdentityLab(storage), /Evidence Identity Lab je poškozená/)
+  assert.equal(storage.getItem(IDENTITY_LAB_STORAGE_KEY), raw)
+  const backup = [...map.keys()].find((key) => key.startsWith(IDENTITY_LAB_STORAGE_KEY + '.backup.'))
+  assert.ok(backup)
+  assert.equal(storage.getItem(backup), raw)
+
+  const identity = createLabIdentity({ label: 'TEST-01', technology: 'ISO14443-A', kind: 'customer-test', expectedAccess: 'deny', simulatedAccess: 'simulated-deny', notes: 'UID: 04 A1 B2 C3' })
+  const data = saveIdentityLab({ identities: [identity], sequences: [] }, storage)
+  assert.match(data.identities[0].notes, /REDACTED/i)
+  assert.doesNotMatch(storage.getItem(IDENTITY_LAB_STORAGE_KEY), /04 A1 B2 C3/)
+})
+
+test('installation assessment corruption fails closed and preserves the original', () => {
+  const raw = '{broken-installation'
+  const map = new Map([[INSTALLATION_STORAGE_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadInstallationAssessment(storage), /Evidence posouzení instalace je poškozená/)
+  assert.equal(storage.getItem(INSTALLATION_STORAGE_KEY), raw)
+  const backup = [...map.keys()].find((key) => key.startsWith(INSTALLATION_STORAGE_KEY + '.backup.'))
+  assert.ok(backup)
+  assert.equal(storage.getItem(backup), raw)
+
+  const assessment = createInstallationAssessment()
+  assessment.checks[0].note = 'KEY: AABBCCDDEEFF0011'
+  const saved = saveInstallationAssessment(assessment, storage)
+  assert.match(saved.checks[0].note, /REDACTED/i)
+  assert.doesNotMatch(storage.getItem(INSTALLATION_STORAGE_KEY), /AABBCCDDEEFF0011/)
+})
+
+test('authentication evidence corruption fails closed and exports redact credential-like notes', () => {
+  const raw = '{broken-auth-evidence'
+  const map = new Map([[AUTH_ASSESSMENT_STORAGE_KEY, raw]])
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  assert.throws(() => loadAuthenticationEvidence(storage), /Evidence autentizace je poškozená/)
+  assert.equal(storage.getItem(AUTH_ASSESSMENT_STORAGE_KEY), raw)
+  const backup = [...map.keys()].find((key) => key.startsWith(AUTH_ASSESSMENT_STORAGE_KEY + '.backup.'))
+  assert.ok(backup)
+  assert.equal(storage.getItem(backup), raw)
+
+  const item = createAuthenticationEvidence({
+    source: 'controlled-test', quality: 'verified', phase: 'authentication-failed',
+    component: 'Reader model', firmware: '1.0', credentialProfile: 'Customer test profile',
+    explicitUidOnly: false, controllerCorrelated: false, fallbackObserved: false,
+    note: 'UID: 04 A1 B2 C3',
+  })
+  const saved = saveAuthenticationEvidence([item], storage)
+  assert.match(saved[0].note, /REDACTED/i)
+  const report = createAuthenticationReport(saved)
+  assert.doesNotMatch(JSON.stringify(report), /04 A1 B2 C3/)
 })
 
 test('invalid wireless ledger is backed up and blocks loading instead of silently returning an empty ledger', () => {
