@@ -239,3 +239,16 @@ The first offline application slice is now implemented on `feature/command-cente
 - The evidence entry is an operator's structured record, not automatic live protocol detection. The UI clearly states this.
 - Next: run CI/type-check, fix any issues, inspect report usability, then add a separate verified protocol observation adapter only after the Proxmark client/plugin supports it.
 - Print-to-PDF uses the platform print dialog. A dedicated styled PDF generator and whole-site assessment report remain future work.
+
+
+## Whole-installation assessment — offline implementation
+
+- Added `src/services/installationAssessment.ts` with a versioned, local-only checklist and deterministic customer report model.
+- Added `src/views/InstallationAssessmentView.vue` at `/installation-assessment`.
+- Checklist domains: credential authentication and profiles; key diversification/custody/revocation; reader-controller interface; OSDP Secure Channel and Wiegand risks; controller administration/network/firmware; audit logs and credential revocation; tamper and cable protection; IP/IK/temperature suitability; power-loss behavior; backup/recovery; vendor support/lifecycle.
+- Each item records status (good / issue / unknown / not applicable), evidence source note and technician observation. Unknown is never counted as good.
+- Findings are ranked by predefined impact priority and produce a plain-language mitigation. The report includes a requirements checklist for a possible replacement reader.
+- Export: JSON and browser print-to-PDF.
+- Storage is local in `pm3-studio.installation-assessment.v1`; no UIDs, keys, passwords, raw frames or dumps are accepted as dedicated fields.
+- This is a guided evidence checklist, not automatic verification or certification. Wiegand/OSDP Secure Channel status must be supported by actual configuration/documentation, not guessed from wiring. Power and door behavior tests require explicit safe scope.
+- Automated protocol detection remains blocked until a frame-level observation API and protocol-specific parser are implemented and validated against authorized captures.
