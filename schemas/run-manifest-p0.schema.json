@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://schemas.proxmarkstudio.local/run-manifest-p0.schema.json",
+  "$id": "urn:proxmarkstudio:rfid:run-manifest:p0:1.0.0",
   "title": "RFID Research Engine RunManifest P0",
   "type": "object",
   "additionalProperties": false,
