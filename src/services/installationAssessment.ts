@@ -4,7 +4,7 @@ export interface InstallationCheckDefinition { id: string; category: string; tit
 export interface InstallationCheckRecord { id: string; status: CheckStatus; note: string; evidence: string; updatedAt: string }
 export interface InstallationAssessment { schemaVersion: 1; siteName: string; readerModel: string; controllerModel: string; assessor: string; checks: InstallationCheckRecord[]; updatedAt: string }
 export interface InstallationFinding { id: string; category: string; title: string; severity: CheckSeverity; status: CheckStatus; impact: string; recommendation: string; evidence: string; note: string }
-export interface InstallationReport { generatedAt: string; siteName: string; readerModel: string; controllerModel: string; assessor: string; overall: 'satisfactory' | 'needs-improvement' | 'unsatisfactory' | 'insufficient-evidence'; score: number | null; counts: Record<CheckStatus, number>; findings: InstallationFinding[]; limitations: string[]; disclaimer: string }
+export interface InstallationReport { generatedAt: string; siteName: string; readerModel: string; controllerModel: string; assessor: string; overall: 'satisfactory' | 'needs-improvement' | 'unsatisfactory' | 'insufficient-evidence'; coveragePercent: number | null; counts: Record<CheckStatus, number>; findings: InstallationFinding[]; limitations: string[]; disclaimer: string }
 export const INSTALLATION_STORAGE_KEY = 'pm3-studio.installation-assessment.v1'
 export const INSTALLATION_CHECKS: InstallationCheckDefinition[] = [
  {id:'reader-auth',category:'Karta a autentizace',title:'Ověření pravosti karty',question:'Je doloženo, že se používá kryptografická autentizace, ne pouze UID?',impact:'Samotné statické číslo karty může být možné napodobit.',defaultSeverity:'high'},
@@ -79,8 +79,8 @@ export function buildInstallationReport(value:InstallationAssessment,now=new Dat
  const counts={good:0,issue:0,unknown:0,'not-applicable':0}
  for(const x of value.checks) counts[x.status]++
  const applicable=counts.good+counts.issue+counts.unknown
- const score=applicable?Math.round((counts.good+counts.issue*0)/(applicable)*100):null
+ const coveragePercent=applicable?Math.round(((counts.good+counts.issue)/applicable)*100):null
  const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical')?'unsatisfactory':counts.issue>0?'needs-improvement':counts.unknown>0?'insufficient-evidence':'satisfactory'
  const limitations=['Hodnocení vychází pouze z ručně zadaných podkladů; aplikace sama neověřila konfiguraci ani fyzický stav.','Nejde o certifikaci, penetrační test ani záruku bezpečnosti.','Neznámý stav není považován za vyhovující.','Fail-safe/fail-secure a výpadky se musí testovat jen podle schváleného bezpečného postupu.']
- return {generatedAt:now.toISOString(),siteName:value.siteName,readerModel:value.readerModel,controllerModel:value.controllerModel,assessor:value.assessor,overall,score,counts,findings,limitations,disclaimer:'Doporučení náhrady je požadavková specifikace, nikoli automatické potvrzení kompatibility konkrétního výrobku.'}
+ return {generatedAt:now.toISOString(),siteName:value.siteName,readerModel:value.readerModel,controllerModel:value.controllerModel,assessor:value.assessor,overall,coveragePercent,counts,findings,limitations,disclaimer:'Doporučení náhrady je požadavková specifikace, nikoli automatické potvrzení kompatibility konkrétního výrobku.'}
 }
