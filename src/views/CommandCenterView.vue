@@ -262,7 +262,7 @@ function saveProposal() {
         </div>
         <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
         <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Katalog zatím nemá ověřené příkazy pro tuto verzi klienta. AI návrh je proto zablokován, aby si příkazy nevymýšlela.</div>
-        <div v-if="firmwareReviewRequired" class="notice notice--warning">Revize firmware se liší od připnuté revize katalogu nebo ji nelze ověřit. Makra s příkazy vyžadujícími zařízení proto budou před spuštěním vyžadovat dodatečné potvrzení.</div>
+        <div v-if="firmwareReviewRequired" class="notice notice--warning">Katalogová revize firmware se liší nebo ji nelze ověřit. Jde pouze o informaci; příkaz předáváme nativnímu klientovi.</div>
         <div v-if="error" class="notice notice--error">{{ error }}</div>
         <div class="command-center__actions">
           <button class="btn btn--primary" :disabled="!canPlan" @click="createPlan">
