@@ -252,3 +252,17 @@ The first offline application slice is now implemented on `feature/command-cente
 - Storage is local in `pm3-studio.installation-assessment.v1`; no UIDs, keys, passwords, raw frames or dumps are accepted as dedicated fields.
 - This is a guided evidence checklist, not automatic verification or certification. Wiegand/OSDP Secure Channel status must be supported by actual configuration/documentation, not guessed from wiring. Power and door behavior tests require explicit safe scope.
 - Automated protocol detection remains blocked until a frame-level observation API and protocol-specific parser are implemented and validated against authorized captures.
+
+
+## Oprava F09 — reader-scoped authentication assessment (20 December 2026)
+
+- Authentication evidence can now optionally carry the stable `readerId` and `doorId` from the work-order workspace. Both IDs must be present together; older records without IDs remain readable and are isolated rather than joined by free-text component names.
+- The Security Assessment form exposes a reader selector backed by the local work-order workspace and writes the selected reader/door IDs into new evidence.
+- A verified explicit UID-only reader configuration no longer requires a separate controller-correlation flag to establish that the reader configuration itself is UID-only. This does not claim that the entire access-control path has been audited.
+- A verified fallback observation is reported as `weak-path-observed` and requires manual review; it is not collapsed into an unknown or optimistic cryptographic result.
+- `mixed` is reserved for UID-only and cryptographic paths evidenced for the same stable reader and door. When different readers have different modes, the overall assessment reports the weakest evidenced path (for example UID-only), not a misleading mixed result.
+- Legacy unscoped evidence is assessed individually. It cannot be combined with another unscoped record to manufacture a mixed verdict.
+- All conclusions remain evidence-based and manually entered. The application does not independently validate source authenticity or perform a live RF security test.
+- Regression tests cover UID-only reader configuration without controller correlation, same-reader mixed mode, different-reader weakest-path aggregation, verified fallback, legacy unscoped evidence, contradictory claims, and paired reader/door IDs.
+
+Validation status: implementation committed to PR #4; CI for the latest commit is pending. No physical reader/controller test has been performed.
