@@ -16,7 +16,7 @@ test('P3 registry contains the four planned protocol families with pinned versio
   for (const profile of PROTOCOL_PROFILES) {
     assert.equal(profile.version, '1.0.0')
     assert.ok(profile.sourceReferences.length >= 2)
-    assert.equal(profile.evidenceStatus, 'implementation-reference-pending-normative-review')
+    assert.equal(profile.evidenceStatus, 'normative-editions-pinned-clause-review-pending')
   }
 })
 
@@ -70,4 +70,17 @@ test('PUPI, IDm, PMm and System Code are not conflated', () => {
   assert.deepEqual(b.identifiers.map((item) => item.id), ['pupi'])
   assert.deepEqual(f.identifiers.map((item) => item.id), ['idm', 'pmm', 'system-code'])
   assert.equal(f.identifiers.find((item) => item.id === 'system-code').byteLengths[0], 2)
+})
+
+test('normative edition references are pinned and distinguish published standards from drafts', () => {
+  const a = byId('iso14443-a')
+  const b = byId('iso14443-b')
+  const v = byId('iso15693')
+  const f = byId('felica')
+  assert.ok(a.sourceReferences.some((item) => item.includes('14443-3:2018 + AMD2:2020')))
+  assert.ok(a.sourceReferences.some((item) => item.includes('14443-4:2018 + AMD2:2020 + AMD3:2026')))
+  assert.ok(b.sourceReferences.some((item) => item.includes('14443-3:2018')))
+  assert.ok(v.sourceReferences.some((item) => item.includes('15693-3:2026')))
+  assert.ok(f.sourceReferences.some((item) => item.includes('JIS X 6319-4:2016')))
+  assert.equal(a.evidenceStatus, 'normative-editions-pinned-clause-review-pending')
 })
