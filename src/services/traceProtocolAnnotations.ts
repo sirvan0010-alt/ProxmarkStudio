@@ -1,5 +1,6 @@
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from './iso14443aFrameDecoder.ts'
 import { decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
+import { decodeIso14443BAtqbResponse } from './iso14443bFrameDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
 import type { ProxmarkTraceFrame } from './proxmarkTraceEvidence.ts'
 
@@ -49,6 +50,7 @@ export function annotateTraceFrame(
   const checks: TraceAnnotationCheck[] = []
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
   const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
+  const isIso14443BAtqbResponse = lookup.profile.id === 'iso14443-b' && phase === 'request' && frame.direction === 'tag-to-reader' && bytes.length === 14 && bytes[0] === 0x50
   const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12
 
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
@@ -68,7 +70,7 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
-  } else if (isIso15693InventoryResponse) {
+  } else if (isIso15693InventoryResponse || isIso14443BAtqbResponse) {
     // The command-specific ISO15693 decoder below owns CRC validation for this exact response shape.
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
@@ -94,6 +96,27 @@ export function annotateTraceFrame(
     checks.push({ id: 'crc', status: 'unverified', message: 'Rámec neodpovídá podporované podobě Type A SELECT/SAK; CRC se neodhaduje.' })
   }
 
+
+
+  if (isIso14443BAtqbResponse) {
+    try {
+      const decoded = decodeIso14443BAtqbResponse(bytes)
+      checks.push({
+        id: 'protocol',
+        status: 'valid',
+        message: `ISO14443-B ATQB: PUPI ${decoded.pupiHex}, application data ${decoded.applicationDataHex}, protocol info ${decoded.protocolInfo.rawHex}.`,
+      })
+      checks.push({
+        id: 'crc',
+        status: decoded.crc.valid ? 'valid' : 'invalid',
+        calculated: decoded.crc.calculated,
+        received: decoded.crc.received,
+        message: decoded.crc.valid ? 'CRC_B odpovídá ATQB.' : 'CRC_B neodpovídá ATQB.',
+      })
+    } catch {
+      checks.push({ id: 'protocol', status: 'unverified', message: 'ATQB nelze bezpečně dekódovat.' })
+    }
+  }
 
   if (isIso15693InventoryResponse) {
     try {
