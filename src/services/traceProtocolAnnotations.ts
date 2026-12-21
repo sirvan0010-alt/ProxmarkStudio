@@ -49,6 +49,7 @@ export function annotateTraceFrame(
   const checks: TraceAnnotationCheck[] = []
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
   const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
+  const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12
 
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
       phase === 'selection' && isSelectRequest) {
@@ -67,6 +68,8 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
+  } else if (isIso15693InventoryResponse) {
+    // The command-specific ISO15693 decoder below owns CRC validation for this exact response shape.
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
   } else if (isSelectRequest) {
@@ -92,8 +95,7 @@ export function annotateTraceFrame(
   }
 
 
-  if (lookup.profile.id === 'iso15693' && phase === 'application' &&
-      frame.direction === 'tag-to-reader' && bytes.length === 12) {
+  if (isIso15693InventoryResponse) {
     try {
       const decoded = decodeIso15693InventoryResponse(bytes)
       checks.push({
