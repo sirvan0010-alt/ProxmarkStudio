@@ -5,9 +5,9 @@
  * not return, store, hash or export the 40-bit identifier payload.
  */
 
-export interface Em410xFrameValidation {
+export type Em410xEncodingVariant = 'standard-even' | 'psk-variant'\n\nexport interface Em410xFrameValidation {
   readonly valid: boolean
-  readonly frameBits: 64
+  readonly frameBits: 64\n  readonly encodingVariant: Em410xEncodingVariant
   readonly headerValid: boolean
   readonly stopBitValid: boolean
   readonly rowParityErrors: readonly number[]
@@ -29,7 +29,7 @@ function countOnes(bits: readonly number[]): number {
  * 9 one-bits, ten 4-data-bit + even-row-parity groups,
  * four even column-parity bits, and a zero stop bit.
  */
-export function validateEm410xFrame(bits: readonly number[]): Em410xFrameValidation {
+export function validateEm410xFrame(\n  bits: readonly number[],\n  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},\n): Em410xFrameValidation {
   if (!Array.isArray(bits) || bits.length !== FRAME_BITS) {
     throw new Error('EM410x frame must contain exactly 64 bits.')
   }
@@ -37,7 +37,7 @@ export function validateEm410xFrame(bits: readonly number[]): Em410xFrameValidat
     if (bit !== 0 && bit !== 1) throw new Error(`EM410x frame bit ${index} must be 0 or 1.`)
   })
 
-  const issues: string[] = []
+  const encodingVariant = options.encodingVariant ?? 'standard-even'\n  if (encodingVariant !== 'standard-even' && encodingVariant !== 'psk-variant') throw new Error('Unsupported EM410x encoding variant.')\n\n  const issues: string[] = []
   const headerValid = bits.slice(0, HEADER_BITS).every((bit) => bit === 1)
   if (!headerValid) issues.push('Invalid 9-bit EM410x header.')
 
@@ -48,7 +48,7 @@ export function validateEm410xFrame(bits: readonly number[]): Em410xFrameValidat
     const data = bits.slice(start, start + 4)
     const parity = bits[start + 4]
     rows.push(data)
-    if ((countOnes([...data, parity]) & 1) !== 0) rowParityErrors.push(row)
+    const parityCount = countOnes([...data, parity])\n    const rowValid = encodingVariant === 'psk-variant' && row < 2\n      ? parity === 0 && (parityCount & 1) === 1\n      : (parityCount & 1) === 0\n    if (!rowValid) rowParityErrors.push(row)
   }
   if (rowParityErrors.length) issues.push('One or more EM410x row parity checks failed.')
 
