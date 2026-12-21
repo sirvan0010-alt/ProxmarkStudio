@@ -75,7 +75,7 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
-  } else if (isIso15693InventoryResponse || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
+  } else if (isIso15693InventoryResponse || isIso14443AAts || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
     // The command-specific ISO15693 decoder below owns CRC validation for this exact response shape.
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
