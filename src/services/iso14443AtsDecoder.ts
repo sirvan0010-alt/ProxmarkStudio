@@ -9,8 +9,8 @@
 
 export interface Iso14443Ats {
   readonly tl: number
-  readonly t0: number
-  readonly fsci: number
+  readonly t0: number | null
+  readonly fsci: number | null
   readonly effectiveFsci: number
   readonly fsciRequiresCompatibilityHandling: boolean
   readonly fscBytes: number
@@ -29,8 +29,8 @@ export interface Iso14443Ats {
   readonly sfgi: number | null
   readonly effectiveSfgi: number | null
   readonly tc1: number | null
-  readonly nadSupported: boolean | null
-  readonly cidSupported: boolean | null
+  readonly nadSupported: boolean
+  readonly cidSupported: boolean
   readonly historicalBytes: readonly number[]
   readonly rfu: {
     readonly t0Bit8Set: boolean
@@ -46,11 +46,19 @@ export function decodeIso14443Ats(bytes: readonly number[]): Iso14443Ats {
   if (!Array.isArray(bytes) || bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
     throw new Error('ATS must be an array of integer bytes (0..255).')
   }
-  if (bytes.length < 2) throw new Error('ATS must contain at least TL and T0.')
+  if (bytes.length < 1) throw new Error('ATS must contain the TL byte.')
   const tl = bytes[0]
   if (tl !== bytes.length) throw new Error('ATS TL must equal the supplied ATS payload length.')
-  if (tl > 255) throw new Error('ATS exceeds the one-byte TL field.')
-
+  if (tl === 1) {
+    return {
+      tl, t0: null, fsci: null, effectiveFsci: 2, fsciRequiresCompatibilityHandling: false, fscBytes: 32,
+      ta1Present: false, tb1Present: false, tc1Present: false,
+      ta1: null, ta1Effective: null, ta1ReservedBitSet: null, ta1SameDivisorOnly: null, ta1DsCapability: null, ta1DrCapability: null,
+      tb1: null, fwi: null, effectiveFwi: 4, sfgi: null, effectiveSfgi: 0,
+      tc1: null, nadSupported: false, cidSupported: true, historicalBytes: [],
+      rfu: { t0Bit8Set: false, tc1ReservedBitsSet: null }, issues: [],
+    }
+  }
   const t0 = bytes[1]
   // ISO bit numbering: b7=TC(1), b6=TB(1), b5=TA(1).
   const tc1Present = (t0 & 0x40) !== 0
