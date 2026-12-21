@@ -47,7 +47,7 @@ This test must be run with the actual Proxmark5/BWM unit attached. CI cannot pro
 2. Use the normal native read-only search for a known test tag. For a known ISO14443-A tag, run `hf search`; this is a read/search operation, not a write.
 3. After the native client has populated its trace buffer, open Trace Analysis and press **Save current trace from connected Proxmark**.
 4. Confirm the native command reports success and that the generated `.trace` appears in the client's `traces` directory.
-5. Import that file into Trace Analysis. Confirm frame count is non-zero, directions/timestamps/data/parity are populated, and source metadata records the save command and client version.
+5. Import that file into Trace Analysis. Confirm frame count is non-zero, directions/timestamps/data/parity are populated, and source metadata records the client version and any operator-entered RF capture command (the `trace save` command is recorded separately in the UI message).
 6. Export the native `.trace` and compare the original/exported file hashes with PowerShell:
    `Get-FileHash .\original.trace -Algorithm SHA256`
    `Get-FileHash .\exported.trace -Algorithm SHA256`
