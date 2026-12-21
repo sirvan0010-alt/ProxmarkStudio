@@ -164,7 +164,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'application', crcId: 'iso15693-x25', parity: 'none', bcc: 'none', note: 'Response flags and command response payload are parsed separately from CRC validation.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 15693-3:2026 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['Inventory and addressed/selected command modes are not yet parsed.', 'UID wire-order normalization is not performed by this registry.', 'Optional/no-response and error frames need explicit command-level rules.']),
+    limitations: Object.freeze(['Addressed/selected command modes, inventory request flags and error responses still need dedicated parsers.', 'UID wire-order normalization is not performed by this registry.', 'Optional/no-response and error frames need explicit command-level rules.']),
   }),
   Object.freeze({
     id: 'felica',
