@@ -665,3 +665,46 @@ test('ISO14443-B ATQB compatibility and RFU handling is explicit at every bounda
     assert.equal(decoded.extendedInfo.effectiveSfgi, sfgi === 15 ? 0 : sfgi)
   }
 })
+
+test('ISO14443-B ATTRIB exhaustively covers parameter bit fields and CID boundaries', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const decode = (param1, param2, param3, param4) => {
+    const body = [0x1d, 1, 2, 3, 4, param1, param2, param3, param4]
+    return decodeIso14443BAttribRequest([...body, ...crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')])
+  }
+
+  for (let tr0 = 0; tr0 < 4; tr0++) {
+    for (let tr1 = 0; tr1 < 4; tr1++) {
+      const value = (tr0 << 6) | (tr1 << 4) | 0x0c
+      const decoded = decode(value, 0x28, 0, 0)
+      assert.equal(decoded.param1.tr0Code, tr0)
+      assert.equal(decoded.param1.tr1Code, tr1)
+      assert.equal(decoded.param1.eofSuppressionSupported, true)
+      assert.equal(decoded.param1.sofSuppressionSupported, true)
+      assert.equal(decoded.issues.some((issue) => /TR0 code 3/.test(issue)), tr0 === 3)
+      assert.equal(decoded.issues.some((issue) => /TR1 code 3/.test(issue)), tr1 === 3)
+    }
+  }
+
+  for (let piccRate = 0; piccRate < 4; piccRate++) {
+    for (let pcdRate = 0; pcdRate < 4; pcdRate++) {
+      const decoded = decode(0, (piccRate << 6) | (pcdRate << 4) | 8, 0, 0)
+      assert.equal(decoded.param2.piccToPcdRateCode, piccRate)
+      assert.equal(decoded.param2.piccToPcdRateKbps, [106, 212, 424, 847][piccRate])
+      assert.equal(decoded.param2.pcdToPiccRateCode, pcdRate)
+      assert.equal(decoded.param2.pcdToPiccRateKbps, [106, 212, 424, 847][pcdRate])
+      assert.equal(decoded.param2.pcdMaxFrameSizeBytes, 256)
+    }
+  }
+
+  for (let code = 0; code < 16; code++) {
+    const decoded = decode(0, 0x08, (code << 1) | 1, code)
+    assert.equal(decoded.param3.minimumTr2Code, code & 0x03)
+    assert.equal(decoded.param3.protocolType, 1)
+    assert.equal(decoded.param3.supportsIso14443_4, true)
+    assert.equal(decoded.param4.cid, code)
+    assert.equal(decoded.param4.cidValid, code <= 14)
+    assert.equal(decoded.issues.some((issue) => /CID 15/.test(issue)), code === 15)
+  }
+})
