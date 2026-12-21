@@ -386,6 +386,34 @@ test('ISO14443-B ATQB and ATTRIB decoders validate CRC_B against complete golden
   assert.equal(decodeIso14443BAttribResponse([0x00, responseCrc[0], responseCrc[1] ^ 1]).crc.valid, false)
 })
 
+test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-layer INF', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const body = [0x1d, 0xff, 0xff, 0xff, 0xff, 0x00, 0xa8, 0x01, 0x02, 0xde, 0xad]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIso14443BAttribRequest([...body, ...crc])
+  assert.equal(decoded.pupiHex, 'FFFFFFFF')
+  assert.equal(decoded.param1.tr0Code, 0)
+  assert.equal(decoded.param1.tr1Code, 0)
+  assert.equal(decoded.param2.piccToPcdRateCode, 2)
+  assert.equal(decoded.param2.pcdToPiccRateCode, 2)
+  assert.equal(decoded.param2.pcdMaxFrameSizeCode, 8)
+  assert.equal(decoded.param2.pcdMaxFrameSizeBytes, 256)
+  assert.equal(decoded.param3.supportsIso14443_4, true)
+  assert.equal(decoded.param4.cid, 2)
+  assert.equal(decoded.higherLayerInfoHex, 'DEAD')
+  assert.equal(decoded.crc.valid, true)
+
+  const responseBody = [0x32, 0xbe, 0xef]
+  const responseCrc = crcToBytes(computeCrc(responseBody, crcParams), 16, 'little-endian')
+  const response = decodeIso14443BAttribResponse([...responseBody, ...responseCrc])
+  assert.equal(response.mbli, 3)
+  assert.equal(response.cid, 2)
+  assert.equal(response.cidValid, true)
+  assert.equal(response.higherLayerResponseHex, 'BEEF')
+  assert.equal(response.crc.valid, true)
+})
+
 test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
   assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen bytes/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
