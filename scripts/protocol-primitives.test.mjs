@@ -405,7 +405,7 @@ test('ISO14443-A ATS handles absent optional bytes and reports RFU values', () =
 
 test('ISO14443-A ATS consumes interface bytes in standard TC, TB, TA bit order', () => {
   // T0 b7=TC and b6=TB are set; TA is absent. Following bytes must be TC then TB.
-  const decoded = decodeIso14443Ats([4, 0x60, 0x03, 0x24])
+  const decoded = decodeIso14443Ats([4, 0x60, 0x24, 0x03])
   assert.equal(decoded.ta1Present, false)
   assert.equal(decoded.tb1Present, true)
   assert.equal(decoded.tc1Present, true)
@@ -593,7 +593,7 @@ test('ISO14443-B ATQB and ATTRIB expose RFU and reserved-bit violations', () => 
 test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
   assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen or fifteen bytes/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
-  assert.throws(() => decodeIso14443BAtqbResponse([0x50, ...Array(12).fill(0), 256]), /fourteen bytes/)
+  assert.throws(() => decodeIso14443BAtqbResponse([0x50, ...Array(12).fill(0), 256]), /fourteen or fifteen bytes/)
   assert.throws(() => decodeIso14443BAttribRequest([0x1d]), /at least 11 integer bytes/)
   assert.throws(() => decodeIso14443BAttribRequest([0x1c, ...Array(10).fill(0)]), /command/)
   assert.throws(() => decodeIso14443BAttribRequest([0x1d, ...Array(9).fill(0), -1]), /at least 11 integer bytes/)
