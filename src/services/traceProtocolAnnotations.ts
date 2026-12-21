@@ -1,4 +1,6 @@
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from './iso14443aFrameDecoder.ts'
+import { decodeIso14443Ats } from './iso14443AtsDecoder.ts'
+import { ISO14443A_CRC_A, validateCrc } from './protocolPrimitives.ts'
 import { decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from './iso14443bFrameDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
@@ -51,6 +53,7 @@ export function annotateTraceFrame(
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
   const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso14443BAtqbResponse = lookup.profile.id === 'iso14443-b' && phase === 'request' && frame.direction === 'tag-to-reader' && bytes.length === 14 && bytes[0] === 0x50
+  const isIso14443AAts = lookup.profile.id === 'iso14443-a' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length >= 4 && bytes[0] === bytes.length - 2
   const isIso14443BAttribRequest = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'reader-to-tag' && bytes.length === 11 && bytes[0] === 0x1d
   const isIso14443BAttribResponse = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12 && (bytes[0] & 0x01) === 0
@@ -99,6 +102,28 @@ export function annotateTraceFrame(
   }
 
 
+
+  if (isIso14443AAts) {
+    try {
+      const body = bytes.slice(0, -2)
+      const crc = validateCrc(body, bytes.slice(-2), ISO14443A_CRC_A, 'little-endian')
+      const decoded = decodeIso14443Ats(body)
+      checks.push({
+        id: 'protocol',
+        status: decoded.issues.length === 0 ? 'valid' : 'unverified',
+        message: `ISO14443-A ATS: TL ${decoded.tl}, FSCI ${decoded.fsci} (FSC ${decoded.fscBytes} B), historical bytes ${decoded.historicalBytes.length}.${decoded.issues.length ? ` Issues: ${decoded.issues.join(' ')}` : ''}`,
+      })
+      checks.push({
+        id: 'crc',
+        status: crc.valid ? 'valid' : 'invalid',
+        calculated: crc.calculated,
+        received: crc.received,
+        message: crc.valid ? 'CRC_A odpovídá ATS.' : 'CRC_A neodpovídá ATS.',
+      })
+    } catch {
+      checks.push({ id: 'protocol', status: 'unverified', message: 'ATS nelze bezpečně dekódovat; očekává se TL + ATS payload + CRC_A.' })
+    }
+  }
 
   if (isIso14443BAttribRequest) {
     try {
