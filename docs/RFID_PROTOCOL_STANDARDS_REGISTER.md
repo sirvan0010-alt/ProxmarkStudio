@@ -41,3 +41,14 @@ The app now has a narrow successful ISO15693 inventory-response parser for flags
 - https://github.com/RfidResearchGroup/proxmark3/blob/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9/common/crc16.c
 
 This implementation reference is not a substitute for checking each command's exact CRC coverage, transmitted byte order, optional fields and exception cases in the applicable normative clause. Those remain parser-specific tests and are not generalized from the CRC family name alone.
+
+
+## Current decoder coverage and evidence boundaries
+
+- **ISO/IEC 14443-A ATS:** a bounded byte-aligned parser now reads TL/T0, TA(1), TB(1), TC(1), and historical bytes. It preserves raw values and applies the explicitly documented ISO/IEC 14443-4:2018 compatibility handling for FSCI D..F, TA(1) b4, FWI 15 and SFGI 15. Trace integration separately validates CRC_A. It does not interpret historical bytes as a product identity.
+- **ISO-DEP standard blocks:** I-, R-, S(DESELECT), S(WTX), and S(PARAMETERS) block shapes are parsed for Type A and Type B with the appropriate CRC_A/CRC_B. This is a per-frame parser only; it does not yet maintain block-number/chaining state across a conversation, negotiate PPS, parse enhanced error-correction frames, or accept partial-bit frames.
+- **Type B activation:** ATQB Protocol Info fields, ATTRIB Param 1..4, optional higher-layer INF, MBLI/CID response fields and CRC_B are decoded. RFU values are retained and surfaced as issues rather than silently normalized. The code-level field mapping is implemented, but a clause-by-clause review against the current published ISO/IEC 14443-3 edition and independent vectors remains open; therefore it is not presented as a complete conformance verdict.
+- **Type A ATS and ISO-DEP field definitions** are based on ISO/IEC 14443-4:2018, Edition 4. Public preview used for implementation review: https://standards.iteh.ai/catalog/standards/sist/cf2a1b2-7897-4192-9d76-36ca3e7f657f/iso-iec-14443-4-2018
+- **Type B field review** remains tied to the pinned ISO/IEC 14443-3:2018 publication identity and its amendments. Publication record: https://www.iso.org/standard/73598.html
+
+A parser returning a structurally decoded block does not prove that the complete activation or multi-frame exchange was compliant, authenticated, or accepted by the PICC.
