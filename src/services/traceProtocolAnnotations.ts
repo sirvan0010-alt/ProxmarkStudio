@@ -63,12 +63,16 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
+  } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
+    checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
   } else {
     const crcProfile = lookup.profile.crcProfiles.find((item) => item.id === rule.crcId)
-    if (!crcProfile?.parameters || bytes.length < 3) {
-      checks.push({ id: 'crc', status: 'unverified', message: 'Rámec je příliš krátký nebo profil CRC není dostupný.' })
+    const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
+    const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
+    if (!crcProfile?.parameters || (!isSelectRequest && !isSakResponse)) {
+      checks.push({ id: 'crc', status: 'unverified', message: 'Rámec neodpovídá podporované podobě Type A SELECT/SAK; CRC se neodhaduje.' })
     } else {
-      const body = bytes.slice(0, -2)
+      const body = isSelectRequest ? bytes.slice(0, 7) : bytes.slice(0, 1)
       const received = bytes.slice(-2)
       const result = validateCrc(body, received, crcProfile.parameters, 'little-endian')
       checks.push({
@@ -76,7 +80,7 @@ export function annotateTraceFrame(
         status: result.valid ? 'valid' : 'invalid',
         calculated: result.calculated,
         received: result.received,
-        message: result.valid ? 'CRC odpovídá zvolenému profilu.' : 'CRC neodpovídá zvolenému profilu.',
+        message: result.valid ? 'CRC_A odpovídá Type A SELECT/SAK.' : 'CRC_A neodpovídá Type A SELECT/SAK.',
       })
     }
   }
