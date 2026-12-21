@@ -678,8 +678,8 @@ export const useConnectionStore = defineStore('connection', () => {
     }
   }
 
-  async function disconnect(silent = false) {
-    if (disconnecting.value) return
+  async function disconnect(silent = false): Promise<boolean> {
+    if (disconnecting.value) return false
     intentionalDisconnect = true
     connectionGeneration += 1
     clearAutoReconnect()
@@ -691,20 +691,29 @@ export const useConnectionStore = defineStore('connection', () => {
     bridge = null
     androidTransport = null
     disconnecting.value = true
+    let disconnectSucceeded = true
     try {
       if (wasConnected) await pm3.disconnect()
     } catch (error) {
+      disconnectSucceeded = false
       lastError.value = errorMessage(error)
     } finally {
       void setAndroidConnectionForeground(false).catch((error) => {
         console.warn('Could not stop Android connection foreground service', error)
       })
-      if (bleBridge) await bleBridge.close().catch(() => {})
-      if (transport) await transport.close().catch(() => {})
+      if (bleBridge) {
+        try { await bleBridge.close() }
+        catch (error) { disconnectSucceeded = false; lastError.value = errorMessage(error) }
+      }
+      if (transport) {
+        try { await transport.close() }
+        catch (error) { disconnectSucceeded = false; lastError.value = errorMessage(error) }
+      }
       resetSession()
       disconnecting.value = false
       if (wasConnected && !silent) toast.info(settings.t('home.disconnectedToast'))
     }
+    return disconnectSucceeded
   }
 
   async function reconnect() {
