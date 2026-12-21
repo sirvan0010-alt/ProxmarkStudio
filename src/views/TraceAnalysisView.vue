@@ -25,6 +25,7 @@ const selectedProfile = ref('unknown')
 const selectedPhase = ref<TraceAnnotationPhase>('selection')
 const captureSaving = ref(false)
 const captureSaveMessage = ref('')
+const captureSavePath = ref('')
 const profileOptions = [{ id: 'unknown', standard: 'Neznámý / bez anotace' }, ...PROTOCOL_PROFILES.map(({ id, standard }) => ({ id, standard }))]
 
 const pageCount = computed(() => capture.value ? Math.max(1, Math.ceil(capture.value.frames.length / PAGE_SIZE)) : 0)
@@ -58,11 +59,19 @@ async function saveCurrentDeviceTrace() {
     const result = await pm3.execute(command)
     if (result.status !== 0) throw new Error(result.output || 'Nativní příkaz trace save skončil chybou.')
     if (/trace is empty, nothing to save/i.test(result.output)) throw new Error('Trace buffer zařízení je prázdný. Nejdříve proveď podporované zachycení a potom trace ulož.')
-    captureSaveMessage.value = `Nativní klient uložil trace jako ${fileBase}.trace. Otevři jej níže přes výběr souboru.`
+    const output = result.output.replace(/\\x1b\\[[0-9;]*m/g, '')
+    const savedMatch = output.match(/Saved \\d+ bytes to binary file [`'](.+?\\.trace)[`']/i)
+    if (!savedMatch) throw new Error(output || 'Klient nepotvrdil cestu uloženého trace souboru.')
+    captureSavePath.value = savedMatch[1]
+    captureSaveMessage.value = `Trace byl uložen do: ${captureSavePath.value}. Vyber tento soubor v poli Soubor Proxmark trace.`
     try {
-      await revealPath('traces')
+      await revealPath(captureSavePath.value)
     } catch {
-      captureSaveMessage.value += ' Adresář traces se nepodařilo automaticky otevřít; vyhledej jej ve workspace Proxmarku.'
+      try {
+        await revealPath('.')
+      } catch {
+        captureSaveMessage.value += ' Umístění se nepodařilo automaticky otevřít; použij uvedenou cestu ve výběru souboru.'
+      }
     }
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : String(cause)
@@ -188,7 +197,7 @@ function exportEvidenceJson() {
           <button class="btn btn--outline" :disabled="!isTauri || captureSaving" @click="saveCurrentDeviceTrace">
             {{ captureSaving ? 'Ukládám trace z Proxmarku…' : 'Uložit aktuální trace z připojeného Proxmarku' }}
           </button>
-          <p class="muted">Tlačítko spustí nativní příkaz klienta <code>trace save -f</code> a stáhne aktuální trace buffer ze zařízení do adresáře traces. Nezahajuje sniffing ani jiné RF příkazy.</p>
+          <p class="muted">Tlačítko spustí nativní příkaz klienta <code>trace save -f</code> a stáhne aktuální trace buffer ze zařízení do výchozího adresáře klienta (případně uživatelsky nastavené cesty). Přesnou cestu převezme z výstupu klienta. Nezahajuje sniffing ani jiné RF příkazy.</p>
         </div>
         <p v-if="captureSaveMessage" class="notice" role="status">{{ captureSaveMessage }}</p>
         <p v-if="busy" class="muted" role="status">Načítám a ověřuji celý soubor trace…</p>
