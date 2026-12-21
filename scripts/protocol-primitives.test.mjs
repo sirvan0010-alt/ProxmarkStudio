@@ -4,6 +4,8 @@ import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
 import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.ts'
 import { scanEm410xFrames } from '../src/services/em410xFrameScanner.ts'
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from '../src/services/iso14443aFrameDecoder.ts'
+import { decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
+import { resolveProtocolProfile } from '../src/services/protocolProfileRegistry.ts'
 import {
   computeCrc,
   ISO14443A_CRC_A,
@@ -278,4 +280,18 @@ test('EM410x scanner resolves a sync header preceded by a noise one-bit', () => 
   assert.equal(found.length, 1)
   assert.equal(found[0].startBitOffset, 1)
   assert.equal(found[0].validation.valid, true)
+})
+
+test('ISO15693 inventory response validates CRC and preserves on-air versus display UID order', () => {
+  const profile = resolveProtocolProfile('iso15693', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'iso15693-x25').parameters
+  const body = [0x00, 0x00, 0xE0, 0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIso15693InventoryResponse([...body, ...crc])
+  assert.equal(decoded.crc.valid, true)
+  assert.equal(decoded.uidOnAirHex, 'E004010203040506')
+  assert.equal(decoded.uidDisplayHex, '06050403020104E0')
+  const bad = decodeIso15693InventoryResponse([...body, crc[0] ^ 1, crc[1]])
+  assert.equal(bad.crc.valid, false)
+  assert.throws(() => decodeIso15693InventoryResponse(body), /exactly twelve bytes/)
 })
