@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "b6b20cb2d66645e1576b206440cc12dd59d38ce8",
-      "changeReason": "Added focused test scripts for operator parity, protocol profiles, manifests and native trace evidence, including upstream hash baseline verification."
+      "currentBlobSha": "0a6dc432e78ac1394aac5c730b0c52e95ef8ada2",
+      "changeReason": "Added focused regression commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations and the reproducible RFID benchmark; no runtime dependency was added."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
