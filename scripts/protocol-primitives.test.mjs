@@ -533,12 +533,14 @@ test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-
 test('ISO14443-B ATQB and ATTRIB expose RFU and reserved-bit violations', () => {
   const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
   const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
-  const atqbBody = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x08, 0xd9, 0x8d]
+  const atqbBody = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x08, 0xd9, 0xfd]
   const atqbCrc = crcToBytes(computeCrc(atqbBody, crcParams), 16, 'little-endian')
   const atqb = decodeIso14443BAtqbResponse([...atqbBody, ...atqbCrc])
   assert.ok(atqb.issues.length >= 3)
   assert.equal(atqb.protocolInfo.maxFrameSizeBytes, 4096)
   assert.equal(atqb.protocolInfo.effectiveMaxFrameSizeCode, 12)
+  assert.equal(atqb.protocolInfo.effectiveBitRateCapability, 0)
+  assert.equal(atqb.protocolInfo.effectiveFwi, 4)
 
   const attribBody = [0x1d, 1, 2, 3, 4, 0xc3, 0xa9, 0xf2, 0xff]
   const attribCrc = crcToBytes(computeCrc(attribBody, crcParams), 16, 'little-endian')
