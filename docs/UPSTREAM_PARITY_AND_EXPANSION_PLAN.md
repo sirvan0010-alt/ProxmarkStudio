@@ -15,7 +15,7 @@ Porovnání bylo provedeno proti skutečnému upstream repozitáři, nikoli prot
 | Soubory společné s originálem | 299 | 299 |
 | Původní soubory chybějící v naší větvi | 0 | 0 |
 | Nové soubory přidané do naší větve | — | 92 |
-| Commity nad upstream základnou | — | 888 |
+| Commity nad upstream základnou | — | 892 |
 
 **Zásadní výsledek:** žádný z 299 souborů originální aplikace v naší větvi nechybí. Původní aplikace nebyla nahrazena novou aplikací ani nebyly odstraněny její hlavní obrazovky. Naše větev přidává 92 souborů a upravuje vybrané společné soubory.
 
@@ -23,7 +23,7 @@ Základní originální obrazovky `HomeView.vue`, `FilesView.vue`, `FlashView.vu
 
 ## 2. Změny společných souborů
 
-Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 92 nových souborů, 22 upravených původních souborů, 888 commitů napřed a 0 commitů pozadu.
+Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 92 nových souborů, 22 upravených původních souborů, 892 commitů napřed a 0 commitů pozadu.
 
 ### Připojení a transport
 
