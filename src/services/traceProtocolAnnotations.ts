@@ -51,10 +51,10 @@ export function annotateTraceFrame(
 
   const checks: TraceAnnotationCheck[] = []
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
-  const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
+  const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length >= 3
   const isIso14443BAtqbResponse = lookup.profile.id === 'iso14443-b' && phase === 'request' && frame.direction === 'tag-to-reader' && bytes.length === 14 && bytes[0] === 0x50
   const isIso14443AAts = lookup.profile.id === 'iso14443-a' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length >= 4 && bytes[0] === bytes.length - 2
-  const isIso14443BAttribRequest = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'reader-to-tag' && bytes.length === 11 && bytes[0] === 0x1d
+  const isIso14443BAttribRequest = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'reader-to-tag' && bytes.length >= 11 && bytes[0] === 0x1d
   const isIso14443BAttribResponse = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12 && (bytes[0] & 0x01) === 0
 
@@ -128,7 +128,7 @@ export function annotateTraceFrame(
   if (isIso14443BAttribRequest) {
     try {
       const decoded = decodeIso14443BAttribRequest(bytes)
-      checks.push({ id: 'protocol', status: 'valid', message: `ISO14443-B ATTRIB request for PUPI ${decoded.pupiHex}; raw parameters ${decoded.parameters.map((value) => value.toString(16).padStart(2, '0')).join(' ').toUpperCase()}.` })
+      checks.push({ id: 'protocol', status: decoded.issues.length ? 'invalid' : 'valid', message: `ISO14443-B ATTRIB request for PUPI ${decoded.pupiHex}; raw parameters ${decoded.parameters.map((value) => value.toString(16).padStart(2, '0')).join(' ').toUpperCase()}; INF ${decoded.higherLayerInfoHex || '(empty)'}. ${decoded.issues.join(' ')}` })
       checks.push({ id: 'crc', status: decoded.crc.valid ? 'valid' : 'invalid', calculated: decoded.crc.calculated, received: decoded.crc.received, message: decoded.crc.valid ? 'CRC_B odpovídá ATTRIB request.' : 'CRC_B neodpovídá ATTRIB request.' })
     } catch {
       checks.push({ id: 'protocol', status: 'unverified', message: 'ATTRIB request nelze bezpečně dekódovat.' })
@@ -138,7 +138,7 @@ export function annotateTraceFrame(
   if (isIso14443BAttribResponse) {
     try {
       const decoded = decodeIso14443BAttribResponse(bytes)
-      checks.push({ id: 'protocol', status: 'valid', message: `ISO14443-B ATTRIB response; raw response parameter 0x${decoded.responseParameter.toString(16).padStart(2, '0').toUpperCase()}.` })
+      checks.push({ id: 'protocol', status: decoded.issues.length ? 'invalid' : 'valid', message: `ISO14443-B ATTRIB response; MBLI ${decoded.mbli}, CID ${decoded.cid}, higher-layer response ${decoded.higherLayerResponseHex || '(empty)'}. ${decoded.issues.join(' ')}` })
       checks.push({ id: 'crc', status: decoded.crc.valid ? 'valid' : 'invalid', calculated: decoded.crc.calculated, received: decoded.crc.received, message: decoded.crc.valid ? 'CRC_B odpovídá ATTRIB response.' : 'CRC_B neodpovídá ATTRIB response.' })
     } catch {
       checks.push({ id: 'protocol', status: 'unverified', message: 'ATTRIB response nelze bezpečně dekódovat.' })
@@ -150,8 +150,8 @@ export function annotateTraceFrame(
       const decoded = decodeIso14443BAtqbResponse(bytes)
       checks.push({
         id: 'protocol',
-        status: 'valid',
-        message: `ISO14443-B ATQB: PUPI ${decoded.pupiHex}, application data ${decoded.applicationDataHex}, protocol info ${decoded.protocolInfo.rawHex}.`,
+        status: decoded.issues.length ? 'invalid' : 'valid',
+        message: `ISO14443-B ATQB: PUPI ${decoded.pupiHex}, application data ${decoded.applicationDataHex}, protocol info ${decoded.protocolInfo.rawHex}. ${decoded.issues.join(' ')}`,
       })
       checks.push({
         id: 'crc',
