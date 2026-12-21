@@ -19,7 +19,7 @@ test('unknown profile is never inferred and produces unverified annotation', () 
 
 test('Type A request phase explicitly reports CRC not applicable', () => {
   const result = annotateTraceFrame(frame([0x26]), 'iso14443-a', 'request')
-  assert.equal(result.status, 'valid')
+  assert.equal(result.status, 'not-applicable')
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'not-applicable')
 })
 
