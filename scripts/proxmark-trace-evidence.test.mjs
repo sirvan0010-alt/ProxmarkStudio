@@ -35,6 +35,25 @@ test('trace import and export enforce bounded file size and frame count', () => 
 
   const oversized = new Uint8Array(PROXMARK_TRACE_MAX_FILE_BYTES + 1)
   assert.throws(() => parseProxmarkTraceBinary(oversized), /safety limit/)
+
+  const tooManyFrames = new Uint8Array((PROXMARK_TRACE_MAX_FRAMES + 1) * 10)
+  const view = new DataView(tooManyFrames.buffer)
+  for (let i = 0; i <= PROXMARK_TRACE_MAX_FRAMES; i += 1) {
+    const offset = i * 10
+    view.setUint16(offset + 6, 1, true)
+  }
+  assert.throws(() => parseProxmarkTraceBinary(tooManyFrames), /frame safety limit/)
+
+  const oversizedCapture = {
+    schemaVersion: 1,
+    sourceFormat: 'proxmark3-trace-binary',
+    parserVersion: 1,
+    timestampUnit: 'device-ticks',
+    protocolProfileId: null,
+    capturedAt: null,
+    frames: Array(PROXMARK_TRACE_MAX_FRAMES + 1).fill(null),
+  }
+  assert.throws(() => serializeProxmarkTraceBinary(oversizedCapture), /frame safety limit/)
 })
 
 test('parses the production Proxmark .trace fixture into 22 lossless frame records', () => {
