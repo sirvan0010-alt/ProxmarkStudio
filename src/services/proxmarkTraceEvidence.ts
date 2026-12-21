@@ -91,7 +91,7 @@ export function parseProxmarkTraceBinary(
   input: Uint8Array | ArrayBuffer,
   options: ParseProxmarkTraceOptions = {},
 ): ProxmarkTraceCapture {
-  const inputSize = input instanceof Uint8Array ? input.byteLength : input.byteLength
+  const inputSize = input.byteLength
   assertProxmarkTraceFileSize(inputSize)
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input)
   if (bytes.length === 0) throw new Error('The Proxmark trace file is empty.')
