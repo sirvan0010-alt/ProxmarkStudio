@@ -735,18 +735,23 @@ The six workstreams below are the execution plan for completing the protocol-awa
 The first code slice is the protocol-primitives module: generic parameterized CRC calculation/validation, explicit XOR and additive LRC variants, ISO14443-A cascade-block BCC primitive, and separately typed bit-parity helpers. It is an offline library and does not issue device commands or infer protocol identity.
 
 
-## 10. Current workstream status — 20 December 2026
+## 10. Current workstream status — 21 December 2026
 
 | Workstream | Status | Evidence / next exit gate |
 |---|---|---|
-| P0 Contracts, evidence and golden tests | in-progress | Runtime manifest codec, profile-scoped canonical keys, exact-set dedup index and six static fixtures are implemented; 8 contract tests plus the production-backed six-fixture runner, P1 protocol tests, P3 registry tests and application type-check passed in CI run 50668566414. Full JSON Schema conformance and broader manifest semantic checks remain outstanding. |
-| P1 Protocol primitives | in-progress | CRC-8/16, CRC-A profile, exact-bit CRC, XOR/additive LRC, cascade BCC and parity helpers committed. Additional independent CRC-8/ATM, CRC-16/ARC and CRC-16/KERMIT vectors plus malformed-parameter regression tests are now added; CI run pending. Broader protocol-specific frame vectors and normative cross-checks remain outstanding. |
-| P2 LF/HF decoders | in-progress | Initial full-frame EM410x structural/parity validator committed and covered by the passing 14-test suite; broader LF/HF decoding, capture/import and protocol registry remain outstanding. |
-| P3 Protocol profile families | in-progress | Initial versioned registry for ISO14443-A/B, ISO15693 and FeliCa committed; exact ID/version resolution, typed identifier fields and CRC/profile vectors implemented. Six registry tests and application type-check passed in CI run 50668566414. Normative edition/clause mapping, command-specific frame coverage and full parsers remain outstanding. |
-| P4 RF frame evidence / PM5 integration | in-progress | Lossless binary `.trace` parser/serializer and real upstream fixture are covered by golden tests. Trace Analysis file import/export now has a 64 MiB file ceiling and 100,000-frame cap, with pre-read UI size validation; the added cap regression tests are committed but await a CI run. P1/P3 annotation integration, direct live trace-buffer API and physical PM5/BWM verification remain outstanding; no hardware capture claim. |
-| P5 Optimization and product integration | not-started | Depends on stable parsers, evidence contracts and benchmark datasets. |
+| P0 Contracts, evidence and golden tests | in-progress | Runtime semantic validator, deterministic canonical hash, fail-closed import, exact-set dedup and six production-backed golden fixtures are present. CI run 50700118629 passed the existing P0 contract and golden suites. Full JSON Schema conformance is still not implemented: the schema artifact contains constraints not yet duplicated in runtime validation, and no schema validator currently runs in CI. |
+| P1 Protocol primitives | tests-passing | Generic CRC-8/16 and exact-bit CRC, CRC-A, X-25/XMODEM profile parameters, XOR/additive LRC, Type A cascade BCC and byte/bit parity are covered by independent check vectors. CI run 50700118629 passed the protocol-primitives and protocol-profile suites. New trace annotation consumers still require the next CI run. |
+| P2 LF/HF decoders | in-progress | EM410x complete 64-bit framing, header, row/column parity validator exists. An explicit opt-in decoder now returns the opaque 40-bit identifier only after all frame checks pass; it does not guess facility/card subfields. New decoder regression tests are committed and await CI. Broader LF/HF formats remain unimplemented. |
+| P3 Protocol profile families | in-progress | Versioned exact-match profiles exist for ISO14443-A/B, ISO15693 and FeliCa with typed UID/PUPI/IDm/PMm/System Code fields and CRC parameter sets. Type A SELECT now explicitly records both cascade BCC and CRC_A. Normative edition/clause mapping, command-specific parser coverage and full ATS/ATQB/15693/FeliCa decoders remain outstanding. |
+| P4 RF frame evidence / PM5 integration | in-progress | Lossless native trace import/export, upstream 22-frame fixture, 64 MiB/100,000-frame limits and paged UI are implemented. New manual profile/phase-scoped, read-only CRC/BCC annotations are integrated into Trace Analysis; unknown profile and unavailable bit length remain unverified. New annotation tests await CI. Direct live trace-buffer API and physical PM5/BWM smoke test remain outstanding. |
+| P5 Optimization and product integration | in-progress | Bounded trace parser and 100-frame UI paging are present. A reproducible synthetic 5,000-frame parse/annotate/serialize benchmark now records informational timings and verifies byte-identical round-trip; no optimization is claimed before measuring. CI benchmark output and a repeatable baseline comparison remain next steps. |
 
-Do not promote a workstream to `tests-passing` until the corresponding CI run is green. Do not promote P4 to `hardware-verified` until a physical PM5/BWM test is recorded.
+CI evidence before the latest implementation slice:
+- Commit 68073a163865d1f3430fb985f0e238d6a8625981: protocol workflow run 50700118629 passed all protocol, P0, trace, golden, profile, parity and type-check steps.
+- The same commit's full Build workflow 50700117745 passed Android universal APK build, Windows x86/x64, macOS x64/arm64, Linux x64 and engine tests. The APK artifact was uploaded by CI; this is not a physical device test.
+- The current implementation commits add new decoder, annotation and benchmark tests. They must pass a new CI run before the corresponding workstreams can be promoted further.
+
+Do not promote a workstream to tests-passing until the corresponding CI run is green. Do not promote P4 to hardware-verified until a physical PM5/BWM test is recorded.
 
 
 ## 11. P4 implementation note — native Proxmark .trace binary
@@ -773,7 +778,7 @@ Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d
 ### Remaining P4 tasks
 
 1. **Passed in CI:** `pnpm test:proxmark-trace`; the upstream fixture round-trips byte-for-byte.
-2. **Implemented, pending CI:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export. Import/export now enforce a 64 MiB file ceiling and 100,000-frame cap before large allocations; the UI checks file size before reading.
-3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes (next P4 task).
+2. Implemented: Trace Analysis view with native .trace file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export. Import/export enforce a 64 MiB file ceiling and 100,000-frame cap before large allocations; the UI checks file size before reading.
+3. Implemented, pending CI: manually selected profile/phase annotations now evaluate the Type A SELECT BCC/CRC_A and other registered CRC rules without modifying raw bytes. Unknown profiles and phases that require missing bit-length metadata remain unverified.
 4. **Audited:** current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. Saved native `.trace` files can be imported now; a direct live capture integration still requires an explicit plugin API.
 5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests and UI type-check are software verification only, not hardware verification.
