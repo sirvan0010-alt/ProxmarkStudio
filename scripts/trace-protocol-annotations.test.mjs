@@ -132,7 +132,7 @@ test('ISO-DEP I-block is decoded and CRC_B checked in Type B trace annotations',
 })
 
 test('ISO14443-A ATS trace annotation validates TL, interface bytes and CRC_A', () => {
-  const body = [5, 0x70, 0x12, 0x34, 0x03]
+  const body = [5, 0x72, 0x12, 0x34, 0x03]
   const crc = computeCrc(body, ISO14443A_CRC_A)
   const bytes = [...body, ...crcToBytes(crc, 16, 'little-endian')]
   const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-a', 'activation')
