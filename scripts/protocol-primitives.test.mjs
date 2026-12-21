@@ -271,3 +271,11 @@ test('EM410x PSK variant applies its documented P0/P1 odd-parity exception expli
   corrupt[13] = 1
   assert.deepEqual(validateEm410xFrame(corrupt, { encodingVariant: 'psk-variant' }).rowParityErrors, [0])
 })
+
+test('EM410x scanner resolves a sync header preceded by a noise one-bit', () => {
+  const frame = makeEm410xFrame([9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+  const found = scanEm410xFrames([1, ...frame])
+  assert.equal(found.length, 1)
+  assert.equal(found[0].startBitOffset, 1)
+  assert.equal(found[0].validation.valid, true)
+})
