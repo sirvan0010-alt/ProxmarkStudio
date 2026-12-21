@@ -49,9 +49,12 @@ function assertByte(value: number, label: string): void {
 }
 
 function assertCrcParameters(params: CrcParameters): void {
-  if (!params || typeof params.id !== 'string' || !params.id.trim() ||
-      typeof params.version !== 'string' || !params.version.trim()) {
-    throw new Error('CRC id and version are required.')
+  if (!params || typeof params.id !== 'string' || !params.id.trim() || params.id.length > 128 ||
+      typeof params.version !== 'string' || !params.version.trim() || params.version.length > 64) {
+    throw new Error('CRC id and version are required and must be within their length limits.')
+  }
+  if (typeof params.refin !== 'boolean' || typeof params.refout !== 'boolean') {
+    throw new Error('CRC refin and refout parameters must be boolean.')
   }
   if (params.width !== 8 && params.width !== 16) throw new Error('Only CRC-8 and CRC-16 are supported.')
   const mask = (1 << params.width) - 1
