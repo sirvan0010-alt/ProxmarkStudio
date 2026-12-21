@@ -59,8 +59,8 @@ async function saveCurrentDeviceTrace() {
     const result = await pm3.execute(command)
     if (result.status !== 0) throw new Error(result.output || 'Nativní příkaz trace save skončil chybou.')
     if (/trace is empty, nothing to save/i.test(result.output)) throw new Error('Trace buffer zařízení je prázdný. Nejdříve proveď podporované zachycení a potom trace ulož.')
-    const output = result.output.replace(/\\x1b\\[[0-9;]*m/g, '')
-    const savedMatch = output.match(/Saved \\d+ bytes to binary file [`'](.+?\\.trace)[`']/i)
+    const output = result.output.replace(/\x1b\[[0-9;]*m/g, '')
+    const savedMatch = output.match(/Saved \d+ bytes to binary file [`'](.+?\.trace)[`']/i)
     if (!savedMatch) throw new Error(output || 'Klient nepotvrdil cestu uloženého trace souboru.')
     captureSavePath.value = savedMatch[1]
     captureSaveMessage.value = `Trace byl uložen do: ${captureSavePath.value}. Vyber tento soubor v poli Soubor Proxmark trace.`
