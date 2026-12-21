@@ -5,6 +5,7 @@ import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.
 import { scanEm410xFrames } from '../src/services/em410xFrameScanner.ts'
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from '../src/services/iso14443aFrameDecoder.ts'
 import { decodeIso14443Ats } from '../src/services/iso14443AtsDecoder.ts'
+import { decodeIsoDepBlock } from '../src/services/isoDepFrameDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from '../src/services/iso14443bFrameDecoder.ts'
 import { decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
 import { resolveProtocolProfile } from '../src/services/protocolProfileRegistry.ts'
@@ -300,6 +301,56 @@ test('ISO15693 inventory response validates CRC and preserves on-air versus disp
   assert.throws(() => decodeIso15693InventoryResponse(body), /exactly twelve bytes/)
 })
 
+
+test('ISO-DEP I-block parses chaining, CID, NAD and INF with CRC_A', () => {
+  const body = [0x1f, 0x01, 0x42, 0xde, 0xad]
+  const crc = crcToBytes(computeCrc(body, ISO14443A_CRC_A), 16, 'little-endian')
+  const decoded = decodeIsoDepBlock([...body, ...crc], { protocol: 'iso14443-a' })
+  assert.equal(decoded.blockType, 'i-block')
+  assert.equal(decoded.blockNumber, 1)
+  assert.equal(decoded.chaining, true)
+  assert.equal(decoded.cid, 1)
+  assert.equal(decoded.nad, 0x42)
+  assert.equal(decoded.informationHex, 'DEAD')
+  assert.equal(decoded.crc.valid, true)
+  assert.equal(decoded.protocolValid, true)
+})
+
+test('ISO-DEP R-block ACK/NAK and S-block DESELECT/WTX/PARAMETERS are classified', () => {
+  const crcA = (body) => [...body, ...crcToBytes(computeCrc(body, ISO14443A_CRC_A), 16, 'little-endian')]
+  const ack = decodeIsoDepBlock(crcA([0xa2]), { protocol: 'iso14443-a' })
+  const nak = decodeIsoDepBlock(crcA([0xb3]), { protocol: 'iso14443-a' })
+  const deselect = decodeIsoDepBlock(crcA([0xc2]), { protocol: 'iso14443-a' })
+  const wtx = decodeIsoDepBlock(crcA([0xf2, 0x03]), { protocol: 'iso14443-a' })
+  const parameters = decodeIsoDepBlock(crcA([0xd0, 0x11, 0x22]), { protocol: 'iso14443-a' })
+  assert.equal(ack.blockType, 'r-block')
+  assert.equal(ack.nak, false)
+  assert.equal(nak.nak, true)
+  assert.equal(deselect.blockType, 's-deselect')
+  assert.equal(wtx.blockType, 's-wtx')
+  assert.equal(wtx.wtxMultiplier, 3)
+  assert.equal(parameters.blockType, 's-parameters')
+  assert.equal(parameters.informationHex, '1122')
+  assert.ok([ack, nak, deselect, wtx, parameters].every((item) => item.protocolValid))
+})
+
+test('ISO-DEP Type B blocks use CRC_B and malformed PCB or EDC is not accepted', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const body = [0x02, 0x55]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIsoDepBlock([...body, ...crc], { protocol: 'iso14443-b', direction: 'picc-to-pcd' })
+  assert.equal(decoded.blockType, 'i-block')
+  assert.equal(decoded.crc.valid, true)
+  assert.equal(decoded.protocolValid, true)
+
+  const badCrc = decodeIsoDepBlock([...body, crc[0] ^ 1, crc[1]], { protocol: 'iso14443-b' })
+  assert.equal(badCrc.crc.valid, false)
+  assert.equal(badCrc.protocolValid, false)
+  assert.throws(() => decodeIsoDepBlock([0x40, 0, 0], { protocol: 'iso14443-a' }), /RFU/)
+  const badIBlock = decodeIsoDepBlock([0x00, 0, 0], { protocol: 'iso14443-a' })
+  assert.equal(badIBlock.protocolValid, false)
+})
 
 test('ISO14443-A ATS parses optional interface bytes and historical bytes without guessing card identity', () => {
   // TL=7, T0 advertises TA(1), TB(1), TC(1), FSCI=8; historical bytes 0x80,0x01.
