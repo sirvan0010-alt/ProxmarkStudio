@@ -31,7 +31,8 @@
     "test:proxmark-trace": "node --experimental-strip-types --test scripts/proxmark-trace-evidence.test.mjs",
     "test:run-manifest-p0": "node --experimental-strip-types --test scripts/run-manifest-p0.test.mjs",
     "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs",
-    "test:protocol-profiles": "node --experimental-strip-types --test scripts/protocol-profile-registry.test.mjs"
+    "test:protocol-profiles": "node --experimental-strip-types --test scripts/protocol-profile-registry.test.mjs",
+    "test:trace-annotations": "node --experimental-strip-types --test scripts/trace-protocol-annotations.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
