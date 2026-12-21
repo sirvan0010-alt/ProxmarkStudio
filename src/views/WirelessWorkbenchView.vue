@@ -276,7 +276,7 @@ function openHome() { void router.push({ name: 'home' }) }
     <div v-if="shutdownPrompt" class="panel">
       <div class="panel-body">
         <h2 class="panel-title"><Power :size="17" /> Relace ukončena</h2>
-        <p>Proxmark klient a bezdrátové spojení byly ukončeny. Pro fyzické vypnutí PM5 podrž oranžové hardwarové tlačítko přibližně 5 sekund, dokud LED nezačne signalizovat vypnutí, a potom tlačítko uvolni.</p>
+        <p>Proxmark klient a bezdrátové spojení byly ukončeny. Pro fyzické vypnutí PM5 podrž oranžové hardwarové tlačítko. Jakmile LED začnou postupně běhat jedna za druhou, tlačítko uvolni; tím se PM5 vypne. Nečekej na úplné zhasnutí LED.</p>
         <p class="muted">Aplikace zařízení neodpojila od napájení softwarovým příkazem. Pokud je spuštěná jiná aplikace nebo příkaz, nejdříve jej bezpečně ukonči.</p>
         <button class="btn btn--outline" @click="shutdownPrompt = false">Zavřít</button>
       </div>
