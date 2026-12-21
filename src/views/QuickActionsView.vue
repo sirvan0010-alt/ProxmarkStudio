@@ -127,7 +127,7 @@ async function runAction(action: QuickAction) {
     outputStatus.value = 'running'
     try {
       await connection.disconnect()
-      output.value += '\nRelace byla ukončena. Pro fyzické vypnutí PM5 podrž oranžové hardwarové tlačítko přibližně 5 sekund, dokud LED nezačne signalizovat vypnutí. Zařízení se tímto tlačítkem v aplikaci samo nevypíná.'
+      output.value += '\nRelace byla ukončena. Pro fyzické vypnutí PM5 stiskni a drž oranžové hardwarové tlačítko; jakmile LED začnou postupně běhat, tlačítko uvolni. Zařízení se tímto tlačítkem v aplikaci samo nevypíná.'
       outputStatus.value = 'success'
     } catch (error) {
       output.value += '\n[!] ' + errorMessage(error)
