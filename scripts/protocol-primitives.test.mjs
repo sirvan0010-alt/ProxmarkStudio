@@ -340,6 +340,43 @@ test('ISO14443-A ATS handles absent optional bytes and reports RFU values', () =
   assert.deepEqual(rfu.historicalBytes, [0xaa])
 })
 
+test('ISO14443-A ATS consumes interface bytes in standard TC, TB, TA bit order', () => {
+  // T0 b7=TC and b6=TB are set; TA is absent. Following bytes must be TC then TB.
+  const decoded = decodeIso14443Ats([4, 0x60, 0x03, 0x24])
+  assert.equal(decoded.ta1Present, false)
+  assert.equal(decoded.tb1Present, true)
+  assert.equal(decoded.tc1Present, true)
+  assert.equal(decoded.ta1, null)
+  assert.equal(decoded.tb1, 0x24)
+  assert.equal(decoded.tc1, 0x03)
+  assert.equal(decoded.fwi, 2)
+  assert.equal(decoded.cidSupported, true)
+  assert.equal(decoded.nadSupported, true)
+})
+
+test('ISO14443-B ATQB protocol-info example decodes capabilities and frame size', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const body = [0x50, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x77, 0x81, 0xe3]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIso14443BAtqbResponse([...body, ...crc])
+  assert.equal(decoded.pupiHex, 'FFFFFFFF')
+  assert.equal(decoded.protocolInfo.sameDivisorRequired, false)
+  assert.equal(decoded.protocolInfo.ds212Supported, true)
+  assert.equal(decoded.protocolInfo.ds424Supported, true)
+  assert.equal(decoded.protocolInfo.ds847Supported, true)
+  assert.equal(decoded.protocolInfo.dr212Supported, true)
+  assert.equal(decoded.protocolInfo.dr424Supported, true)
+  assert.equal(decoded.protocolInfo.dr847Supported, true)
+  assert.equal(decoded.protocolInfo.maxFrameSizeBytes, 256)
+  assert.equal(decoded.protocolInfo.protocolTypeIsIso14443_4, true)
+  assert.equal(decoded.protocolInfo.fwi, 14)
+  assert.equal(decoded.protocolInfo.nadSupported, true)
+  assert.equal(decoded.protocolInfo.cidSupported, true)
+  assert.deepEqual(decoded.issues, [])
+  assert.equal(decoded.crc.valid, true)
+})
+
 test('ISO14443-A ATS rejects malformed TL, truncated optional bytes and invalid byte values', () => {
   assert.throws(() => decodeIso14443Ats([]), /at least TL and T0/)
   assert.throws(() => decodeIso14443Ats([3, 0x00]), /TL/)
