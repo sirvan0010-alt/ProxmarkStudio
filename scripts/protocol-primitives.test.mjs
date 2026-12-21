@@ -520,7 +520,7 @@ test('ISO14443-B ATQB and ATTRIB decoders validate CRC_B against complete golden
   assert.deepEqual(attrib.parameters, [0, 0, 0, 0])
   assert.equal(attrib.param1.tr0Code, 0)
   assert.equal(attrib.param1.rfuBitsSet, false)
-  assert.equal(attrib.param2.pcdMaxFrameSizeBytes, null)
+  assert.equal(attrib.param2.pcdMaxFrameSizeBytes, 16)
   assert.equal(attrib.param3.supportsIso14443_4, false)
   assert.equal(attrib.param4.cid, 0)
   assert.equal(attrib.param4.cidValid, true)
@@ -550,7 +550,7 @@ test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-
   assert.equal(decoded.param2.pcdMaxFrameSizeBytes, 256)
   assert.equal(decoded.param3.supportsIso14443_4, true)
   assert.equal(decoded.param3.minimumTr2Code, 0)
-  assert.equal(decoded.param3.minimumTr2, '10 etu + 512/fc')
+  assert.equal(decoded.param3.minimumTr2, '10 etu + 32/fs')
   assert.equal(decoded.param4.cid, 2)
   assert.equal(decoded.higherLayerInfoHex, 'DEAD')
   assert.equal(decoded.crc.valid, true)
@@ -698,9 +698,24 @@ test('ISO14443-B ATTRIB exhaustively covers parameter bit fields and CID boundar
     }
   }
 
+  const attribFrameSizes = [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096]
+  for (let code = 0; code < 16; code++) {
+    const decoded = decode(0, code, 0, 0)
+    assert.equal(decoded.param2.pcdMaxFrameSizeCode, code)
+    assert.equal(decoded.param2.pcdMaxFrameSizeBytes, code <= 12 ? attribFrameSizes[code] : null)
+    assert.equal(decoded.issues.some((issue) => /maximum frame size code/.test(issue)), code >= 13)
+  }
+
+  const attribMinimumTr2 = [
+    '10 etu + 32/fs',
+    '10 etu + 128/fs',
+    '10 etu + 256/fs',
+    '10 etu + 512/fs',
+  ]
   for (let code = 0; code < 16; code++) {
     const decoded = decode(0, 0x08, (code << 1) | 1, code)
     assert.equal(decoded.param3.minimumTr2Code, code & 0x03)
+    assert.equal(decoded.param3.minimumTr2, attribMinimumTr2[code & 0x03])
     assert.equal(decoded.param3.protocolType, 1)
     assert.equal(decoded.param3.supportsIso14443_4, true)
     assert.equal(decoded.param4.cid, code)

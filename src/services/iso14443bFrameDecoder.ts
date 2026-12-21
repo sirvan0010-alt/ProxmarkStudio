@@ -3,9 +3,11 @@ import { validateCrc } from './protocolPrimitives.ts'
 
 const ATQB_FRAME_SIZES = [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096, 4096, 4096, 4096] as const
 const ATTRIB_PCD_FRAME_SIZES: Readonly<Record<number, number>> = Object.freeze({
-  2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128, 8: 256,
+  0: 16, 1: 24, 2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128,
+  8: 256, 9: 512, 10: 1024, 11: 2048, 12: 4096,
 })
-const MIN_TR2_VALUES = ['10 etu + 512/fc', '10 etu + 2048/fc', '10 etu + 4096/fc', '10 etu + 8192/fc'] as const
+const ATQB_MIN_TR2_VALUES = ['10 etu + 512/fc', '10 etu + 2048/fc', '10 etu + 4096/fc', '10 etu + 8192/fc'] as const
+const ATTRIB_MIN_TR2_VALUES = ['10 etu + 32/fs', '10 etu + 128/fs', '10 etu + 256/fs', '10 etu + 512/fs'] as const
 function assertBytes(bytes: readonly number[], minimumLength: number, label: string): void {
   if (!Array.isArray(bytes) || bytes.length < minimumLength ||
       bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
@@ -111,7 +113,7 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
       protocolType,
       protocolTypeIsIso14443_4: protocolType === 1,
       minimumTr2Code,
-      minimumTr2: MIN_TR2_VALUES[minimumTr2Code],
+      minimumTr2: ATQB_MIN_TR2_VALUES[minimumTr2Code],
       fwi,
       effectiveFwi,
       applicationDataCoding,
@@ -187,7 +189,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
   if (tr0Code === 3) issues.push('ATTRIB Param 1 TR0 code 3 is RFU.')
   if (tr1Code === 3) issues.push('ATTRIB Param 1 TR1 code 3 is RFU.')
   if ((param1 & 0x03) !== 0) issues.push('ATTRIB Param 1 RFU bits are set.')
-  if (pcdMaxFrameSizeCode !== 2 && pcdMaxFrameSizeCode !== 3 && pcdMaxFrameSizeCode !== 4 && pcdMaxFrameSizeCode !== 5 && pcdMaxFrameSizeCode !== 6 && pcdMaxFrameSizeCode !== 7 && pcdMaxFrameSizeCode !== 8) issues.push('ATTRIB Param 2 PCD maximum frame size code is RFU.')
+  if (pcdMaxFrameSizeCode > 12) issues.push('ATTRIB Param 2 PCD maximum frame size code D..F is RFU.')
   if ((param3 & 0xf8) !== 0) issues.push('ATTRIB Param 3 RFU bits are set.')
   if ((param4 & 0xf0) !== 0) issues.push('ATTRIB Param 4 RFU bits are set.')
   if (cid === 15) issues.push('ATTRIB CID 15 is RFU.')
@@ -213,7 +215,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
     param3: {
       protocolType,
       minimumTr2Code,
-      minimumTr2: MIN_TR2_VALUES[minimumTr2Code],
+      minimumTr2: ATTRIB_MIN_TR2_VALUES[minimumTr2Code],
       rfuBitsSet: (param3 & 0xf8) !== 0,
       supportsIso14443_4: protocolType === 1,
     },
