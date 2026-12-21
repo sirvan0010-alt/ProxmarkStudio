@@ -27,6 +27,7 @@ on:
       - 'src/services/em410xFrameScanner.ts'
       - 'src/services/iso14443aFrameDecoder.ts'
       - 'src/services/iso14443AtsDecoder.ts'
+      - 'src/services/isoDepFrameDecoder.ts'
       - 'src/services/iso14443bFrameDecoder.ts'
       - 'docs/RFID_PROTOCOL_STANDARDS_REGISTER.md'
       - 'docs/PM5_BWM_TRACE_HARDWARE_SMOKE_TEST.md'
