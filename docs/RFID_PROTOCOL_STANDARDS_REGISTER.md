@@ -37,7 +37,7 @@ Review date: 2026-12-21. This register pins publication identity and scope only;
 
 ## CRC evidence boundary
 
-CRC parameter tuples in the registry are cross-checked against the pinned Proxmark3 implementation source:
+The app now has a narrow successful ISO15693 inventory-response parser for flags, DSFID, raw on-air UID, display-order UID and CRC. It intentionally rejects partial-bit frames and error-response layouts; those need separate command-specific handling.\n\nCRC parameter tuples in the registry are cross-checked against the pinned Proxmark3 implementation source:
 - https://github.com/RfidResearchGroup/proxmark3/blob/c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9/common/crc16.c
 
 This implementation reference is not a substitute for checking each command's exact CRC coverage, transmitted byte order, optional fields and exception cases in the applicable normative clause. Those remain parser-specific tests and are not generalized from the CRC family name alone.
