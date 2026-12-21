@@ -123,7 +123,10 @@ export function decodeIsoDepBlock(
   if (blockType === 's-deselect' && information.length !== 0) issues.push('S(DESELECT) must not contain an INF field.')
   if (blockType === 's-wtx') {
     if (information.length !== 1) issues.push('S(WTX) must contain exactly one WTXM byte.')
-    else wtxMultiplier = information[0]
+    else {
+      wtxMultiplier = information[0]
+      if (wtxMultiplier < 1 || wtxMultiplier > 59) issues.push('S(WTX) WTXM must be in the range 1..59.')
+    }
   }
 
   if (!crc.valid) issues.push('ISO-DEP EDC/CRC does not match the selected protocol.')
