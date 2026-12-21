@@ -23,7 +23,7 @@ Trace Analysis now offers **Save current trace from connected Proxmark**. After 
 1. Checks that the native Proxmark session is open and online.
 2. obtains the active client version;
 3. sends `trace save -f <unique-name>` through the existing native client command queue;
-4. reports the generated `.trace` file name and opens the client's `traces` workspace folder when available;
+4. reports the generated `.trace` file name and opens the client's `traces` workspace folder when available. It does not overwrite the operator's separate source-command metadata with the save command;
 5. the operator selects that file in the same Trace Analysis page, where the bounded native parser validates and imports it.
 
 The Iceman client implements device trace-buffer download in its native `trace save` command; this app path deliberately reuses that implementation rather than duplicating device protocol commands in Vue/Rust. It is command-mediated capture download, not a newly invented typed plugin API. The page does not initiate sniffing and does not issue RF commands other than the explicit save/download command.
