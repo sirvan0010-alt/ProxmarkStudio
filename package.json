@@ -33,7 +33,8 @@
     "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs",
     "test:protocol-profiles": "node --experimental-strip-types --test scripts/protocol-profile-registry.test.mjs",
     "test:trace-annotations": "node --experimental-strip-types --test scripts/trace-protocol-annotations.test.mjs",
-    "bench:rfid": "node --experimental-strip-types scripts/rfid-performance-baseline.mjs"
+    "bench:rfid": "node --experimental-strip-types scripts/rfid-performance-baseline.mjs",
+    "test:run-manifest-schema": "node --test scripts/run-manifest-schema.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
