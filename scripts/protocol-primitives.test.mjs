@@ -325,7 +325,7 @@ test('ISO14443-A ATS handles absent optional bytes and reports RFU values', () =
   assert.equal(minimal.tc1, null)
   assert.deepEqual(minimal.historicalBytes, [])
 
-  const rfu = decodeIso14443Ats([5, 0xf9, 0xff, 0xfc, 0xaa])
+  const rfu = decodeIso14443Ats([6, 0xf9, 0xff, 0xfc, 0x11, 0xaa])
   assert.equal(rfu.fsciValid, false)
   assert.equal(rfu.fwiValid, false)
   assert.equal(rfu.sfgiValid, false)
