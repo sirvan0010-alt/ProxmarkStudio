@@ -53,7 +53,7 @@ async function saveCurrentDeviceTrace() {
     const session = await pm3.status()
     if (!session.open || session.offline) throw new Error('Nejdříve připoj Proxmark a ověř aktivní relaci.')
     clientVersion.value = await pm3.version()
-    const fileBase = `proxmark-trace-${new Date().toISOString().replace(/[^0-9T]/g, '').slice(0, 15)}`
+    const fileBase = `proxmark-trace-${String(Date.now())}`
     const command = `trace save -f ${fileBase}`
     sourceCommand.value = command
     const result = await pm3.execute(command)
