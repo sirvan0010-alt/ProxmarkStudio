@@ -438,7 +438,7 @@ test('ISO14443-B ATQB protocol-info example decodes capabilities and frame size'
 })
 
 test('ISO14443-A ATS rejects malformed TL, truncated optional bytes and invalid byte values', () => {
-  assert.throws(() => decodeIso14443Ats([]), /at least TL and T0/)
+  assert.throws(() => decodeIso14443Ats([]), /TL byte/)
   assert.throws(() => decodeIso14443Ats([3, 0x00]), /TL/)
   assert.throws(() => decodeIso14443Ats([2, 0x10]), /presence flags/)
   assert.throws(() => decodeIso14443Ats([2, 0x100]), /integer bytes/)
