@@ -349,6 +349,33 @@ test('ISO14443-A ATS rejects malformed TL, truncated optional bytes and invalid 
   assert.throws(() => decodeIso14443Ats([2, 0x40]), /presence flags/)
 })
 
+test('ISO14443-B ATQB and ATTRIB decoders validate CRC_B against complete golden-shaped frames', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0')
+  const crcParams = profile.profile.crcProfiles.find((item) => item.id === 'crc-b-x25')?.parameters
+  assert.ok(crcParams)
+
+  const atqbBody = [0x50, 0x11, 0x22, 0x33, 0x44, 0xa1, 0xa2, 0xa3, 0xa4, 0x00, 0x00, 0x00]
+  const atqbCrc = crcToBytes(computeCrc(atqbBody, crcParams), 16, 'little-endian')
+  const atqb = decodeIso14443BAtqbResponse([...atqbBody, ...atqbCrc])
+  assert.equal(atqb.pupiHex, '11223344')
+  assert.equal(atqb.applicationDataHex, 'A1A2A3A4')
+  assert.equal(atqb.protocolInfo.rawHex, '000000')
+  assert.equal(atqb.crc.valid, true)
+  assert.equal(decodeIso14443BAtqbResponse([...atqbBody, atqbCrc[0] ^ 1, atqbCrc[1]]).crc.valid, false)
+
+  const attribBody = [0x1d, 0x11, 0x22, 0x33, 0x44, 0x00, 0x00, 0x00, 0x00]
+  const attribCrc = crcToBytes(computeCrc(attribBody, crcParams), 16, 'little-endian')
+  const attrib = decodeIso14443BAttribRequest([...attribBody, ...attribCrc])
+  assert.deepEqual(attrib.parameters, [0, 0, 0, 0])
+  assert.equal(attrib.crc.valid, true)
+  assert.equal(decodeIso14443BAttribRequest([...attribBody, attribCrc[0], attribCrc[1] ^ 1]).crc.valid, false)
+
+  const responseBody = [0x00]
+  const responseCrc = crcToBytes(computeCrc(responseBody, crcParams), 16, 'little-endian')
+  assert.equal(decodeIso14443BAttribResponse([...responseBody, ...responseCrc]).crc.valid, true)
+  assert.equal(decodeIso14443BAttribResponse([0x00, responseCrc[0], responseCrc[1] ^ 1]).crc.valid, false)
+})
+
 test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
   assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen bytes/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
