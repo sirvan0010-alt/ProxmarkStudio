@@ -75,7 +75,7 @@ function toHex(bytes: Uint8Array): string {
 
 function assertHexLength(value: string, expectedBytes: number, field: string): void {
   if (typeof value !== 'string' || value.length !== expectedBytes * 2 || !/^[0-9a-f]*$/i.test(value)) {
-    throw new Error(`Invalid ${field}: expected exactly ${expectedBytes} bytes of hexadecimal data.`)
+    throw new Error(`Invalid frame lengths: ${field} must contain exactly ${expectedBytes} bytes of hexadecimal data.`)
   }
 }
 
