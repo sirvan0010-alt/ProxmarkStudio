@@ -84,3 +84,24 @@ test('ISO15693 inventory response is decoded and CRC-checked in trace annotation
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
   assert.match(result.checks.find((check) => check.id === 'protocol').message, /E004010203040506/)
 })
+
+
+test('ISO15693 inventory response with corrupt CRC is explicitly invalid', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso15693').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'iso15693-x25')
+  const body = [0x00, 0x00, 0xE0, 0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, ((crc >> 8) ^ 0x01) & 0xff]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso15693', 'application')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'invalid')
+})
+
+test('ISO15693 non-inventory response is not misclassified from its length alone', () => {
+  const bytes = [0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso15693', 'application')
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.checks.find((check) => check.id === 'protocol'), undefined)
+})
