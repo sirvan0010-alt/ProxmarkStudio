@@ -1,4 +1,5 @@
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from './iso14443aFrameDecoder.ts'
+import { decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
 import type { ProxmarkTraceFrame } from './proxmarkTraceEvidence.ts'
 
@@ -6,7 +7,7 @@ export type TraceAnnotationPhase = 'request' | 'anticollision' | 'selection' | '
 export type TraceCheckStatus = 'valid' | 'invalid' | 'not-applicable' | 'unverified'
 
 export interface TraceAnnotationCheck {
-  readonly id: 'crc' | 'bcc'
+  readonly id: 'crc' | 'bcc' | 'protocol'
   readonly status: TraceCheckStatus
   readonly calculated?: number
   readonly received?: number
@@ -52,6 +53,7 @@ export function annotateTraceFrame(
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
       phase === 'selection' && isSelectRequest) {
     const decoded = decodeIso14443ASelectRequest(bytes)
+    if (!decoded.cascadeTagValid) checks.push({ id: 'protocol', status: 'invalid', message: decoded.issues.join(' ') })
     checks.push({
       id: 'bcc',
       status: decoded.bcc.valid ? 'valid' : 'invalid',
@@ -87,6 +89,28 @@ export function annotateTraceFrame(
     })
   } else {
     checks.push({ id: 'crc', status: 'unverified', message: 'Rámec neodpovídá podporované podobě Type A SELECT/SAK; CRC se neodhaduje.' })
+  }
+
+
+  if (lookup.profile.id === 'iso15693' && phase === 'application' &&
+      frame.direction === 'tag-to-reader' && bytes.length === 12) {
+    try {
+      const decoded = decodeIso15693InventoryResponse(bytes)
+      checks.push({
+        id: 'protocol',
+        status: 'valid',
+        message: `ISO15693 Inventory Response: DSFID 0x${decoded.dsfid.toString(16).padStart(2, '0').toUpperCase()}, UID on-air ${decoded.uidOnAirHex}, display ${decoded.uidDisplayHex}.`,
+      })
+      checks.push({
+        id: 'crc',
+        status: decoded.crc.valid ? 'valid' : 'invalid',
+        calculated: decoded.crc.calculated,
+        received: decoded.crc.received,
+        message: decoded.crc.valid ? 'CRC ISO15693 odpovídá Inventory Response.' : 'CRC ISO15693 neodpovídá Inventory Response.',
+      })
+    } catch {
+      checks.push({ id: 'crc', status: 'unverified', message: 'ISO15693 rámec nelze bezpečně dekódovat jako podporovanou Inventory Response.' })
+    }
   }
 
   const applicable = checks.filter((check) => check.status !== 'not-applicable')
