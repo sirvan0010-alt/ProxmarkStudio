@@ -56,6 +56,8 @@ jobs:
         run: pnpm test:proxmark-trace
       - name: Test RFID protocol primitives
         run: pnpm test:protocol-primitives
+      - name: Test RFID run manifest JSON Schema
+        run: pnpm test:run-manifest-schema
       - name: Test RFID run manifest P0
         run: pnpm test:run-manifest-p0
       - name: Test RFID golden fixtures
