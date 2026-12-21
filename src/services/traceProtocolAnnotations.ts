@@ -1,4 +1,4 @@
-import { computeIso14443ABcc, validateCrc } from './protocolPrimitives.ts'
+import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from './iso14443aFrameDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
 import type { ProxmarkTraceFrame } from './proxmarkTraceEvidence.ts'
 
@@ -46,16 +46,18 @@ export function annotateTraceFrame(
   }
 
   const checks: TraceAnnotationCheck[] = []
+  const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
+  const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
+
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
-      phase === 'selection' && frame.direction === 'reader-to-tag' &&
-      bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70) {
-    const calculated = computeIso14443ABcc(bytes.slice(2, 6))
+      phase === 'selection' && isSelectRequest) {
+    const decoded = decodeIso14443ASelectRequest(bytes)
     checks.push({
       id: 'bcc',
-      status: calculated === bytes[6] ? 'valid' : 'invalid',
-      calculated,
-      received: bytes[6],
-      message: calculated === bytes[6] ? 'BCC cascade bloku souhlasí.' : 'BCC cascade bloku nesouhlasí.',
+      status: decoded.bcc.valid ? 'valid' : 'invalid',
+      calculated: decoded.bcc.calculated,
+      received: decoded.bcc.received,
+      message: decoded.bcc.valid ? 'BCC cascade bloku souhlasí.' : 'BCC cascade bloku nesouhlasí.',
     })
   } else if (rule.bcc !== 'none' && phase === 'anticollision') {
     checks.push({ id: 'bcc', status: 'unverified', message: 'Antikolizní rámec může mít částečnou bitovou délku; obecný .trace ji neobsahuje.' })
@@ -65,24 +67,26 @@ export function annotateTraceFrame(
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
+  } else if (isSelectRequest) {
+    const decoded = decodeIso14443ASelectRequest(bytes)
+    checks.push({
+      id: 'crc',
+      status: decoded.crc.valid ? 'valid' : 'invalid',
+      calculated: decoded.crc.calculated,
+      received: decoded.crc.received,
+      message: decoded.crc.valid ? 'CRC_A odpovídá Type A SELECT.' : 'CRC_A neodpovídá Type A SELECT.',
+    })
+  } else if (isSakResponse) {
+    const decoded = decodeIso14443ASakResponse(bytes)
+    checks.push({
+      id: 'crc',
+      status: decoded.crc.valid ? 'valid' : 'invalid',
+      calculated: decoded.crc.calculated,
+      received: decoded.crc.received,
+      message: decoded.crc.valid ? 'CRC_A odpovídá Type A SAK.' : 'CRC_A neodpovídá Type A SAK.',
+    })
   } else {
-    const crcProfile = lookup.profile.crcProfiles.find((item) => item.id === rule.crcId)
-    const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
-    const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
-    if (!crcProfile?.parameters || (!isSelectRequest && !isSakResponse)) {
-      checks.push({ id: 'crc', status: 'unverified', message: 'Rámec neodpovídá podporované podobě Type A SELECT/SAK; CRC se neodhaduje.' })
-    } else {
-      const body = isSelectRequest ? bytes.slice(0, 7) : bytes.slice(0, 1)
-      const received = bytes.slice(-2)
-      const result = validateCrc(body, received, crcProfile.parameters, 'little-endian')
-      checks.push({
-        id: 'crc',
-        status: result.valid ? 'valid' : 'invalid',
-        calculated: result.calculated,
-        received: result.received,
-        message: result.valid ? 'CRC_A odpovídá Type A SELECT/SAK.' : 'CRC_A neodpovídá Type A SELECT/SAK.',
-      })
-    }
+    checks.push({ id: 'crc', status: 'unverified', message: 'Rámec neodpovídá podporované podobě Type A SELECT/SAK; CRC se neodhaduje.' })
   }
 
   const applicable = checks.filter((check) => check.status !== 'not-applicable')
