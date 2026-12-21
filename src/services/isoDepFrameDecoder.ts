@@ -93,7 +93,7 @@ export function decodeIsoDepBlock(
     if ((pcb & 0x04) !== 0) issues.push('S-block PCB b3 is RFU and set.')
     if ((pcb & 0x01) !== 0) issues.push('S-block PCB b1 should be clear.')
     const parameterBit = (pcb & 0x02) !== 0
-    if (!parameterBit && subtype !== 0x30) issues.push('S-block PCB b2 must be set except for S(PARAMETERS).')
+    if (!parameterBit && subtype !== 0x10) issues.push('S-block PCB b2 must be set for S(DESELECT) and S(WTX).')
     if (parameterBit && (subtype === 0x10 || subtype === 0x20)) issues.push('S-block PCB b2 must be clear for S(PARAMETERS).')
   } else {
     throw new Error('ISO-DEP PCB type 01 is RFU.')
