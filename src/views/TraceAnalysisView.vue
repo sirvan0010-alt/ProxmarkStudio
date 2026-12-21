@@ -172,6 +172,27 @@ function exportEvidenceJson() {
             <dt>Klient / firmware</dt><dd>{{ capture.clientVersion || 'Neznámé' }} / {{ capture.firmwareVersion || 'Neznámé' }}</dd>
             <dt>Zařízení</dt><dd>{{ capture.deviceModel || 'Neznámé' }}</dd>
           </dl>
+          <div class="trace-analysis__annotation-controls">
+            <label class="field">
+              <span class="field-label">Profil pro ruční anotaci</span>
+              <select v-model="selectedProfile" class="input">
+                <option v-for="profile in profileOptions" :key="profile.id" :value="profile.id">{{ profile.standard }}</option>
+              </select>
+            </label>
+            <label class="field">
+              <span class="field-label">Fáze komunikace</span>
+              <select v-model="selectedPhase" class="input">
+                <option value="request">Požadavek</option>
+                <option value="anticollision">Antikolize</option>
+                <option value="selection">Výběr / SELECT</option>
+                <option value="activation">Aktivace</option>
+                <option value="application">Aplikační rámec</option>
+              </select>
+            </label>
+          </div>
+          <p class="notice">
+            Anotace se počítá pouze pro ručně zvolený profil a fázi. Neznámý profil zůstává neověřený; chybějící bitová délka u antikolize se nedoplňuje.
+          </p>
           <p class="notice">
             Surové bajty rámců a zabalené paritní bajty se zachovávají. Stav CRC, bitová délka, rodina protokolu a absolutní čas zachycení nejsou v tomto obecném záznamu obsaženy; zůstávají neznámé, dokud je samostatně nevyhodnotí ověřený dekodér.
           </p>
@@ -192,14 +213,17 @@ function exportEvidenceJson() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="frame in visibleFrames" :key="frame.frameIndex">
-                  <td class="mono">{{ frame.frameIndex + 1 }}</td>
-                  <td class="mono">{{ frame.timestampTicks }}</td>
-                  <td class="mono">{{ frame.durationTicks }}</td>
-                  <td>{{ directionLabel(frame.direction) }}</td>
-                  <td class="mono">{{ frame.dataLengthBytes }}</td>
-                  <td class="mono trace-analysis__hex">{{ frame.dataHex }}</td>
-                  <td class="mono trace-analysis__hex">{{ frame.parityHex }}</td>
+                <tr v-for="item in annotatedVisibleFrames" :key="item.frame.frameIndex">
+                  <td class="mono">{{ item.frame.frameIndex + 1 }}</td>
+                  <td class="mono">{{ item.frame.timestampTicks }}</td>
+                  <td class="mono">{{ item.frame.durationTicks }}</td>
+                  <td>{{ directionLabel(item.frame.direction) }}</td>
+                  <td class="mono">{{ item.frame.dataLengthBytes }}</td>
+                  <td class="mono trace-analysis__hex">{{ item.frame.dataHex }}</td>
+                  <td class="mono trace-analysis__hex">{{ item.frame.parityHex }}</td>
+                  <td>{{ item.annotation.status }}
+                    <small v-for="check in item.annotation.checks" :key="check.id">{{ check.id }}: {{ check.message }}</small>
+                  </td>
                 </tr>
               </tbody>
             </table>
