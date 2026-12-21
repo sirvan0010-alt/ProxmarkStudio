@@ -517,6 +517,28 @@ test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-
   assert.equal(response.crc.valid, true)
 })
 
+test('ISO14443-B ATQB and ATTRIB expose RFU and reserved-bit violations', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const atqbBody = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x08, 0x91, 0x8d]
+  const atqbCrc = crcToBytes(computeCrc(atqbBody, crcParams), 16, 'little-endian')
+  const atqb = decodeIso14443BAtqbResponse([...atqbBody, ...atqbCrc])
+  assert.ok(atqb.issues.length >= 3)
+  assert.equal(atqb.protocolInfo.maxFrameSizeBytes, null)
+
+  const attribBody = [0x1d, 1, 2, 3, 4, 0xc3, 0xa9, 0xf2, 0xff]
+  const attribCrc = crcToBytes(computeCrc(attribBody, crcParams), 16, 'little-endian')
+  const attrib = decodeIso14443BAttribRequest([...attribBody, ...attribCrc])
+  assert.ok(attrib.issues.length >= 6)
+  assert.equal(attrib.param4.cidValid, false)
+
+  const responseBody = [0x3f]
+  const responseCrc = crcToBytes(computeCrc(responseBody, crcParams), 16, 'little-endian')
+  const response = decodeIso14443BAttribResponse([...responseBody, ...responseCrc])
+  assert.equal(response.cidValid, false)
+  assert.equal(response.issues.length, 1)
+})
+
 test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
   assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen bytes/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
