@@ -176,7 +176,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   if (!isRecord(strategies)) issue('strategyVersions must be an object.', 'strategyVersions')
   else {
     for (const id of RUN_MANIFEST_P0_STRATEGIES) {
-      if (typeof strategies[id] !== 'string' || !(strategies[id] as string).trim()) issue(`Missing strategy version: ${id}.`, `strategyVersions.${id}`)
+      if (typeof strategies[id] !== 'string' || !(strategies[id] as string).trim() || (strategies[id] as string).length > 128) issue(`Missing or invalid strategy version: ${id}.`, `strategyVersions.${id}`)
     }
     if (Object.keys(strategies).length !== RUN_MANIFEST_P0_STRATEGIES.length) issue('strategyVersions must contain exactly the six preserved strategy IDs.', 'strategyVersions')
   }
@@ -202,14 +202,14 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
     issue('profiles must contain 1..256 descriptors, including unknown.', 'profiles')
   } else {
     for (const [index, profile] of value.profiles.entries()) {
-      if (!isRecord(profile) || !hasOnlyKeys(profile, ['profileId', 'version', 'band', 'technology', 'expectedByteLengths', 'bitOrder', 'byteOrder', 'confidence', 'validationRules']) || typeof profile.profileId !== 'string' || !profile.profileId.trim() ||
-          typeof profile.version !== 'string' || !profile.version.trim() ||
+      if (!isRecord(profile) || !hasOnlyKeys(profile, ['profileId', 'version', 'band', 'technology', 'expectedByteLengths', 'bitOrder', 'byteOrder', 'confidence', 'validationRules']) || typeof profile.profileId !== 'string' || !profile.profileId.trim() || profile.profileId.length > 128 ||
+          typeof profile.version !== 'string' || !profile.version.trim() || profile.version.length > 64 ||
           !['LF', 'HF', 'UNKNOWN'].includes(String(profile.band)) ||
-          typeof profile.technology !== 'string' || !Array.isArray(profile.expectedByteLengths) ||
+          typeof profile.technology !== 'string' || !profile.technology.trim() || profile.technology.length > 128 || !Array.isArray(profile.expectedByteLengths) ||
           !['msb', 'lsb', 'unknown'].includes(String(profile.bitOrder)) ||
           !['big', 'little', 'mixed', 'unknown'].includes(String(profile.byteOrder)) ||
           !['confirmed', 'heuristic', 'unknown'].includes(String(profile.confidence)) ||
-          !Array.isArray(profile.validationRules) || profile.validationRules.length > 256 || profile.validationRules.some((rule) => typeof rule !== 'string' || !rule.trim() || rule.length > 128) ||
+          !Array.isArray(profile.validationRules) || profile.validationRules.length > 256 || profile.validationRules.some((rule) => typeof rule !== 'string' || !rule.trim() || rule.length > 128) || new Set(profile.validationRules).size !== profile.validationRules.length ||
           profile.expectedByteLengths.length > 64 || new Set(profile.expectedByteLengths).size !== profile.expectedByteLengths.length) {
         issue('Profile descriptor is invalid.', `profiles[${index}]`)
         continue
@@ -223,8 +223,8 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
   }
 
   const capabilities = value.deviceCapabilities
-  if (!isRecord(capabilities) || !hasOnlyKeys(capabilities, ['device', 'firmware', 'transport', 'supportsRssi', 'supportsSnr', 'supportsFrameDelay', 'supportedProfiles']) || typeof capabilities.device !== 'string' || !capabilities.device.trim() ||
-      !(typeof capabilities.firmware === 'string' || capabilities.firmware === null) ||
+  if (!isRecord(capabilities) || !hasOnlyKeys(capabilities, ['device', 'firmware', 'transport', 'supportsRssi', 'supportsSnr', 'supportsFrameDelay', 'supportedProfiles']) || typeof capabilities.device !== 'string' || !capabilities.device.trim() || capabilities.device.length > 128 ||
+      !(typeof capabilities.firmware === 'string' || capabilities.firmware === null) || (typeof capabilities.firmware === 'string' && capabilities.firmware.length > 128) ||
       !['usb', 'ble', 'wifi', 'tcp', 'unknown'].includes(String(capabilities.transport))) {
     issue('deviceCapabilities header is invalid.', 'deviceCapabilities')
   } else {
@@ -252,7 +252,7 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
           typeof candidate.valueDigestSha256 !== 'string' || !SHA256_PATTERN.test(candidate.valueDigestSha256) ||
           !RUN_MANIFEST_P0_STRATEGIES.includes(candidate.sourceStrategy as StrategyId) ||
           !isFiniteNumber(candidate.baseScore) || !Array.isArray(candidate.breakdown) ||
-          typeof candidate.profileId !== 'string' || !profileIds.has(candidate.profileId)) {
+          typeof candidate.profileId !== 'string' || candidate.profileId.length > 128 || !profileIds.has(candidate.profileId)) {
         issue('Candidate record is invalid or references an unknown profile.', `candidates[${index}]`)
         continue
       }
@@ -278,8 +278,8 @@ export function validateRunManifestP0(value: unknown): ManifestIssue[] {
     issue('validationResults must be an array within the P0 hard cap.', 'validationResults')
   } else {
     for (const [index, result] of value.validationResults.entries()) {
-      if (!isRecord(result) || !hasOnlyKeys(result, ['candidateKey', 'profileId', 'status', 'checks']) || typeof result.candidateKey !== 'string' || !result.candidateKey ||
-          typeof result.profileId !== 'string' || !profileIds.has(result.profileId) ||
+      if (!isRecord(result) || !hasOnlyKeys(result, ['candidateKey', 'profileId', 'status', 'checks']) || typeof result.candidateKey !== 'string' || !result.candidateKey || result.candidateKey.length > 512 ||
+          typeof result.profileId !== 'string' || result.profileId.length > 128 || !profileIds.has(result.profileId) ||
           !['valid', 'invalid', 'unverified'].includes(String(result.status)) || !Array.isArray(result.checks) || result.checks.length > 256) {
         issue('Validation result is invalid.', `validationResults[${index}]`)
         continue
