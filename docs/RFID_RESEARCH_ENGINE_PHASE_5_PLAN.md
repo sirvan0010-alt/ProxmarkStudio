@@ -782,3 +782,41 @@ Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d
 3. Implemented: manually selected profile/phase annotations use the shared Type A SELECT/SAK parser for BCC/CRC_A without modifying raw bytes. Unknown profiles and phases that require missing bit-length metadata remain unverified.
 4. **Audited and integrated through native client:** the frontend transport exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. Trace Analysis now invokes native `trace save -f` after the operator has captured a trace; it does not duplicate firmware transport or initiate sniffing. The resulting `.trace` is imported with the existing lossless parser.
 5. Physical PM5/BWM trace-save/import smoke test remains pending. Until the operator records the device/firmware, trace output, frame count and matching SHA-256 hashes, parser tests and UI type-check are software verification only, not hardware verification.
+
+
+## 12. Follow-up execution — 2026-12-21
+
+### Build gate closure for baseline commit `5852ae3a85476d5243bbed4d9dbb157e7afe52f6`
+
+The complete Build workflow `50705979479` completed successfully for all platform jobs, including Android universal and Windows x86. The workflow produced these Android artifacts:
+
+- `ProxmarkStudio-android-universal.apk` (artifact `17398148211`)
+- `ProxmarkStudio-android-arm64.apk` (included in the same artifact)
+
+SHA-256 of the extracted baseline artifacts:
+- Universal: `fe39edc3c805fe9bcf20d01ec07143eb3357a8a0f2f0cfbbf24d6cd86afcc15b`
+- ARM64: `6ccbc4ed514d83ca3332c7cc1bec85c83c56314fb2482476e75fd941f3cdfc1e`
+
+These artifacts correspond to baseline commit `5852ae3`, not the subsequent parser/annotation fixes below. They must not be represented as containing those fixes.
+
+### P1.1 — Type A CL3 malformed Cascade Tag handling
+
+- Changed `decodeIso14443ASelectRequest` so Cascade Tag 0x88 at CL3 is returned as a semantic protocol issue rather than thrown as an exception.
+- Added explicit `cascadeTagValid` and `issues` fields.
+- Trace annotations now emit a protocol-invalid check while preserving independent BCC and CRC results.
+- Added a regression test for malformed CL3 CT.
+
+### P1.2 — ISO15693 Inventory Response trace integration
+
+- Integrated the existing byte-aligned successful Inventory Response decoder into application-phase ISO15693 trace annotations for tag-to-reader frames.
+- Annotation reports DSFID, raw on-air UID order, display UID order and CRC status.
+- Unsupported or malformed shapes remain unverified rather than being guessed.
+- Added a trace annotation regression test using a computed CRC vector.
+
+### Validation status of the follow-up commits
+
+- Decoder fix: `b4c4b6d77e9b48d60dab28c078063fae277db95a`
+- Trace integration: `27b6ede88c7aacd1da3c2dfb92f43eb273e8393a`
+- Regression tests: `6f130812f5cffa33cfbc960be8c04300d8029291`
+
+The GitHub workflow lookup returned no runs for the final follow-up commit at the time of this update. Therefore these changes are committed but **not yet CI-verified**. Do not mark P1 complete until the RFID protocol workflow and full Build run against the follow-up HEAD pass. Physical PM5+BWM testing remains a separate operator gate.
