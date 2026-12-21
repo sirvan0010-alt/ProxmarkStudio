@@ -49,3 +49,15 @@ test('Type A anti-collision stays unverified when generic trace lacks bit length
   assert.equal(result.status, 'unverified')
   assert.equal(result.checks[0].status, 'unverified')
 })
+
+test('other profile CRC checks remain unverified until command-specific parsers exist', () => {
+  const result = annotateTraceFrame(frame([0x01, 0x02, 0x03, 0x04]), 'iso15693', 'request')
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'unverified')
+})
+
+test('Type A selection does not guess CRC coverage for an unknown frame shape', () => {
+  const result = annotateTraceFrame(frame([0x01, 0x02, 0x03]), 'iso14443-a', 'selection')
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'unverified')
+})
