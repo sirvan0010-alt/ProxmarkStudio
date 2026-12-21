@@ -3,8 +3,7 @@ import { validateCrc } from './protocolPrimitives.ts'
 
 const ATQB_FRAME_SIZES = [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096, 4096, 4096, 4096] as const
 const ATTRIB_PCD_FRAME_SIZES: Readonly<Record<number, number>> = Object.freeze({
-  0: 16, 1: 24, 2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128,
-  8: 256, 9: 512, 10: 1024, 11: 2048, 12: 4096,
+  0: 16, 1: 24, 2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128, 8: 256,
 })
 const ATQB_MIN_TR2_VALUES = ['10 etu + 512/fc', '10 etu + 2048/fc', '10 etu + 4096/fc', '10 etu + 8192/fc'] as const
 const ATTRIB_MIN_TR2_VALUES = ['10 etu + 32/fs', '10 etu + 128/fs', '10 etu + 256/fs', '10 etu + 512/fs'] as const
@@ -189,7 +188,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
   if (tr0Code === 3) issues.push('ATTRIB Param 1 TR0 code 3 is RFU.')
   if (tr1Code === 3) issues.push('ATTRIB Param 1 TR1 code 3 is RFU.')
   if ((param1 & 0x03) !== 0) issues.push('ATTRIB Param 1 RFU bits are set.')
-  if (pcdMaxFrameSizeCode > 12) issues.push('ATTRIB Param 2 PCD maximum frame size code D..F is RFU.')
+  if (pcdMaxFrameSizeCode > 8) issues.push('ATTRIB Param 2 PCD maximum frame size code 9..F is RFU.')
   if ((param3 & 0xf8) !== 0) issues.push('ATTRIB Param 3 RFU bits are set.')
   if ((param4 & 0xf0) !== 0) issues.push('ATTRIB Param 4 RFU bits are set.')
   if (cid === 15) issues.push('ATTRIB CID 15 is RFU.')

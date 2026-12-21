@@ -702,8 +702,8 @@ test('ISO14443-B ATTRIB exhaustively covers parameter bit fields and CID boundar
   for (let code = 0; code < 16; code++) {
     const decoded = decode(0, code, 0, 0)
     assert.equal(decoded.param2.pcdMaxFrameSizeCode, code)
-    assert.equal(decoded.param2.pcdMaxFrameSizeBytes, code <= 12 ? attribFrameSizes[code] : null)
-    assert.equal(decoded.issues.some((issue) => /maximum frame size code/.test(issue)), code >= 13)
+    assert.equal(decoded.param2.pcdMaxFrameSizeBytes, code <= 8 ? attribFrameSizes[code] : null)
+    assert.equal(decoded.issues.some((issue) => /maximum frame size code/.test(issue)), code >= 9)
   }
 
   const attribMinimumTr2 = [
