@@ -600,3 +600,68 @@ test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes',
   assert.throws(() => decodeIso14443BAttribResponse([0, 0]), /at least 3 integer bytes/)
   assert.throws(() => decodeIso14443BAttribResponse([0, 0, 256]), /at least 3 integer bytes/)
 })
+
+test('ISO14443-B ATQB exhaustively covers ADC, FO, Protocol_Type and minimum TR2 bit fields', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const decode = (protocolInfoByte2, protocolInfoByte3) => {
+    const body = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x77, protocolInfoByte2, protocolInfoByte3]
+    return decodeIso14443BAtqbResponse([...body, ...crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')])
+  }
+
+  for (let adc = 0; adc < 4; adc++) {
+    for (let fo = 0; fo < 4; fo++) {
+      const decoded = decode(0x81, (3 << 4) | (adc << 2) | fo)
+      assert.equal(decoded.protocolInfo.applicationDataCoding, adc)
+      assert.equal(decoded.protocolInfo.applicationDataCodingValid, adc < 2)
+      assert.equal(decoded.protocolInfo.nadSupported, (fo & 0x02) !== 0)
+      assert.equal(decoded.protocolInfo.cidSupported, (fo & 0x01) !== 0)
+      assert.equal(decoded.issues.some((issue) => /Application Data Coding/.test(issue)), adc >= 2)
+    }
+  }
+
+  for (let protocolType = 0; protocolType < 2; protocolType++) {
+    for (let tr2 = 0; tr2 < 4; tr2++) {
+      const decoded = decode((8 << 4) | (tr2 << 1) | protocolType, 0x00)
+      assert.equal(decoded.protocolInfo.protocolType, protocolType)
+      assert.equal(decoded.protocolInfo.protocolTypeIsIso14443_4, protocolType === 1)
+      assert.equal(decoded.protocolInfo.minimumTr2Code, tr2)
+      assert.equal(decoded.protocolInfo.minimumTr2, [
+        '10 etu + 512/fc',
+        '10 etu + 2048/fc',
+        '10 etu + 4096/fc',
+        '10 etu + 8192/fc',
+      ][tr2])
+    }
+  }
+})
+
+test('ISO14443-B ATQB compatibility and RFU handling is explicit at every boundary code', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const decode = (frameCode, fwi, sfgi = null) => {
+    const body = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x00, frameCode << 4, (fwi << 4) | (1 << 2)]
+    if (sfgi !== null) body.push(sfgi << 4)
+    return decodeIso14443BAtqbResponse([...body, ...crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')])
+  }
+
+  for (let code = 0; code <= 15; code++) {
+    const decoded = decode(code, 0)
+    assert.equal(decoded.protocolInfo.maxFrameSizeCode, code)
+    assert.equal(decoded.protocolInfo.effectiveMaxFrameSizeCode, Math.min(code, 12))
+    assert.equal(decoded.protocolInfo.maxFrameSizeBytes, [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096][Math.min(code, 12)])
+    assert.equal(decoded.issues.some((issue) => /maximum frame size code/.test(issue)), code >= 13)
+  }
+
+  for (let fwi = 0; fwi <= 15; fwi++) {
+    const decoded = decode(0, fwi)
+    assert.equal(decoded.protocolInfo.fwi, fwi)
+    assert.equal(decoded.protocolInfo.effectiveFwi, fwi === 15 ? 4 : fwi)
+  }
+
+  for (let sfgi = 0; sfgi <= 15; sfgi++) {
+    const decoded = decode(0, 4, sfgi)
+    assert.equal(decoded.extendedInfo.sfgi, sfgi)
+    assert.equal(decoded.extendedInfo.effectiveSfgi, sfgi === 15 ? 0 : sfgi)
+  }
+})
