@@ -1,4 +1,4 @@
-import { validateEm410xFrame, type Em410xFrameValidation } from './em410xFrameValidator.ts'
+import { validateEm410xFrame, type Em410xEncodingVariant, type Em410xFrameValidation } from './em410xFrameValidator.ts'
 
 export interface Em410xDecodedIdentifier {
   readonly profileId: 'em410x'
@@ -18,12 +18,12 @@ export interface Em410xDecodedIdentifier {
  */
 export function decodeEm410xIdentifier(
   bits: readonly number[],
-  options: { readonly revealIdentifier: true },
+  options: { readonly revealIdentifier: true; readonly encodingVariant?: Em410xEncodingVariant },
 ): Em410xDecodedIdentifier {
   if (!options || options.revealIdentifier !== true) {
     throw new Error('EM410x identifier decoding requires explicit revealIdentifier: true opt-in.')
   }
-  const validation = validateEm410xFrame(bits)
+  const validation = validateEm410xFrame(bits, { encodingVariant: options.encodingVariant })
   if (!validation.valid) throw new Error('Cannot decode an EM410x identifier from a frame with invalid framing or parity.')
   const payload: number[] = []
   for (let row = 0; row < 10; row += 1) {
