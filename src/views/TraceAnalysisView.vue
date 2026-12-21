@@ -55,7 +55,6 @@ async function saveCurrentDeviceTrace() {
     clientVersion.value = await pm3.version()
     const fileBase = `proxmark-trace-${String(Date.now())}`
     const command = `trace save -f ${fileBase}`
-    sourceCommand.value = command
     const result = await pm3.execute(command)
     if (result.status !== 0) throw new Error(result.output || 'Nativní příkaz trace save skončil chybou.')
     if (/trace is empty, nothing to save/i.test(result.output)) throw new Error('Trace buffer zařízení je prázdný. Nejdříve proveď podporované zachycení a potom trace ulož.')
