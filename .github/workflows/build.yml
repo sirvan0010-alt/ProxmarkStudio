@@ -64,6 +64,8 @@ jobs:
         run: pnpm test:rfid-golden
       - name: Test RFID protocol profile registry
         run: pnpm test:protocol-profiles
+      - name: Test upstream source registry
+        run: pnpm test:source-registry
 
   desktop:
     name: Desktop / ${{ matrix.name }}

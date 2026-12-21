@@ -1,0 +1,166 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:proxmarkstudio:upstream:source:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sourceId",
+    "repositoryId",
+    "upstreamPath",
+    "upstreamUrl",
+    "pinnedCommit",
+    "contentSha256",
+    "sizeBytes",
+    "lineCount",
+    "protocols",
+    "codeLayer",
+    "licenseDetected",
+    "licenseDetectionScope",
+    "licenseReviewStatus",
+    "copyrightReviewStatus",
+    "dependencies",
+    "lineReferences",
+    "analysisStatus",
+    "lastVerifiedAtIso"
+  ],
+  "properties": {
+    "sourceId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,95}$"
+    },
+    "repositoryId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64
+    },
+    "upstreamPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "upstreamUrl": {
+      "type": "string",
+      "pattern": "^https://github\\.com/"
+    },
+    "pinnedCommit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "contentSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "sizeBytes": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "lineCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "protocols": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 16,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      }
+    },
+    "codeLayer": {
+      "enum": [
+        "firmware-rf",
+        "client-command",
+        "common-library",
+        "protocol-definitions",
+        "application-service",
+        "other"
+      ]
+    },
+    "licenseDetected": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "licenseDetectionScope": {
+      "enum": [
+        "repository-metadata-only",
+        "file-header-reviewed",
+        "unknown"
+      ]
+    },
+    "licenseReviewStatus": {
+      "enum": [
+        "pending-file-review",
+        "reviewed-compatible",
+        "reviewed-incompatible",
+        "unknown"
+      ]
+    },
+    "copyrightReviewStatus": {
+      "enum": [
+        "pending-file-header-review",
+        "reviewed",
+        "unknown"
+      ]
+    },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 256,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      }
+    },
+    "lineReferences": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/LineReference"
+      }
+    },
+    "analysisStatus": {
+      "enum": [
+        "analysis-pending",
+        "preliminary",
+        "validated",
+        "superseded",
+        "rejected"
+      ]
+    },
+    "lastVerifiedAtIso": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "LineReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "symbol",
+        "startLine",
+        "endLine"
+      ],
+      "properties": {
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "startLine": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "endLine": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "analysisId": "analysis-iso14443b-activation-preliminary",
+    "sourceIds": [
+      "iceman-iso14443b-firmware"
+    ],
+    "protocol": "ISO14443-B",
+    "feature": "ATQB/ATTRIB activation and ISO-DEP parameter setup",
+    "status": "preliminary",
+    "comparisonTargets": [
+      {
+        "path": "src/services/iso14443bFrameDecoder.ts",
+        "role": "implementation-counterpart"
+      },
+      {
+        "path": "src/services/isoDepFrameDecoder.ts",
+        "role": "implementation-counterpart"
+      },
+      {
+        "path": "scripts/protocol-primitives.test.mjs",
+        "role": "test-suite"
+      }
+    ],
+    "findings": [
+      {
+        "findingId": "typeb-architecture-layer-mismatch",
+        "title": "Firmware activation and application decoding are different layers",
+        "details": "Iceman iso14443b_select_card() performs active RF selection in firmware, while the application's iso14443bFrameDecoder.ts analyzes already received frames. They are not direct drop-in counterparts; any active selection feature belongs in a separate transport/activation layer.",
+        "status": "verified",
+        "recommendation": "keep-our-implementation"
+      },
+      {
+        "findingId": "typeb-simulator-fsdi-fallback",
+        "title": "Check simulator handling of invalid FSDI",
+        "details": "A preliminary source review suggests the simulator path may substitute a 256-byte value for an invalid FSDI. Confirm the exact code path and normative requirement before classifying this as a defect.",
+        "status": "needs-evidence",
+        "recommendation": "pending-evidence"
+      },
+      {
+        "findingId": "typeb-wtxm-validation",
+        "title": "Check WTX multiplier and reserved-bit validation",
+        "details": "Review whether the upstream WTX path explicitly rejects out-of-range WTXM values and reserved bits, then compare with ISO/IEC 14443-4 requirements.",
+        "status": "needs-evidence",
+        "recommendation": "pending-evidence"
+      }
+    ],
+    "evidence": [
+      {
+        "evidenceId": "typeb-upstream-pinned-source",
+        "class": "upstream",
+        "reference": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/iso14443b.c#L2346-L2450",
+        "description": "Pinned upstream implementation of ISO14443-B card selection; implementation evidence only, not a normative requirement."
+      },
+      {
+        "evidenceId": "typeb-upstream-wtx-source",
+        "class": "upstream",
+        "reference": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/iso14443b.c#L1804-L1878",
+        "description": "Pinned upstream WTX processing path; further normative verification is pending."
+      }
+    ],
+    "normativeConformanceClaim": false,
+    "createdAtIso": "2026-12-21T00:00:00Z",
+    "updatedAtIso": "2026-12-21T00:00:00Z"
+  }
+]
