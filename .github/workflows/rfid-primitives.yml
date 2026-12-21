@@ -26,6 +26,8 @@ on:
       - 'scripts/json-schema-subset-validator.mjs'
       - 'src/services/em410xFrameScanner.ts'
       - 'src/services/iso14443aFrameDecoder.ts'
+      - 'src/services/iso14443AtsDecoder.ts'
+      - 'src/services/iso14443bFrameDecoder.ts'
       - 'docs/RFID_PROTOCOL_STANDARDS_REGISTER.md'
       - 'docs/PM5_BWM_TRACE_HARDWARE_SMOKE_TEST.md'
       - 'docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md'
