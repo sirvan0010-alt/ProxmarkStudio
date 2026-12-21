@@ -129,7 +129,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'application', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'Application-specific authentication and access outcomes are outside this profile registry.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['ATQA/SAK compatibility tables are not yet encoded.', 'ISO-DEP block semantics, PPS negotiation and activation state tracking are not yet implemented.', 'No card-family identity is inferred from UID length alone.']),
+    limitations: Object.freeze(['ATQA/SAK compatibility tables are not yet encoded.', 'Standard ISO-DEP I/R/S frame parsing is implemented; multi-frame state tracking, PPS negotiation and enhanced error-correction frames remain pending.', 'No card-family identity is inferred from UID length alone.']),
   }),
   Object.freeze({
     id: 'iso14443-b',
@@ -143,7 +143,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     crcProfiles: Object.freeze([CRC_B]),
     frameRules: Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Request/response framing is Type B-specific; command-specific CRC coverage must be selected by the parser.' }),
-      Object.freeze({ phase: 'activation', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'ATQB and raw ATTRIB frame parsing exist; normative field interpretation and expanded vectors remain pending.' }),
+      Object.freeze({ phase: 'activation', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'ATQB Protocol Info and ATTRIB parameter fields are decoded with RFU checks; clause-level review against the current published Type B edition and broader independent vectors remain pending.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Application authentication is not inferred from PUPI or successful activation.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
