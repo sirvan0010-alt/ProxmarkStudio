@@ -137,7 +137,8 @@ async function safeShutdown() {
   try {
     const idle = await waitForCommandIdle(15000)
     if (!idle) throw new Error('Příkaz stále běží. Vypnutí bylo z bezpečnostních důvodů přerušeno.')
-    await connection.disconnect()
+    const disconnected = await connection.disconnect()
+    if (!disconnected) throw new Error(connection.lastError || 'Nepodařilo se potvrdit čisté ukončení klientské relace nebo transportu.')
     shutdownPrompt.value = true
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : String(error)
