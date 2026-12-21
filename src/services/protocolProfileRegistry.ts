@@ -125,11 +125,11 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'none', parity: 'none', bcc: 'none', note: 'Short REQA/WUPA requests are 7-bit frames: no byte parity bit and no CRC_A.' }),
       Object.freeze({ phase: 'anticollision', crcId: 'none', parity: 'not-specified', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'Partial-bit anticollision framing is retained explicitly; BCC covers the four-byte cascade block and is separate from per-byte parity.' }),
       Object.freeze({ phase: 'selection', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'SELECT request includes cascade-block BCC and CRC_A; SAK response is interpreted in selection context.' }),
-      Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS/ISO-DEP activation parsing is not implemented by this registry slice.' }),
+      Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS byte parsing is implemented; ISO-DEP block/state parsing remains pending.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'Application-specific authentication and access outcomes are outside this profile registry.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['ATQA/SAK compatibility tables are not yet encoded.', 'ATS parser and ISO-DEP block semantics are not yet implemented.', 'No card-family identity is inferred from UID length alone.']),
+    limitations: Object.freeze(['ATQA/SAK compatibility tables are not yet encoded.', 'ISO-DEP block semantics, PPS negotiation and activation state tracking are not yet implemented.', 'No card-family identity is inferred from UID length alone.']),
   }),
   Object.freeze({
     id: 'iso14443-b',
@@ -143,11 +143,11 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     crcProfiles: Object.freeze([CRC_B]),
     frameRules: Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Request/response framing is Type B-specific; command-specific CRC coverage must be selected by the parser.' }),
-      Object.freeze({ phase: 'activation', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'ATQB/ATTRIB and activation semantics require a dedicated parser.' }),
+      Object.freeze({ phase: 'activation', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'ATQB and raw ATTRIB frame parsing exist; normative field interpretation and expanded vectors remain pending.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Application authentication is not inferred from PUPI or successful activation.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['ATQB/ATTRIB field parser is not implemented.', 'PUPI is not treated as a permanent chip identity.', 'No generic parity bits are assumed for Type B.']),
+    limitations: Object.freeze(['ATTRIB parameters are retained as raw bytes; exact parameter-field interpretation and ATQB protocol-info field mapping still require clause-level review.', 'PUPI is not treated as a permanent chip identity.', 'No generic parity bits are assumed for Type B.']),
   }),
   Object.freeze({
     id: 'iso15693',
