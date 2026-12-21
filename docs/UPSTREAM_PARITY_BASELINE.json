@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "3d94bdb9899660e3c9df4e12c9dc7cdfa02247d5",
-      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export, P0 JSON Schema, and PR validation; avoids duplicate feature push builds."
+      "currentBlobSha": "02a6935e923f398f46d16593513f3472e3e0ead9",
+      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export, P0 JSON Schema, upstream source registry validation, and PR validation; avoids duplicate feature push builds."
     },
     {
       "path": ".github/workflows/sign-request.yml",
@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "fdfc95c3360bda1bccda01506711f3e22d01b2ff",
-      "changeReason": "Added focused regression commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations and the reproducible RFID benchmark; no runtime dependency was added. Added P0 JSON Schema validation test command; no runtime dependency added."
+      "currentBlobSha": "42c4475f1d9c130423594de8dfa0457507b1f5ed",
+      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
