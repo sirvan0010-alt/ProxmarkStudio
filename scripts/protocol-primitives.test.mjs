@@ -516,6 +516,8 @@ test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-
   assert.equal(decoded.param2.pcdMaxFrameSizeCode, 8)
   assert.equal(decoded.param2.pcdMaxFrameSizeBytes, 256)
   assert.equal(decoded.param3.supportsIso14443_4, true)
+  assert.equal(decoded.param3.minimumTr2Code, 0)
+  assert.equal(decoded.param3.minimumTr2, '10 etu + 512/fc')
   assert.equal(decoded.param4.cid, 2)
   assert.equal(decoded.higherLayerInfoHex, 'DEAD')
   assert.equal(decoded.crc.valid, true)
