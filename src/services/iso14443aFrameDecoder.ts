@@ -5,6 +5,8 @@ export interface Iso14443ASelectRequest {
   readonly selector: number
   readonly cascadeBlock: readonly number[]
   readonly cascadeTagPresent: boolean
+  readonly cascadeTagValid: boolean
+  readonly issues: readonly string[]
   readonly uidFragment: readonly number[]
   readonly bcc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
   readonly crc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
@@ -23,12 +25,15 @@ export function decodeIso14443ASelectRequest(bytes: readonly number[]): Iso14443
   const receivedBcc = bytes[6]
   const crcResult = validateCrc(bytes.slice(0, 7), bytes.slice(7, 9), ISO14443A_CRC_A, 'little-endian')
   const cascadeTagPresent = cascadeBlock[0] === 0x88
-  if (cascadeTagPresent && cascadeLevel === 3) throw new Error('Cascade Tag 0x88 is not valid in the final CL3 UID block.')
+  const cascadeTagValid = !(cascadeTagPresent && cascadeLevel === 3)
+  const issues = cascadeTagValid ? [] : ['Cascade Tag 0x88 is not valid in the final CL3 UID block.']
   return {
     cascadeLevel,
     selector: bytes[0],
     cascadeBlock,
     cascadeTagPresent,
+    cascadeTagValid,
+    issues,
     uidFragment: cascadeTagPresent ? cascadeBlock.slice(1) : cascadeBlock,
     bcc: { valid: calculatedBcc === receivedBcc, calculated: calculatedBcc, received: receivedBcc },
     crc: { valid: crcResult.valid, calculated: crcResult.calculated, received: crcResult.received },
