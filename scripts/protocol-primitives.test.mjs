@@ -371,6 +371,15 @@ test('ISO14443-A ATS parses optional interface bytes and historical bytes withou
 })
 
 test('ISO14443-A ATS handles absent optional bytes and reports RFU values', () => {
+  const noFormatByte = decodeIso14443Ats([1])
+  assert.equal(noFormatByte.t0, null)
+  assert.equal(noFormatByte.effectiveFsci, 2)
+  assert.equal(noFormatByte.fscBytes, 32)
+  assert.equal(noFormatByte.effectiveFwi, 4)
+  assert.equal(noFormatByte.effectiveSfgi, 0)
+  assert.equal(noFormatByte.cidSupported, true)
+  assert.equal(noFormatByte.nadSupported, false)
+
   const minimal = decodeIso14443Ats([2, 0x00])
   assert.equal(minimal.ta1, null)
   assert.equal(minimal.tb1, null)
