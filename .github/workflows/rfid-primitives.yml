@@ -80,6 +80,8 @@ jobs:
         run: pnpm test:proxmark-trace
       - name: Run protocol golden tests
         run: pnpm test:protocol-primitives
+      - name: Run P0 manifest JSON Schema tests
+        run: pnpm test:run-manifest-schema
       - name: Run P0 manifest contract tests
         run: pnpm test:run-manifest-p0
       - name: Run production-backed golden fixtures
