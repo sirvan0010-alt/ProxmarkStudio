@@ -58,6 +58,7 @@ async function saveCurrentDeviceTrace() {
     sourceCommand.value = command
     const result = await pm3.execute(command)
     if (result.status !== 0) throw new Error(result.output || 'Nativní příkaz trace save skončil chybou.')
+    if (/trace is empty, nothing to save/i.test(result.output)) throw new Error('Trace buffer zařízení je prázdný. Nejdříve proveď podporované zachycení a potom trace ulož.')
     captureSaveMessage.value = `Nativní klient uložil trace jako ${fileBase}.trace. Otevři jej níže přes výběr souboru.`
     try {
       await revealPath('traces')
