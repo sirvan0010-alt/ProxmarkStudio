@@ -59,27 +59,33 @@
       "properties": {
         "BitFlip": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         },
         "NibbleByteMutation": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         },
         "IncrementalDecremental": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         },
         "PatternBased": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         },
         "ChecksumBrute": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         },
         "ManufacturerPrefix": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "maxLength": 128
         }
       }
     },
