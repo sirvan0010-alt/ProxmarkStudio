@@ -153,7 +153,7 @@ export function annotateTraceFrame(
   if (isIso14443BAttribRequest) {
     try {
       const decoded = decodeIso14443BAttribRequest(bytes)
-      checks.push({ id: 'protocol', status: decoded.issues.length ? 'invalid' : 'valid', message: `ISO14443-B ATTRIB request for PUPI ${decoded.pupiHex}; raw parameters ${decoded.parameters.map((value) => value.toString(16).padStart(2, '0')).join(' ').toUpperCase()}; INF ${decoded.higherLayerInfoHex || '(empty)'}. ${decoded.issues.join(' ')}` })
+      checks.push({ id: 'protocol', status: decoded.issues.length ? 'invalid' : 'valid', message: `ISO14443-B ATTRIB request for PUPI ${decoded.pupiHex}; PCD→PICC ${decoded.param2.pcdToPiccRateKbps} kbit/s, PICC→PCD ${decoded.param2.piccToPcdRateKbps} kbit/s, PCD frame ${decoded.param2.pcdMaxFrameSizeBytes ?? 'RFU'} B, protocol ${decoded.param3.protocolType}, CID ${decoded.param4.cid}; raw parameters ${decoded.parameters.map((value) => value.toString(16).padStart(2, '0')).join(' ').toUpperCase()}; INF ${decoded.higherLayerInfoHex || '(empty)'}. ${decoded.issues.join(' ')}` })
       checks.push({ id: 'crc', status: decoded.crc.valid ? 'valid' : 'invalid', calculated: decoded.crc.calculated, received: decoded.crc.received, message: decoded.crc.valid ? 'CRC_B odpovídá ATTRIB request.' : 'CRC_B neodpovídá ATTRIB request.' })
     } catch {
       checks.push({ id: 'protocol', status: 'unverified', message: 'ATTRIB request nelze bezpečně dekódovat.' })
