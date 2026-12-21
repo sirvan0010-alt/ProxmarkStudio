@@ -64,7 +64,7 @@ export function validateJsonSchema(value, schema, root = schema) {
       if (rule.minLength !== undefined && [...item].length < rule.minLength) fail('minLength', 'String is too short.')
       if (rule.maxLength !== undefined && [...item].length > rule.maxLength) fail('maxLength', 'String is too long.')
       if (rule.pattern !== undefined && !(new RegExp(rule.pattern).test(item))) fail('pattern', 'String does not match pattern.')
-      if (rule.format === 'date-time' && !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$/.test(item)) fail('format', 'Expected RFC3339 date-time.')
+      if (rule.format === 'date-time' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(item)) fail('format', 'Expected RFC3339 date-time.')
       if (rule.format === 'date-time' && !Number.isFinite(Date.parse(item))) fail('format', 'Invalid date-time value.')
     }
     if (typeof item === 'number' && Number.isFinite(item)) {
