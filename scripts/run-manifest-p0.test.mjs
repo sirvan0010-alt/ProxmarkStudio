@@ -77,6 +77,37 @@ test('P0 rejects candidates over declared run limits and invalid profile referen
   assert.ok(validateRunManifestP0(badProfile).some((item) => item.path === 'candidates[0]'))
 })
 
+test('P0 enforces JSON Schema string bounds and unique profile validation rules', () => {
+  const longProfile = baseManifest()
+  longProfile.profiles[1].profileId = 'p'.repeat(129)
+  longProfile.candidates[0].profileId = longProfile.profiles[1].profileId
+  assert.ok(validateRunManifestP0(longProfile).some((item) => item.path === 'profiles[1]'))
+
+  const longVersion = baseManifest()
+  longVersion.profiles[1].version = 'v'.repeat(65)
+  assert.ok(validateRunManifestP0(longVersion).some((item) => item.path === 'profiles[1]'))
+
+  const longTechnology = baseManifest()
+  longTechnology.profiles[1].technology = 't'.repeat(129)
+  assert.ok(validateRunManifestP0(longTechnology).some((item) => item.path === 'profiles[1]'))
+
+  const duplicateRules = baseManifest()
+  duplicateRules.profiles[1].validationRules = ['crc-a', 'crc-a']
+  assert.ok(validateRunManifestP0(duplicateRules).some((item) => item.path === 'profiles[1]'))
+
+  const longDevice = baseManifest()
+  longDevice.deviceCapabilities.device = 'd'.repeat(129)
+  assert.ok(validateRunManifestP0(longDevice).some((item) => item.path === 'deviceCapabilities'))
+
+  const longFirmware = baseManifest()
+  longFirmware.deviceCapabilities.firmware = 'f'.repeat(129)
+  assert.ok(validateRunManifestP0(longFirmware).some((item) => item.path === 'deviceCapabilities'))
+
+  const longReference = baseManifest()
+  longReference.validationResults[0].candidateKey = 'k'.repeat(513)
+  assert.ok(validateRunManifestP0(longReference).some((item) => item.path === 'validationResults[0]'))
+})
+
 test('P0 rejects dangling validation results and malformed telemetry', () => {
   const dangling = baseManifest()
   dangling.validationResults[0].candidateKey = 'missing-candidate'
