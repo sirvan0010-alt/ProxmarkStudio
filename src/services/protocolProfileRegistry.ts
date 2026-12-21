@@ -4,7 +4,7 @@ import {
 } from './protocolPrimitives.ts'
 
 export type ProtocolFamilyId = 'iso14443-a' | 'iso14443-b' | 'iso15693' | 'felica'
-export type ProfileEvidenceStatus = 'implementation-reference-pending-normative-review'
+export type ProfileEvidenceStatus = 'normative-editions-pinned-clause-review-pending'
 export type IdentifierFieldId = 'uid' | 'pupi' | 'idm' | 'pmm' | 'system-code'
 export type FrameCrcId = 'crc-a' | 'crc-b-x25' | 'iso15693-x25' | 'felica-xmodem' | 'none'
 
@@ -116,7 +116,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     version: '1.0.0',
     standard: 'ISO/IEC 14443 Type A',
     frequencyMHz: 13.56,
-    evidenceStatus: 'implementation-reference-pending-normative-review',
+    evidenceStatus: 'normative-editions-pinned-clause-review-pending',
     identifiers: Object.freeze([
       Object.freeze({ id: 'uid', byteLengths: Object.freeze([4, 7, 10]), meaning: 'PICC UID', canonicalByteOrder: 'protocol-defined', note: 'UID is resolved through cascade levels; do not treat a partial cascade block as a complete UID.' }),
     ]),
@@ -128,7 +128,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS/ISO-DEP activation parsing is not implemented by this registry slice.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'Application-specific authentication and access outcomes are outside this profile registry.' }),
     ]),
-    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3 (normative edition and clause mapping pending review)', 'ISO/IEC 14443-4 (normative edition and clause mapping pending review)']),
+    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
     limitations: Object.freeze(['ATQA/SAK compatibility tables are not yet encoded.', 'ATS parser and ISO-DEP block semantics are not yet implemented.', 'No card-family identity is inferred from UID length alone.']),
   }),
   Object.freeze({
@@ -136,7 +136,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     version: '1.0.0',
     standard: 'ISO/IEC 14443 Type B',
     frequencyMHz: 13.56,
-    evidenceStatus: 'implementation-reference-pending-normative-review',
+    evidenceStatus: 'normative-editions-pinned-clause-review-pending',
     identifiers: Object.freeze([
       Object.freeze({ id: 'pupi', byteLengths: Object.freeze([4]), meaning: 'Pseudo-Unique PICC Identifier (PUPI)', canonicalByteOrder: 'protocol-defined', note: 'PUPI is an activation identifier; it is not asserted to be a globally unique chip serial number.' }),
     ]),
@@ -146,7 +146,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'activation', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'ATQB/ATTRIB and activation semantics require a dedicated parser.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Application authentication is not inferred from PUPI or successful activation.' }),
     ]),
-    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3 (normative edition and clause mapping pending review)', 'ISO/IEC 14443-4 (normative edition and clause mapping pending review)']),
+    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
     limitations: Object.freeze(['ATQB/ATTRIB field parser is not implemented.', 'PUPI is not treated as a permanent chip identity.', 'No generic parity bits are assumed for Type B.']),
   }),
   Object.freeze({
@@ -154,7 +154,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     version: '1.0.0',
     standard: 'ISO/IEC 15693 vicinity cards',
     frequencyMHz: 13.56,
-    evidenceStatus: 'implementation-reference-pending-normative-review',
+    evidenceStatus: 'normative-editions-pinned-clause-review-pending',
     identifiers: Object.freeze([
       Object.freeze({ id: 'uid', byteLengths: Object.freeze([8]), meaning: 'Vicinity card UID', canonicalByteOrder: 'protocol-defined', note: 'Air-interface byte order and displayed canonical UID order must be kept separate.' }),
     ]),
@@ -163,7 +163,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'iso15693-x25', parity: 'none', bcc: 'none', note: 'Flags, command and optional parameters determine exact CRC coverage.' }),
       Object.freeze({ phase: 'application', crcId: 'iso15693-x25', parity: 'none', bcc: 'none', note: 'Response flags and command response payload are parsed separately from CRC validation.' }),
     ]),
-    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 15693-3 (normative edition and clause mapping pending review)']),
+    sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 15693-3:2026 (edition pinned; clause mapping pending)']),
     limitations: Object.freeze(['Inventory and addressed/selected command modes are not yet parsed.', 'UID wire-order normalization is not performed by this registry.', 'Optional/no-response and error frames need explicit command-level rules.']),
   }),
   Object.freeze({
@@ -171,7 +171,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     version: '1.0.0',
     standard: 'JIS X 6319-4 / FeliCa',
     frequencyMHz: 13.56,
-    evidenceStatus: 'implementation-reference-pending-normative-review',
+    evidenceStatus: 'normative-editions-pinned-clause-review-pending',
     identifiers: Object.freeze([
       Object.freeze({ id: 'idm', byteLengths: Object.freeze([8]), meaning: 'Manufacturing ID (IDm)', canonicalByteOrder: 'protocol-defined', note: 'IDm identifies a FeliCa card in protocol exchanges; it is not proof of application authentication.' }),
       Object.freeze({ id: 'pmm', byteLengths: Object.freeze([8]), meaning: 'Parameter (PMm)', canonicalByteOrder: 'protocol-defined', note: 'PMm describes card communication parameters; it is not a UID.' }),
@@ -182,7 +182,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'felica-xmodem', parity: 'none', bcc: 'none', note: 'FeliCa length-prefixed frames use CRC-16/XMODEM in the reference implementation.' }),
       Object.freeze({ phase: 'application', crcId: 'felica-xmodem', parity: 'none', bcc: 'none', note: 'Polling, service and block commands require command-specific parsing; CRC validity is not authentication.' }),
     ]),
-    sourceReferences: Object.freeze([SOURCE, 'JIS X 6319-4 (normative edition and clause mapping pending review)']),
+    sourceReferences: Object.freeze([SOURCE, 'JIS X 6319-4:2016 (edition pinned; clause mapping pending)']),
     limitations: Object.freeze(['Polling and service-code parser is not implemented.', 'IDm, PMm and System Code are kept as distinct typed fields.', 'No application-level access decision is inferred.']),
   }),
 ])
