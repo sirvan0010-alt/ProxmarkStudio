@@ -73,13 +73,16 @@ function toHex(bytes: Uint8Array): string {
   return result.toUpperCase()
 }
 
-function fromHex(value: string, field: string): Uint8Array {
-  if (typeof value !== 'string' || value.length % 2 !== 0 || !/^[0-9a-f]*$/i.test(value)) {
-    throw new Error(`Invalid ${field}: expected an even-length hexadecimal string.`)
+function assertHexLength(value: string, expectedBytes: number, field: string): void {
+  if (typeof value !== 'string' || value.length !== expectedBytes * 2 || !/^[0-9a-f]*$/i.test(value)) {
+    throw new Error(`Invalid ${field}: expected exactly ${expectedBytes} bytes of hexadecimal data.`)
   }
-  const bytes = new Uint8Array(value.length / 2)
-  for (let i = 0; i < bytes.length; i += 1) bytes[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16)
-  return bytes
+}
+
+function writeHexInto(value: string, target: Uint8Array, offset: number): void {
+  for (let index = 0; index < value.length; index += 2) {
+    target[offset++] = Number.parseInt(value.slice(index, index + 2), 16)
+  }
 }
 
 function isUint(value: unknown, max: number): value is number {
@@ -162,7 +165,8 @@ export function serializeProxmarkTraceBinary(capture: ProxmarkTraceCapture): Uin
   }
   assertProxmarkTraceFrameCount(capture.frames.length)
 
-  const encoded = capture.frames.map((frame, index) => {
+  let totalLength = 0
+  for (const [index, frame] of capture.frames.entries()) {
     if (!frame || frame.frameIndex !== index ||
         !isUint(frame.timestampTicks, 0xffffffff) ||
         !isUint(frame.durationTicks, 0xffff) ||
@@ -170,28 +174,27 @@ export function serializeProxmarkTraceBinary(capture: ProxmarkTraceCapture): Uin
         !isUint(frame.dataLengthBytes, 0x7fff) || frame.dataLengthBytes === 0) {
       throw new Error(`Invalid Proxmark trace frame metadata at index ${index}.`)
     }
-    const data = fromHex(frame.dataHex, `frame ${index} data`)
-    const parity = fromHex(frame.parityHex, `frame ${index} parity`)
     const expectedParityLength = Math.ceil(frame.dataLengthBytes / 8)
-    if (data.length !== frame.dataLengthBytes || frame.parityByteCount !== expectedParityLength || parity.length !== expectedParityLength) {
+    assertHexLength(frame.dataHex, frame.dataLengthBytes, `frame ${index} data`)
+    assertHexLength(frame.parityHex, expectedParityLength, `frame ${index} parity`)
+    if (frame.parityByteCount !== expectedParityLength) {
       throw new Error(`Invalid Proxmark trace frame lengths at index ${index}.`)
     }
-    return { frame, data, parity }
-  })
+    totalLength += 8 + frame.dataLengthBytes + expectedParityLength
+  }
 
-  const totalLength = encoded.reduce((sum, item) => sum + 8 + item.data.length + item.parity.length, 0)
   assertProxmarkTraceFileSize(totalLength)
   const output = new Uint8Array(totalLength)
   const view = new DataView(output.buffer)
   let offset = 0
-  for (const item of encoded) {
-    view.setUint32(offset, item.frame.timestampTicks, true)
-    view.setUint16(offset + 4, item.frame.durationTicks, true)
-    const flags = item.frame.dataLengthBytes | (item.frame.direction === 'tag-to-reader' ? 0x8000 : 0)
+  for (const frame of capture.frames) {
+    view.setUint32(offset, frame.timestampTicks, true)
+    view.setUint16(offset + 4, frame.durationTicks, true)
+    const flags = frame.dataLengthBytes | (frame.direction === 'tag-to-reader' ? 0x8000 : 0)
     view.setUint16(offset + 6, flags, true)
-    output.set(item.data, offset + 8)
-    output.set(item.parity, offset + 8 + item.data.length)
-    offset += 8 + item.data.length + item.parity.length
+    writeHexInto(frame.dataHex, output, offset + 8)
+    writeHexInto(frame.parityHex, output, offset + 8 + frame.dataLengthBytes)
+    offset += 8 + frame.dataLengthBytes + frame.parityByteCount
   }
   return output
 }
