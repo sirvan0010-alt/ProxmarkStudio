@@ -820,3 +820,26 @@ These artifacts correspond to baseline commit `5852ae3`, not the subsequent pars
 - Regression tests: `6f130812f5cffa33cfbc960be8c04300d8029291`
 
 The GitHub workflow lookup returned no runs for the final follow-up commit at the time of this update. Therefore these changes are committed but **not yet CI-verified**. Do not mark P1 complete until the RFID protocol workflow and full Build run against the follow-up HEAD pass. Physical PM5+BWM testing remains a separate operator gate.
+
+
+## 13. ISO14443-B ATQB decoder — 2026-12-21
+
+Implemented a bounded first Type B response parser:
+
+- New `src/services/iso14443bFrameDecoder.ts` parses only the complete 14-byte ATQB response.
+- Validates the mandatory 0x50 response marker and CRC_B using the registered profile.
+- Exposes PUPI separately from the four-byte Application Data and raw three-byte Protocol Info.
+- Exposes protocol-info subfields as raw/bitfield values; does not infer card identity, authentication or unsupported capabilities.
+- Integrated into trace annotations only for explicitly selected ISO14443-B request phase, tag-to-reader, 14-byte ATQB-shaped frames.
+- Added valid and corrupted CRC_B tests; valid fixture pins the upstream Proxmark sample including CRC bytes `5E D7`.
+
+Reference evidence: upstream Proxmark3 `armsrc/iso14443b.c` includes the 14-byte ATQB sample and CRC `5E D7`; ISO/IEC 14443-3 ATQB format reference describes marker, PUPI, Application Data, Protocol Info and CRC_B. The decoder intentionally does not parse ATTRIB or ISO-DEP Type B blocks yet.
+
+Follow-up commits:
+- ISO15693 duplicate/unverified CRC correction: `8b5ca8747cec87f8ae259e4eff86065b493e604d`
+- ISO15693 negative/shape tests: `07bc29c18caa15fc7d77573f6005390382e35f6a`
+- Type B ATQB decoder: `bb05a1f15967e9c7062fff69ff4eab5a04980850`
+- Type B trace integration: `c8d3d35b0eb5b4c3aad10d94ab6cf8479fce9767`
+- Type B tests and pinned golden vector: `24f7890e836840a80a69fac9b9fffd562d94542a`
+
+CI status: workflow lookup has not yet returned runs for these latest commits. These changes remain unverified until the protocol test workflow and full platform build complete on the resulting HEAD.
