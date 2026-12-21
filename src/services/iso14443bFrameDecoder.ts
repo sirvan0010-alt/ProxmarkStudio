@@ -108,7 +108,9 @@ export interface Iso14443BAttribRequest {
   }
   readonly param2: {
     readonly piccToPcdRateCode: number
+    readonly piccToPcdRateKbps: 106 | 212 | 424 | 847
     readonly pcdToPiccRateCode: number
+    readonly pcdToPiccRateKbps: 106 | 212 | 424 | 847
     readonly pcdMaxFrameSizeCode: number
     readonly pcdMaxFrameSizeBytes: number | null
   }
@@ -163,7 +165,9 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
     },
     param2: {
       piccToPcdRateCode: (param2 >>> 6) & 0x03,
+      piccToPcdRateKbps: ([106, 212, 424, 847] as const)[(param2 >>> 6) & 0x03],
       pcdToPiccRateCode: (param2 >>> 4) & 0x03,
+      pcdToPiccRateKbps: ([106, 212, 424, 847] as const)[(param2 >>> 4) & 0x03],
       pcdMaxFrameSizeCode,
       pcdMaxFrameSizeBytes: ATTRIB_PCD_FRAME_SIZES[pcdMaxFrameSizeCode] ?? null,
     },
