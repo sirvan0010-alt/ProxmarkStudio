@@ -4,6 +4,8 @@ import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
 import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.ts'
 import { scanEm410xFrames } from '../src/services/em410xFrameScanner.ts'
 import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from '../src/services/iso14443aFrameDecoder.ts'
+import { decodeIso14443Ats } from '../src/services/iso14443AtsDecoder.ts'
+import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from '../src/services/iso14443bFrameDecoder.ts'
 import { decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
 import { resolveProtocolProfile } from '../src/services/protocolProfileRegistry.ts'
 import {
@@ -296,4 +298,59 @@ test('ISO15693 inventory response validates CRC and preserves on-air versus disp
   const bad = decodeIso15693InventoryResponse([...body, crc[0] ^ 1, crc[1]])
   assert.equal(bad.crc.valid, false)
   assert.throws(() => decodeIso15693InventoryResponse(body), /exactly twelve bytes/)
+})
+
+
+test('ISO14443-A ATS parses optional interface bytes and historical bytes without guessing card identity', () => {
+  // TL=7, T0 advertises TA(1), TB(1), TC(1), FSCI=8; historical bytes 0x80,0x01.
+  const decoded = decodeIso14443Ats([7, 0x78, 0x12, 0x34, 0x03, 0x80, 0x01])
+  assert.equal(decoded.tl, 7)
+  assert.equal(decoded.fsci, 8)
+  assert.equal(decoded.fsciValid, true)
+  assert.equal(decoded.ta1, 0x12)
+  assert.equal(decoded.tb1, 0x34)
+  assert.equal(decoded.fwi, 3)
+  assert.equal(decoded.sfgi, 4)
+  assert.equal(decoded.tc1, 0x03)
+  assert.equal(decoded.nadSupported, true)
+  assert.equal(decoded.cidSupported, true)
+  assert.deepEqual(decoded.historicalBytes, [0x80, 0x01])
+  assert.deepEqual(decoded.issues, [])
+})
+
+test('ISO14443-A ATS handles absent optional bytes and reports RFU values', () => {
+  const minimal = decodeIso14443Ats([2, 0x00])
+  assert.equal(minimal.ta1, null)
+  assert.equal(minimal.tb1, null)
+  assert.equal(minimal.tc1, null)
+  assert.deepEqual(minimal.historicalBytes, [])
+
+  const rfu = decodeIso14443Ats([5, 0xf9, 0xff, 0xfc, 0xaa])
+  assert.equal(rfu.fsciValid, false)
+  assert.equal(rfu.fwiValid, false)
+  assert.equal(rfu.sfgiValid, false)
+  assert.equal(rfu.rfu.t0Bit7Set, true)
+  assert.equal(rfu.rfu.tc1ReservedBitsSet, true)
+  assert.ok(rfu.issues.length >= 4)
+  assert.deepEqual(rfu.historicalBytes, [0xaa])
+})
+
+test('ISO14443-A ATS rejects malformed TL, truncated optional bytes and invalid byte values', () => {
+  assert.throws(() => decodeIso14443Ats([]), /at least TL and T0/)
+  assert.throws(() => decodeIso14443Ats([3, 0x00]), /TL/)
+  assert.throws(() => decodeIso14443Ats([2, 0x80]), /TL/)
+  assert.throws(() => decodeIso14443Ats([2, 0x100]), /integer bytes/)
+  assert.throws(() => decodeIso14443Ats([21, ...Array(20).fill(0)]), /maximum/)
+  assert.throws(() => decodeIso14443Ats([2, 0x40]), /TL/)
+})
+
+test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
+  assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen bytes/)
+  assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
+  assert.throws(() => decodeIso14443BAtqbResponse([0x50, ...Array(12).fill(0), 256]), /fourteen bytes/)
+  assert.throws(() => decodeIso14443BAttribRequest([0x1d]), /eleven bytes/)
+  assert.throws(() => decodeIso14443BAttribRequest([0x1c, ...Array(10).fill(0)]), /command/)
+  assert.throws(() => decodeIso14443BAttribRequest([0x1d, ...Array(9).fill(0), -1]), /eleven bytes/)
+  assert.throws(() => decodeIso14443BAttribResponse([0, 0]), /three bytes/)
+  assert.throws(() => decodeIso14443BAttribResponse([0, 0, 256]), /three bytes/)
 })
