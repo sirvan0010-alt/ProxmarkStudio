@@ -283,8 +283,10 @@ test('EM410x scanner resolves a sync header preceded by a noise one-bit', () => 
 })
 
 test('ISO15693 inventory response validates CRC and preserves on-air versus display UID order', () => {
-  const profile = resolveProtocolProfile('iso15693', '1.0.0').profile
-  const crcParams = profile.crcProfiles.find((item) => item.id === 'iso15693-x25').parameters
+  const lookup = resolveProtocolProfile('iso15693', '1.0.0')
+  assert.equal(lookup.matched, true)
+  const crcParams = lookup.profile.crcProfiles.find((item) => item.id === 'iso15693-x25')?.parameters
+  assert.ok(crcParams)
   const body = [0x00, 0x00, 0xE0, 0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
   const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
   const decoded = decodeIso15693InventoryResponse([...body, ...crc])
