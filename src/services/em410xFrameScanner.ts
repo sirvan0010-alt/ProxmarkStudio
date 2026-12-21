@@ -9,9 +9,9 @@ export interface Em410xFrameCandidate {
 
 /**
  * Finds complete EM410x frame candidates in an already-demodulated bit stream.
- * It only uses the 9-one header as a synchronization marker, then reports
- * parity/framing validation. It does not infer modulation, clock rate, card
- * identity or facility-code layout.
+ * It searches each run of at least nine one-bits, validates candidate 64-bit
+ * windows, and prefers parity-valid windows to avoid duplicate sync offsets.
+ * It does not infer modulation, clock rate, card identity or facility layout.
  */
 export function scanEm410xFrames(
   bits: readonly number[],
@@ -23,21 +23,30 @@ export function scanEm410xFrames(
   bits.forEach((bit, index) => {
     if (bit !== 0 && bit !== 1) throw new Error(`EM410x scan bit ${index} must be 0 or 1.`)
   })
+
   const results: Em410xFrameCandidate[] = []
-  for (let offset = 0; offset + 64 <= bits.length; offset += 1) {
-    // Only the first bit of a run of ones can be the 9-bit sync header.
-    if ((offset > 0 && bits[offset - 1] === 1) || bits[offset] !== 1 || bits[offset + 8] !== 1) continue
-    let header = true
-    for (let index = 1; index < 8; index += 1) {
-      if (bits[offset + index] !== 1) {
-        header = false
-        break
+  let cursor = 0
+  while (cursor < bits.length) {
+    if (bits[cursor] === 0) {
+      cursor += 1
+      continue
+    }
+    const runStart = cursor
+    while (cursor < bits.length && bits[cursor] === 1) cursor += 1
+    const runEnd = cursor
+    if (runEnd - runStart < 9) continue
+
+    const runCandidates: Em410xFrameCandidate[] = []
+    for (let offset = runStart; offset + 9 <= runEnd && offset + 64 <= bits.length; offset += 1) {
+      const frame = bits.slice(offset, offset + 64)
+      runCandidates.push({ startBitOffset: offset, validation: validateEm410xFrame(frame, { encodingVariant: options.encodingVariant }) })
+      if (results.length + runCandidates.length > 100_000) {
+        throw new Error('EM410x scan candidate count exceeds 100000.')
       }
     }
-    if (!header) continue
-    const frame = bits.slice(offset, offset + 64)
-    results.push({ startBitOffset: offset, validation: validateEm410xFrame(frame, { encodingVariant: options.encodingVariant }) })
-    if (results.length > 100_000) throw new Error('EM410x scan candidate count exceeds 100000.')
+    const validCandidates = runCandidates.filter((candidate) => candidate.validation.valid)
+    if (validCandidates.length) results.push(...validCandidates)
+    else if (runCandidates.length) results.push(runCandidates[0])
   }
   return results
 }
