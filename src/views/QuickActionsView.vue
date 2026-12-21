@@ -2,7 +2,7 @@
 import { computed, ref, type Component } from 'vue'
 import {
   Activity, Antenna, BookOpen, Bug, Copy, Cpu, Database, Download, FileSearch,
-  Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
+  Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap, BrainCircuit, Power,
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
 import { useConnectionStore } from '@/stores/connection'
@@ -96,6 +96,7 @@ function saveDraft() {
   }
   try {
     draft.value.category = draft.value.category.trim() || 'Obecné'
+    if (draft.value.actionType === 'disconnect') { draft.value.command = ''; draft.value.macroId = '' }
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
     else store.add({ ...draft.value, name, command })
     editorOpen.value = false
@@ -119,6 +120,21 @@ function duplicateAction(action: QuickAction) {
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
+  if (action.confirm && !window.confirm(`Spustit akci „${action.name}“?\n\n${actionSummary(action)}`)) return
+  if (action.actionType === 'disconnect') {
+    outputTitle.value = action.name
+    output.value = 'Ukončuji klientskou relaci a transport…\n'
+    outputStatus.value = 'running'
+    try {
+      await connection.disconnect()
+      output.value += '\nRelace byla ukončena. Pro fyzické vypnutí PM5 podrž oranžové hardwarové tlačítko přibližně 5 sekund, dokud LED nezačne signalizovat vypnutí. Zařízení se tímto tlačítkem v aplikaci samo nevypíná.'
+      outputStatus.value = 'success'
+    } catch (error) {
+      output.value += '\n[!] ' + errorMessage(error)
+      outputStatus.value = 'error'
+    }
+    return
+  }
   if (action.actionType === 'macro') {
     await runMacroAction(action)
     return
@@ -217,6 +233,7 @@ async function onImportFile(event: Event) {
   }
 }
 function actionSummary(action: QuickAction) {
+  if (action.actionType === 'disconnect') return 'Bezpečně ukončí klientskou relaci; fyzické vypnutí se provádí tlačítkem na PM5.'
   if (action.actionType === 'macro') return 'Makro · ' + (macroStore.macros.find((item) => item.id === action.macroId)?.name ?? 'Chybějící makro')
   return action.command
 }
@@ -256,6 +273,11 @@ function iconFor(icon: QuickActionIcon) {
         <span>{{ connection.isConnected ? settings.t('qa.connected') : settings.t('qa.connectHint') }}</span>
       </div>
       <span class="muted">{{ settings.t('qa.buttonCount', { count: store.actions.length }) }}</span>
+    </section>
+
+    <section class="quick-actions__ai panel">
+      <div><strong><BrainCircuit :size="16" /> AI poradce</strong><p class="muted">AI najdeš v samostatné sekci. Umí navrhnout diagnostický postup a uložit jej jako makro; před spuštěním jej můžeš zkontrolovat.</p></div>
+      <RouterLink class="btn btn--outline" to="/command-center">Otevřít AI poradce</RouterLink>
     </section>
 
     <div class="quick-actions__toolbar">
@@ -326,13 +348,14 @@ function iconFor(icon: QuickActionIcon) {
           </label>
           <label class="field">
             <span class="field-label">Typ tlačítka</span>
-            <select v-model="draft.actionType" class="input"><option value="command">Jeden příkaz</option><option value="macro">Celá automatizace / makro</option></select>
+            <select v-model="draft.actionType" class="input"><option value="command">Jeden příkaz</option><option value="macro">Celá automatizace / makro</option><option value="disconnect">Bezpečně ukončit relaci</option></select>
           </label>
           <label v-if="draft.actionType === 'command'" class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
             <input v-model="draft.command" class="input input--mono" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
           </label>
+          <label v-if="draft.actionType === 'disconnect'" class="field"><span class="field-label">Co tato akce udělá</span><span class="notice notice--warning">Ukončí klientskou relaci a přenosové spojení. Pro skutečné vypnutí PM5 použij následně fyzické tlačítko na zařízení.</span></label>
           <label v-if="draft.actionType === 'macro'" class="field">
             <span class="field-label">Přiřazené makro</span>
             <select v-model="draft.macroId" class="input" required><option value="">Vyber uložené makro</option><option v-for="macro in macroStore.macros" :key="macro.id" :value="macro.id">{{ macro.name }}</option></select>
@@ -350,17 +373,18 @@ function iconFor(icon: QuickActionIcon) {
               </select>
             </label>
           </div>
+          <label class="field quick-editor__confirm"><input v-model="draft.confirm" type="checkbox"><span><strong>{{ settings.t('qa.askBefore') }}</strong><small class="muted">{{ settings.t('qa.askBeforeHint') }}</small></span></label>
           <label class="field">
             <span class="field-label">{{ settings.t('qa.color') }}</span>
             <div class="quick-editor__colors">
               <button v-for="item in colorOptions" :key="item.value" type="button" class="quick-editor__color" :class="[`quick-editor__color--${item.value}`, { 'quick-editor__color--selected': draft.color === item.value }]" :aria-label="item.label" :aria-pressed="draft.color === item.value" @click="draft.color = item.value" />
             </div>
           </label>
+          <footer class="modal__foot">
+            <button type="button" class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
+            <button type="submit" class="btn btn--primary" :disabled="!!store.loadError"> {{ settings.t('qa.save') }}</button>
+          </footer>
         </form>
-        <footer class="modal__foot">
-          <button class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
-          <button class="btn btn--primary" :disabled="!!store.loadError" @click="saveDraft"> {{ settings.t('qa.save') }}</button>
-        </footer>
       </section>
     </div>
   </div>
@@ -370,6 +394,9 @@ function iconFor(icon: QuickActionIcon) {
 .quick-actions__head { flex-wrap: wrap; }
 .quick-actions__file { display: none; }
 .quick-actions__status { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; }
+.quick-actions__ai { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 14px; }
+.quick-actions__ai strong { display:flex; align-items:center; gap:7px; }
+.quick-actions__ai p { margin:5px 0 0; font-size:12px; }
 .quick-actions__connection { display: flex; align-items: center; gap: 8px; color: var(--text-soft); }
 .quick-actions__toolbar { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
 .quick-actions__filter { max-width: 420px; }
@@ -396,6 +423,10 @@ function iconFor(icon: QuickActionIcon) {
 .quick-output__body { max-height: 360px; overflow: auto; padding: 14px 16px; color: var(--text-soft); background: var(--bg-deep); font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quick-editor { max-height: min(90vh, 760px); }
 .quick-editor__form { display: flex; flex-direction: column; gap: 14px; }
+.quick-editor__form .modal__foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px -16px; padding: 12px 16px; background: var(--panel-solid); border-top: 1px solid var(--border); }
+.quick-editor__confirm { display:flex; align-items:flex-start; flex-direction:row; gap:9px; }
+.quick-editor__confirm input { margin-top:3px; }
+.quick-editor__confirm small { display:block; margin-top:3px; }
 .quick-editor__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .quick-editor__colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .quick-editor__color { width: 26px; height: 26px; border: 2px solid transparent; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
@@ -413,6 +444,7 @@ function iconFor(icon: QuickActionIcon) {
   .quick-actions__head .btn { flex: 1; }
   .quick-actions__toolbar { align-items: stretch; flex-direction: column; }
   .quick-actions__filter { max-width: none; }
+  .quick-actions__ai { align-items:stretch; flex-direction:column; }
   .quick-editor__row { grid-template-columns: 1fr; }
   .modal-backdrop { padding: 12px; }
   .quick-editor { max-height: 92dvh; }
