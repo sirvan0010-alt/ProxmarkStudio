@@ -45,6 +45,7 @@ export interface Iso14443BAtqbResponse {
     readonly cidSupported: boolean
     readonly rawHex: string
   }
+  readonly issues: readonly string[]
   readonly crc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
 }
 
@@ -61,6 +62,11 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
   const protocolType = protocolInfo[1] & 0x0f
   const fwi = (protocolInfo[2] >>> 4) & 0x0f
   const frameOptions = protocolInfo[2] & 0x03
+  const issues: string[] = []
+  if ((bitrate & 0x08) !== 0) issues.push('ATQB bit-rate capability b4 is RFU and is set.')
+  if (maxFrameSizeCode > 8) issues.push('ATQB maximum frame size code 9..F is RFU.')
+  if (protocolType > 1) issues.push('ATQB protocol type is RFU.')
+  if ((protocolInfo[2] & 0x0c) !== 0) issues.push('ATQB protocol-info reserved bits b4..b3 are set.')
   return {
     marker: 0x50,
     pupiHex: bytes.slice(1, 5).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
@@ -84,6 +90,7 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
       cidSupported: (frameOptions & 0x02) !== 0,
       rawHex: protocolInfo.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     },
+    issues,
     crc: { valid: crc.valid, calculated: crc.calculated, received: crc.received },
   }
 }
@@ -116,6 +123,7 @@ export interface Iso14443BAttribRequest {
     readonly cidValid: boolean
   }
   readonly higherLayerInfoHex: string
+  readonly issues: readonly string[]
   readonly crc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
 }
 
@@ -130,13 +138,25 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
   const param4 = bytes[8]
   const protocolType = param3 & 0x0f
   const cid = param4 & 0x0f
+  const tr0Code = (param1 >>> 6) & 0x03
+  const tr1Code = (param1 >>> 4) & 0x03
+  const pcdMaxFrameSizeCode = param2 & 0x0f
+  const issues: string[] = []
+  if (tr0Code === 3) issues.push('ATTRIB Param 1 TR0 code 3 is RFU.')
+  if (tr1Code === 3) issues.push('ATTRIB Param 1 TR1 code 3 is RFU.')
+  if ((param1 & 0x03) !== 0) issues.push('ATTRIB Param 1 RFU bits are set.')
+  if (pcdMaxFrameSizeCode !== 2 && pcdMaxFrameSizeCode !== 3 && pcdMaxFrameSizeCode !== 4 && pcdMaxFrameSizeCode !== 5 && pcdMaxFrameSizeCode !== 6 && pcdMaxFrameSizeCode !== 7 && pcdMaxFrameSizeCode !== 8) issues.push('ATTRIB Param 2 PCD maximum frame size code is RFU.')
+  if ((param3 & 0xf0) !== 0) issues.push('ATTRIB Param 3 RFU bits are set.')
+  if (protocolType > 1) issues.push('ATTRIB Param 3 protocol type is RFU.')
+  if ((param4 & 0xf0) !== 0) issues.push('ATTRIB Param 4 RFU bits are set.')
+  if (cid === 15) issues.push('ATTRIB CID 15 is RFU.')
   return {
     command: 0x1d,
     pupiHex: bytes.slice(1, 5).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     parameters: [param1, param2, param3, param4],
     param1: {
-      tr0Code: (param1 >>> 6) & 0x03,
-      tr1Code: (param1 >>> 4) & 0x03,
+      tr0Code,
+      tr1Code,
       eofSuppressionSupported: (param1 & 0x08) !== 0,
       sofSuppressionSupported: (param1 & 0x04) !== 0,
       rfuBitsSet: (param1 & 0x03) !== 0,
@@ -144,8 +164,8 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
     param2: {
       piccToPcdRateCode: (param2 >>> 6) & 0x03,
       pcdToPiccRateCode: (param2 >>> 4) & 0x03,
-      pcdMaxFrameSizeCode: param2 & 0x0f,
-      pcdMaxFrameSizeBytes: ATTRIB_PCD_FRAME_SIZES[param2 & 0x0f] ?? null,
+      pcdMaxFrameSizeCode,
+      pcdMaxFrameSizeBytes: ATTRIB_PCD_FRAME_SIZES[pcdMaxFrameSizeCode] ?? null,
     },
     param3: {
       protocolType,
@@ -158,6 +178,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
       cidValid: cid <= 14,
     },
     higherLayerInfoHex: bytes.slice(9, -2).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
+    issues,
     crc: { valid: crc.valid, calculated: crc.calculated, received: crc.received },
   }
 }
@@ -168,6 +189,7 @@ export interface Iso14443BAttribResponse {
   readonly cid: number
   readonly cidValid: boolean
   readonly higherLayerResponseHex: string
+  readonly issues: readonly string[]
   readonly crc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
 }
 
@@ -177,12 +199,14 @@ export function decodeIso14443BAttribResponse(bytes: readonly number[]): Iso1444
   const crc = crcB(bytes, 'ATTRIB response')
   const response = bytes[0]
   const cid = response & 0x0f
+  const issues = cid === 15 ? ['ATTRIB response CID 15 is RFU.'] : []
   return {
     responseParameter: response,
     mbli: (response >>> 4) & 0x0f,
     cid,
     cidValid: cid <= 14,
     higherLayerResponseHex: bytes.slice(1, -2).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
+    issues,
     crc: { valid: crc.valid, calculated: crc.calculated, received: crc.received },
   }
 }
