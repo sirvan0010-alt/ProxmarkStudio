@@ -95,7 +95,18 @@ function exportNativeTrace() {
 
 function exportEvidenceJson() {
   if (!capture.value) return
-  const json = JSON.stringify(capture.value, null, 2)
+  const evidence = {
+    ...capture.value,
+    annotations: {
+      profileId: selectedProfile.value,
+      phase: selectedPhase.value,
+      frames: capture.value.frames.map((frame) => ({
+        frameIndex: frame.frameIndex,
+        ...annotateTraceFrame(frame, selectedProfile.value, selectedPhase.value),
+      })),
+    },
+  }
+  const json = JSON.stringify(evidence, null, 2)
   downloadBlob(new Blob([json], { type: 'application/json' }), `${safeBaseName()}.evidence.json`)
 }
 </script>
