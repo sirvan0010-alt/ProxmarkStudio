@@ -124,8 +124,11 @@ export function decodeIsoDepBlock(
   if (blockType === 's-wtx') {
     if (information.length !== 1) issues.push('S(WTX) must contain exactly one WTXM byte.')
     else {
-      wtxMultiplier = information[0]
-      if (wtxMultiplier < 1 || wtxMultiplier > 59) issues.push('S(WTX) WTXM must be in the range 1..59.')
+      const multiplier = information[0]
+      wtxMultiplier = multiplier
+      if (multiplier < 1 || multiplier > 59) {
+        issues.push('S(WTX) WTXM must be in the range 1..59.')
+      }
     }
   }
 
