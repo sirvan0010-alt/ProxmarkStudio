@@ -3,6 +3,7 @@
 Revize auditu: 21. 12. 2026  
 Originál: [RfidResearchGroup/ProxmarkStudio](https://github.com/RfidResearchGroup/ProxmarkStudio)  
 Pracovní větev: `feature/wireless-workbench`  
+Audit head: `3d862aaa0eaa857ddac82c5a8b1138bd21831697`  
 Srovnávací základ originálu: `690dae2adc2742665436486a52092771b6698605`
 
 ## 1. Výsledek úplného stromového porovnání
@@ -23,7 +24,7 @@ Základní originální obrazovky `HomeView.vue`, `FilesView.vue`, `FlashView.vu
 
 ## 2. Změny společných souborů
 
-Poslední přímé porovnání Git tree proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 92 nových souborů, 22 upravených původních souborů, 892 commitů napřed a 0 commitů pozadu.
+Porovnání Git tree na audit headu `3d862aaa0eaa857ddac82c5a8b1138bd21831697` proti upstream `main` SHA `690dae2adc2742665436486a52092771b6698605` potvrzuje: 299/299 původních souborů přítomno, 0 chybějících, 92 nových souborů, 22 upravených původních souborů, 892 commitů napřed a 0 commitů pozadu.
 
 ### Připojení a transport
 
