@@ -250,3 +250,24 @@ test('ISO14443-A SAK decoder validates CRC-A and reports cascade bit explicitly'
   const bad = decodeIso14443ASakResponse([sak, crc[0] ^ 1, crc[1]])
   assert.equal(bad.crc.valid, false)
 })
+
+test('EM410x PSK variant applies its documented P0/P1 odd-parity exception explicitly', () => {
+  const nibbles = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+  const bits = Array(9).fill(1)
+  const rows = []
+  for (const [index, nibble] of nibbles.entries()) {
+    const data = Array.from({ length: 4 }, (_, bit) => (nibble >>> (3 - bit)) & 1)
+    rows.push(data)
+    const parity = index < 2 ? 0 : data.reduce((sum, bit) => sum + bit, 0) & 1
+    bits.push(...data, parity)
+  }
+  for (let column = 0; column < 4; column++) bits.push(rows.reduce((sum, row) => sum + row[column], 0) & 1)
+  bits.push(0)
+  assert.equal(validateEm410xFrame(bits).valid, false)
+  const psk = validateEm410xFrame(bits, { encodingVariant: 'psk-variant' })
+  assert.equal(psk.valid, true)
+  assert.equal(psk.encodingVariant, 'psk-variant')
+  const corrupt = [...bits]
+  corrupt[13] = 1
+  assert.deepEqual(validateEm410xFrame(corrupt, { encodingVariant: 'psk-variant' }).rowParityErrors, [0])
+})
