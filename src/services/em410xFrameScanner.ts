@@ -22,7 +22,7 @@ export function scanEm410xFrames(bits: readonly number[]): Em410xFrameCandidate[
   })
   const results: Em410xFrameCandidate[] = []
   for (let offset = 0; offset + 64 <= bits.length; offset += 1) {
-    if (bits[offset] !== 1 || bits[offset + 8] !== 1) continue
+    if ((offset > 0 && bits[offset - 1] === 1) || bits[offset] !== 1 || bits[offset + 8] !== 1) continue
     let header = true
     for (let index = 1; index < 8; index += 1) {
       if (bits[offset + index] !== 1) {
