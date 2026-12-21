@@ -41,6 +41,23 @@ export interface ProxmarkTraceCapture {
   frames: ProxmarkTraceFrame[]
 }
 
+export const PROXMARK_TRACE_MAX_FILE_BYTES = 64 * 1024 * 1024
+export const PROXMARK_TRACE_MAX_FRAMES = 100_000
+
+/** Enforce the import/export byte ceiling before allocating or decoding buffers. */
+export function assertProxmarkTraceFileSize(size: number): void {
+  if (!Number.isSafeInteger(size) || size < 0 || size > PROXMARK_TRACE_MAX_FILE_BYTES) {
+    throw new Error(`Proxmark trace file exceeds the ${PROXMARK_TRACE_MAX_FILE_BYTES} byte safety limit or has an invalid size.`)
+  }
+}
+
+/** Enforce a bounded record count before building frame arrays or serializing. */
+export function assertProxmarkTraceFrameCount(count: number): void {
+  if (!Number.isSafeInteger(count) || count < 0 || count > PROXMARK_TRACE_MAX_FRAMES) {
+    throw new Error(`Proxmark trace exceeds the ${PROXMARK_TRACE_MAX_FRAMES} frame safety limit or has an invalid frame count.`)
+  }
+}
+
 export interface ParseProxmarkTraceOptions {
   sourceFileName?: string
   sourceCommand?: string
@@ -74,6 +91,8 @@ export function parseProxmarkTraceBinary(
   input: Uint8Array | ArrayBuffer,
   options: ParseProxmarkTraceOptions = {},
 ): ProxmarkTraceCapture {
+  const inputSize = input instanceof Uint8Array ? input.byteLength : input.byteLength
+  assertProxmarkTraceFileSize(inputSize)
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input)
   if (bytes.length === 0) throw new Error('The Proxmark trace file is empty.')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -81,6 +100,7 @@ export function parseProxmarkTraceBinary(
   let offset = 0
 
   while (offset < bytes.length) {
+    assertProxmarkTraceFrameCount(frames.length + 1)
     const remaining = bytes.length - offset
     if (remaining < 8) throw new Error(`Truncated Proxmark trace header at byte offset ${offset}.`)
 
@@ -140,6 +160,7 @@ export function serializeProxmarkTraceBinary(capture: ProxmarkTraceCapture): Uin
       !Array.isArray(capture.frames) || capture.frames.length === 0) {
     throw new Error('Invalid Proxmark trace capture schema.')
   }
+  assertProxmarkTraceFrameCount(capture.frames.length)
 
   const encoded = capture.frames.map((frame, index) => {
     if (!frame || frame.frameIndex !== index ||
@@ -159,6 +180,7 @@ export function serializeProxmarkTraceBinary(capture: ProxmarkTraceCapture): Uin
   })
 
   const totalLength = encoded.reduce((sum, item) => sum + 8 + item.data.length + item.parity.length, 0)
+  assertProxmarkTraceFileSize(totalLength)
   const output = new Uint8Array(totalLength)
   const view = new DataView(output.buffer)
   let offset = 0
