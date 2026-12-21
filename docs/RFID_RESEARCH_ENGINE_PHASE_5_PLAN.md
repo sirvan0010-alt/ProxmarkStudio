@@ -773,7 +773,7 @@ Pinned source: `RfidResearchGroup/proxmark3` commit `c1dc5df9eac4fdaccd33ff6cf7d
 ### Remaining P4 tasks
 
 1. **Passed in CI:** `pnpm test:proxmark-trace`; the upstream fixture round-trips byte-for-byte.
-2. **Implemented and type-checked:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export.
+2. **Implemented, pending CI:** Trace Analysis view with native `.trace` file picker, original filename, operator-supplied source command/client/firmware/device provenance, 100-frame presentation paging and complete binary/JSON export. Import/export now enforce a 64 MiB file ceiling and 100,000-frame cap before large allocations; the UI checks file size before reading.
 3. Connect imported records to P1/P3 validators and produce per-frame parse annotations without mutating raw bytes (next P4 task).
 4. **Audited:** current frontend transport contract exposes connect/status/version/execute/execute_stream/stdin, not a typed trace-buffer API. Saved native `.trace` files can be imported now; a direct live capture integration still requires an explicit plugin API.
 5. Test the actual trace-save/import cycle on the user's Proxmark5/BWM. Until then, parser tests and UI type-check are software verification only, not hardware verification.
