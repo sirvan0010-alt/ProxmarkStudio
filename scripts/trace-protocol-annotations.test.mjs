@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { annotateTraceFrame } from '../src/services/traceProtocolAnnotations.ts'
+import { decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from '../src/services/iso14443bFrameDecoder.ts'
 import { computeCrc, ISO14443A_CRC_A, crcToBytes } from '../src/services/protocolPrimitives.ts'
 
 function frame(bytes, direction = 'reader-to-tag') {
@@ -128,3 +129,49 @@ test('ISO14443-B ATQB with corrupted CRC is invalid', async () => {
   assert.equal(result.status, 'invalid')
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'invalid')
 })
+
+test('ISO14443-B ATTRIB request preserves raw parameters and validates CRC_B', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
+  const body = [0x1d, 0x82, 0x0d, 0xe1, 0x74, 0x00, 0x08, 0x00, 0x00]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, (crc >> 8) & 0xff]
+  const decoded = decodeIso14443BAttribRequest(bytes)
+  assert.equal(decoded.pupiHex, '820DE174')
+  assert.deepEqual(decoded.parameters, [0x00, 0x08, 0x00, 0x00])
+  assert.equal(decoded.crc.valid, true)
+  const annotated = annotateTraceFrame(frame(bytes), 'iso14443-b', 'activation')
+  assert.equal(annotated.status, 'valid')
+  assert.equal(annotated.checks.find((check) => check.id === 'crc').status, 'valid')
+})
+
+test('ISO14443-B ATTRIB response validates CRC_B and keeps response byte uninterpreted', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
+  const body = [0x00]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, (crc >> 8) & 0xff]
+  const decoded = decodeIso14443BAttribResponse(bytes)
+  assert.equal(decoded.responseParameter, 0x00)
+  assert.equal(decoded.crc.valid, true)
+  const annotated = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'activation')
+  assert.equal(annotated.status, 'valid')
+})
+
+test('ISO14443-B ATTRIB request with corrupt CRC is invalid', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
+  const body = [0x1d, 0x82, 0x0d, 0xe1, 0x74, 0x00, 0x08, 0x00, 0x00]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, ((crc >> 8) ^ 1) & 0xff]
+  const result = annotateTraceFrame(frame(bytes), 'iso14443-b', 'activation')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'invalid')
+})
+
