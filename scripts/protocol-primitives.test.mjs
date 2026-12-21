@@ -175,7 +175,6 @@ test('CRC rejects malformed bytes, parameter types and mismatched CRC lengths', 
   assert.throws(() => computeCrc([0x01], { ...valid, id: 'x'.repeat(129) }), /length limits/)
   assert.throws(() => computeCrc([0x01], { ...valid, version: 'v'.repeat(65) }), /length limits/)
 
-  const parityParams = { ...valid }
   assert.throws(() => validateByteParity(0x07, 2, 'even'), /Parity bit must be 0 or 1/)
   assert.throws(() => validateByteParity(0x07, 255, 'odd'), /Parity bit must be 0 or 1/)
 })
