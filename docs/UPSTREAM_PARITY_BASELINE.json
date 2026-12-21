@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "75497c26a1d5bfc07e715646edf4ea0c17726d46",
-      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export and PR validation; avoids duplicate feature push builds."
+      "currentBlobSha": "3d94bdb9899660e3c9df4e12c9dc7cdfa02247d5",
+      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export, P0 JSON Schema, and PR validation; avoids duplicate feature push builds."
     },
     {
       "path": ".github/workflows/sign-request.yml",
