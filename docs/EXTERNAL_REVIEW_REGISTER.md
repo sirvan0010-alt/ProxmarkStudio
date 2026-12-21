@@ -1,0 +1,105 @@
+# External Review Register — RFID Research Engine
+
+**Purpose:** Preserve external reviewer findings (including Grok) in a versioned, reviewable location.  
+**Status:** Research intake and evidence ledger; not implementation authorization.  
+**Last consolidated:** 2026-12-21.
+
+## Review policy
+
+External AI reports are candidate inputs, not normative sources and not proof of a defect. Every claim must be checked against the pinned source revision, exact file/function, applicable ISO/NFC edition and amendment, and reproducible test vectors. A finding may be rejected or downgraded when source inspection contradicts it. No firmware changes are permitted: Iceman remains READ-ONLY. Implementation remains blocked until the required second review and explicit approval.
+
+Evidence labels:
+- **CONFIRMED** — established by direct source inspection or a reproducible test.
+- **STRONGLY_SUPPORTED** — supported, but a standards/profile/edge-case question remains.
+- **COVERAGE_GAP** — missing application capability, not necessarily a firmware defect.
+- **HYPOTHESIS / PENDING** — requires further source or normative verification.
+- **REJECTED / CORRECTED** — the original external claim was inaccurate or superseded by evidence.
+
+Pinned references:
+- ProxmarkStudio audit baseline: `fa664e4c616a20fe235cfd61d53438004e098749`
+- Iceman read-only reference: `RfidResearchGroup/proxmark3@27c2551e011d62f3069a0f1fec1384ffde35aaae`
+- Research/Control Center baseline: `sirvan0010-alt/proxmark@15f8ef07aa90f8b612373632a2011356aca78065`
+
+## 1. ISO14443-A findings received from Grok
+
+| ID | Finding | Current disposition |
+|---|---|---|
+| A1 | Trace annotation dispatch used a broad length condition and could route a longer frame into SAK decoding. | **CONFIRMED candidate fix:** exact SAK frame length must be checked, not merely a minimum length. Add boundary fixtures. |
+| A2 | `collisionPos == 0` may conflate first-bit collision and no collision. | **HYPOTHESIS:** verify API semantics and all callers before changing representation. |
+| A3 | UID/anticollision response bounds may permit writes beyond the intended buffer. | **PENDING source/test review:** retain as a safety-critical candidate. |
+| A4/A5 | CRC_A validation of SAK and ATS may be absent from a selection path. | **PENDING:** identify exact call path and distinguish decoder validation from firmware selection behavior. |
+| A6 | Timeout conversion may mix carrier-cycle units and milliseconds. | **PARTLY SUPPORTED:** dimensional conversion is plausible; boundary and rounding tests remain required. |
+| A7 | ATS/TB(1), FWI/SFGI defaults and reserved values may be mishandled. | **PENDING normative review:** preserve raw and effective values separately. |
+| A8 | Partial-byte parity handling may be wrong. | **HYPOTHESIS:** requires bit-level golden traces and explicit framing/alignment rules. |
+| A9 | Parity trace service should be covered by golden fixtures. | **ACCEPTED test improvement:** fixtures must define bit order, byte alignment and incomplete-frame behavior. |
+| A10 | A global parity buffer may be undersized. | **REJECTED as originally framed:** global maximum sizing appeared correct; the concrete local issue is A14. |
+| A11 | App decoder lacks ATQA/cascade-level coverage. | **COVERAGE_GAP:** useful offline decoder/simulator extension. |
+| A12 | Source revision/provenance may be inconsistent. | **PENDING:** every finding and adoption must retain exact source SHA. |
+| A13 | `ReaderReceive` can reach a demodulation path with a NULL parity pointer. | **STATically supported / high confidence:** direct NULL callers and the non-guarded parity write path were identified; runtime reproduction/ASan remains outstanding. |
+| A14 | `MifareUFastRead0` allocates one parity byte for an 18-byte response. | **STATICALLY CONFIRMED:** 18 data bytes require three parity bytes; local `resp_par[1]` is insufficient. No sanitizer run has yet been claimed. |
+| S1 | Partial NVB anticollision parser. | **ACCEPTED as P1 research candidate:** validate byte/bit counts, bit order, framing and UID-vs-BCC bit naming. |
+| S2 | ATQA decoder and consistency checks. | **ACCEPTED as P1 research candidate:** verify masks and byte order against the pinned standard edition and golden vectors. |
+| P1-CRC | CRC lookup-table optimization. | **BENCHMARK FIRST:** no optimization without a reproducible baseline and equivalent vectors. |
+| A1 simulator | Full anticollision simulator. | **SCOPE CORRECTION:** a two-card/four-byte demo is not full coverage; include cascade levels, multiple PICCs, BCC, SELECT/SAK and bit offsets. |
+
+## 2. ISO14443-B findings received from Grok
+
+| ID | Finding | Current disposition |
+|---|---|---|
+| B-01 | Studio S-block PCB classification confuses F0 and D0. | **CONFIRMED Studio defect:** F0 = S(PARAMETERS), F2 = S(WTX), C2 = S(DESELECT), D0 is invalid. The test vector using D0 as PARAMETERS must be corrected to F0. |
+| B-02 | Extended ATQB PLI_ATQ bits are incorrectly treated as RFU. | **CONFIRMED Studio defect:** PLI_ATQ mask is `0x0C`; RFU mask is `0x03`. Preserve the raw byte and decoded fields. |
+| B4 | Studio lacks a REQB/WUPB request decoder. | **COVERAGE_GAP:** keep REQB and WUPB command/parameter parsing distinct. |
+| B-11 | Iceman selection code names a WUPB array but sends parameter `0x00`, i.e. REQB behavior rather than WUPB parameter `0x08`. | **CONFIRMED source observation** at the pinned revision. Treat as a read-only reference finding; no firmware patch. |
+| B-12 | Iceman main selection path uses a 14-byte ATQB buffer and does not preserve a 15-byte Extended ATQB. | **CONFIRMED source observation** at the pinned revision. |
+| B-13 | Protocol Type / Min TR2 bit mapping was reported as wrong. | **CORRECTED:** subsequent review found the Studio split consistent with the reviewed bit positions; do not retain this as a confirmed defect. |
+| B-03 | A 257-byte frame size may be treated as a supported size. | **CORRECTED:** 257 is an RFU sentinel in the reviewed Iceman mapping and is clamped to the 256-byte maximum; it is not evidence of a real 257-byte frame capability. |
+| B-14 | ATQB response marker validation may be missing. | **PENDING exact path review:** keep separate from general ATQB length/CRC checks. |
+| B-15/B-20 | ATTRIB frame-size codes above the currently handled range may be missing. | **PENDING normative review:** verify the complete code table and RFU values before extending the decoder. |
+| B-16 | FWI=15 behavior may preserve a previous timeout. | **PENDING:** compare the exact standard rule, compatibility mode and Iceman behavior. |
+| B-17 | WTX CID variants/range checks or timeout restoration may be incomplete. | **PENDING:** inspect exact pinned code and normative WTX lifecycle. |
+| B1–B3, B6, B10 | REQB/WUPB naming, Extended ATQB, RFU frame sizes, slots/anticollision and CRC_B profile. | **Retained as separate research notes**; do not merge unlike issues into one defect. |
+
+## 3. ISO-DEP R-block, chaining and WTX findings
+
+Grok proposed a role-aware PCD/PICC state machine covering I-, R- and S-blocks, block numbering, chaining, retransmission, timeout, invalid frames, WTX and deactivation. The proposal is retained under:
+- `B-08` — ISO-DEP session analyzer.
+- `F-ISODEP-CHAIN` — I-block chain reconstruction and FSC/FSD.
+- `F-ISODEP-ERR-REC` — R-block and error-recovery model.
+- `F-ISODEP-WTX-TIMER` — FWT/WTX timing and lifecycle.
+- `F-ISODEP-ACT-ERR` — activation and error-path analysis.
+
+**Not yet normative:** exact R-block reserved bits, NAK sender constraints, BN transitions, PCD/PICC rule exceptions, retry limits, WTXM reserved bits, FWT_TEMP clamping/lifecycle, and recovery/deactivation sequence. Do not copy the supplied pseudocode into production. Keep local and peer block numbers distinct. A passive trace must not claim a timeout from a timestamp gap unless capture timing and frame-loss coverage are trustworthy; otherwise report an inferred/unknown timeout with confidence.
+
+The proposed R1–R8 vectors are candidates, not approved golden vectors.
+
+## 4. Type 2 / Ultralight / NTAG findings
+
+Retained feature IDs:
+- `F-T2-STATIC-MAP`, `F-T2-DYNAMIC-MAP`, `F-T2-NDEF`, `F-T2-CMDS`, `F-T2-SEC-META`.
+- Profiles: `mf-ul`, `mf-ul-c`, `mf-ul-ev1-48`, `mf-ul-ev1-128`, `ntag213`, `ntag215`, `ntag216`, `type2-generic-static`, `type2-generic-dynamic`.
+
+Accepted architecture principles:
+- Preserve raw dump bytes and use versioned, chip-specific profiles; do not infer page indices for Ultralight C, EV1 or NTAG21x without the exact NXP part number and datasheet revision.
+- Parse Type 2 Capability Container and TLVs with strict bounds, short/extended lengths, unknown-TLV preservation and truncation reporting.
+- Lock Control and Memory Control TLVs require their own bitfield decoders.
+- Static/dynamic locks, OTP, authentication configuration and counters are offline security metadata.
+- Redact PWD, PACK and key material by default, including local history/export.
+- No automatic WRITE, OTP, lock, password or irreversible configuration operation. Any future command catalogue must separate decode-only support from explicitly authorized manual actions.
+
+The proposed page maps and profile-specific configuration offsets remain **PENDING** until supported by exact NXP datasheets and NFC Forum Type 2 Tag specification editions.
+
+## 5. Type 1 / Topaz separation
+
+Grok's Type 1 / Topaz candidate is retained as a separate stack (`F-T1-DETECT`, `F-T1-FRAME`, `F-T1-CMDS`, `F-T1-MEM`, `F-T1-NDEF`). Type 1 is not ISO-DEP. Command set, byte framing, CRC/framing and memory layout require their own pinned specifications and chip references.
+
+## 6. Implementation gate
+
+No external AI finding is implementation authorization. Before implementation:
+1. Pin the normative edition/amendments and exact upstream source revision.
+2. Reproduce the claim with a minimal test or identify it explicitly as a coverage gap.
+3. Produce positive, negative, malformed and boundary golden vectors.
+4. Obtain an independent second review of P1 claims.
+5. Keep Iceman READ-ONLY; implement only offline Studio-side analyzers, decoders, simulators and evidence tooling.
+6. Run relevant CI on the exact new HEAD before proceeding to another commit.
+
+The canonical feature list and roadmap remain in [RESEARCH_FEATURE_REGISTRY.md](./RESEARCH_FEATURE_REGISTRY.md). This register records reviewer provenance and corrections so that rejected, pending and accepted claims are not confused.
