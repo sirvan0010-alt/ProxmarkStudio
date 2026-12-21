@@ -162,3 +162,7 @@ Workflow run 50846770926 produced Android universal and arm64 APK artifacts. The
 - After ISO-DEP P2, compare Type 1, full ISO15693 and FeliCa frame analysis by coverage, test-fixture availability and effort.
 
 New findings should be appended with stable IDs, evidence labels and provenance; do not overwrite or duplicate existing A/B IDs.
+
+## 10. External reviewer intake and provenance
+
+The detailed external AI reviewer ledger, including Grok's ISO14443-A/ISO14443-B, ISO-DEP R-block/WTX/chaining, Type 1 and Type 2 findings, is maintained in [EXTERNAL_REVIEW_REGISTER.md](./EXTERNAL_REVIEW_REGISTER.md). That register preserves accepted findings, pending hypotheses and claims corrected after independent source inspection. Grok output is candidate input only; it is not a normative source or implementation authorization. All P1 claims remain subject to the second-review and golden-vector gates above.
