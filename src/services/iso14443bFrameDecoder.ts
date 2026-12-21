@@ -5,7 +5,6 @@ const ATQB_FRAME_SIZES = [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048,
 const ATTRIB_PCD_FRAME_SIZES: Readonly<Record<number, number>> = Object.freeze({
   2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128, 8: 256,
 })
-const TYPE_B_RATES = [106, 212, 424, 847] as const
 const MIN_TR2_VALUES = ['10 etu + 512/fc', '10 etu + 2048/fc', '10 etu + 4096/fc', '10 etu + 8192/fc'] as const
 function assertBytes(bytes: readonly number[], minimumLength: number, label: string): void {
   if (!Array.isArray(bytes) || bytes.length < minimumLength ||
