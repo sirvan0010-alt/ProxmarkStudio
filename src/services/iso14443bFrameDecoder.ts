@@ -45,7 +45,10 @@ export interface Iso14443BAtqbResponse {
     readonly minimumTr2: string
     readonly fwi: number
     readonly effectiveFwi: number
-    readonly rfuAndFrameOptions: number
+    readonly applicationDataCoding: number
+    readonly applicationDataCodingMeaning: 'proprietary' | 'crc-b-compressed' | 'rfu'
+    readonly applicationDataCodingValid: boolean
+    readonly frameOptions: number
     readonly nadSupported: boolean
     readonly cidSupported: boolean
     readonly rawHex: string
@@ -76,6 +79,7 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
   const minimumTr2Code = (protocolInfo[1] >>> 1) & 0x03
   const fwi = (protocolInfo[2] >>> 4) & 0x0f
   const effectiveFwi = fwi === 15 ? 4 : fwi
+  const applicationDataCoding = (protocolInfo[2] >>> 2) & 0x03
   const frameOptions = protocolInfo[2] & 0x03
   const extendedRaw = bytes.length === 15 ? bytes[12] : null
   const extendedSfgi = extendedRaw === null ? null : (extendedRaw >>> 4) & 0x0f
@@ -83,7 +87,7 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
   if ((bitrate & 0x08) !== 0) issues.push('ATQB bit-rate capability b4 is RFU; compatibility handling treats the capability byte as zero.')
   if (maxFrameSizeCode >= 13) issues.push('ATQB maximum frame size code D..F is non-compliant; compatibility handling maps it to C (4096 bytes).')
   if ((protocolInfo[1] & 0x08) !== 0) issues.push('ATQB Protocol Info byte 2 b4 is RFU and is set.')
-  if ((protocolInfo[2] & 0x0c) !== 0) issues.push('ATQB Protocol Info byte 3 b4..b3 are RFU and at least one is set.')
+  if (applicationDataCoding >= 2) issues.push('ATQB Application Data Coding value 2..3 is RFU.')
   if (fwi === 15) issues.push('ATQB FWI 15 is non-compliant; compatibility handling maps it to 4.')
   if (extendedRaw !== null && (extendedRaw & 0x0f) !== 0) issues.push('Extended ATQB low nibble is RFU and is set.')
   if (extendedSfgi === 15) issues.push('Extended ATQB SFGI 15 is non-compliant; compatibility handling maps it to 0.')
@@ -110,9 +114,12 @@ export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443B
       minimumTr2: MIN_TR2_VALUES[minimumTr2Code],
       fwi,
       effectiveFwi,
-      rfuAndFrameOptions: protocolInfo[2] & 0x0f,
-      nadSupported: (frameOptions & 0x01) !== 0,
-      cidSupported: (frameOptions & 0x02) !== 0,
+      applicationDataCoding,
+      applicationDataCodingMeaning: applicationDataCoding === 0 ? 'proprietary' : applicationDataCoding === 1 ? 'crc-b-compressed' : 'rfu',
+      applicationDataCodingValid: applicationDataCoding < 2,
+      frameOptions,
+      nadSupported: (frameOptions & 0x02) !== 0,
+      cidSupported: (frameOptions & 0x01) !== 0,
       rawHex: protocolInfo.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     },
     extendedInfo: extendedRaw === null ? null : {

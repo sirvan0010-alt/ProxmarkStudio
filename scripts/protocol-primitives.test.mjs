@@ -463,6 +463,39 @@ test('ISO14443-A ATS rejects malformed TL, truncated optional bytes and invalid 
   assert.throws(() => decodeIso14443Ats([2, 0x40]), /presence flags/)
 })
 
+test('ISO14443-B ATQB decodes ADC and FO bits independently without reversing NAD/CID', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const makeAtqb = (protocolInfoByte3) => {
+    const body = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x77, 0x81, protocolInfoByte3]
+    return decodeIso14443BAtqbResponse([...body, ...crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')])
+  }
+
+  const cidOnly = makeAtqb(0xe1)
+  assert.equal(cidOnly.protocolInfo.applicationDataCoding, 0)
+  assert.equal(cidOnly.protocolInfo.applicationDataCodingMeaning, 'proprietary')
+  assert.equal(cidOnly.protocolInfo.applicationDataCodingValid, true)
+  assert.equal(cidOnly.protocolInfo.nadSupported, false)
+  assert.equal(cidOnly.protocolInfo.cidSupported, true)
+  assert.deepEqual(cidOnly.issues, [])
+
+  const nadOnly = makeAtqb(0xe2)
+  assert.equal(nadOnly.protocolInfo.nadSupported, true)
+  assert.equal(nadOnly.protocolInfo.cidSupported, false)
+  assert.deepEqual(nadOnly.issues, [])
+
+  const compressed = makeAtqb(0xe7)
+  assert.equal(compressed.protocolInfo.applicationDataCoding, 1)
+  assert.equal(compressed.protocolInfo.applicationDataCodingMeaning, 'crc-b-compressed')
+  assert.equal(compressed.protocolInfo.applicationDataCodingValid, true)
+  assert.deepEqual(compressed.issues, [])
+
+  const reservedAdc = makeAtqb(0xeb)
+  assert.equal(reservedAdc.protocolInfo.applicationDataCoding, 2)
+  assert.equal(reservedAdc.protocolInfo.applicationDataCodingValid, false)
+  assert.ok(reservedAdc.issues.some((issue) => /Application Data Coding/.test(issue)))
+})
+
 test('ISO14443-B ATQB and ATTRIB decoders validate CRC_B against complete golden-shaped frames', () => {
   const profile = resolveProtocolProfile('iso14443-b', '1.0.0')
   const crcParams = profile.profile.crcProfiles.find((item) => item.id === 'crc-b-x25')?.parameters

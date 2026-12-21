@@ -29,8 +29,8 @@ export interface Iso14443Ats {
   readonly sfgi: number | null
   readonly effectiveSfgi: number | null
   readonly tc1: number | null
-  readonly nadSupported: boolean
-  readonly cidSupported: boolean
+  readonly nadSupported: boolean | null
+  readonly cidSupported: boolean | null
   readonly historicalBytes: readonly number[]
   readonly rfu: {
     readonly t0Bit8Set: boolean
