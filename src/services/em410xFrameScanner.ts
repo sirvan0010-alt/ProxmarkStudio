@@ -13,7 +13,10 @@ export interface Em410xFrameCandidate {
  * parity/framing validation. It does not infer modulation, clock rate, card
  * identity or facility-code layout.
  */
-export function scanEm410xFrames(\n  bits: readonly number[],\n  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},\n): Em410xFrameCandidate[] {
+export function scanEm410xFrames(
+  bits: readonly number[],
+  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},
+): Em410xFrameCandidate[] {
   if (!Array.isArray(bits) || bits.length > EM410X_MAX_SCAN_BITS) {
     throw new Error(`EM410x scan input must contain at most ${EM410X_MAX_SCAN_BITS} bits.`)
   }
@@ -22,6 +25,7 @@ export function scanEm410xFrames(\n  bits: readonly number[],\n  options: { read
   })
   const results: Em410xFrameCandidate[] = []
   for (let offset = 0; offset + 64 <= bits.length; offset += 1) {
+    // Only the first bit of a run of ones can be the 9-bit sync header.
     if ((offset > 0 && bits[offset - 1] === 1) || bits[offset] !== 1 || bits[offset + 8] !== 1) continue
     let header = true
     for (let index = 1; index < 8; index += 1) {
