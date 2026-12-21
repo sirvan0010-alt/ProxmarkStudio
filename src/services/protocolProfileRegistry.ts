@@ -125,7 +125,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'none', parity: 'none', bcc: 'none', note: 'Short REQA/WUPA requests are 7-bit frames: no byte parity bit and no CRC_A.' }),
       Object.freeze({ phase: 'anticollision', crcId: 'none', parity: 'not-specified', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'Partial-bit anticollision framing is retained explicitly; BCC covers the four-byte cascade block and is separate from per-byte parity.' }),
       Object.freeze({ phase: 'selection', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'SELECT request includes cascade-block BCC and CRC_A; SAK response is interpreted in selection context.' }),
-      Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS byte parsing is implemented; ISO-DEP block/state parsing remains pending.' }),
+      Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS parsing and standard ISO-DEP I/R/S frame decoding are implemented; multi-frame state tracking remains pending.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'Application-specific authentication and access outcomes are outside this profile registry.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
@@ -147,7 +147,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'application', crcId: 'crc-b-x25', parity: 'none', bcc: 'none', note: 'Application authentication is not inferred from PUPI or successful activation.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'ISO/IEC 14443-3:2018 + AMD2:2020 (edition pinned; clause mapping pending)', 'ISO/IEC 14443-4:2018 + AMD2:2020 + AMD3:2026 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['ATTRIB parameters are retained as raw bytes; exact parameter-field interpretation and ATQB protocol-info field mapping still require clause-level review.', 'PUPI is not treated as a permanent chip identity.', 'No generic parity bits are assumed for Type B.']),
+    limitations: Object.freeze(['ATQB and ATTRIB field decoding is implemented; exact clause-level review against the current published Type B edition and independent vectors remains pending.', 'PUPI is not treated as a permanent chip identity.', 'No generic parity bits are assumed for Type B.']),
   }),
   Object.freeze({
     id: 'iso15693',
