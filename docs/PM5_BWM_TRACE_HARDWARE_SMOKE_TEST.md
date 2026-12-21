@@ -23,8 +23,8 @@ Trace Analysis now offers **Save current trace from connected Proxmark**. After 
 1. Checks that the native Proxmark session is open and online.
 2. obtains the active client version;
 3. sends `trace save -f <unique-name>` through the existing native client command queue;
-4. reports the generated `.trace` file name and opens the client's `traces` workspace folder when available. It does not overwrite the operator's separate source-command metadata with the save command;
-5. the operator selects that file in the same Trace Analysis page, where the bounded native parser validates and imports it.
+4. reads the exact saved path printed by the native client and tries to open that file's location (falling back to the client workspace root); It does not overwrite the operator's separate source-command metadata with the save command;
+5. the operator selects that file using the displayed exact path in the same Trace Analysis page, where the bounded native parser validates and imports it.
 
 The Iceman client implements device trace-buffer download in its native `trace save` command; this app path deliberately reuses that implementation rather than duplicating device protocol commands in Vue/Rust. It is command-mediated capture download, not a newly invented typed plugin API. The page does not initiate sniffing and does not issue RF commands other than the explicit save/download command.
 
@@ -46,7 +46,7 @@ This test must be run with the actual Proxmark5/BWM unit attached. CI cannot pro
 1. In the native client, run `hw version`, `hw status` and `hw ping`. Record the exact output, client version, firmware version, transport and COM/USB identity.
 2. Use the normal native read-only search for a known test tag. For a known ISO14443-A tag, run `hf search`; this is a read/search operation, not a write.
 3. After the native client has populated its trace buffer, open Trace Analysis and press **Save current trace from connected Proxmark**.
-4. Confirm the native command reports success and that the generated `.trace` appears in the client's `traces` directory.
+4. Confirm the native command reports success and that the `.trace` exists at the exact path printed by the native client (default save path is the PM3 user directory unless overridden in client preferences).
 5. Import that file into Trace Analysis. Confirm frame count is non-zero, directions/timestamps/data/parity are populated, and source metadata records the client version and any operator-entered RF capture command (the `trace save` command is recorded separately in the UI message).
 6. Export the native `.trace` and compare the original/exported file hashes with PowerShell:
    `Get-FileHash .\original.trace -Algorithm SHA256`
