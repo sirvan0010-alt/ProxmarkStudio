@@ -61,3 +61,26 @@ test('Type A selection does not guess CRC coverage for an unknown frame shape', 
   assert.equal(result.status, 'unverified')
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'unverified')
 })
+
+test('malformed CL3 Cascade Tag is reported as invalid without throwing', () => {
+  const body = [0x97, 0x70, 0x88, 0x11, 0x22, 0x33, 0x88 ^ 0x11 ^ 0x22 ^ 0x33]
+  const crc = computeCrc(body, ISO14443A_CRC_A)
+  const bytes = [...body, ...crcToBytes(crc, 16, 'little-endian')]
+  const result = annotateTraceFrame(frame(bytes), 'iso14443-a', 'selection')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'invalid')
+})
+
+test('ISO15693 inventory response is decoded and CRC-checked in trace annotations', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso15693').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'iso15693-x25')
+  const body = [0x00, 0x00, 0xE0, 0x04, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, (crc >> 8) & 0xff]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso15693', 'application')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+  assert.match(result.checks.find((check) => check.id === 'protocol').message, /E004010203040506/)
+})
