@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
 import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.ts'
 import { scanEm410xFrames } from '../src/services/em410xFrameScanner.ts'
+import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from '../src/services/iso14443aFrameDecoder.ts'
 import {
   computeCrc,
   ISO14443A_CRC_A,
@@ -217,4 +218,35 @@ test('EM410x scanner retains parity-failed candidates and rejects invalid input'
   assert.equal(found.length, 1)
   assert.equal(found[0].validation.valid, false)
   assert.throws(() => scanEm410xFrames([0, 1, 2]), /must be 0 or 1/)
+})
+
+test('ISO14443-A SELECT decoder checks selector, cascade BCC and CRC-A', () => {
+  const block = [0x88, 0x04, 0x11, 0x22]
+  const bcc = computeIso14443ABcc(block)
+  const body = [0x93, 0x70, ...block, bcc]
+  const crc = crcToBytes(computeCrc(body, ISO14443A_CRC_A), 16, 'little-endian')
+  const decoded = decodeIso14443ASelectRequest([...body, ...crc])
+  assert.equal(decoded.cascadeLevel, 1)
+  assert.equal(decoded.cascadeTagPresent, true)
+  assert.deepEqual(decoded.uidFragment, [0x04, 0x11, 0x22])
+  assert.equal(decoded.bcc.valid, true)
+  assert.equal(decoded.crc.valid, true)
+
+  const corruptBcc = [...body, ...crc]
+  corruptBcc[6] ^= 1
+  const invalid = decodeIso14443ASelectRequest(corruptBcc)
+  assert.equal(invalid.bcc.valid, false)
+  assert.equal(invalid.crc.valid, false)
+  assert.throws(() => decodeIso14443ASelectRequest([0x93, 0x20, ...block, bcc, ...crc]), /NVB/)
+})
+
+test('ISO14443-A SAK decoder validates CRC-A and reports cascade bit explicitly', () => {
+  const sak = 0x04
+  const crc = crcToBytes(computeCrc([sak], ISO14443A_CRC_A), 16, 'little-endian')
+  const decoded = decodeIso14443ASakResponse([sak, ...crc])
+  assert.equal(decoded.sak, sak)
+  assert.equal(decoded.cascadeRequired, true)
+  assert.equal(decoded.crc.valid, true)
+  const bad = decodeIso14443ASakResponse([sak, crc[0] ^ 1, crc[1]])
+  assert.equal(bad.crc.valid, false)
 })
