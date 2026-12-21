@@ -558,7 +558,7 @@ test('ISO14443-B ATQB and ATTRIB expose RFU and reserved-bit violations', () => 
 })
 
 test('ISO14443-B ATQB and ATTRIB decoders reject wrong shape and invalid bytes', () => {
-  assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen bytes/)
+  assert.throws(() => decodeIso14443BAtqbResponse([0x50]), /fourteen or fifteen bytes/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x51, ...Array(13).fill(0)]), /marker/)
   assert.throws(() => decodeIso14443BAtqbResponse([0x50, ...Array(12).fill(0), 256]), /fourteen bytes/)
   assert.throws(() => decodeIso14443BAttribRequest([0x1d]), /at least 11 integer bytes/)
