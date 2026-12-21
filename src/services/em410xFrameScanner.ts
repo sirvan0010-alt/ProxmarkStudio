@@ -1,4 +1,4 @@
-import { validateEm410xFrame, type Em410xFrameValidation } from './em410xFrameValidator.ts'
+import { validateEm410xFrame, type Em410xEncodingVariant, type Em410xFrameValidation } from './em410xFrameValidator.ts'
 
 export const EM410X_MAX_SCAN_BITS = 6_400_000
 
@@ -13,7 +13,7 @@ export interface Em410xFrameCandidate {
  * parity/framing validation. It does not infer modulation, clock rate, card
  * identity or facility-code layout.
  */
-export function scanEm410xFrames(bits: readonly number[]): Em410xFrameCandidate[] {
+export function scanEm410xFrames(\n  bits: readonly number[],\n  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},\n): Em410xFrameCandidate[] {
   if (!Array.isArray(bits) || bits.length > EM410X_MAX_SCAN_BITS) {
     throw new Error(`EM410x scan input must contain at most ${EM410X_MAX_SCAN_BITS} bits.`)
   }
@@ -32,7 +32,7 @@ export function scanEm410xFrames(bits: readonly number[]): Em410xFrameCandidate[
     }
     if (!header) continue
     const frame = bits.slice(offset, offset + 64)
-    results.push({ startBitOffset: offset, validation: validateEm410xFrame(frame) })
+    results.push({ startBitOffset: offset, validation: validateEm410xFrame(frame, { encodingVariant: options.encodingVariant }) })
     if (results.length > 100_000) throw new Error('EM410x scan candidate count exceeds 100000.')
   }
   return results
