@@ -417,6 +417,19 @@ test('ISO14443-A ATS consumes interface bytes in standard TC, TB, TA bit order',
   assert.equal(decoded.nadSupported, true)
 })
 
+test('ISO14443-B extended ATQB decodes optional SFGI byte and CRC_B', () => {
+  const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const body = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x00, 0x81, 0x03, 0xe0]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIso14443BAtqbResponse([...body, ...crc])
+  assert.equal(decoded.extendedInfo.sfgi, 14)
+  assert.equal(decoded.extendedInfo.effectiveSfgi, 14)
+  assert.equal(decoded.extendedInfo.raw, 0xe0)
+  assert.equal(decoded.crc.valid, true)
+  assert.deepEqual(decoded.issues, [])
+})
+
 test('ISO14443-B ATQB protocol-info example decodes capabilities and frame size', () => {
   const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
   const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
@@ -520,11 +533,12 @@ test('ISO14443-B ATTRIB decodes negotiated fields and preserves optional higher-
 test('ISO14443-B ATQB and ATTRIB expose RFU and reserved-bit violations', () => {
   const profile = resolveProtocolProfile('iso14443-b', '1.0.0').profile
   const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
-  const atqbBody = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x08, 0x91, 0x8d]
+  const atqbBody = [0x50, 1, 2, 3, 4, 0, 0, 0, 0, 0x08, 0xd9, 0x8d]
   const atqbCrc = crcToBytes(computeCrc(atqbBody, crcParams), 16, 'little-endian')
   const atqb = decodeIso14443BAtqbResponse([...atqbBody, ...atqbCrc])
   assert.ok(atqb.issues.length >= 3)
-  assert.equal(atqb.protocolInfo.maxFrameSizeBytes, null)
+  assert.equal(atqb.protocolInfo.maxFrameSizeBytes, 4096)
+  assert.equal(atqb.protocolInfo.effectiveMaxFrameSizeCode, 12)
 
   const attribBody = [0x1d, 1, 2, 3, 4, 0xc3, 0xa9, 0xf2, 0xff]
   const attribCrc = crcToBytes(computeCrc(attribBody, crcParams), 16, 'little-endian')
