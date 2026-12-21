@@ -108,6 +108,27 @@ test('ISO15693 non-inventory response is not misclassified from its length alone
 })
 
 
+test('ISO14443-A ATS trace annotation validates TL, interface bytes and CRC_A', () => {
+  const body = [5, 0x70, 0x12, 0x34, 0x03]
+  const crc = computeCrc(body, ISO14443A_CRC_A)
+  const bytes = [...body, ...crcToBytes(crc, 16, 'little-endian')]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-a', 'activation')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+  assert.match(result.checks.find((check) => check.id === 'protocol').message, /FSC 32 B/)
+})
+
+test('ISO14443-A ATS with corrupt CRC is explicitly invalid', () => {
+  const body = [2, 0x02]
+  const crc = computeCrc(body, ISO14443A_CRC_A)
+  const bytes = [...body, ...crcToBytes(crc, 16, 'little-endian')]
+  bytes[bytes.length - 1] ^= 0x01
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-a', 'activation')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'invalid')
+})
+
 test('ISO14443-B ATQB response exposes PUPI and validates CRC_B golden vector', () => {
   // Fixed upstream Proxmark reference ATQB sample; CRC bytes are 5E D7.
   const bytes = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85, 0x5e, 0xd7]
