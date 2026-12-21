@@ -1684,8 +1684,8 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "d712ff0f36d58da12904bbc86ea156194f596c93",
-      "changeReason": "Fork connection state integration."
+      "currentBlobSha": "6c2588fcc3b796297bd5d62c8a430cbad1a13eac",
+      "changeReason": "Fork connection state integration plus wireless session supervision, bounded automatic reconnect, and command-queue coordination; covered by wireless recovery and lifecycle tests."
     },
     {
       "path": "src/stores/files.ts",
