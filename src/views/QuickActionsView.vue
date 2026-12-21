@@ -89,7 +89,7 @@ function saveDraft() {
     toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
-  if (draft.value.actionType === 'command' && /[\r\n]/.test(command)) {
+  if (draft.value.actionType === 'command' && /[\r\n]/.test(draft.value.command)) {
     toast.warning(settings.t('qa.singleOnlyTitle'), settings.t('qa.singleOnlyBody'))
     return
   }
