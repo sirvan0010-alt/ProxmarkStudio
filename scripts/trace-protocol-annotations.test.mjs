@@ -105,3 +105,31 @@ test('ISO15693 non-inventory response is not misclassified from its length alone
   assert.equal(result.status, 'unverified')
   assert.equal(result.checks.find((check) => check.id === 'protocol'), undefined)
 })
+
+
+test('ISO14443-B ATQB response exposes PUPI and validates CRC_B', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
+  const body = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, (crc >> 8) & 0xff]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'request')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+  assert.match(result.checks.find((check) => check.id === 'protocol').message, /PUPI 820DE174/)
+})
+
+test('ISO14443-B ATQB with corrupted CRC is invalid', async () => {
+  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
+  const body = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [...body, crc & 0xff, ((crc >> 8) ^ 1) & 0xff]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'request')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'invalid')
+})
