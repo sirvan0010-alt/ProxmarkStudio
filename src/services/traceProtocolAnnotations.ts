@@ -176,7 +176,7 @@ export function annotateTraceFrame(
       checks.push({
         id: 'protocol',
         status: decoded.issues.length ? 'invalid' : 'valid',
-        message: `ISO14443-B ATQB: PUPI ${decoded.pupiHex}, application data ${decoded.applicationDataHex}, PICC frame ${decoded.protocolInfo.maxFrameSizeBytes ?? 'RFU'} B, protocol ${decoded.protocolInfo.protocolType}, FWI ${decoded.protocolInfo.fwi}, NAD ${decoded.protocolInfo.nadSupported ? 'yes' : 'no'}, CID ${decoded.protocolInfo.cidSupported ? 'yes' : 'no'}, protocol info ${decoded.protocolInfo.rawHex}. ${decoded.issues.join(' ')}`,
+        message: `ISO14443-B ATQB: PUPI ${decoded.pupiHex}, application data ${decoded.applicationDataHex}, PICC frame ${decoded.protocolInfo.maxFrameSizeBytes ?? 'RFU'} B, protocol ${decoded.protocolInfo.protocolType}, minimum TR2 ${decoded.protocolInfo.minimumTr2}, FWI ${decoded.protocolInfo.effectiveFwi}, SFGI ${decoded.extendedInfo?.effectiveSfgi ?? 'default'}, NAD ${decoded.protocolInfo.nadSupported ? 'yes' : 'no'}, CID ${decoded.protocolInfo.cidSupported ? 'yes' : 'no'}, protocol info ${decoded.protocolInfo.rawHex}. ${decoded.issues.join(' ')}`,
       })
       checks.push({
         id: 'crc',
