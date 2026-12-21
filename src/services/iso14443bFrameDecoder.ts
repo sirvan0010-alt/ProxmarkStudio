@@ -163,6 +163,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
 }
 
 export interface Iso14443BAttribResponse {
+  readonly responseParameter: number
   readonly mbli: number
   readonly cid: number
   readonly cidValid: boolean
@@ -177,6 +178,7 @@ export function decodeIso14443BAttribResponse(bytes: readonly number[]): Iso1444
   const response = bytes[0]
   const cid = response & 0x0f
   return {
+    responseParameter: response,
     mbli: (response >>> 4) & 0x0f,
     cid,
     cidValid: cid <= 14,
