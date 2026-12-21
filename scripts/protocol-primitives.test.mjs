@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
 import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.ts'
+import { scanEm410xFrames } from '../src/services/em410xFrameScanner.ts'
 import {
   computeCrc,
   ISO14443A_CRC_A,
@@ -197,4 +198,23 @@ test('EM410x identifier decoder requires explicit opt-in and does not invent fie
   const corrupt = [...bits]
   corrupt[14] ^= 1
   assert.throws(() => decodeEm410xIdentifier(corrupt, { revealIdentifier: true }), /invalid framing or parity/)
+})
+
+test('EM410x scanner finds aligned and offset frames without extracting identifiers', () => {
+  const first = makeEm410xFrame()
+  const second = makeEm410xFrame([9, 8, 7, 6, 5, 4, 3, 2, 1, 0])
+  const stream = [0, 1, 0, ...first, 0, 0, ...second]
+  const found = scanEm410xFrames(stream)
+  assert.deepEqual(found.map((item) => item.startBitOffset), [3, 69])
+  assert.ok(found.every((item) => item.validation.valid))
+  assert.equal('identifierHex' in found[0], false)
+})
+
+test('EM410x scanner retains parity-failed candidates and rejects invalid input', () => {
+  const corrupt = makeEm410xFrame()
+  corrupt[22] ^= 1
+  const found = scanEm410xFrames(corrupt)
+  assert.equal(found.length, 1)
+  assert.equal(found[0].validation.valid, false)
+  assert.throws(() => scanEm410xFrames([0, 1, 2]), /must be 0 or 1/)
 })
