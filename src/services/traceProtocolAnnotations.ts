@@ -51,7 +51,7 @@ export function annotateTraceFrame(
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
   const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso14443BAtqbResponse = lookup.profile.id === 'iso14443-b' && phase === 'request' && frame.direction === 'tag-to-reader' && bytes.length === 14 && bytes[0] === 0x50
-  const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12
+  const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12 && (bytes[0] & 0x01) === 0
 
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
       phase === 'selection' && isSelectRequest) {
