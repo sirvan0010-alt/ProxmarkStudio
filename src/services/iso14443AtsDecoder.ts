@@ -73,7 +73,7 @@ export function decodeIso14443Ats(bytes: readonly number[]): Iso14443Ats {
   const ta1ReservedBitSet = ta1 === null ? null : (ta1 & 0x08) !== 0
   const ta1Effective = ta1 === null ? null : ta1ReservedBitSet ? 0 : ta1
   if (ta1ReservedBitSet) issues.push('TA(1) b4 is set; compatibility handling treats TA(1) as 0.')
-  const ta1SameDivisorOnly = ta1 === null ? null : (ta1 & 0x80) !== 0
+  const ta1SameDivisorOnly = ta1Effective === null ? null : (ta1Effective & 0x80) !== 0
   const ta1DsCapability = ta1 === null ? null : (ta1Effective! >>> 4) & 0x07
   const ta1DrCapability = ta1 === null ? null : ta1Effective! & 0x07
 
