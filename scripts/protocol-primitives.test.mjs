@@ -82,6 +82,16 @@ test('CRC-16/CCITT-FALSE matches the canonical check value', () => {
   assert.equal(validateCrc(bytes('123456789'), [0x29, 0xb0], params, 'big-endian').valid, false)
 })
 
+test('additional standard CRC check vectors cover CRC-8/ATM, CRC-16/ARC and CRC-16/KERMIT', () => {
+  const crc8Atm = { id: 'CRC-8/ATM', version: '1', width: 8, polynomial: 0x07, init: 0, refin: false, refout: false, xorout: 0 }
+  const crc16Arc = { id: 'CRC-16/ARC', version: '1', width: 16, polynomial: 0x8005, init: 0, refin: true, refout: true, xorout: 0 }
+  const crc16Kermit = { id: 'CRC-16/KERMIT', version: '1', width: 16, polynomial: 0x1021, init: 0, refin: true, refout: true, xorout: 0 }
+  assert.equal(computeCrc(bytes('123456789'), crc8Atm), 0xf4)
+  assert.equal(computeCrc(bytes('123456789'), crc16Arc), 0xbb3d)
+  assert.equal(computeCrc(bytes('123456789'), crc16Kermit), 0x2189)
+  assert.deepEqual(crcToBytes(0xbb3d, 16, 'little-endian'), [0x3d, 0xbb])
+})
+
 test('ISO14443-A CRC-A uses the documented 0x6363 reflected convention', () => {
   const value = computeCrc([0x50, 0x00], ISO14443A_CRC_A)
   assert.equal(value, 0xcd57)
@@ -156,6 +166,18 @@ test('byte parity is separate and correctly handles even/odd parity', () => {
   assert.equal(computeParityBit([1, 0, 1, 1, 0], 'even'), 1)
   assert.equal(computeParityBit([1, 0, 1, 1, 0], 'odd'), 0)
   assert.throws(() => computeParityBit([1, 0, 2], 'even'), /must be 0 or 1/)
+})
+
+test('CRC rejects malformed bytes, parameter types and mismatched CRC lengths', () => {
+  const valid = { id: 'CRC-16/CCITT-FALSE', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: false, refout: false, xorout: 0 }
+  assert.throws(() => computeCrc([0x01], { ...valid, refin: 1 }), /must be boolean/)
+  assert.throws(() => computeCrc([0x01], { ...valid, refout: null }), /must be boolean/)
+  assert.throws(() => computeCrc([0x01], { ...valid, id: 'x'.repeat(129) }), /length limits/)
+  assert.throws(() => computeCrc([0x01], { ...valid, version: 'v'.repeat(65) }), /length limits/)
+
+  const parityParams = { ...valid }
+  assert.throws(() => validateByteParity(0x07, 2, 'even'), /Parity bit must be 0 or 1/)
+  assert.throws(() => validateByteParity(0x07, 255, 'odd'), /Parity bit must be 0 or 1/)
 })
 
 test('CRC rejects malformed bytes and mismatched CRC lengths', () => {
