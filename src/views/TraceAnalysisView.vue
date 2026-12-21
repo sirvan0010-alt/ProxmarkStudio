@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Database, Download, FileUp, FileText } from 
 import {
   parseProxmarkTraceBinary,
   serializeProxmarkTraceBinary,
+  assertProxmarkTraceFileSize,
   type ProxmarkTraceCapture,
 } from '@/services/proxmarkTraceEvidence'
 
@@ -39,6 +40,7 @@ async function importTrace(event: Event) {
   capture.value = null
   page.value = 0
   try {
+    assertProxmarkTraceFileSize(file.size)
     const bytes = new Uint8Array(await file.arrayBuffer())
     capture.value = parseProxmarkTraceBinary(bytes, {
       sourceFileName: file.name,
