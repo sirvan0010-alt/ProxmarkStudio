@@ -124,7 +124,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     frameRules: Object.freeze([
       Object.freeze({ phase: 'request', crcId: 'none', parity: 'none', bcc: 'none', note: 'Short REQA/WUPA requests are 7-bit frames: no byte parity bit and no CRC_A.' }),
       Object.freeze({ phase: 'anticollision', crcId: 'none', parity: 'not-specified', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'Partial-bit anticollision framing is retained explicitly; BCC covers the four-byte cascade block and is separate from per-byte parity.' }),
-      Object.freeze({ phase: 'selection', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'SELECT exchange uses CRC_A; SAK is interpreted in selection context.' }),
+      Object.freeze({ phase: 'selection', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'iso14443-a-xor-over-four-byte-cascade-block', note: 'SELECT request includes cascade-block BCC and CRC_A; SAK response is interpreted in selection context.' }),
       Object.freeze({ phase: 'activation', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'ATS/ISO-DEP activation parsing is not implemented by this registry slice.' }),
       Object.freeze({ phase: 'application', crcId: 'crc-a', parity: 'iso14443-a-odd-per-byte', bcc: 'none', note: 'Application-specific authentication and access outcomes are outside this profile registry.' }),
     ]),
