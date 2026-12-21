@@ -85,8 +85,7 @@ function openEdit(action: QuickAction) {
 }
 function saveDraft() {
   const name = draft.value.name.trim()
-  const command = draft.value.command
-  if (!name || (draft.value.actionType === 'command' && !command.trim()) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
+  if (!name || (draft.value.actionType === 'command' && !draft.value.command.trim()) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
     toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
@@ -97,6 +96,7 @@ function saveDraft() {
   try {
     draft.value.category = draft.value.category.trim() || 'Obecné'
     if (draft.value.actionType === 'disconnect') { draft.value.command = ''; draft.value.macroId = '' }
+    const command = draft.value.command
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
     else store.add({ ...draft.value, name, command })
     editorOpen.value = false
