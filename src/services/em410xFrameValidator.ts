@@ -4,10 +4,12 @@
  * The validator checks framing and matrix parity only. It deliberately does
  * not return, store, hash or export the 40-bit identifier payload.
  */
+export type Em410xEncodingVariant = 'standard-even' | 'psk-variant'
 
-export type Em410xEncodingVariant = 'standard-even' | 'psk-variant'\n\nexport interface Em410xFrameValidation {
+export interface Em410xFrameValidation {
   readonly valid: boolean
-  readonly frameBits: 64\n  readonly encodingVariant: Em410xEncodingVariant
+  readonly frameBits: 64
+  readonly encodingVariant: Em410xEncodingVariant
   readonly headerValid: boolean
   readonly stopBitValid: boolean
   readonly rowParityErrors: readonly number[]
@@ -25,11 +27,14 @@ function countOnes(bits: readonly number[]): number {
 }
 
 /**
- * Validates a complete EM410x frame in transmission order:
- * 9 one-bits, ten 4-data-bit + even-row-parity groups,
- * four even column-parity bits, and a zero stop bit.
+ * Validates transmission order: 9 one-bits, ten 4-data-bit + parity groups,
+ * four even column-parity bits, and a zero stop bit. The explicit PSK variant
+ * applies the datasheet P0/P1 exception (odd parity with a fixed zero bit).
  */
-export function validateEm410xFrame(\n  bits: readonly number[],\n  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},\n): Em410xFrameValidation {
+export function validateEm410xFrame(
+  bits: readonly number[],
+  options: { readonly encodingVariant?: Em410xEncodingVariant } = {},
+): Em410xFrameValidation {
   if (!Array.isArray(bits) || bits.length !== FRAME_BITS) {
     throw new Error('EM410x frame must contain exactly 64 bits.')
   }
@@ -37,7 +42,12 @@ export function validateEm410xFrame(\n  bits: readonly number[],\n  options: { r
     if (bit !== 0 && bit !== 1) throw new Error(`EM410x frame bit ${index} must be 0 or 1.`)
   })
 
-  const encodingVariant = options.encodingVariant ?? 'standard-even'\n  if (encodingVariant !== 'standard-even' && encodingVariant !== 'psk-variant') throw new Error('Unsupported EM410x encoding variant.')\n\n  const issues: string[] = []
+  const encodingVariant = options.encodingVariant ?? 'standard-even'
+  if (encodingVariant !== 'standard-even' && encodingVariant !== 'psk-variant') {
+    throw new Error('Unsupported EM410x encoding variant.')
+  }
+
+  const issues: string[] = []
   const headerValid = bits.slice(0, HEADER_BITS).every((bit) => bit === 1)
   if (!headerValid) issues.push('Invalid 9-bit EM410x header.')
 
@@ -48,7 +58,11 @@ export function validateEm410xFrame(\n  bits: readonly number[],\n  options: { r
     const data = bits.slice(start, start + 4)
     const parity = bits[start + 4]
     rows.push(data)
-    const parityCount = countOnes([...data, parity])\n    const rowValid = encodingVariant === 'psk-variant' && row < 2\n      ? parity === 0 && (parityCount & 1) === 1\n      : (parityCount & 1) === 0\n    if (!rowValid) rowParityErrors.push(row)
+    const parityCount = countOnes([...data, parity])
+    const rowValid = encodingVariant === 'psk-variant' && row < 2
+      ? parity === 0 && (parityCount & 1) === 1
+      : (parityCount & 1) === 0
+    if (!rowValid) rowParityErrors.push(row)
   }
   if (rowParityErrors.length) issues.push('One or more EM410x row parity checks failed.')
 
@@ -67,6 +81,7 @@ export function validateEm410xFrame(\n  bits: readonly number[],\n  options: { r
   return {
     valid: issues.length === 0,
     frameBits: FRAME_BITS,
+    encodingVariant,
     headerValid,
     stopBitValid,
     rowParityErrors,
