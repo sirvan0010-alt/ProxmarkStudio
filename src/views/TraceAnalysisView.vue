@@ -7,6 +7,8 @@ import {
   assertProxmarkTraceFileSize,
   type ProxmarkTraceCapture,
 } from '@/services/proxmarkTraceEvidence'
+import { PROTOCOL_PROFILES } from '@/services/protocolProfileRegistry'
+import { annotateTraceFrame, type TraceAnnotationPhase } from '@/services/traceProtocolAnnotations'
 
 const PAGE_SIZE = 100
 const capture = ref<ProxmarkTraceCapture | null>(null)
@@ -17,6 +19,9 @@ const clientVersion = ref('')
 const firmwareVersion = ref('')
 const deviceModel = ref('')
 const sourceCommand = ref('')
+const selectedProfile = ref('unknown')
+const selectedPhase = ref<TraceAnnotationPhase>('selection')
+const profileOptions = [{ id: 'unknown', standard: 'Neznámý / bez anotace' }, ...PROTOCOL_PROFILES.map(({ id, standard }) => ({ id, standard }))]
 
 const pageCount = computed(() => capture.value ? Math.max(1, Math.ceil(capture.value.frames.length / PAGE_SIZE)) : 0)
 const visibleFrames = computed(() => {
@@ -24,6 +29,10 @@ const visibleFrames = computed(() => {
   const start = page.value * PAGE_SIZE
   return capture.value.frames.slice(start, start + PAGE_SIZE)
 })
+const annotatedVisibleFrames = computed(() => visibleFrames.value.map((frame) => ({
+  frame,
+  annotation: annotateTraceFrame(frame, selectedProfile.value, selectedPhase.value),
+})))
 const pageStart = computed(() => capture.value ? page.value * PAGE_SIZE + 1 : 0)
 const pageEnd = computed(() => capture.value ? Math.min((page.value + 1) * PAGE_SIZE, capture.value.frames.length) : 0)
 
@@ -179,7 +188,7 @@ function exportEvidenceJson() {
             <table class="trace-analysis__table">
               <thead>
                 <tr>
-                  <th>#</th><th>Časová značka (tiky)</th><th>Doba trvání (tiky)</th><th>Směr</th><th>Bajty</th><th>Data rámce (hex)</th><th>Balená parita (hex)</th>
+                  <th>#</th><th>Časová značka (tiky)</th><th>Doba trvání (tiky)</th><th>Směr</th><th>Bajty</th><th>Data rámce (hex)</th><th>Balená parita (hex)</th><th>Ověření profilu</th>
                 </tr>
               </thead>
               <tbody>
@@ -208,7 +217,7 @@ function exportEvidenceJson() {
 
 <style scoped>
 .trace-analysis__stack { display: flex; flex-direction: column; gap: 14px; }
-.trace-analysis__metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.trace-analysis__metadata, .trace-analysis__annotation-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .trace-analysis__actions, .trace-analysis__pagination { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .trace-analysis__stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .trace-analysis__stats > div { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
