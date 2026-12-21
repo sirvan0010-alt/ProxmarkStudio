@@ -130,8 +130,8 @@ test('ISO14443-A ATS with corrupt CRC is explicitly invalid', () => {
 })
 
 test('ISO14443-B ATQB response exposes PUPI and validates CRC_B golden vector', () => {
-  // Fixed upstream Proxmark reference ATQB sample; CRC bytes are 5E D7.
-  const bytes = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85, 0x5e, 0xd7]
+  // Published Type B example ATQB; protocol-info RFU bits are clear, CRC_B is little-endian 09 D0.
+  const bytes = [0x50, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x77, 0x81, 0xe3, 0x09, 0xd0]
   const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'request')
   assert.equal(result.status, 'valid')
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
