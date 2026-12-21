@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseProxmarkTraceBinary, serializeProxmarkTraceBinary } from '../src/services/proxmarkTraceEvidence.ts'
+import {
+  parseProxmarkTraceBinary,
+  serializeProxmarkTraceBinary,
+  assertProxmarkTraceFileSize,
+  assertProxmarkTraceFrameCount,
+  PROXMARK_TRACE_MAX_FILE_BYTES,
+  PROXMARK_TRACE_MAX_FRAMES,
+} from '../src/services/proxmarkTraceEvidence.ts'
 
 // Real upstream fixture: RfidResearchGroup/proxmark3/traces/hf_14a_mfu.trace
 // Source commit: c1dc5df9eac4fdaccd33ff6cf7d446d8097d3cf9 (372 bytes).
@@ -16,6 +23,19 @@ const UPSTREAM_HF14A_MFU_TRACE = [
   'AAAAAAAAADdJ//8A',
 ].join('')
 const fixtureBytes = Buffer.from(UPSTREAM_HF14A_MFU_TRACE, 'base64')
+
+test('trace import and export enforce bounded file size and frame count', () => {
+  assert.doesNotThrow(() => assertProxmarkTraceFileSize(0))
+  assert.doesNotThrow(() => assertProxmarkTraceFileSize(PROXMARK_TRACE_MAX_FILE_BYTES))
+  assert.throws(() => assertProxmarkTraceFileSize(PROXMARK_TRACE_MAX_FILE_BYTES + 1), /safety limit/)
+  assert.throws(() => assertProxmarkTraceFileSize(-1), /invalid size/)
+  assert.doesNotThrow(() => assertProxmarkTraceFrameCount(PROXMARK_TRACE_MAX_FRAMES))
+  assert.throws(() => assertProxmarkTraceFrameCount(PROXMARK_TRACE_MAX_FRAMES + 1), /frame safety limit/)
+  assert.throws(() => assertProxmarkTraceFrameCount(Number.POSITIVE_INFINITY), /invalid frame count/)
+
+  const oversized = new Uint8Array(PROXMARK_TRACE_MAX_FILE_BYTES + 1)
+  assert.throws(() => parseProxmarkTraceBinary(oversized), /safety limit/)
+})
 
 test('parses the production Proxmark .trace fixture into 22 lossless frame records', () => {
   const capture = parseProxmarkTraceBinary(fixtureBytes, {
