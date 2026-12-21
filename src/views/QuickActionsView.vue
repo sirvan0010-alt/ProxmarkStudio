@@ -122,16 +122,20 @@ async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
   if (action.confirm && !window.confirm(`Spustit akci „${action.name}“?\n\n${actionSummary(action)}`)) return
   if (action.actionType === 'disconnect') {
+    runningId.value = action.id
     outputTitle.value = action.name
     output.value = 'Ukončuji klientskou relaci a transport…\n'
     outputStatus.value = 'running'
     try {
-      await connection.disconnect()
+      const disconnected = await connection.disconnect()
+      if (!disconnected) throw new Error(connection.lastError || 'Nepodařilo se potvrdit čisté ukončení klientské relace nebo transportu.')
       output.value += '\nRelace byla ukončena. Pro fyzické vypnutí PM5 stiskni a drž oranžové hardwarové tlačítko; jakmile LED začnou postupně běhat, tlačítko uvolni. Zařízení se tímto tlačítkem v aplikaci samo nevypíná.'
       outputStatus.value = 'success'
     } catch (error) {
       output.value += '\n[!] ' + errorMessage(error)
       outputStatus.value = 'error'
+    } finally {
+      runningId.value = null
     }
     return
   }
