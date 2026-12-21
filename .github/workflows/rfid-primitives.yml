@@ -64,7 +64,7 @@ permissions:
 
 concurrency:
   group: rfid-primitives-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   protocol-primitives:
