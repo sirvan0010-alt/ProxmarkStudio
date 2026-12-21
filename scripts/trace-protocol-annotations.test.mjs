@@ -107,14 +107,9 @@ test('ISO15693 non-inventory response is not misclassified from its length alone
 })
 
 
-test('ISO14443-B ATQB response exposes PUPI and validates CRC_B', async () => {
-  const { computeCrc } = await import('../src/services/protocolPrimitives.ts')
-  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
-  const profile = resolveProtocolProfile('iso14443-b').profile
-  const crcProfile = profile.crcProfiles.find((item) => item.id === 'crc-b-x25')
-  const body = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85]
-  const crc = computeCrc(body, crcProfile.parameters)
-  const bytes = [...body, crc & 0xff, (crc >> 8) & 0xff]
+test('ISO14443-B ATQB response exposes PUPI and validates CRC_B golden vector', () => {
+  // Fixed upstream Proxmark reference ATQB sample; CRC bytes are 5E D7.
+  const bytes = [0x50, 0x82, 0x0d, 0xe1, 0x74, 0x20, 0x38, 0x19, 0x22, 0x00, 0x21, 0x85, 0x5e, 0xd7]
   const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'request')
   assert.equal(result.status, 'valid')
   assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
