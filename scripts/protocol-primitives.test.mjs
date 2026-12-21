@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateEm410xFrame } from '../src/services/em410xFrameValidator.ts'
+import { decodeEm410xIdentifier } from '../src/services/em410xIdentifierDecoder.ts'
 import {
   computeCrc,
   ISO14443A_CRC_A,
@@ -183,4 +184,17 @@ test('CRC rejects malformed bytes and mismatched CRC lengths', () => {
   const params = { id: 'CRC-16/CCITT-FALSE', version: '1', width: 16, polynomial: 0x1021, init: 0xffff, refin: false, refout: false, xorout: 0 }
   assert.throws(() => computeCrc([256], params), /integer byte/)
   assert.throws(() => validateCrc([0x01], [0x00], params, 'big-endian'), /exactly 2/)
+})
+
+test('EM410x identifier decoder requires explicit opt-in and does not invent field splits', () => {
+  const bits = makeEm410xFrame([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.throws(() => decodeEm410xIdentifier(bits, {}), /explicit revealIdentifier/)
+  const decoded = decodeEm410xIdentifier(bits, { revealIdentifier: true })
+  assert.equal(decoded.identifierHex, '0123456789')
+  assert.equal(decoded.identifierBitLength, 40)
+  assert.equal(decoded.interpretation, 'opaque-40-bit-identifier')
+  assert.equal('facilityCode' in decoded, false)
+  const corrupt = [...bits]
+  corrupt[14] ^= 1
+  assert.throws(() => decodeEm410xIdentifier(corrupt, { revealIdentifier: true }), /invalid framing or parity/)
 })
