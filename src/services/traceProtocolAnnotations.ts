@@ -84,9 +84,11 @@ export function annotateTraceFrame(
   const applicable = checks.filter((check) => check.status !== 'not-applicable')
   const status: TraceCheckStatus = applicable.some((check) => check.status === 'invalid')
     ? 'invalid'
-    : applicable.length === 0 || applicable.some((check) => check.status === 'unverified')
-      ? 'unverified'
-      : 'valid'
+    : applicable.length === 0
+      ? 'not-applicable'
+      : applicable.some((check) => check.status === 'unverified')
+        ? 'unverified'
+        : 'valid'
   return {
     profileId,
     phase,
