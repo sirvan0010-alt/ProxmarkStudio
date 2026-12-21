@@ -1,11 +1,12 @@
 import { resolveProtocolProfile } from './protocolProfileRegistry.ts'
 import { validateCrc } from './protocolPrimitives.ts'
 
-const ATQB_FRAME_SIZES = [16, 24, 32, 40, 48, 64, 96, 128, 256] as const
+const ATQB_FRAME_SIZES = [16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096, 4096, 4096, 4096] as const
 const ATTRIB_PCD_FRAME_SIZES: Readonly<Record<number, number>> = Object.freeze({
   2: 32, 3: 40, 4: 48, 5: 64, 6: 96, 7: 128, 8: 256,
 })
-
+const TYPE_B_RATES = [106, 212, 424, 847] as const
+const MIN_TR2_VALUES = ['10 etu + 512/fc', '10 etu + 2048/fc', '10 etu + 4096/fc', '10 etu + 8192/fc'] as const
 function assertBytes(bytes: readonly number[], minimumLength: number, label: string): void {
   if (!Array.isArray(bytes) || bytes.length < minimumLength ||
       bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
@@ -28,6 +29,7 @@ export interface Iso14443BAtqbResponse {
   readonly applicationDataHex: string
   readonly protocolInfo: {
     readonly bitRateCapability: number
+    readonly effectiveBitRateCapability: number
     readonly sameDivisorRequired: boolean
     readonly ds212Supported: boolean
     readonly ds424Supported: boolean
@@ -36,59 +38,88 @@ export interface Iso14443BAtqbResponse {
     readonly dr424Supported: boolean
     readonly dr847Supported: boolean
     readonly maxFrameSizeCode: number
-    readonly maxFrameSizeBytes: number | null
-    readonly protocolType: number
-    readonly protocolTypeIsIso14443_4: boolean | null
+    readonly effectiveMaxFrameSizeCode: number
+    readonly maxFrameSizeBytes: number
+    readonly protocolType: 0 | 1
+    readonly protocolTypeIsIso14443_4: boolean
+    readonly minimumTr2Code: number
+    readonly minimumTr2: string
     readonly fwi: number
+    readonly effectiveFwi: number
     readonly rfuAndFrameOptions: number
     readonly nadSupported: boolean
     readonly cidSupported: boolean
     readonly rawHex: string
   }
+  readonly extendedInfo: {
+    readonly sfgi: number
+    readonly effectiveSfgi: number
+    readonly raw: number
+  } | null
   readonly issues: readonly string[]
   readonly crc: { readonly valid: boolean; readonly calculated: number; readonly received: number }
 }
 
-/** Decode the complete 14-byte ATQB response (0x50 + 11 data bytes + CRC_B). */
+/** Decode ATQB (14 bytes) or ATQB with optional Extended Protocol Info (15 bytes). */
 export function decodeIso14443BAtqbResponse(bytes: readonly number[]): Iso14443BAtqbResponse {
-  if (!Array.isArray(bytes) || bytes.length !== 14 || bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
-    throw new Error('ISO14443-B ATQB response must contain exactly fourteen bytes.')
+  if (!Array.isArray(bytes) || (bytes.length !== 14 && bytes.length !== 15) ||
+      bytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 0xff)) {
+    throw new Error('ISO14443-B ATQB response must contain fourteen or fifteen bytes.')
   }
   if (bytes[0] !== 0x50) throw new Error('ISO14443-B ATQB response must start with marker 0x50.')
   const crc = crcB(bytes, 'ATQB response')
   const protocolInfo = bytes.slice(9, 12)
   const bitrate = protocolInfo[0]
+  const effectiveBitrate = (bitrate & 0x08) !== 0 ? 0 : bitrate
   const maxFrameSizeCode = (protocolInfo[1] >>> 4) & 0x0f
-  const protocolType = protocolInfo[1] & 0x0f
+  const effectiveMaxFrameSizeCode = maxFrameSizeCode >= 13 ? 12 : maxFrameSizeCode
+  const protocolType = (protocolInfo[1] & 0x01) as 0 | 1
+  const minimumTr2Code = (protocolInfo[1] >>> 1) & 0x03
   const fwi = (protocolInfo[2] >>> 4) & 0x0f
+  const effectiveFwi = fwi === 15 ? 4 : fwi
   const frameOptions = protocolInfo[2] & 0x03
+  const extendedRaw = bytes.length === 15 ? bytes[12] : null
+  const extendedSfgi = extendedRaw === null ? null : (extendedRaw >>> 4) & 0x0f
   const issues: string[] = []
-  if ((bitrate & 0x08) !== 0) issues.push('ATQB bit-rate capability b4 is RFU and is set.')
-  if (maxFrameSizeCode > 8) issues.push('ATQB maximum frame size code 9..F is RFU.')
-  if (protocolType > 1) issues.push('ATQB protocol type is RFU.')
-  if ((protocolInfo[2] & 0x0c) !== 0) issues.push('ATQB protocol-info reserved bits b4..b3 are set.')
+  if ((bitrate & 0x08) !== 0) issues.push('ATQB bit-rate capability b4 is RFU; compatibility handling treats the capability byte as zero.')
+  if (maxFrameSizeCode >= 13) issues.push('ATQB maximum frame size code D..F is non-compliant; compatibility handling maps it to C (4096 bytes).')
+  if ((protocolInfo[1] & 0x08) !== 0) issues.push('ATQB Protocol Info byte 2 b4 is RFU and is set.')
+  if ((protocolInfo[2] & 0x0c) !== 0) issues.push('ATQB Protocol Info byte 3 b4..b3 are RFU and at least one is set.')
+  if (fwi === 15) issues.push('ATQB FWI 15 is non-compliant; compatibility handling maps it to 4.')
+  if (extendedRaw !== null && (extendedRaw & 0x0f) !== 0) issues.push('Extended ATQB low nibble is RFU and is set.')
+  if (extendedSfgi === 15) issues.push('Extended ATQB SFGI 15 is non-compliant; compatibility handling maps it to 0.')
   return {
     marker: 0x50,
     pupiHex: bytes.slice(1, 5).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     applicationDataHex: bytes.slice(5, 9).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
     protocolInfo: {
       bitRateCapability: bitrate,
-      sameDivisorRequired: (bitrate & 0x80) !== 0,
-      ds212Supported: (bitrate & 0x10) !== 0,
-      ds424Supported: (bitrate & 0x20) !== 0,
-      ds847Supported: (bitrate & 0x40) !== 0,
-      dr212Supported: (bitrate & 0x01) !== 0,
-      dr424Supported: (bitrate & 0x02) !== 0,
-      dr847Supported: (bitrate & 0x04) !== 0,
+      effectiveBitRateCapability: effectiveBitrate,
+      sameDivisorRequired: (effectiveBitrate & 0x80) !== 0,
+      ds212Supported: (effectiveBitrate & 0x10) !== 0,
+      ds424Supported: (effectiveBitrate & 0x20) !== 0,
+      ds847Supported: (effectiveBitrate & 0x40) !== 0,
+      dr212Supported: (effectiveBitrate & 0x01) !== 0,
+      dr424Supported: (effectiveBitrate & 0x02) !== 0,
+      dr847Supported: (effectiveBitrate & 0x04) !== 0,
       maxFrameSizeCode,
-      maxFrameSizeBytes: ATQB_FRAME_SIZES[maxFrameSizeCode] ?? null,
+      effectiveMaxFrameSizeCode,
+      maxFrameSizeBytes: ATQB_FRAME_SIZES[effectiveMaxFrameSizeCode],
       protocolType,
-      protocolTypeIsIso14443_4: protocolType === 0 ? false : protocolType === 1 ? true : null,
+      protocolTypeIsIso14443_4: protocolType === 1,
+      minimumTr2Code,
+      minimumTr2: MIN_TR2_VALUES[minimumTr2Code],
       fwi,
+      effectiveFwi,
       rfuAndFrameOptions: protocolInfo[2] & 0x0f,
       nadSupported: (frameOptions & 0x01) !== 0,
       cidSupported: (frameOptions & 0x02) !== 0,
       rawHex: protocolInfo.map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase(),
+    },
+    extendedInfo: extendedRaw === null ? null : {
+      sfgi: extendedSfgi!,
+      effectiveSfgi: extendedSfgi === 15 ? 0 : extendedSfgi!,
+      raw: extendedRaw,
     },
     issues,
     crc: { valid: crc.valid, calculated: crc.calculated, received: crc.received },
@@ -115,9 +146,11 @@ export interface Iso14443BAttribRequest {
     readonly pcdMaxFrameSizeBytes: number | null
   }
   readonly param3: {
-    readonly protocolType: number
+    readonly protocolType: 0 | 1
+    readonly minimumTr2Code: number
+    readonly minimumTr2: string
     readonly rfuBitsSet: boolean
-    readonly supportsIso14443_4: boolean | null
+    readonly supportsIso14443_4: boolean
   }
   readonly param4: {
     readonly cid: number
@@ -138,7 +171,8 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
   const param2 = bytes[6]
   const param3 = bytes[7]
   const param4 = bytes[8]
-  const protocolType = param3 & 0x0f
+  const protocolType = (param3 & 0x01) as 0 | 1
+  const minimumTr2Code = (param3 >>> 1) & 0x03
   const cid = param4 & 0x0f
   const tr0Code = (param1 >>> 6) & 0x03
   const tr1Code = (param1 >>> 4) & 0x03
@@ -148,8 +182,7 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
   if (tr1Code === 3) issues.push('ATTRIB Param 1 TR1 code 3 is RFU.')
   if ((param1 & 0x03) !== 0) issues.push('ATTRIB Param 1 RFU bits are set.')
   if (pcdMaxFrameSizeCode !== 2 && pcdMaxFrameSizeCode !== 3 && pcdMaxFrameSizeCode !== 4 && pcdMaxFrameSizeCode !== 5 && pcdMaxFrameSizeCode !== 6 && pcdMaxFrameSizeCode !== 7 && pcdMaxFrameSizeCode !== 8) issues.push('ATTRIB Param 2 PCD maximum frame size code is RFU.')
-  if ((param3 & 0xf0) !== 0) issues.push('ATTRIB Param 3 RFU bits are set.')
-  if (protocolType > 1) issues.push('ATTRIB Param 3 protocol type is RFU.')
+  if ((param3 & 0xf8) !== 0) issues.push('ATTRIB Param 3 RFU bits are set.')
   if ((param4 & 0xf0) !== 0) issues.push('ATTRIB Param 4 RFU bits are set.')
   if (cid === 15) issues.push('ATTRIB CID 15 is RFU.')
   return {
@@ -173,8 +206,10 @@ export function decodeIso14443BAttribRequest(bytes: readonly number[]): Iso14443
     },
     param3: {
       protocolType,
-      rfuBitsSet: (param3 & 0xf0) !== 0,
-      supportsIso14443_4: protocolType === 0 ? false : protocolType === 1 ? true : null,
+      minimumTr2Code,
+      minimumTr2: MIN_TR2_VALUES[minimumTr2Code],
+      rfuBitsSet: (param3 & 0xf8) !== 0,
+      supportsIso14443_4: protocolType === 1,
     },
     param4: {
       cid,
