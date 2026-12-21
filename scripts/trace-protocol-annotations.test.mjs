@@ -108,6 +108,29 @@ test('ISO15693 non-inventory response is not misclassified from its length alone
 })
 
 
+test('ISO-DEP I-block is decoded and CRC-checked in Type A trace annotations', () => {
+  const body = [0x02, 0xaa]
+  const crc = computeCrc(body, ISO14443A_CRC_A)
+  const bytes = [...body, ...crcToBytes(crc, 16, 'little-endian')]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-a', 'application')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+  assert.match(result.checks.find((check) => check.id === 'protocol').message, /i-block/)
+})
+
+test('ISO-DEP I-block is decoded and CRC_B checked in Type B trace annotations', async () => {
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('iso14443-b').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'crc-b-x25').parameters
+  const body = [0x02, 0xaa]
+  const crc = computeCrc(body, crcParams)
+  const bytes = [...body, crc & 0xff, (crc >>> 8) & 0xff]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'iso14443-b', 'application')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+})
+
 test('ISO14443-A ATS trace annotation validates TL, interface bytes and CRC_A', () => {
   const body = [5, 0x70, 0x12, 0x34, 0x03]
   const crc = computeCrc(body, ISO14443A_CRC_A)
