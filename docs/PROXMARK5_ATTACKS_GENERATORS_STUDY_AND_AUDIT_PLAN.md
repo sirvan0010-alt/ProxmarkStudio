@@ -235,3 +235,23 @@ Při rozporu je nutné rozlišit historický stav, aktuální implementaci a sch
 
 **Fáze 0 + Fáze 1:** ověřit pinned commit nativního klienta v `tauri-plugin-proxmark3`, zjistit skutečný obsah klienta pro Android a následně vytvořit úplnou inventuru útokových, kontrolních a generátorových funkcí napříč klientem a firmwarem. Teprve podle této inventury se definitivně určí pořadí dalších skupin.
 
+
+
+## 11. Stav po inventuře dne 2026-12-22
+
+První inventura byla zapsána do [`PROXMARK5_PHASE1_SOURCE_INVENTORY.md`](PROXMARK5_PHASE1_SOURCE_INVENTORY.md), commit `aa773779ec3591947d5686c8512d059678bc09a9`.
+
+Výchozí klientská revize potvrzená aplikací a fallbackem `src-tauri/build.rs` je `e28401f24736427abc4f6e32f008136ef4fb236f`. Plugin crate `0.2.9` a resources release `v0.2.8` jsou odlišné artefakty; nesmějí se zaměňovat.
+
+### Fáze 1 — stav
+
+- [x] Ověřit klientský commit a zaznamenat upstream baseline.
+- [x] Projít katalog `doc/commands.md` a vybrat útokové, kontrolní, recovery, generátorové a související operace napříč HF/LF.
+- [x] Zmapovat hlavní MIFARE Classic klientské soubory, CommandTable, firmware dispatch a packet definitions.
+- [x] Zmapovat sdílený generátorový framework a hlavní generátorové moduly.
+- [ ] Dokončit CommandTable → implementation → firmware/packet mapování pro všechny další protokolové rodiny.
+- [ ] Zmapovat každou Lua knihovnu, slovník a resource na příkazy, které ji potřebují.
+- [ ] Nezávisle ověřit runtime commit z nainstalovaného Android APK.
+- [ ] Vytvořit úplný strojově čitelný master index všech funkcí.
+
+**Fáze 1 je tedy částečně dokončena, nikoli uzavřena jako 100 %.** Detailní audit chyb a optimalizací patří až do následujících etap a nebude předstírán na základě pouhého katalogu.
