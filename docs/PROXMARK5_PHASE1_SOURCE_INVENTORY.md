@@ -215,7 +215,7 @@ Další sousední příkazy typu `clone`, `spoof`, `write`, `unlock`, `tearoff` 
 
 ### 5.1 Stav mapování dalších rodin
 
-Pro HF iCLASS, DESFire, MIFARE Plus/Ultralight, ISO14443-B, ISO15693 a jednotlivé LF protokoly je katalogová inventura provedena. Ještě není dokončeno ověření každého řádku proti přesné registraci v příslušném `CommandTable`, volané funkci, firmware handleru a packet ID. To je výslovně otevřená část fáze 1; nesmí se vykázat jako hotová jen podle názvů souborů.
+Tento odstavec zachycuje průběžný stav první iterace. Následně byl rozšířen a aktualizován v oddílu 12, který doplňuje konkrétní moduly a ověřené body CommandTable. Firmware/packet vazby jsou detailně doloženy u hlavní MIFARE Classic skupiny; u ostatních rodin je inventura zaměřena na klientský modul a registraci a úplná protokolová cesta je úkolem navazujícího auditu.
 
 ## 6. Architektonický model a hranice klient/firmware
 
