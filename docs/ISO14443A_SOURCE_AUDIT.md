@@ -128,7 +128,7 @@ Evidence labels: **CONFIRMED STATIC** means the code path is directly visible in
 | A11 | ATQA/UID cascade decoder coverage. | **CONFIRMED Studio coverage gap** | Add ATQA raw + decoded fields and consistency checks, but never infer silicon identity from ATQA or UID length alone. |
 | A12 | Source provenance/revision consistency. | **OPEN process check** | Keep the exact Iceman commit, Studio HEAD, file hashes and standard edition attached to every finding. No source revision should silently float to branch HEAD. |
 | A13 | Normal `ReaderReceive(..., NULL)` calls enter parity-bearing demodulation and write through a NULL parity pointer. | **CONFIRMED STATIC high-risk defect** | `ReaderReceive` calls `ReaderReceiveEx(..., false)`; `GetIso14443aAnswerFromTag` passes the pointer to `Demod14aInit`; `ManchesterDecodingEx` writes `Demod.parity[...]` without a NULL guard. Direct NULL callers exist in the pinned Standalone files listed below. Thinfilm's separate decoder has a NULL guard; that does not protect the normal ReaderReceive path. Runtime/ASan reproduction has not been performed. |
-| A14 | `MifareUFastRead0` allocates `resp_par[1]` for an 18-byte response. | **CONFIRMED STATIC buffer overflow risk** | 18 data bytes require `ceil(18/8)=3` parity bytes, but the local buffer has one. The regular demodulator stores parity at each group of eight bytes and flushes the remainder. No sanitizer run has been claimed. |
+| A14 | `MifareUFastRead0` allocates `resp_par[1]` for an 18-byte response. | **CONFIRMED STATIC buffer overflow risk** | 18 data bytes require `ceil(18/8)=3` parity bytes, but the local buffer has one. The regular demodulator stores parity at each group of eight bytes and flushes the remainder. This is independent of A15, which may fault earlier in the same function. No sanitizer run has been claimed. |\n| A15 | `GetATQA` copies from `polling_parameters` before checking whether it is NULL, despite the function's documented NULL-default path and callers passing NULL. | **CONFIRMED STATIC NULL-source memcpy defect** | `memcpy(&p, polling_parameters, sizeof p)` executes before the `if (polling_parameters == NULL)` fallback. Calls from `MifareUFastRead0` and `iso14443a_fast_select_card` pass NULL. This is undefined behavior and may crash before the later receive path; runtime reproduction is not claimed. A safe implementation must branch before memcpy. |
 
 ### Exact source locations for high-risk findings
 
@@ -140,7 +140,7 @@ Evidence labels: **CONFIRMED STATIC** means the code path is directly visible in
   - `armsrc/Standalone/hf_aveful.c` lines 79, 86, 93.
   - `armsrc/Standalone/hf_doegox_auth0.c` lines 137, 158, 358.
   - `armsrc/Standalone/hf_doegox_commit.c` lines 135, 304.
-- A14 Iceman: `armsrc/mifarecmd.c` lines 272–285.
+- A14 Iceman: `armsrc/mifarecmd.c` lines 272–285.\n- A15 Iceman: `armsrc/iso14443a.c` lines 4280–4294; NULL callers include `armsrc/mifarecmd.c` line 276 and `armsrc/iso14443a.c` line 4643.
 
 ---
 
@@ -167,7 +167,7 @@ Do not port the Iceman C implementation wholesale. Build independent, pure/offli
 - Malformed response lengths 0–6 and >5 bytes; assert no out-of-bounds indexing and no unhandled exception.
 - ATQA exact two-byte, short response, collision-marked response, reserved bits and unknown values.
 - ATS TL=1, optional TA/TB/TC combinations, truncated fields, wrong TL, bad CRC_A, FWI/SFGI 0/14/15 and reserved bits.
-- Parity group sizes 1, 7, 8, 9, 16 and 18 bytes; verify required storage is `ceil(n/8)`; NULL output must either be explicitly supported or rejected before demodulation.
+- Parity group sizes 1, 7, 8, 9, 16 and 18 bytes; verify required storage is `ceil(n/8)`; NULL output must either be explicitly supported or rejected before demodulation.\n- Call `GetATQA` with both a valid polling-parameter structure and NULL; verify the default branch never dereferences NULL and preserves identical default values.
 - Trace annotation with 2-, 3-, 4- and 18-byte tag responses; no decoder exception may escape the annotation layer.
 - Golden vectors must be independently sourced and reviewed; synthetic vectors must be labeled SIMULATED.
 
