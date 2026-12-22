@@ -166,3 +166,39 @@ New findings should be appended with stable IDs, evidence labels and provenance;
 ## 10. External reviewer intake and provenance
 
 The detailed external AI reviewer ledger, including Grok's ISO14443-A/ISO14443-B, ISO-DEP R-block/WTX/chaining, Type 1 and Type 2 findings, is maintained in [EXTERNAL_REVIEW_REGISTER.md](./EXTERNAL_REVIEW_REGISTER.md). That register preserves accepted findings, pending hypotheses and claims corrected after independent source inspection. Grok output is candidate input only; it is not a normative source or implementation authorization. All P1 claims remain subject to the second-review and golden-vector gates above.
+
+
+## 5.1 BWM battery telemetry and power-aware BLE diagnostics
+
+**Feature ID:** `F-BWM-BATTERY-TELEMETRY`  
+**Category:** IMPROVEMENT / DIAGNOSTICS  
+**Priority:** P1 (diagnostic reliability; implementation after source/capability verification)  
+**Status:** PLANNED — no hardware capability is assumed.
+
+**Goal:** Keep the Proxmark5/BWM battery state persistently visible in the application while a wireless device session is active, and use trustworthy power observations to improve Bluetooth failure diagnosis.
+
+**Requirements**
+- Show a compact battery indicator in the persistent application status bar and a more detailed value in the connection/device diagnostics view.
+- Distinguish `OK`, `LOW`, `CRITICAL`, `UNKNOWN` and `UNAVAILABLE`; do not present missing telemetry as 0% or 100%.
+- Display voltage and percentage only when the connected hardware/firmware/plugin provides a documented, validated measurement or a calibrated estimate with explicit provenance. Never invent a percentage from an unverified voltage curve.
+- Record telemetry provenance, timestamp/age, device identity, transport and source API. Distinguish measured voltage, device-reported percentage, calibrated estimate and unavailable data.
+- Define stale-data handling: retain the last value only with an explicit stale marker and age; never imply it is live.
+- Add non-blocking low/critical warnings and accessible status text; avoid repeated alert spam.
+- On BLE timeout/disconnect, correlate the latest power observation with transport diagnostics. Report battery as a possible contributing factor only when evidence supports it; timeout alone is not proof of a depleted battery.
+- Keep battery polling bounded and non-invasive; no undocumented command, RF operation, firmware modification or extra transport stack.
+- If the current BWM interface exposes no battery telemetry, document the gap and leave the UI state `UNAVAILABLE`; investigate a supported source before proposing any hardware-side change.
+
+**Research / implementation sequence**
+1. Inspect the pinned ProxmarkStudio BLE/BWM transport and plugin APIs, plus official PM5/BWM documentation and hardware evidence, for an existing battery/voltage field or supported query.
+2. Establish what the source means (PM5 battery vs BWM supply), units, measurement range, update cadence and validity conditions.
+3. Define a typed, provenance-carrying telemetry model and freshness policy.
+4. Add offline unit tests for all five states, thresholds, stale values, invalid/out-of-range readings, disconnects and missing capability.
+5. Add status-bar/device-view presentation only after the data source is verified.
+6. Integrate with `F-BWM-DIAG` / `F-RETRY-CLASSIFY` so BLE timeout reports distinguish observed low power, unknown power and unrelated transport failures.
+7. Run relevant CI on the exact HEAD; perform an authorized hardware observation separately. CI is not hardware validation.
+
+**Acceptance criteria**
+- No false numeric reading when telemetry is absent or stale.
+- UI clearly identifies which battery/supply is being measured and whether the value is measured, device-reported or estimated.
+- BLE timeout diagnosis does not assert low battery without supporting evidence.
+- All telemetry and UI behavior are covered by deterministic offline tests; hardware validation is separately recorded as `HW_OBSERVED`.
