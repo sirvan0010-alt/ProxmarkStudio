@@ -11,4 +11,6 @@ permissions = [
     "allow-close",
     "allow-register-listener",
     "allow-remove-listener",
+    "allow-start-connection-foreground",
+    "allow-stop-connection-foreground",
 ]

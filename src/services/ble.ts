@@ -228,7 +228,7 @@ class BleUart {
         const chunk = copy.slice(offset, offset + this.chunkSize)
         await this.connection.send(this.writeUuid, [...chunk], this.writeType, this.serviceUuid)
       }
-    })
+    }, copy.byteLength)
   }
 
   async close() {

@@ -79,11 +79,16 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     private val usbManager: UsbManager
         get() = activity.getSystemService(Context.USB_SERVICE) as UsbManager
 
+    private val permissionLock = Any()
     private var pendingInvoke: Invoke? = null
     private var pendingDevice: UsbDevice? = null
     private var pendingBaud = 115200
 
     @Volatile private var closed = false
+    @Volatile private var sessionGeneration = 0L
+
+    private fun isCurrentSession(generation: Long): Boolean =
+        !closed && sessionGeneration == generation
     private var usbConnection: UsbDeviceConnection? = null
     private var usbIn: UsbEndpoint? = null
     private var usbOut: UsbEndpoint? = null
@@ -97,13 +102,18 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != ACTION_USB_PERMISSION) return
-            val invoke = pendingInvoke ?: return
-            val device = pendingDevice
-            pendingInvoke = null
-            pendingDevice = null
+            val request = synchronized(permissionLock) {
+                val waitingInvoke = pendingInvoke ?: return
+                val waitingDevice = pendingDevice
+                val waitingBaud = pendingBaud
+                pendingInvoke = null
+                pendingDevice = null
+                Triple(waitingInvoke, waitingDevice, waitingBaud)
+            }
+            val (invoke, device, baudRate) = request
             if (device != null && usbManager.hasPermission(device)) {
                 try {
-                    openUsbInternal(device, pendingBaud)
+                    openUsbInternal(device, baudRate)
                     invoke.resolve()
                 } catch (error: Exception) {
                     invoke.reject(error.message ?: "Failed to open USB serial device")
@@ -198,16 +208,36 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             val device = usbManager.deviceList.values.firstOrNull { it.deviceName == args.path }
                 ?: return invoke.reject("USB device not found: ${args.path}")
             if (!usbManager.hasPermission(device)) {
-                pendingInvoke = invoke
-                pendingDevice = device
-                pendingBaud = args.baudRate
-                val intent = PendingIntent.getBroadcast(
-                    activity,
-                    0,
-                    Intent(ACTION_USB_PERMISSION),
-                    PendingIntent.FLAG_IMMUTABLE
-                )
-                usbManager.requestPermission(device, intent)
+                val accepted = synchronized(permissionLock) {
+                    if (pendingInvoke != null) {
+                        false
+                    } else {
+                        pendingInvoke = invoke
+                        pendingDevice = device
+                        pendingBaud = args.baudRate
+                        true
+                    }
+                }
+                if (!accepted) {
+                    return invoke.reject("Another USB permission request is already pending")
+                }
+                try {
+                    val intent = PendingIntent.getBroadcast(
+                        activity,
+                        0,
+                        Intent(ACTION_USB_PERMISSION),
+                        PendingIntent.FLAG_IMMUTABLE
+                    )
+                    usbManager.requestPermission(device, intent)
+                } catch (error: Exception) {
+                    synchronized(permissionLock) {
+                        if (pendingInvoke === invoke) {
+                            pendingInvoke = null
+                            pendingDevice = null
+                        }
+                    }
+                    throw error
+                }
                 return
             }
             openUsbInternal(device, args.baudRate)
@@ -262,16 +292,33 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
         lineCoding[4] = 0
         lineCoding[5] = 0
         lineCoding[6] = 8
-        connection.controlTransfer(0x21, 0x20, 0, selected.id, lineCoding, lineCoding.size, 0)
-        connection.controlTransfer(0x21, 0x22, 3, selected.id, null, 0, 0)
+        val lineCodingResult = connection.controlTransfer(
+            0x21, 0x20, 0, selected.id, lineCoding, lineCoding.size, 1000,
+        )
+        if (lineCodingResult != lineCoding.size) {
+            connection.releaseInterface(selected)
+            connection.close()
+            throw IllegalStateException(
+                "USB CDC SET_LINE_CODING transferred $lineCodingResult of ${lineCoding.size} bytes",
+            )
+        }
+        val controlLineResult = connection.controlTransfer(
+            0x21, 0x22, 3, selected.id, null, 0, 1000,
+        )
+        if (controlLineResult < 0) {
+            connection.releaseInterface(selected)
+            connection.close()
+            throw IllegalStateException("USB CDC SET_CONTROL_LINE_STATE failed: $controlLineResult")
+        }
 
+        val generation = sessionGeneration
         usbConnection = connection
         usbIn = input
         usbOut = output
         usbReader = Thread {
             val buffer = ByteArray(4096)
             var misses = 0
-            while (!closed) {
+            while (isCurrentSession(generation)) {
                 try {
                     val read = connection.bulkTransfer(input, buffer, buffer.size, 1000)
                     if (read > 0) {
@@ -289,7 +336,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                     break
                 }
             }
-            if (!closed) emitDisconnect()
+            if (isCurrentSession(generation)) emitDisconnect()
         }.also { it.start() }
     }
 
@@ -434,6 +481,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             val adapter = bluetoothAdapter() ?: return invoke.reject("Bluetooth is unavailable")
             if (!adapter.isEnabled) return invoke.reject("Bluetooth is disabled")
             closeAll()
+            val generation = sessionGeneration
             closed = false
             val device = adapter.getRemoteDevice(args.address)
             adapter.cancelDiscovery()
@@ -488,13 +536,18 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                         invoke.reject(lastError?.message ?: "Failed to connect to Bluetooth SPP")
                         return@Thread
                     }
+                    if (!isCurrentSession(generation)) {
+                        runCatching { socket.close() }
+                        invoke.reject("Bluetooth connection was superseded by another transport session")
+                        return@Thread
+                    }
                     sppSocket = socket
                     sppInput = socket.inputStream
                     sppOutput = socket.outputStream
                     invoke.resolve()
                     sppReader = Thread {
                         val buffer = ByteArray(4096)
-                        while (!closed) {
+                        while (isCurrentSession(generation)) {
                             try {
                                 val read = socket.inputStream.read(buffer)
                                 if (read <= 0) break
@@ -503,7 +556,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                                 break
                             }
                         }
-                        if (!closed) emitDisconnect()
+                        if (isCurrentSession(generation)) emitDisconnect()
                     }.also { it.start() }
                 } catch (error: Exception) {
                     invoke.reject(error.message ?: "Failed to connect to Bluetooth SPP")
@@ -522,9 +575,23 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             val connection = usbConnection
             val endpoint = usbOut
             if (connection != null && endpoint != null) {
-                val written = connection.bulkTransfer(endpoint, bytes, bytes.size, 1000)
-                if (written < 0) return invoke.reject("Failed to write to USB serial device")
-                return invoke.resolve(JSObject().put("bytesWritten", written))
+                var offset = 0
+                while (offset < bytes.size) {
+                    // Android versions before API 28 may truncate bulk transfers above 16 KiB.
+                    val length = minOf(16 * 1024, bytes.size - offset)
+                    val chunk = bytes.copyOfRange(offset, offset + length)
+                    val written = connection.bulkTransfer(endpoint, chunk, chunk.size, 1000)
+                    if (written <= 0) {
+                        return invoke.reject(
+                            "USB write stopped after $offset of ${bytes.size} bytes (bulkTransfer=$written)",
+                        )
+                    }
+                    if (written > chunk.size) {
+                        return invoke.reject("USB returned an invalid write length: $written")
+                    }
+                    offset += written
+                }
+                return invoke.resolve(JSObject().put("bytesWritten", offset))
             }
             val output = sppOutput ?: return invoke.reject("No transport is open")
             output.write(bytes)
@@ -603,6 +670,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun closeAll() {
         closed = true
+        sessionGeneration += 1
         try {
             usbReader?.interrupt()
         } catch (_: Exception) {
