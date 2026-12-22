@@ -1,6 +1,6 @@
 # Proxmark5 / Iceman — studijní plán útoků, generátorů a technický audit
 
-**Status:** hlavní studijní a auditní plán; rozsah schválen uživatelem 2026-12-22  
+**Aktuální stav k 2026-12-22:** fáze 0–3 staticky uzavřeny; fáze 4 je další plánovaná etapa. Syntetické C testy, runtime provenance a PM5/BWM ověření zůstávají validačními úkoly.  
 **Cílový repozitář:** `sirvan0010-alt/ProxmarkStudio`  
 **Pracovní větev:** `feature/wireless-workbench`  
 **Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
@@ -162,10 +162,12 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 - [ ] Zapsat chyby, nejasnosti, chybějící testy a výkonová měření.
 
 ### Fáze 3 — Ostatní protokolové rodiny
-- [ ] Pokračovat podle inventury z fáze 1.
-- [ ] Upřednostnit funkce skutečně relevantní pro Proxmark5 a dostupné transporty.
-- [ ] U každé rodiny vytvořit vlastní soupis příkazů, souborů, testů a stavu auditu.
-- [ ] Nepředpokládat shodné chování mezi různými generacemi čipů nebo protokolovými variantami.
+- [x] Pokračovat podle inventury z fáze 1; pokryto šest HF a devět LF rodin.
+- [x] Upřednostnit funkce relevantní pro Proxmark5 a dostupné transporty.
+- [x] Pro každou rodinu vytvořit soupis příkazů, souborů, firmware/packet cesty, nálezů a testů.
+- [x] Nepředpokládat shodné chování mezi různými generacemi čipů nebo protokolovými variantami.
+
+**Výsledek:** statický audit všech vymezených rodin je uzavřen v `PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md` na upstream master `2b427737ac593a1d6946e5ee5f44782d64b27d66`. Syntetické C testy a PM5/BWM ověření jsou otevřené validační úkoly, nikoli důvod znovu otevírat statickou inventuru.
 
 ### Fáze 4 — Generátory a fuzzovací infrastruktura
 - [ ] Projít všech šest původních strategií Research Engine.
@@ -312,7 +314,7 @@ Statická a zdrojová část fáze 2 je uzavřena v rozsahu, který lze ověřit
 - Závěrečná upstream baseline: 2b427737ac593a1d6946e5ee5f44782d64b27d66.
 - Embedded plugin 0.2.9 v aktuálním zdrojovém stromu odpovídá klientu 86a854f88975fe39fcbea6e852518edbb53e2d74; rozdíl vůči upstreamu je 219 commitů.
 - Host-side mifarehost.c a common/bruteforce.c/.h jsou mezi těmito revizemi totožné; zapsané nálezy se tedy týkají i tohoto pluginu.
-- Doplněny nálezy MFC-002 až MFC-005 a BF-006: únik paměti při předčasném ukončení staticnested, chybné vyhodnocení statusu v MIFARE fast check, nekontrolované délky read-block a emulator-memory odpovědí a modulo-by-zero při prázdné znakové sadě.
+- Doplněny nálezy MFC-002 až MFC-005 a BF-006: únik paměti při předčasném ukončení staticnested, chybné vyhodnocení statusu v MIFARE fast check, nekontrolované délky read-block a emulator-memory odpovědí a falešný nulový výstup při prázdné znakové sadě (nikoli modulo-by-zero).
 - Připraveny syntetické regresní scénáře pro statusy, délky, abort, timeout, cleanup a hranice generator API.
 - Stávající CI ProxmarkStudio ověřuje aplikační TS/JS vrstvu, nikoli uvedené upstream C funkce; proto se za C regresní testy nevydává.
 
@@ -322,14 +324,50 @@ Statická a zdrojová část fáze 2 je uzavřena v rozsahu, který lze ověřit
 - [ ] Ověřit runtime version a capability konkrétního APK.
 - [ ] Provést PM5/BWM smoke testy, až bude fyzické zařízení k dispozici.
 
-**Status:** statický audit fáze 2 dokončen; její fyzické a C-runtime ověření zůstává otevřené. Fáze 3 je do uzavření těchto bodů pozastavena.
+**Status:** statický audit fáze 2 dokončen; její fyzické a C-runtime ověření zůstává otevřené. Fáze 3 byla následně obnovena a její statická část je nyní dokončena.
 
-## 15. Fáze 3 — pozastavena po první inventuře
+## 15. Fáze 3 — statický audit ostatních protokolových rodin dokončen
 
-První inventura a průřezový audit ostatních protokolových rodin jsou v [PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md](PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md).
+Kompletní statický audit je v [PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md](PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md).
 
-- První snapshot fáze 3: f4a0d8619ed56a45048911d098b1e86c0ab91813.
-- Zmapované HF rodiny: iCLASS/Picopass, ISO14443-B/SRI, ISO15693, MIFARE Ultralight, MIFARE Plus, DESFire.
-- Zmapované LF rodiny: AWID, EM410x, HID, Indala, EM4x05, EM4x50, EM4x70, T55xx a Hitag.
-- Zapsané nálezy: HF15-001, LF-001 a ISO15-001.
-- Detailní audit jednotlivých funkcí se obnoví až po uzavření fáze 2. Při obnovení se nejprve aktualizuje upstream baseline.
+- Auditní upstream master: `2b427737ac593a1d6946e5ee5f44782d64b27d66`.
+- Pokryto HF: iCLASS/Picopass, ISO14443-B/SRI, ISO15693, MIFARE Ultralight/NTAG, MIFARE Plus a DESFire.
+- Pokryto LF: AWID, EM410x, HID, Indala, EM4x05/EM4x69, EM4x50, EM4x70, T55xx a Hitag.
+- Doplněno mapování klient → firmware dispatch → packet kontrakt a capability model.
+- Zapsány nálezy HF15-001, ISO15-001, LF-001, HF14B-001, LF-002 a HITAG-001.
+- Připravena syntetická regresní matice.
+- [x] Statická inventura a audit všech vymezených rodin.
+- [ ] C regresní testy a sanitizery.
+- [ ] Runtime version/capability ověření konkrétního APK a firmware.
+- [ ] PM5/BWM hardwarové smoke testy.
+
+**Status:** statická fáze 3 dokončena. Dynamické a hardwarové ověření se přesouvá do fáze 6 a do samostatného integračního checklistu; není prezentováno jako hotové.
+
+## 16. Hlavní plán — aktuální přehled všech fází
+
+| Fáze | Název | Stav | Výstup / další podmínka |
+|---|---|---|---|
+| 0 | Stabilizace zdrojů a provenance | **Staticky uzavřena** | zdrojové revize a rozdíly pluginu; runtime APK verze ještě ověřit |
+| 1 | Kompletní inventura nativních funkcí | **Staticky uzavřena** | inventura HF/LF, firmware, packetů, resources a build omezení |
+| 2 | MIFARE Classic a sdílené generátory | **Staticky uzavřena** | MFC/BF/GEN nálezy a testovací scénáře; C a HW ověření otevřeno |
+| 3 | Ostatní HF/LF protokolové rodiny | **Staticky uzavřena** | šest HF + devět LF rodin, šest nálezů a regresní matice |
+| 4 | Generátory a fuzzovací infrastruktura | **Nezahájeno** | úplný audit šesti Research Engine strategií a upstream generátorů, validace, determinismus, limity, testovací fixtures |
+| 5 | Integrace do ProxmarkStudio | **Nezahájeno** | dostupnost nativních funkcí v embedded klientu, Android, USB/BWM/TCP, streaming, timeouty, abort, logy a resources |
+| 6 | Opravy a ověřování | **Připraveno / průběžně navazuje** | reprodukční test → malá oprava → relevantní CI → případné PM5/BWM ověření → evidence výsledku |
+
+### 16.1 Pořadí další práce
+
+1. **Fáze 4:** nejprve inventura všech šesti generátorů Research Engine a jejich kontraktů; následně upstream generátory a syntetické/fuzz testovací nástroje. Crypto1 zůstává pouze kontextem, nikoli samostatnou prioritou.
+2. **Fáze 5:** ověřit, které funkce a resources jsou skutečně v embedded pluginu a Android APK; porovnat klientskou verzi, firmware capability a transportní podporu.
+3. **Fáze 6:** řešit nálezy po malých celcích. Nejdříve testy packet length/status/abort/timeout/cleanup, potom opravy a CI. Hardwarové ověření až s fyzickým Proxmark5/BWM.
+4. Po každé etapě aktualizovat tento plán, příslušný detailní audit a master index; před každým commitem ověřit HEAD, PR a relevantní CI.
+
+### 16.2 Trvalá pravidla projektu
+
+- Před každým commitem ověřit aktuální branch HEAD, PR #4 a relevantní CI; nepřidávat commit přes probíhající relevantní testy.
+- macOS buildy nejsou podmínkou projektu a nesmí se spouštět pouze pro formální pokrytí.
+- Crypto1 není samostatná priorita.
+- Každý nález musí mít zdrojový důkaz, přesnou upstream revizi, závažnost, jistotu, návrh opravy a test.
+- Statický důkaz, syntetický test, CI a fyzický hardware test jsou čtyři odlišné úrovně ověření.
+- Výkonnostní tvrzení musí být měřená; odhady musí být výslovně označené.
+- Neoptimalizovat postupy pro neoprávněné získávání klíčů ani obcházení autentizace; technický audit robustnosti, parserů, transportu a diagnostiky pokračuje v plném rozsahu.
