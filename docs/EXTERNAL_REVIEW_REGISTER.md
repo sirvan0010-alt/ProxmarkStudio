@@ -103,3 +103,19 @@ No external AI finding is implementation authorization. Before implementation:
 6. Run relevant CI on the exact new HEAD before proceeding to another commit.
 
 The canonical feature list and roadmap remain in [RESEARCH_FEATURE_REGISTRY.md](./RESEARCH_FEATURE_REGISTRY.md). This register records reviewer provenance and corrections so that rejected, pending and accepted claims are not confused.
+
+## 1B. ISO14443-A second-pass review (2026-12-22)
+
+**Important provenance correction:** The previously recorded Iceman reference `27c2551e011d62f3069a0f1fec1384ffde35aaae` could not be resolved by GitHub (contents API 404; commit API 422: no commit found). The findings below were therefore rechecked against a separate, currently resolvable upstream snapshot, `RfidResearchGroup/proxmark3@b1ab48baf0a1b8aa765c3bd855f13b38bcaad29e`, not silently attributed to the old pin. Its source blobs are recorded in `ISO14443A_SOURCE_AUDIT.md`. The historical pin remains an open provenance issue until recovered or explicitly replaced.
+
+Second-pass disposition on the current upstream snapshot:
+- **A1 CONFIRMED:** Studio annotation dispatch still accepts tag→reader response length `>= 3`, while the SAK decoder requires exactly 3 bytes. Add exact-shape dispatch and an exception-safe annotation boundary.
+- **A2 CONFIRMED STATIC ambiguity / runtime vector pending:** collision-at-bit-zero can retain the zero sentinel; callers interpret zero as no collision.
+- **A3 CONFIRMED STATIC bounds risk:** primary collision reconstruction writes to the 5-byte UID+BCC buffer without an explicit 40-bit cap. Enumeration's separate guarded path does not protect it.
+- **A4 CONFIRMED STATIC integrity gap:** main selection path reads SAK from any non-empty receive; fast-select checks length 3 but neither path validates SAK CRC_A before consuming it.
+- **A5 CONFIRMED STATIC integrity gap:** ATS TL/length are checked, but received CRC_A is not validated before ATS storage/timing use.
+- **A13 CONFIRMED STATIC NULL-write risk:** normal Manchester parity paths dereference the parity output without NULL guards; direct `ReaderReceive(..., NULL)` callers remain in the three Standalone sources listed in the audit.
+- **A14 CONFIRMED STATIC local buffer risk:** 18-byte response has a one-byte parity buffer; three parity bytes are required.
+- **A15 CONFIRMED STATIC NULL-source memcpy:** `GetATQA` copies from the optional polling pointer before checking NULL; known callers pass NULL.
+
+All eight are static source findings only. No ASan, runtime reproduction, RF test, hardware test or firmware change was performed. Keep Iceman READ-ONLY. The source pin discrepancy must be resolved before treating this as final validation of the original pinned baseline.
