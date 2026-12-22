@@ -191,21 +191,22 @@ Testy se zaměří na správnost, paměťovou bezpečnost, přerušení a stav z
 - **Doporučení:** před memcpy vyžadovat resp.length == size (nebo explicitně dokumentované minimum, pokud protokol dovoluje metadata).
 - **Test:** úspěšné odpovědi s délkou size, size-1 a 0; kopírování pouze u validní délky.
 
-#### BF-006 — prázdná znaková sada může vést k dělení nulou
+#### BF-006 — prázdná znaková sada je přijata jako validní a může vydat nulovou hodnotu
 
-- **Závažnost:** Medium
+- **Závažnost:** Low–Medium
 - **Jistota:** Confirmed na úrovni API
 - **Soubor:** common/bruteforce.c, blob b271d0002297bc82a89b2af6473b0beb2dc3377f.
 - **Řádky:** bf_generator_set_charset() 45–60; _bf_generate_mode_charset() 156–178; bf_array_increment() 84–103.
-- **Důkaz:** bf_generator_set_charset() přijme masku 0 nebo pouze neznámé bity a vrátí úspěch, přestože charset_length zůstane 0. Následně _bf_generate_mode_charset() předá modulo 0 do bf_array_increment(), kde se provede operace modulo, tedy dělení nulou. Aktuální callsite v armsrc/em4x50.c volání setteru nekontroluje.
+- **Důkaz:** bf_generator_set_charset() přijme masku 0 nebo pouze neznámé bity a vrátí úspěch, přestože charset_length zůstane 0. _bf_generate_mode_charset() následně sestaví current_key z nulově inicializovaného pole charset a první nulovou hodnotu vrátí jako platný výstup; další volání generaci ukončí. Nejde o modulo-by-zero: kvůli celočíselným konverzím v C se větev bf_array_increment() ukončí před operací modulo. Aktuální callsite v armsrc/em4x50.c návratový kód setteru nekontroluje.
+- **Dopad:** neplatná konfigurace se tváří jako úspěšná a vytvoří falešný nulový kandidát místo jasné chyby konfigurace.
 - **Doporučení:** odmítnout prázdnou/neznámou masku a nulovou délku sady; volající musí kontrolovat návratový kód. Při chybě nesmí být kontext částečně změněn.
-- **Test:** masky 0, pouze neznámé bity, digits, uppercase, kombinace obou; očekávat chybu pro prázdnou/neznámou masku a bez pádu.
+- **Test:** masky 0, pouze neznámé bity, digits, uppercase, kombinace obou; očekávat chybu pro prázdnou/neznámou masku a žádný vygenerovaný kandidát.
 
 ### 8.3 Upřesnění starších nálezů
 
 - **MFC-001:** únik v mf_dark_side() je potvrzen i v aktuálním upstreamu. Přímé návraty při abortu, mrtvém komunikačním vlákně, chybné délce odpovědi a chybovém statusu obcházejí závěrečné free().
 - **BF-001:** kapacitní kontrola setteru znakové sady chybí. Opakované volání může zvýšit charset_length nad velikost pole; současný hlavní callsite volá setter jednou, takže jde o potvrzenou slabinu API, nikoli potvrzený běžný reprodukční scénář.
-- **BF-002:** nejde jen o přijetí prázdné sady; při následné generaci může dojít k modulo-by-zero (viz BF-006).
+- **BF-002:** prázdná sada je přijata jako úspěšná konfigurace; při následné generaci může vydat jedinou nulovou hodnotu a skončit (viz BF-006).
 - **BF-003:** 48bit režim rozsahu má stále 32bit low/high meze. Jde o nesoulad deklarovaného API a rozsahu, ne o prokázanou chybu aktuálního 32bit callsite.
 - **BF-004:** chybějící písmeno V v uppercase tabulce zůstává hypotézou. Bez potvrzení záměru se nemění.
 - **BF-005:** smart režim nevaliduje key_length při inicializaci; riziko neplatných délek je API mezera. Aktuální nalezený firmware callsite používá délku 4.
