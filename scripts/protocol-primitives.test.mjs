@@ -332,7 +332,8 @@ test('FeliCa frame validates sync, LEN and CRC-XMODEM and parses Polling Respons
   const decoded = decodeFelicaFrame(bytes)
   assert.equal(decoded.commandCode, 0x01)
   assert.equal(decoded.crc.valid, true)
-  assert.equal(decoded.length, 22)
+  assert.equal(decoded.length, 18)
+  assert.equal(bytes.length, 22)
   const polling = decodeFelicaPollingResponse(bytes)
   assert.equal(polling.idmHex, '0102030405060708')
   assert.equal(polling.pmmHex, 'A0A1A2A3A4A5A6A7')
@@ -344,7 +345,15 @@ test('FeliCa frame validates sync, LEN and CRC-XMODEM and parses Polling Respons
   assert.throws(() => decodeFelicaFrame([0xb2, 0x4c, ...body, ...crc]), /sync/)
   assert.throws(() => decodeFelicaFrame([...bytes.slice(0, -1)]), /length/)
   assert.equal(decodeFelicaFrame([...bytes.slice(0, -2), crc[0] ^ 1, crc[1]]).crc.valid, false)
-  assert.throws(() => decodeFelicaPollingResponse([...extended.slice(0, 20), 0x00, 0x00]), /22 bytes/)
+  for (const totalLength of [20, 21]) {
+    const length = totalLength - 4
+    const shortBody = [length, 0x01, ...Array.from({ length: length - 2 }, (_, i) => 0x40 + i)]
+    const shortCrc = crcToBytes(computeCrc(shortBody, crcParams), 16, 'little-endian')
+    const shortFrame = [0xb2, 0x4d, ...shortBody, ...shortCrc]
+    assert.equal(shortFrame.length, totalLength)
+    assert.equal(decodeFelicaFrame(shortFrame).crc.valid, true)
+    assert.throws(() => decodeFelicaPollingResponse(shortFrame), /22 bytes/)
+  }
 })
 
 test('ISO-DEP I-block parses chaining, CID, NAD and INF with CRC_A', () => {
