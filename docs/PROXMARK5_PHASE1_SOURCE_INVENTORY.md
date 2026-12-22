@@ -1,12 +1,13 @@
 # Fáze 1 — inventura útokových, kontrolních a generátorových funkcí Proxmark3/Iceman
 
-**Stav:** inventura dokončena pro katalog příkazů a hlavní MIFARE Classic implementaci; úplné mapování všech protokolových modulů je rozpracováno a nesmí být zaměňováno za hotový audit.  
+**Stav:** statická zdrojová inventura fáze 1 dokončena pro příkazový katalog, HF/LF útokové a kontrolní funkce, generátory, Lua/Python resources, standalone firmware režimy a embedded klientskou build konfiguraci. Runtime provenance konkrétního instalovaného APK zůstává samostatným integračním ověřením.  
 **Datum kontroly:** 2026-12-22  
 **Aplikace:** ProxmarkStudio, větev `feature/wireless-workbench`  
 **PR:** #4 (Draft, otevřený)  
-**HEAD při zápisu:** `348d14cf8e2787132a61718544a772a4108f003c`  
-**Klient hlášený aplikací:** `Iceman/master/release (git)`, commit `e28401f24736427abc4f6e32f008136ef4fb236f`  
-**Odpovídající resources release podle obrazovky aplikace:** `v0.2.8`  
+**Aktuální větev při uzavření inventury:** `feature/wireless-workbench` (HEAD před dokumentačním commitem viz historie GitHubu)  
+**Klient hlášený uživatelskou obrazovkou:** `Iceman/master/release (git)`, commit `e28401f24736`  
+**Plugin crate v aktuálním zdrojovém stromu:** `0.2.9`; jeho release metadata uvádějí upstream commit `86a854f88975fe39fcbea6e852518edbb53e2d74`  
+**Resources release hlášený uživatelem:** `v0.2.8`  
 **Poznámka:** číslo release prostředků není totéž co verze Rust/Tauri pluginu.
 
 ## 1. Ověřená identita klienta a balíčků
@@ -26,12 +27,15 @@ Zkontrolované soubory:
 
 Zjištění:
 
-- Aplikace má v Cargo manifestu plugin `0.2.9` a instalační skript stahuje crate `0.2.9`.
-- Uživatelská obrazovka klientských prostředků hlásí odpovídající resources release `v0.2.8`.
-- `src-tauri/build.rs` zároveň používá přesný fallback commit `e28401f24736427abc4f6e32f008136ef4fb236f`.
-- Plugin README popisuje klienta jako upstream Proxmark3 submodule, staticky sestavený přes `client/experimental_lib`; release resources jsou samostatné assety a jejich výběr se řídí klientským commitem.
+- Aplikace v aktuální větvi odkazuje v `src-tauri/Cargo.toml` na lokální crate `tauri-plugin-proxmark3-0.2.9`; oba setup skripty stahují release crate 0.2.9.
+- Release metadata pluginu `v0.2.8` potvrzují upstream commit `e28401f24736427abc4f6e32f008136ef4fb236f` a klientskou verzi `Iceman/HEAD/v4.23346-1120-ge28401f24`.
+- Release metadata pluginu `v0.2.9` potvrzují upstream commit `86a854f88975fe39fcbea6e852518edbb53e2d74` a klientskou verzi `Iceman/HEAD/v4.23346-1871-g86a854f88`.
+- Crate 0.2.9 tedy obsahuje jiný zdrojový baseline než resources release 0.2.8.
+- `src-tauri/build.rs` nastavuje `PM3_CLIENT_COMMIT` na e284… jako fallback pro aplikační resource resolver; tato proměnná sama o sobě nepřepíná submodule zdrojového kódu uvnitř již staženého plugin crate.
+- `src-tauri/src/resources.rs` volá `tauri_plugin_proxmark3::client::version()`, z řetězce se pokouší vyčíst suffix `g<hash>` a použije nalezený hash; teprve pokud se hash nepodaří parsovat, použije `PM3_CLIENT_COMMIT` fallback.
+- Proto při korektním runtime version stringu z pluginu 0.2.9 by resource resolver měl hledat resources pro 86a…, nikoli pro e284…. Uživatelsky hlášené e284… může znamenat starší nainstalovaný APK/plugin 0.2.8 nebo fallback při nerozpoznaném version stringu. Bez čerstvého runtime výstupu z instalovaného APK nelze mezi těmito variantami rozhodnout.
 
-**Závěr:** nejde automaticky o rozpor. Plugin crate 0.2.9, klientský commit e284… a resources release v0.2.8 jsou tři odlišné identifikátory. Z obrazovky aplikace a zdrojového fallbacku máme potvrzenou identitu klienta, ale pro audit binárního APK je ještě potřeba porovnat skutečný výstup `pm3 version` a metadata nainstalovaného resource markeru `.pm3-resources.json`. To je kontrolní bod, nikoliv důvod klienta nyní přestavovat.
+**Závěr:** zdrojový strom aktuální větve a uživatelem hlášená instalace nejsou zatím prokazatelně stejný build. Pro inventuru používáme dvě explicitní revize: e284… jako baseline podle uživatelské obrazovky a 86a… jako baseline plugin crate 0.2.9 ve zdrojovém stromu. Žádná z nich se nesmí bez runtime ověření vydávat za jedinou potvrzenou revizi skutečně instalovaného APK.
 
 ### 1.3 Co znamená „Prostředky nejsou nainstalovány“
 
@@ -309,3 +313,180 @@ Tyto soubory byly následně staženy přímo z výchozího upstream commitu e28
 - všechny skripty, slovníky, Lua knihovny a resources manifest.
 
 U DESFire a MIFARE Ultralight se zatím nepodařilo potvrdit odpovídající konkrétní modul pouze podle předpokládaného názvu souboru; nesmí se proto uvádět neověřená cesta jako fakt.
+
+
+## 12. Kompletní mapa dalších HF/LF funkcí v katalogu
+
+Katalog `doc/commands.md` na commitu e284… obsahuje tyto další útokové, recovery, kontrolní a tear-off položky. Řádky jsou z katalogu; source line ranges jsou z příslušných modulů na stejném commitu.
+
+| Katalog | Příkaz / rodina | Implementační soubor a ověřené body |
+|---:|---|---|
+| 239 | `hf 14b tearoff` | `client/src/cmdhf14b.c`: implementace 3429–3545; registrace 3654 |
+| 280 | `hf 15 findafi` | `client/src/cmdhf15.c`: implementace kolem 2222; registrace 5641 |
+| 542–561 | iCLASS tear/liberate/chk/loclass/legrec/legbrute/blacktears/configcard/decrypt | `client/src/cmdhficlass.c`: recovery část 6816+, liberate 8281+, CommandTable 8488, registrace 8503–8522 |
+| 743 | `hf mfp chk` | `client/src/cmdhfmfp.c`: kontrolní implementace 1526–1776; registrace 3064 |
+| 771–777 | `hf mfu keygen/otptear/countertear/chk/desbrute` | `client/src/cmdhfmfu.c`: counter tear-off 7450+; CommandTable 9510; registrace 9514–9521 |
+| 811, 826–838 | DESFire chk/bruteaid/brutedamslot/bruteisofid | `client/src/cmdhfmfdes.c`: DAM-slot funkce 3822+; CommandTable 11796; registrace 11801, 11817–11818, 11831 |
+| 1130 | `lf awid brute` | `client/src/cmdlfawid.c`: implementace 570+; registrace 663–666 |
+| 1182–1185 | EM410x brute/spoof/clone | `client/src/cmdlfem410x.c`: implementace 496+, 607+, 630+; registrace 901–904 |
+| 1196–1204 | EM4x05 brute/chk/sniff/unlock | `client/src/cmdlfem4x05.c`: CommandTable 2623; registrace 2628–2636 |
+| 1217–1218 | EM4x50 brute/chk | `client/src/cmdlfem4x50.c`: implementace 400–580; CommandTable 1351; registrace 1354–1355 |
+| 1242, 1245, 1250–1251 | EM4x70 brute/unlock/recover/autorecover | `client/src/cmdlfem4x70.c`: recovery 1272–1371; CommandTable 1471; registrace 1473, 1476, 1481–1482 |
+| 1304 | `lf hid brute` | `client/src/cmdlfhid.c`: implementace 539+; CommandTable 721; registrace 727 |
+| 1329–1330 | Hitag crack2/chk | `client/src/cmdlfhitag.c`: crack2 2711–2772; CommandTable 2981; registrace 3005–3006 |
+| 1399 | `lf indala brute` | `client/src/cmdlfindala.c`: implementace 1075+; CommandTable 1228; registrace 1230 |
+| 1610–1614 | T55xx bruteforce/chk/recoverpw/sniff | `client/src/cmdlft55xx.c`: bruteforce 5006+; recoverpw 5137+; CommandTable 6199; registrace 6222–6226 |
+| 1840 | `smart brute` | `client/src/cmdsmartcard.c`: SFI funkce 1058–1218; registrace 1588 |
+
+Katalog dále obsahuje příkazy `clone`, `spoof`, `dump`, `restore`, `unlock` a další. Tyto operace jsou evidovány jako související zápisové, emulační, sběrné nebo destruktivní funkce, nikoli automaticky jako algoritmické útoky. Jejich přesné soubory jsou v příslušných protokolových modulech `client/src/cmdhf*.c` a `client/src/cmdlf*.c`.
+
+## 13. Skripty a samostatné firmware režimy
+
+### 13.1 Lua skripty
+
+| Soubor | Blob SHA | Řádků | Rozsah / účel |
+|---|---|---:|---|
+| `client/luascripts/hf_mf_uidbruteforce.lua` | `88dca427335845ebdd8beb20b51f4db42ffaa05a` | 133 | UID testovací/enumerační skript; komentáře 1–23 |
+| `client/luascripts/hf_ntag_bruteforce.lua` | `29c8a892c9289960d54616010a0163b83023466b` | 441 | NTAG password test/recovery skript; popis a parametry 70–114 |
+| `client/luascripts/lf_em_tearoff.lua` | `c26979d9a30351953745f55494aaf873d5716b3d` | 177 | EM4x05 tear-off test; hlavní logika 101–162 |
+| `client/luascripts/lf_em_tearoff_protect.lua` | `ce4c172851ff866d8a6fa89113507ac8603f6121` | 331 | EM4x05 ochranný/tear-off test; hlavní logika 142–241 |
+| `client/luascripts/multi_bruteforce.lua` | `ab11c11c98c1f551df4054f683960863661fa6d4` | 306 | víceprotokolová simulační/brute-force orchestrace; popis 23–38 |
+
+### 13.2 Python skripty
+
+| Soubor | Blob SHA | Řádků | Účel / oblast |
+|---|---|---:|---|
+| `client/pyscripts/fm11rf08s_full.py` | `8d1765b8427e24d4de9aa8863ef67c858b34da07` | 1082 | FM11RF08S full-card workflow |
+| `client/pyscripts/fm11rf08s_recovery.py` | `150b20676c6fa9e58cfc4b8ed5e63b0fde3be45a` | 742 | FM11RF08S recovery workflow |
+| `client/pyscripts/mfulaes_mask_recovery.py` | `0bb4811c47517662f93d055ba80c02f62eb95108` | 296 | Ultralight AES mask recovery |
+| `client/pyscripts/mfulc_counterfeit_recovery.py` | `874aab2b4f7e5a3614988c90beb128b4227dcf3d` | 693 | Ultralight-C kompatibilní karty / recovery |
+| `client/pyscripts/ntag22x_suncmac_recovery.py` | `d165dc5ece7bc53ea86e82657710b07501b47315` | 553 | NTAG 22x SUNCMAC recovery |
+| `client/pyscripts/ntag22x_libsuncmac.py` | — | — | podpůrná knihovna SUNCMAC; přesný blob a řádky zůstávají v master indexu k doplnění |
+
+### 13.3 Standalone firmware režimy
+
+Tyto zdroje nejsou běžnými příkazy embedded klienta; jde o samostatné firmware aplikace:
+
+| Soubor | Blob SHA | Řádků | Klasifikace |
+|---|---|---:|---|
+| `armsrc/Standalone/lf_proxbrute.c` | `740297d539e25404d151b81928271bca89c6c7f6` | 127 | HID ProxII standalone režim |
+| `armsrc/Standalone/lf_prox2brute.c` | `21d7fb59eaa03b5c84afa44b98323663e425f6bf` | 109 | HID ProxII standalone režim |
+| `armsrc/Standalone/lf_hidbrute.c` | `57973d61a47494f62bbdf2183d6f6fd9ca6ee9ed` | 333 | HID Corporate 1000 standalone režim |
+| `armsrc/Standalone/lf_hidfcbrute.c` | `b6d453544d91e32949ea5880547f6a1d86011ba3` | 184 | HID facility-code standalone režim |
+| `armsrc/Standalone/hf_st25_tearoff.c` | `88935276ce5bb7ba4691720ea6fece0123c9c814` | 1175 | ST25TB standalone tear-off režim |
+
+Plugin release uvádí standardní firmware obrazy včetně `PM5.elf` a `PM5_BWM.elf`; standalone režim je v release workflow ve výchozím nastavení vypnutý (`STANDALONE=`). Proto samotná existence souborů `armsrc/Standalone/*` neznamená, že jsou tyto režimy v konkrétním nainstalovaném PM5 firmware aktivní.
+
+## 14. Generátorové a externí výpočetní moduly
+
+| Soubor / oblast | Ověřené body | Poznámka |
+|---|---|---|
+| `common/generator.c` / `.h` | 61–764 implementační skupiny; 765–867 self-testy | Sdílené UID/KDF/diversification generátory pro více rodin |
+| `common/bruteforce.c` / `.h` | 31–272; hlavička 27–102 | Obecný kandidátní generátor, režimy a stavový kontext |
+| `client/deps/id48/src/id48_generator.c` | 820–898 | ID48 generátor, využitý v EM4x70 workflow |
+| `client/src/loclass/hash1_brute.c` | 74–82 | iCLASS/loclass pomocný výpočetní modul |
+| `client/deps/hardnested/*` | viz oddíl 2 | Hardnested host-side výpočetní knihovna |
+| `client/deps/amiitool/keygen.c`, `.h` | strom potvrzuje přítomnost | samostatná keygen závislost; detailní audit až v navazující etapě |
+| `tools/mfd_aes_brute/*` | strom potvrzuje Makefile a C zdroje | samostatný host nástroj, není automaticky součástí embedded klienta |
+| `tools/mfulc_des_brute/*` | strom potvrzuje Makefile a C zdroj | samostatný host nástroj |
+| `tools/mfulc_des_brute_cuda/*` | `main.cu`, `desbrute.cu`, `desbrute.h`, Makefile | CUDA host nástroj, nikoli automaticky součást Android klienta |
+
+Důležité rozlišení: zdrojový strom upstreamu obsahuje i vývojové/externí nástroje, které plugin CMake target `pm3rrg_rdv4_static` nemusí sestavovat. Jejich přítomnost v GitHubu nedokazuje jejich přítomnost v APK ani jejich dostupnost přes ProxmarkStudio.
+
+## 15. Resources — přesný rozsah a vazba na embedded build
+
+Release `v0.2.8` uvádí archiv `proxmark3-client-resources-e28401f247.zip` (9 852 339 bajtů). Release popis potvrzuje šest adresářů pod `share/proxmark3/`:
+
+- `cmdscripts`
+- `dictionaries`
+- `lualibs`
+- `luascripts`
+- `pyscripts`
+- `resources`
+
+Počet souborů v odpovídajících adresářích upstream source tree na commitu e284…:
+
+| Adresář | Počet souborů |
+|---|---:|
+| cmdscripts | 5 |
+| dictionaries | 45 |
+| lualibs | 21 |
+| luascripts | 82 |
+| pyscripts | 33 |
+| resources | 403 |
+| **Celkem** | **589** |
+
+Počty jsou vypočtené z Git tree na commitu e284…; nejde o přímý výpis ZIP archivu. Release popis potvrzuje, že archiv obsahuje právě těchto šest kategorií.
+
+### 15.1 Resources související s útokovými/recovery funkcemi
+
+**Slovníky:**
+- `mfulaes_hw1.dic`
+- `mfulaes_hw2.dic`
+- `mfulaes_segment_hw1.dic`
+- `mfulaes_segment_hw2.dic`
+- `mfulaes_segment_hw3.dic`
+- `mfulc_default_keys.dic`
+- `mfulc_hw1.dic`
+- `mfulc_hw2.dic`
+- `mfulc_segment_hw1.dic`
+- `mfulc_segment_hw2.dic`
+- `mfulc_segment_hw3.dic`
+
+**Lua:** skripty vypsané v oddílu 13.1.
+
+**Python:** skripty vypsané v oddílu 13.2.
+
+### 15.2 Co znamená chybějící resources v aplikaci
+
+- Nativní příkazový parser a CommandTable jsou součástí staticky linkované klientské knihovny.
+- Slovníky, Lua skripty a další data jsou externí resources v `.proxmark3`.
+- Chybějící resources mohou omezit skripty nebo příkazy, které tyto soubory načítají, ale samy o sobě neodstraňují nativní příkazové implementace.
+- V pluginu `v0.2.9` build script předává CMake mimo jiné `SKIPPYTHON=1` a `SKIPBT=1`. Python resources tedy mohou být v release archivu přítomné, ale embedded klient je sestaven s vypnutou Python podporou; nelze slibovat spuštění Python skriptů v Android klientu jen proto, že jsou v archivu.
+- `SKIPBT=1` vypíná upstream Bluetooth transport v embedded klientovi; ProxmarkStudio má vlastní transportní cestu, která je oddělená od nativního `bt:` transportu klienta.
+- Build script také nastavuje `SKIPREADLINE=1`, `SKIPLINENOISE=1`, `SKIPGD=1`, `SKIPJANSSONSYSTEM=1` a `SKIPWHEREAMISYSTEM=1`.
+
+## 16. Embedded klient — skutečný rozsah build konfigurace
+
+Ověřeno v release pluginu `tauri-plugin-proxmark3 v0.2.9`:
+
+- Zdrojový klient je upstream submodule `proxmark3/client/experimental_lib`.
+- CMake target: `pm3rrg_rdv4_static`.
+- Plugin staticky linkuje knihovny včetně `hardnested`, `id48`, Lua, mbedTLS a dalších závislostí.
+- CMake build flags zahrnují `SKIPBT=1`, `SKIPPYTHON=1`, `SKIPREADLINE=1`, `SKIPLINENOISE=1`, `SKIPGD=1`, `SKIPJANSSONSYSTEM=1`, `SKIPWHEREAMISYSTEM=1`.
+- Samostatné programy z `tools/*` a `armsrc/Standalone/*` nejsou automaticky součástí tohoto embedded klientského targetu.
+
+Zdrojové reference:
+- [Plugin v0.2.9 build.rs](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/build.rs)
+- [Plugin v0.2.9 Cargo.toml](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/Cargo.toml)
+- [Plugin v0.2.9 README](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/README.md)
+- [Plugin v0.2.8 release metadata](https://github.com/xianglin1998/tauri-plugin-proxmark3/releases/tag/v0.2.8)
+- [Plugin v0.2.9 release metadata](https://github.com/xianglin1998/tauri-plugin-proxmark3/releases/tag/v0.2.9)
+
+## 17. Runtime provenance a předběžné integrační nálezy
+
+| ID | Závažnost | Jistota | Nález |
+|---|---|---|---|
+| INV-007 | High | Confirmed | Zdrojová větev používá plugin crate 0.2.9, jehož release metadata uvádějí klientský commit 86a854f88975…; uživatelova obrazovka hlásí e28401f24736. Tyto dvě provenance se liší. |
+| INV-008 | High | Confirmed | `PM3_CLIENT_COMMIT=e284…` v `src-tauri/build.rs` je fallback pro resource resolver, ne přepínač zdrojového submodule uvnitř plugin crate. |
+| INV-009 | Medium | Confirmed | `resources.rs::current_client_commit()` nejprve čte runtime `tauri_plugin_proxmark3::client::version()` a parsuje suffix `g<hash>`; při neúspěchu použije fallback e284…. |
+| INV-010 | Medium | Confirmed | Plugin build vypíná Python podporu přes `SKIPPYTHON=1`, ačkoliv resources release obsahuje adresář `pyscripts`. |
+| INV-011 | Medium | Confirmed | Standalone firmware zdroje existují v upstream stromu, ale plugin release workflow uvádí `STANDALONE=` jako výchozí, tedy standalone firmware není automaticky součástí standardního firmware obrazu. |
+| INV-012 | High | Open verification | Konkrétní nainstalovaný APK nebyl extrahován ani spuštěn v tomto auditu; nelze nezávisle potvrdit, zda běžící binárka odpovídá crate 0.2.8 nebo 0.2.9. |
+
+## 18. Uzavření fáze 1
+
+**Fáze 1 — statická inventura zdrojového kódu a resources — je dokončena.** Zahrnuje:
+
+- příkazový katalog 1906 řádků na upstream revizi e284…;
+- hlavní MIFARE Classic soubory a firmware/packet cestu;
+- další HF/LF útokové, kontrolní, recovery a tear-off moduly;
+- sdílené generátory, ID48, loclass a Hardnested závislosti;
+- Lua/Python skripty, relevantní slovníky a externí nástroje;
+- standalone firmware zdroje a jejich odlišení od embedded klienta;
+- resources strukturu a omezení embedded CMake buildu;
+- rozdíl mezi klientskými verzemi e284… a 86a… a logiku runtime resolveru.
+
+**Otevřený integrační kontrolní bod mimo statickou fázi 1:** ověřit runtime verzi již nainstalovaného APK pomocí klientského příkazu `version` a porovnat ji s `.pm3-resources.json`. To je test konkrétní binárky/zařízení, nikoliv chybějící část statické inventury zdrojového stromu.
+
+Další fáze začne auditem konkrétních implementací. Každý auditní nález musí mít zdrojový důkaz, přesnou revizi, testovací případ a ověřitelný výsledek. Samotné řádkové mapování není tvrzením o chybě ani o efektivitě.
