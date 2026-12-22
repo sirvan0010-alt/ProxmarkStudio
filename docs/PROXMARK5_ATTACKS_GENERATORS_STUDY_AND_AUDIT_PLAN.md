@@ -393,3 +393,50 @@ Kompletní statický audit je v [PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md](PR
 - Statický důkaz, syntetický test, CI a fyzický hardware test jsou čtyři odlišné úrovně ověření.
 - Výkonnostní tvrzení musí být měřená; odhady musí být výslovně označené.
 - Neoptimalizovat postupy pro neoprávněné získávání klíčů ani obcházení autentizace; technický audit robustnosti, parserů, transportu a diagnostiky pokračuje v plném rozsahu.
+
+
+
+## 17. Aktuální stav po uzavření fáze 5 a zahájení fáze 6A — 2026-12-22
+
+Tato sekce je aktuálním stavem plánu a má přednost před historickými statusy v sekcích 13–16.
+
+### Fáze 5 — uzavřena
+
+Fáze 5 byla formálně uzavřena v `docs/PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`, sekce 12, commit `d38b0c9f04ebf310ea49c49fd0bb29e91e4292f5`.
+
+Ověřené relevantní CI pro kódový HEAD `6cb6c04293305e3b3240797d1abbbff8af71dd74`:
+- Android universal, Linux x64 a Windows x64: **success**.
+- Command Center / engine: **success**.
+- RFID protocol primitives / golden vectors: **success**.
+- Operator command and upstream parity regressions: **success**.
+- macOS ARM64 také prošel; iOS unsigned byl zrušen a není podmínkou projektu.
+
+Commit `d38b0c9` doplnil dokumentační uzavření. Pro tento dokumentační commit nebyly vytvořeny nové workflow běhy; žádný zdrojový kód se v něm neměnil. PR #4 zůstává otevřený jako Draft. Fyzické PM5/BWM, BLE/SPP a RF ověření jsou evidována jako samostatná hardwarová omezení a fázi 5 znovu neotevírají.
+
+### Fáze 6A — detailní audit šesti původních C# strategií
+
+Byl identifikován skutečný C# projekt `sirvan0010-alt/proxmark`. Větev `feature/rfid-generator-phase6a-audit` vychází z `main` HEAD `15f8ef07aa90f8b612373632a2011356aca78065`. Statický audit je uložen v:
+
+`https://github.com/sirvan0010-alt/proxmark/blob/feature/rfid-generator-phase6a-audit/docs/RFID_UID_GENERATOR_PHASE6A_AUDIT.md`
+
+Šest strategií je implementováno jako metody v jednom souboru `src/PM5Control.Core/WirelessSecurityLab/Rfid/UidGenerator.cs`, nikoli jako šest samostatných tříd. Audit zapsal CSGEN-001 až CSGEN-011; žádný algoritmus nebyl v rámci 6A změněn.
+
+Hlavní potvrzené body:
+- `maxCandidates` omezuje pouze vrácený výstup, nikoli generování ani paměť; tříbajtový vstup vytváří ve větvi ManufacturerPrefix 65 536 kandidátů.
+- PatternBased vynechává poslední validní vzestupnou posloupnost.
+- NibbleByteMutation vytváří dvě no-op mutace na každý vstupní bajt.
+- ChecksumBrute prohledává všechny hodnoty posledního bajtu; samo o sobě nepotvrzuje platnost checksumu.
+- ManufacturerPrefix zachovává první bajt, neověřuje výrobce a pro delší UID používá nereprodukovatelný náhodný výběr.
+- Deduplikace ztrácí informaci o více strategiích, které vytvořily stejný UID.
+- Pro šest strategií zatím nejsou přítomny samostatné regresní testy.
+
+### Fáze 6B — další implementační krok
+
+Než se změní algoritmy, je nutné:
+1. Opravit stávající blokující chybu kompilace testů v `tests/PM5Control.Core.Tests/Pm5StatusDecoderTests.cs`: chybí importy `System.Buffers.Binary` a `System.Text`. CI runy `46541363240` a `46541363319` selhaly právě na těchto chybách; nejde o UID generátor.
+2. Přidat samostatné jednotkové testy pro všech šest strategií podle CSGEN-001 až CSGEN-011.
+3. Teprve na základě testů implementovat opravy resource capu, off-by-one, no-op alokací, reprodukovatelnosti a provenance.
+4. U ChecksumBrute zachovat stávající význam enumerace možného posledního bajtu, pokud testy a dokumentovaný záměr nepotvrdí jiný kontrakt. Nikdy neoznačovat kandidáta za checksum-validní bez profilu a validace.
+5. Až po správnosti a omezení zdrojů provést měření výkonu.
+
+Před každým commitem v C# repozitáři ověřit jeho aktuální HEAD a relevantní CI. Změny mají být v oddělené větvi/PR; nerozšiřovat znovu fázi 5 a nemíchat její hardwarová omezení s offline algoritmickými testy.
