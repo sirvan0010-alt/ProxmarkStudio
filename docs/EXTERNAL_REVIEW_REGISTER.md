@@ -24,25 +24,25 @@ Pinned references:
 
 | ID | Finding | Current disposition |
 |---|---|---|
-| A1 | Trace annotation dispatch used a broad length condition and could route a longer frame into SAK decoding. | **CONFIRMED candidate fix:** exact SAK frame length must be checked, not merely a minimum length. Add boundary fixtures. |
-| A2 | `collisionPos == 0` may conflate first-bit collision and no collision. | **HYPOTHESIS:** verify API semantics and all callers before changing representation. |
-| A3 | UID/anticollision response bounds may permit writes beyond the intended buffer. | **PENDING source/test review:** retain as a safety-critical candidate. |
-| A4/A5 | CRC_A validation of SAK and ATS may be absent from a selection path. | **PENDING:** identify exact call path and distinguish decoder validation from firmware selection behavior. |
-| A6 | Timeout conversion may mix carrier-cycle units and milliseconds. | **PARTLY SUPPORTED:** dimensional conversion is plausible; boundary and rounding tests remain required. |
+| A1 | Studio Type A SAK annotation dispatch accepts any tag response of length >=3, then calls the strict three-byte SAK decoder. | **CONFIRMED STATIC Studio defect:** a 4+ byte tag response in ISO-A selection phase can throw; require exact length 3 and guard annotation dispatch. See ISO14443A_SOURCE_AUDIT.md. |
+| A2 | Iceman uses `collisionPos == 0` for both no collision and a collision at bit offset zero. | **STRONGLY SUPPORTED:** first-bit collision may be invisible to callers testing truthiness; targeted bit-level reproduction still required. |
+| A3 | The original `iso14443a_select_cardEx` collision reconstruction writes accumulated UID bits into `uid_resp[5]` without an explicit 40-bit bound and may also overrun the SELECT command buffer on malformed/overlong responses. | **CONFIRMED STATIC bounds risk:** add explicit input, bit-count and destination-capacity checks in any independent implementation; no firmware patch. Runtime/ASan reproduction remains outstanding. |
+| A4/A5 | The pinned Iceman main selection path consumes `resp[0]` as SAK without exact three-byte/CRC_A validation, and checks ATS TL/length without validating its received CRC_A before storing/using timing. | **CONFIRMED STATIC integrity gap in this path:** exact source locations and Studio comparison are in ISO14443A_SOURCE_AUDIT.md. |
+| A6 | ATS FWT timeout conversion may mix units. | **NOT CONFIRMED as a defect:** the source divides carrier periods by 128, consistent with the `1236/128` ATQA timeout unit used in the same file. Hardware timing measurement is still needed before claiming absolute correctness. |
 | A7 | ATS/TB(1), FWI/SFGI defaults and reserved values may be mishandled. | **PENDING normative review:** preserve raw and effective values separately. |
 | A8 | Partial-byte parity handling may be wrong. | **HYPOTHESIS:** requires bit-level golden traces and explicit framing/alignment rules. |
 | A9 | Parity trace service should be covered by golden fixtures. | **ACCEPTED test improvement:** fixtures must define bit order, byte alignment and incomplete-frame behavior. |
 | A10 | A global parity buffer may be undersized. | **REJECTED as originally framed:** global maximum sizing appeared correct; the concrete local issue is A14. |
 | A11 | App decoder lacks ATQA/cascade-level coverage. | **COVERAGE_GAP:** useful offline decoder/simulator extension. |
 | A12 | Source revision/provenance may be inconsistent. | **PENDING:** every finding and adoption must retain exact source SHA. |
-| A13 | `ReaderReceive` can reach a demodulation path with a NULL parity pointer. | **STATically supported / high confidence:** direct NULL callers and the non-guarded parity write path were identified; runtime reproduction/ASan remains outstanding. |
+| A13 | Normal `ReaderReceive(..., NULL)` callers reach parity-bearing demodulation and unguarded parity writes. | **CONFIRMED STATIC high-risk defect:** call chain and direct callers are listed in ISO14443A_SOURCE_AUDIT.md; runtime/ASan reproduction remains outstanding. |
 | A14 | `MifareUFastRead0` allocates one parity byte for an 18-byte response. | **STATICALLY CONFIRMED:** 18 data bytes require three parity bytes; local `resp_par[1]` is insufficient. No sanitizer run has yet been claimed. |
 | S1 | Partial NVB anticollision parser. | **ACCEPTED as P1 research candidate:** validate byte/bit counts, bit order, framing and UID-vs-BCC bit naming. |
 | S2 | ATQA decoder and consistency checks. | **ACCEPTED as P1 research candidate:** verify masks and byte order against the pinned standard edition and golden vectors. |
 | P1-CRC | CRC lookup-table optimization. | **BENCHMARK FIRST:** no optimization without a reproducible baseline and equivalent vectors. |
 | A1 simulator | Full anticollision simulator. | **SCOPE CORRECTION:** a two-card/four-byte demo is not full coverage; include cascade levels, multiple PICCs, BCC, SELECT/SAK and bit offsets. |
 
-## 2. ISO14443-B findings received from Grok
+## 1A. ISO14443-A pinned-source follow-up (2026-12-22)\n\nThe full six-point comparison is recorded in [ISO14443A_SOURCE_AUDIT.md](./ISO14443A_SOURCE_AUDIT.md). It confirms A1 and A3 as static defects/risks, strengthens A2, confirms the A4/A5 integrity gaps in the inspected selection path, and downgrades A6: the source-level divisor is dimensionally consistent with the 128/fc counter unit indicated by the ATQA timeout code. A13 is statically confirmed; A14 remains as recorded. No runtime sanitizer or hardware timing test is claimed.\n\n## 2. ISO14443-B findings received from Grok
 
 | ID | Finding | Current disposition |
 |---|---|---|
