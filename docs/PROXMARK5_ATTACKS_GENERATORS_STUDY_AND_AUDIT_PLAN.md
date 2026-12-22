@@ -1,0 +1,237 @@
+# Proxmark5 / Iceman — studijní plán útoků, generátorů a technický audit
+
+**Status:** hlavní studijní a auditní plán; rozsah schválen uživatelem 2026-12-22  
+**Cílový repozitář:** `sirvan0010-alt/ProxmarkStudio`  
+**Pracovní větev:** `feature/wireless-workbench`  
+**Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
+**Výchozí auditovaný HEAD při založení plánu:** `f2e590088a177416245d636f6fe32c983c6bfa1d`  
+**Upstream:** [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3) — konkrétní commit se musí zaznamenat u každé jednotlivé analýzy.
+
+## 1. Účel
+
+Vytvořit v repozitáři dlouhodobou „studijní školu“ nativních funkcí Proxmark3/Iceman používaných s Proxmark5. Postupně zmapovat a odborně vysvětlit všechny relevantní útoky, kontroly, generátory, analyzátory a související podpůrný kód. Každou funkci sledovat od registrace příkazu přes klientskou implementaci až po firmware, paketový protokol, závislosti a testy.
+
+Nejde pouze o seznam příkazů. Cílem je zjistit:
+- co přesně daná funkce dělá a jaké části systému používá;
+- které soubory, funkce a přesné řádky tvoří její implementaci;
+- kde se provádí práce v klientovi a kde ve firmwaru Proxmark5;
+- jaké vstupy, výstupy, stavy a chybové větve existují;
+- zda je implementace správná, stabilní, přenositelná a dostatečně testovaná;
+- zda jsou v kódu chyby, neúplnosti, nejasné předpoklady nebo zbytečné režie;
+- jak lze zlepšit kvalitu, robustnost, diagnostiku, udržovatelnost a měřitelný výkon.
+
+Výsledky musí být reprodukovatelné a průběžně ukládané v tomto repozitáři. Rozsah analýzy se nesmí odvozovat pouze z názvů příkazů v katalogu: rozhodující je skutečný zdrojový kód a registrace příkazů v konkrétní revizi upstreamu.
+
+## 2. Rozsah a priority
+
+### 2.1 Hlavní předmět studia
+
+Zahrnout všechny relevantní funkce dostupné v nativním klientovi a firmwaru, nikoli pouze MIFARE Classic. Inventura musí pokrýt:
+- útokové a autentizační výzkumné funkce;
+- kontroly známých/slabých klíčů a diagnostické testy;
+- generátory, mutátory, fuzzery, brute-force a kandidátní generátory;
+- analyzátory nonce, parity, NACK, trace, rámců a protokolových odpovědí;
+- offline výpočetní části a jejich závislosti;
+- pomocné skripty, Lua, slovníky, tabulky, testovací vektory a datové soubory;
+- klientské orchestrace, firmware handlery, packet structures a transportní rozhraní.
+
+První konkrétní skupina pro podrobnou analýzu je MIFARE Classic: `autopwn`, `chk`, `fchk`, `darkside`, `nested`, `hardnested`, `staticnested`, `sen`, `brute`, `nack` a související offline nástroje. Tento seznam je počáteční bod, nikoli konečný rozsah.
+
+Následně inventarizovat další protokolové rodiny a příkazy podle aktuálního upstream katalogu a zdrojového stromu. Žádná rodina se nesmí prohlásit za kompletně zkontrolovanou jen podle dokumentace.
+
+### 2.2 Generátory
+
+Samostatně projít všechny generátory v projektu:
+- šest původních strategií Research Engine: `BitFlip`, `NibbleByteMutation`, `IncrementalDecremental`, `PatternBased`, `ChecksumBrute`, `ManufacturerPrefix`;
+- generátory dat, kandidátů, sekvencí, klíčových tabulek, testovacích vektorů a fuzzovacích vstupů v upstream klientovi;
+- generátory a mutátory v pomocných skriptech a knihovnách.
+
+U každého určit, zda generuje syntetická testovací data, obecné kandidáty, protokolově strukturovaná data nebo jiný typ výstupu. Nesmí se zaměňovat syntetický testovací generátor s validátorem protokolové správnosti. Názvy typu „checksum“ nebo „manufacturer“ samy o sobě nedokazují, že výstup odpovídá skutečnému protokolu či přidělovacím pravidlům.
+
+### 2.3 Praktické priority projektu
+
+1. Proxmark5 s BWM a bezdrátovým připojením.
+2. Embedded nativní klient používaný aplikací ProxmarkStudio.
+3. Android jako důležitá cílová platforma pro mobilní použití; Windows/Linux jako podpůrné prostředí pro vývoj a ověření.
+4. Zdrojová kompatibilita s aktuálním upstream Icemanem.
+5. Přesná dokumentace a reprodukovatelné testy.
+
+### 2.4 Co není prioritou
+
+- Samostatné hluboké studium Crypto1 není hlavní cíl. Crypto1 vysvětlit jen v rozsahu nezbytném k pochopení konkrétního algoritmu, datového toku nebo chyby.
+- Vývoj, ladění a udržování macOS aplikace/buildů není projektový cíl. macOS buildy se nemají znovu spouštět pouze kvůli formálnímu pokrytí platformy.
+- Neprovádět obecné multiplatformní rozšiřování, které nepřináší užitek pro Proxmark5/BWM, Android, Windows/Linux nebo nativní klient.
+
+## 3. Jednotná karta každé funkce
+
+Každá funkce dostane vlastní záznam v dokumentaci. Záznam musí obsahovat následující položky.
+
+### A. Identifikace a zdroje
+- název funkce a přesná syntaxe příkazu;
+- protokolová rodina a účel;
+- upstream repozitář, branch/tag a přesný commit SHA;
+- soubory, symboly/funkce a přesné rozsahy řádků;
+- místo registrace příkazu a cesta volání;
+- SHA nebo hash kontrolovaných souborů, pokud je dostupný.
+
+### B. Vysvětlení implementace
+- srozumitelný popis funkce a odborných pojmů;
+- vstupy, výstupy, stavové proměnné a vedlejší účinky;
+- posloupnost volání mezi klientem, knihovnami, firmwarem a hardwarem;
+- příslušné packet ID, datové struktury a limity přenosu;
+- co je offline výpočet a co vyžaduje komunikaci s hardwarem;
+- ukládání souborů, historie, logů a diagnostických informací.
+
+### C. Audit správnosti a robustnosti
+- validace vstupů, délek, rozsahů a formátů;
+- práce s buffery, pamětí, indexy, celočíselnými přetečeními a limity;
+- chybové návraty, timeouty, přerušení, retry a odpojení zařízení;
+- konzistence stavů klienta a firmwaru;
+- správné uvolnění zdrojů a bezpečné ukončení operace;
+- determinismus, reprodukovatelnost a korektní zpracování neúplných dat;
+- kompatibilita mezi verzemi klienta, firmwaru, transportu a platformy;
+- srozumitelnost výstupu a diagnostika neúspěšných stavů.
+
+### D. Testy a důkazy
+- existující unit/integration/golden testy;
+- chybějící hraniční a regresní případy;
+- syntetické fixtures a laboratorní testovací data;
+- reprodukční kroky pro potvrzenou chybu;
+- přesný výsledek CI a commit, na kterém byl test proveden;
+- oddělení ověřených faktů, odhadů a hypotéz.
+
+### E. Efektivnost a kvalita
+Měřit a vyhodnocovat zejména:
+- dobu běhu jednotlivých fází;
+- spotřebu RAM a velikost pracovních dat;
+- CPU zátěž a využití dostupných optimalizací;
+- režii transportu, buffering a zpracování výstupu;
+- počet zbytečných alokací, kopií a opakovaných výpočtů;
+- odezvu UI, možnost přerušení a chování při dlouhých úlohách;
+- stabilitu při opakovaném běhu a při přerušení.
+
+Výkonnostní tvrzení musí být podložena měřením na uvedeném zařízení a uvedené verzi. Odhad se nesmí prezentovat jako naměřený výsledek.
+
+### F. Závěr a opravy
+- seznam nálezů se závažností a jistotou;
+- přesné místo problému;
+- navržená oprava a možné vedlejší dopady;
+- test, který opravu prokáže;
+- stav: `not-started`, `in-progress`, `reviewed`, `fix-proposed`, `fixed`, `verified` nebo `deferred`.
+
+## 4. Klasifikace nálezů
+
+Závažnost:
+- **Critical** — pád, poškození dat, nekontrolované chování nebo zásadní porušení správnosti.
+- **High** — významná chyba funkce, ztráta výsledků, nekorektní stav zařízení nebo závažná nestabilita.
+- **Medium** — chybná hraniční situace, neúplná validace, výrazná režie nebo nedostatečná diagnostika.
+- **Low** — menší nekonzistence, dokumentace, čitelnost nebo drobná neefektivita.
+- **Enhancement** — měřitelně přínosné zlepšení bez potvrzené vady.
+
+Jistota:
+- **Confirmed** — reprodukováno nebo jednoznačně prokázáno zdrojovým kódem/testem.
+- **Probable** — silné indicie, ale chybí reprodukce nebo úplný důkaz.
+- **Hypothesis** — návrh k ověření, nikoliv tvrzení o chybě.
+
+Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód by šel optimalizovat“.
+
+## 5. Pořadí práce
+
+### Fáze 0 — Stabilizace zdrojů
+- [ ] Zjistit aktuální HEAD naší větve a stav PR #4.
+- [ ] Zaznamenat přesný commit upstream Iceman.
+- [ ] Ověřit přesnou verzi a commit `tauri-plugin-proxmark3` skutečně zabudovaný v aplikaci.
+- [ ] Zjistit, zda je klient přibalený do Android buildu shodný s desktopovým klientem.
+- [ ] Založit manifest zdrojů s cestami, hashi, počty řádků a datem kontroly.
+- [ ] Oddělit upstream zdroj, lokální fork a kód aplikace.
+
+### Fáze 1 — Kompletní inventura nativních funkcí
+- [ ] Projít `doc/commands.md` a ověřit každou relevantní položku proti registraci v klientském zdrojovém kódu.
+- [ ] Prohledat `client/src`, `client/deps`, `armsrc`, `include`, `tools`, `lua`, skripty a testy.
+- [ ] Identifikovat všechny útokové, kontrolní, generátorové, fuzzovací a analytické funkce.
+- [ ] U každé položky zaznamenat klientské, knihovní a firmware soubory.
+- [ ] Označit funkce pouze klientské, pouze firmware, kombinované a offline.
+- [ ] Vytvořit úplný index s odkazy na konkrétní commit a rozsahy řádků.
+
+### Fáze 2 — MIFARE Classic jako první studijní skupina
+- [ ] Zpracovat jednotlivé příkazy samostatně, nikoli pouze obecný přehled.
+- [ ] Projít orchestrace, kontrolní funkce, jednotlivé implementační moduly a jejich testy.
+- [ ] Vysvětlit rozdíly mezi funkcemi a jejich závislosti.
+- [ ] Sledovat celý datový tok klient ↔ packet ↔ firmware.
+- [ ] Ověřit přesnou přítomnost funkcí v připnutém embedded klientovi a v Android buildu.
+- [ ] Zapsat chyby, nejasnosti, chybějící testy a výkonová měření.
+
+### Fáze 3 — Ostatní protokolové rodiny
+- [ ] Pokračovat podle inventury z fáze 1.
+- [ ] Upřednostnit funkce skutečně relevantní pro Proxmark5 a dostupné transporty.
+- [ ] U každé rodiny vytvořit vlastní soupis příkazů, souborů, testů a stavu auditu.
+- [ ] Nepředpokládat shodné chování mezi různými generacemi čipů nebo protokolovými variantami.
+
+### Fáze 4 — Generátory a fuzzovací infrastruktura
+- [ ] Projít všech šest původních strategií Research Engine.
+- [ ] Projít generátory a mutátory v upstream klientovi a závislostech.
+- [ ] Ověřit limity, determinismus, deduplikaci, validaci vstupů a paměťovou náročnost.
+- [ ] Oddělit syntetické fixtures, obecné kandidáty a protokolově validovaná testovací data.
+- [ ] Ověřit, že názvy strategií a deklarované schopnosti odpovídají skutečné implementaci.
+- [ ] Navrhnout regresní testy a měření.
+
+### Fáze 5 — Integrace do ProxmarkStudio
+- [ ] Ověřit, které příkazy jsou skutečně obsažené v připnutém embedded klientovi.
+- [ ] Ověřit dostupnost na Androidu a přes BLE/BWM, USB a TCP podle podpory klienta.
+- [ ] Prověřit dlouhotrvající úlohy, streaming, frontu příkazů, timeouty, přerušení a odpojení.
+- [ ] Prověřit ukládání výstupu, souborů a evidence.
+- [ ] Prověřit, zda UI nepřepisuje příkazy nebo neztrácí části výstupu.
+- [ ] Zaznamenat rozdíly mezi nativním terminálem, katalogem, rychlými tlačítky a makry.
+
+### Fáze 6 — Opravy a ověřování
+- [ ] Opravy dělat po malých logických celcích.
+- [ ] Před změnou vytvořit reprodukční test nebo důkaz problému.
+- [ ] Po změně spustit příslušné testy a relevantní CI.
+- [ ] Před každým commitem ověřit aktuální HEAD a počkat na dokončení relevantních CI běhů.
+- [ ] Nepřidávat prázdné/no-op commity ani commit, který zneplatní probíhající testy.
+- [ ] Každou opravu propojit s nálezem a dokumentací.
+
+## 6. Výkon a pojem „efektivnost“
+
+Efektivnost budeme hodnotit ve třech oddělených rovinách:
+
+1. **Výpočetní efektivnost:** rychlost, RAM, CPU, alokace, datové struktury, paralelismus a režie.
+2. **Provozní efektivnost:** stabilita spojení, správné streamování, fronta příkazů, timeouty, možnost přerušení a srozumitelné chyby.
+3. **Výsledková správnost:** zda implementace vrací korektní, úplné a reprodukovatelné výsledky v rámci definovaných testovacích vektorů.
+
+Samotné zvýšení rychlosti nebo počtu pokusů není důkazem vyšší správnosti. Výkonnostní optimalizace musí zachovat ověřené výsledky a projít regresními testy.
+
+## 7. Bezpečné a technické hranice auditu
+
+Studium může podrobně mapovat zdrojový kód, architekturu, protokolové předpoklady, chyby, chybové stavy, testovatelnost, přenositelnost, paměťovou a výpočetní náročnost a integraci s aplikací.
+
+Audit nesmí být zaměněn za návod k neoprávněnému získávání přístupových klíčů nebo obcházení autentizace. Nebudeme vytvářet ani optimalizovat postupy, jejichž účelem je zvýšit úspěšnost získání tajných klíčů z libovolných reálných karet. Praktické ověřování správnosti a výkonu se opírá o syntetické fixtures, veřejné testovací vektory a výslovně určené laboratorní testovací materiály. Závěry o chování hardwaru musí být označeny podle skutečně provedeného testu.
+
+Tato hranice neznamená svévolné skrývání nativních funkcí v dokumentaci nebo jejich nesprávné označování. Inventura má pravdivě popsat, co upstream klient a firmware obsahují; odděleně se hodnotí technická podpora konkrétního buildu a rozsah bezpečně proveditelného testu.
+
+## 8. Vztah k existujícím dokumentům
+
+Tento plán je nadřazený studijní plán pro útoky, generátory a jejich audit.
+
+- `docs/MIFARE_CLASSIC_CRYPTO1_SECURITY_OVERVIEW.md` zůstává pouze stručným kontextovým přehledem. Crypto1 není samostatná priorita a obsah přehledu nenahrazuje analýzu jednotlivých zdrojových funkcí.
+- `docs/RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md` je zdrojovým inventářem původního Research Engine a jeho šesti generátorů. Je nutné sladit jeho historické formulace s aktuálním stavem a tímto plánem.
+- `docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md` popisuje architekturu Research Engine; není inventářem všech nativních funkcí Proxmark3.
+- `docs/OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md` popisuje operátorské rozhraní a nativní klientskou cestu. Jeho zásada, že aplikace nemá vytvářet skryté aplikační příkazové blacklisty, se nesmí zaměňovat s výsledkem technického auditu jednotlivých příkazů.
+- `docs/UPSTREAM_PARITY_AND_EXPANSION_PLAN.md` popisuje porovnání aplikace s upstream ProxmarkStudio, nikoli úplný audit Iceman klienta a firmwaru.
+
+Při rozporu je nutné rozlišit historický stav, aktuální implementaci a schválený záměr. Rozpor se nesmí tiše přepsat bez záznamu.
+
+## 9. Pravidla dokumentace a průběžného postupu
+
+- Každá analyzovaná funkce musí mít přesný upstream commit a odkazy na soubory/řádky.
+- Řádkové rozsahy se při změně upstreamu znovu ověří; čísla řádků bez SHA nejsou trvalý důkaz.
+- Jeden dokument bude obsahovat index funkcí a stav auditu; detailní analýzy budou v samostatných souborech podle skupin.
+- Každá potvrzená chyba dostane stabilní ID a bude propojena s testem, opravou a CI.
+- Změny v aplikaci musí zachovat původní upstream funkce a nepřepisovat jejich význam bez důkazu.
+- Před zahájením další skupiny se uzavře nebo výslovně odloží předchozí skupina.
+- Stav plánu se aktualizuje po každé dokončené etapě; konverzace není jediným úložištěm rozhodnutí.
+
+## 10. První konkrétní úkol
+
+**Fáze 0 + Fáze 1:** ověřit pinned commit nativního klienta v `tauri-plugin-proxmark3`, zjistit skutečný obsah klienta pro Android a následně vytvořit úplnou inventuru útokových, kontrolních a generátorových funkcí napříč klientem a firmwarem. Teprve podle této inventury se definitivně určí pořadí dalších skupin.
+
