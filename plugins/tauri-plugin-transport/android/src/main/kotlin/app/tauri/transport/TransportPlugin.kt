@@ -80,6 +80,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
         get() = activity.getSystemService(Context.USB_SERVICE) as UsbManager
 
     private val permissionLock = Any()
+    private val sessionLock = Any()
     private var pendingInvoke: Invoke? = null
     private var pendingDevice: UsbDevice? = null
     private var pendingBaud = 115200
@@ -248,8 +249,11 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun openUsbInternal(device: UsbDevice, baudRate: Int) {
-        closeAll()
-        closed = false
+        val generation = synchronized(sessionLock) {
+            closeAllLocked()
+            closed = false
+            sessionGeneration
+        }
         val connection = usbManager.openDevice(device)
             ?: throw IllegalStateException("Android refused to open ${device.deviceName}")
         var selected: UsbInterface? = null
@@ -279,7 +283,11 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             throw IllegalStateException("No CDC-ACM bulk endpoints on ${device.deviceName}")
         }
 
-        if (!connection.claimInterface(selected, true)) {
+        val activeInterface = selected
+        val inputEndpoint = input
+        val outputEndpoint = output
+
+        if (!connection.claimInterface(activeInterface, true)) {
             connection.close()
             throw IllegalStateException("Could not claim the USB serial interface")
         }
@@ -293,10 +301,10 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
         lineCoding[5] = 0
         lineCoding[6] = 8
         val lineCodingResult = connection.controlTransfer(
-            0x21, 0x20, 0, selected.id, lineCoding, lineCoding.size, 1000,
+            0x21, 0x20, 0, activeInterface.id, lineCoding, lineCoding.size, 1000,
         )
         if (lineCodingResult != lineCoding.size) {
-            connection.releaseInterface(selected)
+            connection.releaseInterface(activeInterface)
             connection.close()
             throw IllegalStateException(
                 "USB CDC SET_LINE_CODING transferred $lineCodingResult of ${lineCoding.size} bytes",
@@ -311,16 +319,12 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             throw IllegalStateException("USB CDC SET_CONTROL_LINE_STATE failed: $controlLineResult")
         }
 
-        val generation = sessionGeneration
-        usbConnection = connection
-        usbIn = input
-        usbOut = output
-        usbReader = Thread {
+        val reader = Thread {
             val buffer = ByteArray(4096)
             var misses = 0
             while (isCurrentSession(generation)) {
                 try {
-                    val read = connection.bulkTransfer(input, buffer, buffer.size, 1000)
+                    val read = connection.bulkTransfer(inputEndpoint, buffer, buffer.size, 1000)
                     if (read > 0) {
                         misses = 0
                         emitData(buffer, read)
@@ -337,7 +341,19 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                 }
             }
             if (isCurrentSession(generation)) emitDisconnect()
-        }.also { it.start() }
+        }
+        synchronized(sessionLock) {
+            if (!isCurrentSession(generation)) {
+                connection.releaseInterface(activeInterface)
+                connection.close()
+                throw IllegalStateException("USB connection was superseded before activation")
+            }
+            usbConnection = connection
+            usbIn = inputEndpoint
+            usbOut = outputEndpoint
+            usbReader = reader
+            reader.start()
+        }
     }
 
     private fun isLikelySpp(device: android.bluetooth.BluetoothDevice): Boolean {
@@ -480,9 +496,11 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             val args = invoke.parseArgs(OpenSppArgs::class.java)
             val adapter = bluetoothAdapter() ?: return invoke.reject("Bluetooth is unavailable")
             if (!adapter.isEnabled) return invoke.reject("Bluetooth is disabled")
-            closeAll()
-            val generation = sessionGeneration
-            closed = false
+            val generation = synchronized(sessionLock) {
+                closeAllLocked()
+                closed = false
+                sessionGeneration
+            }
             val device = adapter.getRemoteDevice(args.address)
             adapter.cancelDiscovery()
             Thread {
@@ -536,16 +554,7 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                         invoke.reject(lastError?.message ?: "Failed to connect to Bluetooth SPP")
                         return@Thread
                     }
-                    if (!isCurrentSession(generation)) {
-                        runCatching { socket.close() }
-                        invoke.reject("Bluetooth connection was superseded by another transport session")
-                        return@Thread
-                    }
-                    sppSocket = socket
-                    sppInput = socket.inputStream
-                    sppOutput = socket.outputStream
-                    invoke.resolve()
-                    sppReader = Thread {
+                    val reader = Thread {
                         val buffer = ByteArray(4096)
                         while (isCurrentSession(generation)) {
                             try {
@@ -557,7 +566,25 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                             }
                         }
                         if (isCurrentSession(generation)) emitDisconnect()
-                    }.also { it.start() }
+                    }
+                    val activated = synchronized(sessionLock) {
+                        if (!isCurrentSession(generation)) {
+                            false
+                        } else {
+                            sppSocket = socket
+                            sppInput = socket.inputStream
+                            sppOutput = socket.outputStream
+                            sppReader = reader
+                            invoke.resolve()
+                            reader.start()
+                            true
+                        }
+                    }
+                    if (!activated) {
+                        runCatching { socket.close() }
+                        invoke.reject("Bluetooth connection was superseded by another transport session")
+                        return@Thread
+                    }
                 } catch (error: Exception) {
                     invoke.reject(error.message ?: "Failed to connect to Bluetooth SPP")
                 }
@@ -669,6 +696,12 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private fun closeAll() {
+        synchronized(sessionLock) {
+            closeAllLocked()
+        }
+    }
+
+    private fun closeAllLocked() {
         closed = true
         sessionGeneration += 1
         try {

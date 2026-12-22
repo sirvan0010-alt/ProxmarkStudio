@@ -235,3 +235,29 @@ Pro kontrolovaný HEAD `37d3ec55eda5e4ac335f695064b61ce188744f3f`:
 7. Hardwarové testy PM5/BWM, USB, BLE a TCP zůstávají samostatnou otevřenou validační etapou.
 
 **Stav fáze 5: statický audit uzavřen; INT-008 má implementovanou zdrojovou opravu, regresní testy a úspěšné relevantní CI. INT-013 a INT-024 jsou potvrzené. Opravy transportních nálezů, dynamická validace a fyzický hardware zůstávají otevřené.**
+
+## 10. Aktualizace opravné sady transportu – commit 9af300b
+
+Kontrola GitHub Actions pro HEAD `9af300b9bff07c76c28424faa56156c2a6a4024b`:
+
+- Build #782, run `51123583054`: Android universal **success**, Linux x64 **success**, Windows x64 **success**, macOS ARM64 **success**. iOS unsigned job byl zrušen a není podmínkou projektu.
+- Command Center testy: **130/130 success**. Následný operator parity test selhal na neaktualizovaném záznamu Android `TransportPlugin.kt` v upstream baseline.
+- RFID protocol primitives #900, run `51123566405`, a #901, run `51123583020`: protocol primitives / golden vectors **success**; operator command and upstream parity regressions selhaly na stejném neaktualizovaném záznamu baseline.
+- Žádný z uvedených výsledků nedokládá fyzický USB/BLE/RF provoz.
+
+### Oprava parity baseline
+
+Šest záznamů `currentBlobSha` bylo zastaralých: Android `TransportPlugin.kt`, plugin `build.rs`, `permissions/default.toml`, Rust `bridge.rs`, `androidTransport.ts` a `ble.ts`. Aktualizace používá Git blob SHA přímo z rekurzivního Git tree commitu `9af300b`; upstream SHA a pinned upstream commit zůstávají beze změny. Důvody změn jsou uvedeny u každého souboru. Nový `serializedBleWriteQueue.ts` je nový soubor a není započítán jako změna původního upstream souboru. Po přepočtu je `changedOriginalFileCount=29`.
+
+### Dodatečně opravená race condition generace Android relace
+
+Při kontrole opravy INT-013 bylo zjištěno, že USB cesta četla `sessionGeneration` až po otevření zařízení a nastavení CDC parametrů. Pokud mezitím přišel `closeAll()`, mohla být později načtená generace chybně přijata jako token právě otevíraného spojení; aktivace USB/SPP resource polí navíc nebyla atomická vůči zavření relace.
+
+Opravná sada nyní:
+- rezervuje generaci při zahájení USB/SPP open operace;
+- chrání změny lifecycle a aktivaci resource polí společným `sessionLock`;
+- odmítne a zavře USB connection, pokud byla relace během přípravy nahrazena;
+- odmítne a zavře SPP socket, pokud už není aktuální generace;
+- spouští reader až po atomické aktivaci aktuální relace.
+
+Tato oprava je staticky zkontrolovaná; její Android kompilace a CI musí být potvrzeny na novém commitu. Fyzický reconnect test na PM5/BWM zůstává otevřený.
