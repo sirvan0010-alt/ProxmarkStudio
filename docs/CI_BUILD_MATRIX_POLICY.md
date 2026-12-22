@@ -11,7 +11,7 @@ This document records the fork's intentional CI/release matrix policy.
 
 ## Version-tagged releases
 
-- A `v*` tag also builds macOS x64, preserving the Intel/Rosetta release artifact.
+- A `v*` tag adds macOS x64 to the dynamically generated desktop matrix, preserving the Intel/Rosetta release artifact.
 - The release job continues to normalize and publish macOS x64 and ARM64 artifacts.
 - Windows release assets are x64 only; x86 asset normalization is removed.
 - The release job still waits for desktop, Android and iOS jobs.

@@ -67,14 +67,25 @@ jobs:
       - name: Test upstream source registry
         run: pnpm test:source-registry
 
+  prepare-desktop-matrix:
+    name: Prepare desktop build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Select targets for this ref
+        id: matrix
+        run: echo "matrix=$(node scripts/desktop-build-matrix.mjs)" >> "$GITHUB_OUTPUT"
+
   desktop:
     name: Desktop / ${{ matrix.name }}
-    if: ${{ !matrix.release_only || startsWith(github.ref, 'refs/tags/v') }}
+    needs: prepare-desktop-matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
+      matrix: ${{ fromJSON(needs.prepare-desktop-matrix.outputs.matrix) }}
           - name: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-gnu
@@ -99,7 +110,6 @@ jobs:
               src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis/*.exe
               src-tauri/target/x86_64-pc-windows-gnu/release/ProxmarkStudio-windows-x64-portable.zip
           - name: macos-x64
-            release_only: true
             os: macos-15-intel
             target: x86_64-apple-darwin
             toolchain: stable
