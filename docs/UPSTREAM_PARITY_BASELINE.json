@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 29,
+  "changedOriginalFileCount": 31,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "311445b896b3268c6e0286ecce6ec59ba12de458",
-      "changeReason": "Fork CI matrix and release pipeline: retain core cross-platform validation, generate a tag-aware desktop matrix so macOS x64 runs only for v* releases, remove unsupported Windows x86 build and release artifacts, and add a Linux-only targeted Rust unit-test step for INT-008 pinned client commit resolver regression coverage."
+      "currentBlobSha": "05a96f6c39d7d2f3dfb2b1f2c2d0bfa1e2c34e51",
+      "changeReason": "Phase 6: run Android transport lifecycle invariant tests in the command-center CI job."
     },
     {
       "path": ".github/workflows/sign-request.yml",
@@ -640,8 +640,8 @@
     {
       "path": "plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt",
       "upstreamBlobSha": "221ef6ffd084bb88a88ebd0f4375de2625ef931d",
-      "currentBlobSha": "361df0d748d318c4ddea2bce86bee0e4003d3121",
-      "changeReason": "Android USB/SPP lifecycle hardening: reserve session generation at open start, atomically activate resources under session lock, validate complete USB writes and CDC control transfers, reject overlapping permission requests, and isolate reader threads by session generation."
+      "currentBlobSha": "6078f9eaba3398274766760e71cffcaa48804dce",
+      "changeReason": "Phase 6: make USB/SPP reader generation validation atomic with event emission; keep USB permission requests single-flight through activation and reject pending invokes on close."
     },
     {
       "path": "plugins/tauri-plugin-transport/build.rs",

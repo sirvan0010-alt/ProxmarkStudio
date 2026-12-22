@@ -123,17 +123,21 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                     pendingInvoke = null
                     pendingDevice = null
                     permissionInProgress = false
+                    invoke.resolve()
                 }
-                invoke.resolve()
             } catch (error: Exception) {
-                synchronized(permissionLock) {
-                    if (pendingInvoke === invoke) {
+                val shouldReject = synchronized(permissionLock) {
+                    val stillOwned = pendingInvoke === invoke
+                    if (stillOwned) {
                         pendingInvoke = null
                         pendingDevice = null
                     }
                     permissionInProgress = false
+                    stillOwned
                 }
-                invoke.reject(error.message ?: "Failed to open USB serial device")
+                if (shouldReject) {
+                    invoke.reject(error.message ?: "Failed to open USB serial device")
+                }
             }
         }
     }
@@ -329,10 +333,17 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
             while (isCurrentSession(generation)) {
                 try {
                     val read = connection.bulkTransfer(inputEndpoint, buffer, buffer.size, 1000)
-                    if (!isCurrentSession(generation)) break
                     if (read > 0) {
                         misses = 0
-                        emitData(buffer, read)
+                        val emitted = synchronized(sessionLock) {
+                            if (isCurrentSession(generation)) {
+                                emitData(buffer, read)
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                        if (!emitted) break
                     } else {
                         misses++
                         if (misses >= 3 &&
@@ -345,7 +356,9 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                     break
                 }
             }
-            if (isCurrentSession(generation)) emitDisconnect()
+            synchronized(sessionLock) {
+                if (isCurrentSession(generation)) emitDisconnect()
+            }
         }
         synchronized(sessionLock) {
             if (!isCurrentSession(generation)) {
@@ -570,14 +583,23 @@ class TransportPlugin(private val activity: Activity) : Plugin(activity) {
                         while (isCurrentSession(generation)) {
                             try {
                                 val read = socket.inputStream.read(buffer)
-                                if (!isCurrentSession(generation)) break
                                 if (read <= 0) break
-                                emitData(buffer, read)
+                                val emitted = synchronized(sessionLock) {
+                                    if (isCurrentSession(generation)) {
+                                        emitData(buffer, read)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                if (!emitted) break
                             } catch (error: Exception) {
                                 break
                             }
                         }
-                        if (isCurrentSession(generation)) emitDisconnect()
+                        synchronized(sessionLock) {
+                            if (isCurrentSession(generation)) emitDisconnect()
+                        }
                     }
                     val activated = synchronized(sessionLock) {
                         if (!isCurrentSession(generation)) {
