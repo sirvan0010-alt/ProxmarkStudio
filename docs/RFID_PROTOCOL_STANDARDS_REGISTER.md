@@ -136,3 +136,12 @@ The current standards basis is ISO/IEC 14443-4:2018 with published amendments re
 - https://cdn.standards.iteh.ai/samples/66332/03ec225ef39a4b4295989a4222338821/SIST-TS-CEN-TS-16794-2-2019.pdf
 
 This audit is not a full conformance verdict. No firmware source was changed. Follow-up remains within Studio's offline parser, trace annotations, synthetic tests and documentation.
+
+
+## ISO/IEC 14443-A — external review status (2026-12-22)
+
+An external static review of CRC_A, BCC, parity, SELECT and anticollision was supplied by the project owner. Its findings and provenance caveats are recorded in [ISO14443A_CLAUDE_REVIEW_2026-12-22.md](./ISO14443A_CLAUDE_REVIEW_2026-12-22.md).
+
+The report does **not** establish that ISO/IEC 14443-A is complete or fully conformant. SAK length/CRC handling, possible UID-buffer overflow, the 40-bit anticollision boundary and CT/SAK cascade consistency remain unresolved pending call-chain/source verification. CRC_A values 0x6363 and 0xC6C6 may be equivalent under reflected versus catalogue parameter conventions; the convention must be explicit and independently tested. Proposed SELECT/NVB analyzer improvements are not yet implementation claims.
+
+No upstream Iceman firmware was changed. Follow-up is limited to Studio offline analysis, tests and documentation.

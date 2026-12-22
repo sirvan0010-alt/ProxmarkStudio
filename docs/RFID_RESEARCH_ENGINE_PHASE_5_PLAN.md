@@ -882,3 +882,30 @@ Confirmed source-level gaps:
 - Type B ATTRIB response receive capacity is three bytes and cannot preserve optional higher-layer INF.
 
 The Studio `isoDepFrameDecoder.ts` remains a per-frame offline parser, not an exchange state machine. It already parses I/R/S blocks, CRC_A/CRC_B, CID/NAD and WTXM. The new synthetic tests cover CID-bearing WTX, short WTX and invalid WTXM values for both Type A and Type B; independent golden captures and multi-frame state-machine coverage remain future work. Do not modify upstream firmware. See `RFID_PROTOCOL_STANDARDS_REGISTER.md` for the detailed evidence and confidence boundaries.
+
+
+## External review follow-up — ISO/IEC 14443-A (2026-12-22)
+
+The Claude review is recorded in [ISO14443A_CLAUDE_REVIEW_2026-12-22.md](./ISO14443A_CLAUDE_REVIEW_2026-12-22.md). Treat it as an external static review, not a completed implementation or conformance verdict.
+
+### Work items
+
+1. Pin exact upstream Iceman and Studio file/blob revisions for each finding; preserve the unresolved historical reference caveat.
+2. Trace the full receive path for SAK: exact response length, CRC_A status, demodulator flags and caller behavior.
+3. Verify UID array/object bounds and CL3 cascade control before asserting or fixing a possible overflow.
+4. Establish `Demod.collisionPos` units, bit origin, sentinel semantics and boundary behavior before enforcing a 40-bit UID+BCC cap.
+5. Verify Cascade Tag 0x88 presence against cascade level and SAK cascade indication.
+6. Review duplicate WUPA behavior in the 11RF005 path before changing it.
+7. Design a backwards-compatible SELECT analyzer that parses NVB and supports partial-bit anticollision frames. NVB 0x70 represents 40 known UID+BCC bits, not 32.
+8. Add independent golden vectors and synthetic negative cases for NVB, partial-bit ordering, BCC, SAK CRC/length, cascade consistency and collision boundaries.
+9. Benchmark any suspected debug-output or CRC performance issue before making a performance claim.
+
+### Acceptance criteria
+
+- Each finding has a pinned source location and status: confirmed, rejected or unresolved.
+- Any parser/API change preserves the old decoder contract or provides a tested compatibility wrapper.
+- Tests exercise the production implementation rather than a copied algorithm wherever integration correctness matters.
+- No firmware source, firmware build, flash or hardware action is included.
+- ISO/IEC 14443-A remains open until the findings are resolved or explicitly accepted with documented evidence and the offline regression suite passes.
+
+This work is a continuation of the protocol audit, not a claim that ISO/IEC 14443 Type A, Type B or ISO-DEP is complete.
