@@ -305,11 +305,35 @@ První statický podaudit je zapsán v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md
 **Fáze 2 zůstává rozpracovaná.** Zatím jde o statický zdrojový audit, nikoli o potvrzení chování na fyzickém Proxmark5.
 
 
-## 14. Fáze 2 — stav k 2026-12-22
+## 14. Fáze 2 — uzavření statické části (2026-12-22)
 
-**Fáze 2 není dokončena.** Její první statický podaudit MIFARE Classic a sdílených generátorů je v `PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md`. Zbývají syntetické testy, další kontrolní cesty, porovnání upstream/embedded klienta a ověření oprav. Na základě pokynu uživatele jsou tyto body výslovně odloženy; fáze 2 zůstává otevřená. Nesmí být označena jako hotová jen proto, že začala fáze 3.
+Statická a zdrojová část fáze 2 je uzavřena v rozsahu, který lze ověřit bez fyzického Proxmark5. Kompletní aktualizovaný audit je v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md](PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md).
 
-## 15. Zahájení fáze 3 — ostatní protokolové rodiny
+- Závěrečná upstream baseline: 2b427737ac593a1d6946e5ee5f44782d64b27d66.
+- Embedded plugin 0.2.9 v aktuálním zdrojovém stromu odpovídá klientu 86a854f88975fe39fcbea6e852518edbb53e2d74; rozdíl vůči upstreamu je 219 commitů.
+- Host-side mifarehost.c a common/bruteforce.c/.h jsou mezi těmito revizemi totožné; zapsané nálezy se tedy týkají i tohoto pluginu.
+- Doplněny nálezy MFC-002 až MFC-005 a BF-006: únik paměti při předčasném ukončení staticnested, chybné vyhodnocení statusu v MIFARE fast check, nekontrolované délky read-block a emulator-memory odpovědí a modulo-by-zero při prázdné znakové sadě.
+- Připraveny syntetické regresní scénáře pro statusy, délky, abort, timeout, cleanup a hranice generator API.
+- Stávající CI ProxmarkStudio ověřuje aplikační TS/JS vrstvu, nikoli uvedené upstream C funkce; proto se za C regresní testy nevydává.
+
+### Zbývající blokace
+
+- [ ] Spustit C testy nad checkoutem upstreamu s ASan/LSan; test target není součástí současného CI ProxmarkStudio.
+- [ ] Ověřit runtime version a capability konkrétního APK.
+- [ ] Provést PM5/BWM smoke testy, až bude fyzické zařízení k dispozici.
+
+**Status:** statický audit fáze 2 dokončen; její fyzické a C-runtime ověření zůstává otevřené. Fáze 3 je do uzavření těchto bodů pozastavena.
+
+## 15. Fáze 3 — pozastavena po první inventuře
+
+První inventura a průřezový audit ostatních protokolových rodin jsou v [PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md](PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md).
+
+- První snapshot fáze 3: f4a0d8619ed56a45048911d098b1e86c0ab91813.
+- Zmapované HF rodiny: iCLASS/Picopass, ISO14443-B/SRI, ISO15693, MIFARE Ultralight, MIFARE Plus, DESFire.
+- Zmapované LF rodiny: AWID, EM410x, HID, Indala, EM4x05, EM4x50, EM4x70, T55xx a Hitag.
+- Zapsané nálezy: HF15-001, LF-001 a ISO15-001.
+- Detailní audit jednotlivých funkcí se obnoví až po uzavření fáze 2. Při obnovení se nejprve aktualizuje upstream baseline.
+
 
 První inventura a statický audit jsou v `PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md`.
 

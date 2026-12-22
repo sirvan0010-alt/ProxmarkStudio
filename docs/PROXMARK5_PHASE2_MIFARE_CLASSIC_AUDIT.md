@@ -1,8 +1,8 @@
 # Fáze 2 — první statický audit MIFARE Classic a generátorů
 
-**Stav:** první statická podfáze dokončena; fáze 2 jako celek pokračuje.  
+**Stav:** statická a zdrojová část auditu je uzavřena v rozsahu ověřitelném bez fyzického zařízení. Syntetické C testy a PM5/BWM hardware ověření zůstávají výslovně neprovedené.  
 **Datum:** 2026-12-22  
-**Auditní upstream baseline:** RfidResearchGroup/proxmark3, master, commit [f4a0d8619ed56a45048911d098b1e86c0ab91813](https://github.com/RfidResearchGroup/proxmark3/commit/f4a0d8619ed56a45048911d098b1e86c0ab91813). Jde o aktuální snapshot master, nikoli o poslední označený release tag. Poslední tag v4.23346 je commit dc0110c29d320e04b37ea436ee2924901407ae72.
+**Auditní upstream baseline:** RfidResearchGroup/proxmark3, master, commit [2b427737ac593a1d6946e5ee5f44782d64b27d66](https://github.com/RfidResearchGroup/proxmark3/commit/2b427737ac593a1d6946e5ee5f44782d64b27d66). Předchozí podaudit byl zahájen na f4a0…; závěrečná kontrola používá novější master. Jde o aktuální snapshot master, nikoli o poslední označený release tag. Poslední tag v4.23346 je commit dc0110c29d320e04b37ea436ee2924901407ae72.
 
 ## 1. Verze a instalace — důležitý rozdíl
 
@@ -131,3 +131,112 @@ Testy se zaměří na správnost, paměťovou bezpečnost, přerušení a stav z
 6. Hardware smoke testy a měření BWM/PM5 až po návratu zařízení.
 
 **Fáze 2 zůstává rozpracovaná.** Jde o statický zdrojový audit, nikoli potvrzení chování na fyzickém Proxmark5.
+
+
+## 8. Závěrečná revize proti aktuálnímu upstreamu — 2026-12-22
+
+### 8.1 Verze a shoda s aplikací
+
+- Aktuální upstream master při závěrečné kontrole: **2b427737ac593a1d6946e5ee5f44782d64b27d66** (commit vytvořen 2026-12-22 14:37:34 UTC).
+- Zdroj ProxmarkStudio na větvi feature/wireless-workbench používá lokální crate tauri-plugin-proxmark3 0.2.9. Jeho embedded klientská revize je **86a854f88975fe39fcbea6e852518edbb53e2d74**.
+- Rozdíl 86a… → 2b427… je 219 commitů.
+- Důležitá shoda: soubory client/src/mifare/mifarehost.c, common/bruteforce.c a common/bruteforce.h mají na obou revizích totožné blob SHA. Nálezy z těchto souborů tedy platí jak pro plugin 0.2.9 / klienta 86a…, tak pro aktuální upstream 2b427….
+- common/generator.c se změnil: 86a… má 867 řádků a 11 self-test vektorů; 2b427… má 1027 řádků a 15 vektorů. Přibyly algoritmy HI! a Microel. Samotná chyba návratové hodnoty generator_selftest() zůstává.
+- Firmware dispatch MIFARE stále kontroluje délky hlavních request struktur. To je pozitivní kontrola, ale nezastupuje validaci odpovědí na host straně.
+- Přesný runtime commit instalovaného APK nebyl znovu ověřen příkazem version. Závěry o pluginu se vztahují ke zdrojové větvi aplikace, ne k potvrzenému obsahu APK v telefonu.
+
+### 8.2 Doplňující potvrzené nálezy
+
+#### MFC-002 — únik kandidátního seznamu v mf_static_nested při předčasném ukončení
+
+- **Závažnost:** Medium
+- **Jistota:** Confirmed staticky
+- **Soubor:** client/src/mifare/mifarehost.c, blob a15a6c87daf4f84bade010aacbff6c679ac38f3c.
+- **Řádky:** alokace seznamu přes nested_recover_keys() na 729–730; abort 792–797; chyba SPIFFS uploadu 816–820; timeout/abort/card exchange 844–847; normální uvolnění až 864–865.
+- **Důkaz:** po vytvoření statelists[0].head.slhead některé chybové návraty uvolní pouze mem a vrátí se z funkce. Kandidátní seznam se uvolní jen na běžné závěrečné cestě nebo při úspěchu.
+- **Dopad:** únik host RAM při abortu, selhání uploadu nebo přerušení kontroly.
+- **Doporučení:** sjednotit cleanup přes jedinou výstupní cestu; uvolňovat obě hlavy seznamů i pracovní buffer přesně jednou.
+- **Test:** mockované abort, timeout, chyba uploadu a chyba kontroly po úspěšné alokaci; ASan/LSan.
+
+#### MFC-003 — chyba zařízení může být interpretována jako nalezený klíč
+
+- **Závažnost:** High
+- **Jistota:** Confirmed staticky
+- **Host:** client/src/mifare/mifarehost.c, blob a15a6c87daf4f84bade010aacbff6c679ac38f3c, řádky 315–337 a 345–370.
+- **Firmware:** armsrc/mifarecmd.c, blob 4949fa8e723fecb2259765e328848d8e240aad11, zejména 2396–2413 a 2165–2169.
+- **Packet status:** include/pm3_cmd.h definuje status jako int8_t.
+- **Důkaz:** host převádí resp.status na uint8_t a v režimu jednoho sektoru považuje jakoukoliv nenulovou hodnotu za úspěch. Firmware však může vrátit například PM3_EMALLOC s prázdným payloadem. Záporný status se po převodu na uint8_t změní na nenulovou hodnotu; host pak může číst šest bajtů z odpovědi bez payloadu a vrátit PM3_SUCCESS.
+- **Další nesoulad:** ve výsledkové větvi pro více sektorů host čte bajty 480–489 a kopíruje sektorovou strukturu, aniž by předtím ověřil, že resp.length má očekávaných 490 bajtů.
+- **Doporučení:** nejprve rozlišit status 0 / status 1 / chybové statusy; teprve poté podle režimu validovat přesnou minimální délku odpovědi. Chybový status nesmí být interpretován jako počet nalezených položek.
+- **Test:** status 0, status 1 s 6 bajty, PM3_EMALLOC s nulovou délkou, PM3_EINVARG s nulovou délkou; ve výsledkové větvi testovat délky 0, 489 a 490 bajtů. Očekávání: žádný falešný úspěch ani čtení mimo deklarovaný payload.
+
+#### MFC-004 — read block kopíruje data před kontrolou statusu a délky
+
+- **Závažnost:** Medium
+- **Jistota:** Confirmed staticky
+- **Host:** client/src/mifare/mifarehost.c, řádky 900–921, zejména 910–915.
+- **Firmware:** armsrc/appmain.c, řádky 2848–2856; armsrc/mifarecmd.c, řádky 168–207.
+- **Důkaz:** host kopíruje 16 bajtů z resp.data ještě před kontrolou resp.status a nekontroluje resp.length. Firmware vytváří outbuf bez inicializace a při chybě čtení může funkce mifare_cmd_readblocks() skončit před jeho naplněním; appmain přesto odešle celých 16 bajtů.
+- **Dopad:** neplatná data se zapíší do výstupního bufferu volajícího a při chybě může být do odpovědi přenesen obsah neinicializované lokální paměti.
+- **Doporučení:** inicializovat firmware outbuf; na host straně nejprve ověřit status a délku přesně 16 bajtů, až potom kopírovat data.
+- **Test:** chybový status s payloadem 0/15/16 bajtů a úspěšný status s délkou 0/15/16; při chybě musí výstupní buffer zůstat nedotčený nebo být deterministicky vynulován.
+
+#### MFC-005 — emulator memory read neověřuje délku odpovědi
+
+- **Závažnost:** Medium
+- **Jistota:** Confirmed staticky
+- **Soubor:** client/src/mifare/mifarehost.c, řádky 970–996, blob a15a6c87daf4f84bade010aacbff6c679ac38f3c.
+- **Důkaz:** mf_eml_get_mem_xt() po PM3_SUCCESS kopíruje požadovaný počet bajtů size z resp.data, ale neověří, zda resp.length skutečně obsahuje alespoň size bajtů. Vedlejší mf_read_sector() přitom délku odpovědi kontroluje.
+- **Dopad:** zkrácená nebo poškozená odpověď může způsobit kopírování neplatných/starých dat do výstupního bufferu.
+- **Doporučení:** před memcpy vyžadovat resp.length == size (nebo explicitně dokumentované minimum, pokud protokol dovoluje metadata).
+- **Test:** úspěšné odpovědi s délkou size, size-1 a 0; kopírování pouze u validní délky.
+
+#### BF-006 — prázdná znaková sada může vést k dělení nulou
+
+- **Závažnost:** Medium
+- **Jistota:** Confirmed na úrovni API
+- **Soubor:** common/bruteforce.c, blob b271d0002297bc82a89b2af6473b0beb2dc3377f.
+- **Řádky:** bf_generator_set_charset() 45–60; _bf_generate_mode_charset() 156–178; bf_array_increment() 84–103.
+- **Důkaz:** bf_generator_set_charset() přijme masku 0 nebo pouze neznámé bity a vrátí úspěch, přestože charset_length zůstane 0. Následně _bf_generate_mode_charset() předá modulo 0 do bf_array_increment(), kde se provede operace modulo, tedy dělení nulou. Aktuální callsite v armsrc/em4x50.c volání setteru nekontroluje.
+- **Doporučení:** odmítnout prázdnou/neznámou masku a nulovou délku sady; volající musí kontrolovat návratový kód. Při chybě nesmí být kontext částečně změněn.
+- **Test:** masky 0, pouze neznámé bity, digits, uppercase, kombinace obou; očekávat chybu pro prázdnou/neznámou masku a bez pádu.
+
+### 8.3 Upřesnění starších nálezů
+
+- **MFC-001:** únik v mf_dark_side() je potvrzen i v aktuálním upstreamu. Přímé návraty při abortu, mrtvém komunikačním vlákně, chybné délce odpovědi a chybovém statusu obcházejí závěrečné free().
+- **BF-001:** kapacitní kontrola setteru znakové sady chybí. Opakované volání může zvýšit charset_length nad velikost pole; současný hlavní callsite volá setter jednou, takže jde o potvrzenou slabinu API, nikoli potvrzený běžný reprodukční scénář.
+- **BF-002:** nejde jen o přijetí prázdné sady; při následné generaci může dojít k modulo-by-zero (viz BF-006).
+- **BF-003:** 48bit režim rozsahu má stále 32bit low/high meze. Jde o nesoulad deklarovaného API a rozsahu, ne o prokázanou chybu aktuálního 32bit callsite.
+- **BF-004:** chybějící písmeno V v uppercase tabulce zůstává hypotézou. Bez potvrzení záměru se nemění.
+- **BF-005:** smart režim nevaliduje key_length při inicializaci; riziko neplatných délek je API mezera. Aktuální nalezený firmware callsite používá délku 4.
+- **GEN-001:** generator_selftest() vypisuje výsledek vektorů, ale vždy vrací PM3_SUCCESS. V aktuálním master je 15 vektorů; v embedded klientovi 86a… je jich 11. Přímý volající ani automatické spuštění tohoto C self-testu v nalezených CI testech nebyly nalezeny.
+- **GEN-002:** pevné vektory nepokrývají hranice API, neplatné délky, nulové ukazatele ani chybové návraty.
+
+## 9. Regresní testovací matice — připravena, ale C testy nebyly spuštěny
+
+| Oblast | Syntetické scénáře | Očekávaný výsledek |
+|---|---|---|
+| Charset API | maska 0, neznámé bity, digits, uppercase, obě sady, opakované volání | odmítnutí prázdné/neznámé masky; žádný zápis mimo pole; deterministická délka |
+| Generator API | délky 0, 4, 6 a nepodporované délky; range low/high hraniční hodnoty | chyba pro nepodporované kombinace; žádné nedefinované chování |
+| Self-test | jeden úmyslně neplatný testovací vektor v testovacím buildu | neúspěšný návratový kód; výsledek odpovídá počtu vektorů |
+| MIFARE fast response | status 0, status 1 + 6 B, PM3_EMALLOC + 0 B, PM3_EINVARG + 0 B; payload 0/489/490 B | chybový status nikdy neznamená nalezený klíč; délka se ověří před čtením |
+| Read block | status error/success a délky 0/15/16 B | data se kopírují pouze po validním statusu a délce |
+| Emulator memory | požadovaná délka, kratší payload, nulový payload | kopírování pouze při přesné protokolové délce |
+| Cleanup | abort, timeout, mrtvé komunikační vlákno a chyba uploadu po alokaci seznamu | žádný únik host RAM; ASan/LSan bez nálezu |
+| Transport | minimální podporovaná velikost packetu a nulová/neznámá capability | žádný nulový chunk ani nekonečný cyklus |
+
+**Proč nejsou C testy označené jako provedené:** ProxmarkStudio repozitář neobsahuje zdrojové soubory upstream C jako součást svého běžného testovacího targetu. Jeho CI běhy RFID protocol primitives a operator/upstream parity testují aplikační TS/JS vrstvu; samy o sobě neprovádějí C funkce common/bruteforce.c, common/generator.c ani client/src/mifare/mifarehost.c. Nebudu tyto testy vydávat za důkaz správnosti upstream C.
+
+## 10. Výsledek fáze 2 a zbývající blokace
+
+- [x] MIFARE Classic parser → host → packet → firmware mapa.
+- [x] Sdílené generátory a jejich API staticky zkontrolovány.
+- [x] Porovnána revize embedded pluginu 86a… s aktuálním upstreamem 2b427….
+- [x] Doloženo, které nálezy platí i pro klienta embedded v pluginu 0.2.9.
+- [x] Zapsány chyby správy paměti, kontroly odpovědí, statusů a validace generator API.
+- [x] Připravena konkrétní syntetická regresní matice bez použití reálných karet nebo přístupových údajů.
+- [ ] Spustit C regresní testy nad checkoutem upstreamu s ASan/LSan; tento test target není součástí aktuálního CI ProxmarkStudio.
+- [ ] Ověřit runtime version a capabilities v konkrétním APK.
+- [ ] Provést PM5/BWM smoke testy po návratu fyzického zařízení.
+
+**Závěr:** statická a zdrojová část fáze 2 je dokončena v rozsahu, který lze spolehlivě ověřit bez Proxmark5. Fyzické chování ani C regresní testy nejsou potvrzené. Žádné úpravy upstream C nebyly provedeny; nálezy a bezpečné návrhy oprav jsou zdokumentované. Fáze 3 se do uzavření dostupné fáze 2 pozastavuje.
