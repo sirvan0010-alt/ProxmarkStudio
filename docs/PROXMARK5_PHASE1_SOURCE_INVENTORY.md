@@ -274,3 +274,38 @@ Ne všechny příkazy vyžadují firmware/hardware. Některé jsou čistě offli
 - [Firmware MIFARE handlers](https://github.com/RfidResearchGroup/proxmark3/blob/e28401f24736427abc4f6e32f008136ef4fb236f/armsrc/mifarecmd.c)
 - [Firmware dispatch](https://github.com/RfidResearchGroup/proxmark3/blob/e28401f24736427abc4f6e32f008136ef4fb236f/armsrc/appmain.c)
 - [Packet definitions](https://github.com/RfidResearchGroup/proxmark3/blob/e28401f24736427abc4f6e32f008136ef4fb236f/include/pm3_cmd.h)
+
+
+## 11. Další ověřené implementační moduly HF/LF
+
+Tyto soubory byly následně staženy přímo z výchozího upstream commitu e284…; uvedené řádky jsou proto platné pro stejnou revizi jako hlavní MIFARE mapa.
+
+| Soubor | Blob SHA | Řádků | Ověřené body registrace / implementace |
+|---|---|---:|---|
+| `client/src/cmdhf15.c` | `1bfa41de6ba9cdddf6cd825206dd734282d70e2e` | 5660 | `findafi` CommandTable 5641; AFI implementace začíná okolo 2222 |
+| `client/src/cmdhficlass.c` | `d59780b63a53783e409053d17db60f12e51488b1` | 8733 | recovery implementace 6816+, CommandTable 8488, relevantní registrace 8503–8513 |
+| `client/src/cmdhf14b.c` | `027b521cd2cbf216742c1a4ccc83ed74d127416a` | 3759 | ST25TB tear-off implementace 3443–3545, CommandTable 3637, registrace 3654 |
+| `client/src/cmdlfhitag.c` | `4355c6bb7a00af7593afd3ef2b29eb51c0de6544` | 3023 | Crack2 implementace 2711–2772, CommandTable 2981, registrace 3005–3006 |
+| `client/src/cmdlfem4x05.c` | `c0fd7f69931beef49406191a942dcda56926c5f9` | 2653 | CommandTable 2623, registrace brute/chk/sniff/unlock 2628–2636 |
+| `client/src/cmdlft55xx.c` | `5ae1580bcd853542301d9904b4bd40db55cc9a18` | 6261 | brute implementace 5009+, recoverpw 5137+, CommandTable 6199, registrace 6222–6226 |
+| `client/src/cmdlfawid.c` | `767fd2455d9089aa44bbfbdd898b91fac28e7fac` | 747 | AWID brute implementace 570+, CommandTable 663, registrace 665 |
+| `client/src/cmdlfhid.c` | `0f42690ba45220d2668ba468ea34bc05768e943e` | 742 | HID brute implementace 539+, CommandTable 721, registrace 727 |
+| `client/src/cmdlfem4x50.c` | `4caf85852220bd86c9b8958e13f099474af66c24` | 1385 | brute/chk implementace 479–580, CommandTable 1351, registrace 1354–1355 |
+| `client/src/cmdlfem4x70.c` | `a1b0c5b323e9d6298714218c6eed2e2b36e55e38` | 1515 | recovery implementace 1272–1371, CommandTable 1471, registrace 1473 a 1481–1482 |
+
+### Interpretace
+
+- iCLASS má vlastní rozsáhlý klientský modul. Jeho CommandTable obsahuje kontrolní, reader-attack, recovery a tear-off položky; je nutné je rozdělit podle účelu, nikoli všechny nazývat „útok“.
+- LF funkce jsou rozdělené do jednotlivých protokolových modulů, ne do jednoho společného `cmdlf.c`.
+- Některé příkazy jsou hybridní: klient připraví požadavek a firmware provede časově citlivou RF/LF operaci. U jiných probíhá část zpracování offline.
+- Zatím nejsou připojeny odpovídající všechny firmware dispatch soubory a packet ID pro tyto moduly. To zůstává otevřenou částí fáze 1.
+
+### Zdroje, které zůstávají k dohledání
+
+- MIFARE Plus kontrola `hf mfp chk`;
+- MIFARE Ultralight `keygen/chk/desbrute` a související firmware/externí CUDA nástroje;
+- DESFire `bruteaid/brutedamslot/bruteisofid`;
+- další LF recovery/clone/spoof příkazy v modulech mimo výše uvedený seznam;
+- všechny skripty, slovníky, Lua knihovny a resources manifest.
+
+U DESFire a MIFARE Ultralight se zatím nepodařilo potvrdit odpovídající konkrétní modul pouze podle předpokládaného názvu souboru; nesmí se proto uvádět neověřená cesta jako fakt.
