@@ -28,7 +28,7 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "7df4fdc8657094528396ef17cb74e1bf6d3c30ae",
+      "currentBlobSha": "dbac57bd0c5ffc062d4f88921373f4399d5dd481",
       "changeReason": "Fork CI matrix and release pipeline: retain core cross-platform validation, generate a tag-aware desktop matrix so macOS x64 runs only for v* releases, and remove unsupported Windows x86 build and release artifacts."
     },
     {
