@@ -280,3 +280,26 @@ Uživatelská aplikace hlásí klientský commit e28401f24736 / resources releas
 Otevřený integrační kontrolní bod: ověřit runtime `version` v instalovaném APK a porovnat jej s markerem `.pm3-resources.json`. To není překážka uzavření statické inventury, ale je to povinný vstup před tvrzením, že konkrétní Android APK obsahuje přesně daný upstream klient a odpovídající resources.
 
 Další práce přechází do fáze 2: detailní audit jednotlivých implementačních skupin. Crypto1 nebude samostatná priorita a macOS buildy nejsou cílovou platformou tohoto studia.
+
+
+## 13. Zahájení fáze 2 — auditní baseline a první nálezy (2026-12-22)
+
+První statický podaudit je zapsán v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md](PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md).
+
+- Auditní upstream master: f4a0d8619ed56a45048911d098b1e86c0ab91813.
+- Poslední označený release tag: v4.23346, commit dc0110c29d320e04b37ea436ee2924901407ae72.
+- Nejnovější publikovaný Tauri plugin crate: v0.2.9, klient 86a854f88975fe39fcbea6e852518edbb53e2d74.
+- Dříve hlášená instalace: e284… / resources v0.2.8. Rozdíl e284… → 86a… je 751 upstream commitů; 86a… → f4a0… dalších 216.
+- Resources instalace sama nemění nativní C klient; aktualizace klienta vyžaduje novou verzi pluginu a sestavené aplikace. Klient a firmware se nesmějí míchat mezi revizemi.
+
+### První statický výsledek
+
+- [x] Zmapována MIFARE Classic cesta parser → host → packet → firmware.
+- [x] Ověřeny délkové kontroly request/response a statické velikosti packetů.
+- [x] Proveden první audit common/bruteforce.c/.h a common/generator.c.
+- [x] Zapsán nález MFC-001 (cleanup kandidátních bufferů v mf_dark_side).
+- [x] Zapsány nálezy BF-001 až BF-005 a GEN-001 až GEN-002.
+- [ ] Doplnit testy a prověřit další host-side kontrolní cesty.
+- [ ] Provést hardware/BWM testy po návratu zařízení.
+
+**Fáze 2 zůstává rozpracovaná.** Zatím jde o statický zdrojový audit, nikoli o potvrzení chování na fyzickém Proxmark5.
