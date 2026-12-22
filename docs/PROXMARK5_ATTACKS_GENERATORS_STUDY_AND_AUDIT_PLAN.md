@@ -255,3 +255,28 @@ Výchozí klientská revize potvrzená aplikací a fallbackem `src-tauri/build.r
 - [ ] Vytvořit úplný strojově čitelný master index všech funkcí.
 
 **Fáze 1 je tedy částečně dokončena, nikoli uzavřena jako 100 %.** Detailní audit chyb a optimalizací patří až do následujících etap a nebude předstírán na základě pouhého katalogu.
+
+
+## 12. Uzavření fáze 1 — 2026-12-22
+
+Statická inventura je dokončena a zapsána do [`PROXMARK5_PHASE1_SOURCE_INVENTORY.md`](PROXMARK5_PHASE1_SOURCE_INVENTORY.md), commit `330bf88c059fb9b4e42829bbc686e3c75416c4b7`.
+
+Dokument nyní obsahuje:
+- katalog příkazů a mapu HF/LF útokových, kontrolních, recovery a tear-off funkcí;
+- klientské implementační soubory, CommandTable body a vybrané firmware/packet cesty;
+- sdílené generátory, ID48, loclass a Hardnested moduly;
+- Lua/Python resources, relevantní slovníky, samostatné host tools a standalone firmware zdroje;
+- počty šesti kategorií resources na upstream commitu e284…;
+- rozdíly mezi embedded plugin build konfigurací a úplným upstream source tree.
+
+### Důležitá provenance poznámka
+
+Uživatelská aplikace hlásí klientský commit e28401f24736 / resources release v0.2.8. Aktuální zdrojový strom aplikace však stahuje plugin crate v0.2.9, jehož release metadata uvádějí upstream commit 86a854f88975…. Resource resolver čte runtime `client::version()` a fallback e284… používá až tehdy, když hash z runtime version stringu nedokáže vyčíst. Konkrétní instalované APK proto vyžaduje samostatné runtime ověření; žádný z těchto commitů nesmíme zaměňovat.
+
+### Fáze 1 — stav
+
+<badge color="success">Statická inventura uzavřena</badge>
+
+Otevřený integrační kontrolní bod: ověřit runtime `version` v instalovaném APK a porovnat jej s markerem `.pm3-resources.json`. To není překážka uzavření statické inventury, ale je to povinný vstup před tvrzením, že konkrétní Android APK obsahuje přesně daný upstream klient a odpovídající resources.
+
+Další práce přechází do fáze 2: detailní audit jednotlivých implementačních skupin. Crypto1 nebude samostatná priorita a macOS buildy nejsou cílovou platformou tohoto studia.
