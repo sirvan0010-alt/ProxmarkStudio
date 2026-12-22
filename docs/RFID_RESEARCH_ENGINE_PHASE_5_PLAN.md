@@ -853,3 +853,15 @@ Static audits of ISO/IEC 15693 and FeliCa are recorded in `RFID_PROTOCOL_STANDAR
 - FeliCa: F-01 upstream Polling Response minimum-length guard is 20 bytes although the full header + IDm + PMm + CRC frame requires 22; F-02 collision handling is explicitly not implemented upstream. Studio still needs a dedicated offline frame decoder, trace annotation and tests.
 - ISO-DEP: the S-block classifier is corrected to recognize F0 as S(PARAMETERS), F2 as S(WTX), C2 as S(DESELECT), and reject D0 and other invalid subtype/bit combinations. The prior D0 golden test was incorrect and has been replaced by F0 plus explicit negative vectors.
 - The next planned implementation item is the FeliCa offline decoder, followed by dedicated error/negative vectors and protocol CI. Do not treat green historical CI as evidence that the earlier incorrect D0 vector was normative.
+
+
+## FeliCa offline frame decoder checkpoint — 2026-12-22
+
+Implemented in ProxmarkStudio only:
+- generic frame validation: B2 4D sync, exact total length LEN + 4, CRC-16/XMODEM, little-endian CRC;
+- command code and uninterpreted raw payload retained;
+- Polling Response (0x01): IDm and PMm extracted only when at least 22 total bytes are present; any remaining optional bytes remain raw;
+- read-only trace annotation reports structure, CRC and Polling Response fields;
+- synthetic negative vectors include 20/21-byte Polling Response shapes, invalid sync, bad LEN and CRC corruption.
+
+No firmware changes, hardware communication, authentication, service access, dumping, writes, cloning or replay. Next: run protocol/trace tests and full CI on this exact HEAD; then return to ISO-DEP Type B / ISO-DEP exchange-level audit and standards evidence.

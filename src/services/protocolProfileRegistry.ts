@@ -183,7 +183,7 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
       Object.freeze({ phase: 'application', crcId: 'felica-xmodem', parity: 'none', bcc: 'none', note: 'Polling, service and block commands require command-specific parsing; CRC validity is not authentication.' }),
     ]),
     sourceReferences: Object.freeze([SOURCE, 'JIS X 6319-4:2016 (edition pinned; clause mapping pending)']),
-    limitations: Object.freeze(['Polling and service-code parser is not implemented.', 'IDm, PMm and System Code are kept as distinct typed fields.', 'No application-level access decision is inferred.']),
+    limitations: Object.freeze(['Polling response frame decoding is offline and does not infer service access or authentication.', 'IDm, PMm and System Code are kept as distinct typed fields.', 'No application-level access decision is inferred.']),
   }),
 ])
 

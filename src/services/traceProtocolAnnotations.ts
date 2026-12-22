@@ -3,6 +3,7 @@ import { decodeIso14443Ats } from './iso14443AtsDecoder.ts'
 import { decodeIsoDepBlock } from './isoDepFrameDecoder.ts'
 import { ISO14443A_CRC_A, validateCrc } from './protocolPrimitives.ts'
 import { decodeIso15693ErrorResponse, decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
+import { decodeFelicaFrame, decodeFelicaPollingResponse } from './felicaFrameDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from './iso14443bFrameDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
 import type { ProxmarkTraceFrame } from './proxmarkTraceEvidence.ts'
@@ -60,6 +61,7 @@ export function annotateTraceFrame(
   const isIso14443BAttribResponse = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso15693ErrorResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 4 && (bytes[0] & 0x01) !== 0
   const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12 && (bytes[0] & 0x01) === 0
+  const isFelicaFrame = lookup.profile.id === 'felica' && phase === 'application' && bytes.length >= 6 && bytes[0] === 0xb2 && bytes[1] === 0x4d
 
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
       phase === 'selection' && isSelectRequest) {
@@ -78,7 +80,7 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
-  } else if (isIso15693ErrorResponse || isIso15693InventoryResponse || isIso14443AAts || isIsoDepStandardBlock || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
+  } else if (isIso15693ErrorResponse || isIso15693InventoryResponse || isFelicaFrame || isIso14443AAts || isIsoDepStandardBlock || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
     // The command-specific ISO15693 decoder below owns CRC validation for this exact response shape.
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
@@ -228,6 +230,41 @@ export function annotateTraceFrame(
       })
     } catch {
       checks.push({ id: 'crc', status: 'unverified', message: 'ISO15693 rámec nelze bezpečně dekódovat jako podporovanou Inventory Response.' })
+    }
+  }
+
+
+  if (isFelicaFrame) {
+    try {
+      const decoded = decodeFelicaFrame(bytes)
+      if (decoded.commandCode === 0x01 && frame.direction === 'tag-to-reader') {
+        if (bytes.length < 22) {
+          checks.push({ id: 'protocol', status: 'invalid', message: 'FeliCa Polling Response je kratší než 22 bajtů; IDm/PMm nelze bezpečně vymezit.' })
+        } else {
+          const polling = decodeFelicaPollingResponse(bytes)
+          checks.push({
+            id: 'protocol',
+            status: 'valid',
+            message: `FeliCa Polling Response: IDm ${polling.idmHex}, PMm ${polling.pmmHex}${polling.optionalDataHex ? `, optional data ${polling.optionalDataHex}` : ''}.`,
+          })
+        }
+      } else {
+        checks.push({
+          id: 'protocol',
+          status: 'valid',
+          message: `FeliCa frame structure valid; command 0x${decoded.commandCode.toString(16).padStart(2, '0').toUpperCase()} (raw payload preserved).`,
+        })
+      }
+      checks.push({
+        id: 'crc',
+        status: decoded.crc.valid ? 'valid' : 'invalid',
+        calculated: decoded.crc.calculated,
+        received: decoded.crc.received,
+        message: decoded.crc.valid ? 'CRC-16/XMODEM FeliCa odpovídá.' : 'CRC-16/XMODEM FeliCa neodpovídá.',
+      })
+    } catch {
+      checks.push({ id: 'protocol', status: 'unverified', message: 'FeliCa rámec nelze bezpečně dekódovat; surová data zůstávají zachována.' })
+      checks.push({ id: 'crc', status: 'unverified', message: 'CRC FeliCa nebylo možné ověřit kvůli neplatné struktuře rámce.' })
     }
   }
 

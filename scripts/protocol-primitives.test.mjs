@@ -8,6 +8,7 @@ import { decodeIso14443Ats } from '../src/services/iso14443AtsDecoder.ts'
 import { decodeIsoDepBlock } from '../src/services/isoDepFrameDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from '../src/services/iso14443bFrameDecoder.ts'
 import { decodeIso15693ErrorResponse, decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
+import { decodeFelicaFrame, decodeFelicaPollingResponse } from '../src/services/felicaFrameDecoder.ts'
 import { resolveProtocolProfile } from '../src/services/protocolProfileRegistry.ts'
 import {
   computeCrc,
@@ -318,6 +319,33 @@ test('ISO15693 four-byte error response is decoded separately and CRC-checked', 
   assert.throws(() => decodeIso15693ErrorResponse([0x01, 0x0f, crc[0]]), /exactly four bytes/)
 })
 
+
+
+test('FeliCa frame validates sync, LEN and CRC-XMODEM and parses Polling Response', () => {
+  const profile = resolveProtocolProfile('felica', '1.0.0').profile
+  const crcParams = profile.crcProfiles.find((item) => item.id === 'felica-xmodem')?.parameters
+  assert.ok(crcParams)
+  const body = [0x12, 0x01, ...Array.from({ length: 8 }, (_, i) => i + 1), ...Array.from({ length: 8 }, (_, i) => 0xa0 + i)]
+  const frame = [0xb2, 0x4d, ...body]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const bytes = [...frame, ...crc]
+  const decoded = decodeFelicaFrame(bytes)
+  assert.equal(decoded.commandCode, 0x01)
+  assert.equal(decoded.crc.valid, true)
+  assert.equal(decoded.length, 22)
+  const polling = decodeFelicaPollingResponse(bytes)
+  assert.equal(polling.idmHex, '0102030405060708')
+  assert.equal(polling.pmmHex, 'A0A1A2A3A4A5A6A7')
+  assert.equal(polling.optionalDataHex, '')
+  const extendedBody = [0x13, 0x01, ...body.slice(2), 0x12]
+  const extended = [0xb2, 0x4d, ...extendedBody]
+  const extendedCrc = crcToBytes(computeCrc(extendedBody, crcParams), 16, 'little-endian')
+  assert.equal(decodeFelicaPollingResponse([...extended, ...extendedCrc]).optionalDataHex, '12')
+  assert.throws(() => decodeFelicaFrame([0xb2, 0x4c, ...body, ...crc]), /sync/)
+  assert.throws(() => decodeFelicaFrame([...bytes.slice(0, -1)]), /length/)
+  assert.equal(decodeFelicaFrame([...bytes.slice(0, -2), crc[0] ^ 1, crc[1]]).crc.valid, false)
+  assert.throws(() => decodeFelicaPollingResponse([...extended.slice(0, 20), 0x00, 0x00]), /22 bytes/)
+})
 
 test('ISO-DEP I-block parses chaining, CID, NAD and INF with CRC_A', () => {
   const body = [0x1f, 0x01, 0x42, 0xde, 0xad]

@@ -108,6 +108,36 @@ test('ISO15693 non-inventory response is not misclassified from its length alone
 })
 
 
+
+test('FeliCa Polling Response trace annotation validates structure and CRC without changing bytes', () => {
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('felica').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'felica-xmodem')
+  const body = [0x12, 0x01, ...Array.from({ length: 8 }, (_, i) => i + 1), ...Array.from({ length: 8 }, (_, i) => 0xa0 + i)]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [0xb2, 0x4d, ...body, crc & 0xff, (crc >>> 8) & 0xff]
+  const original = frame(bytes, 'tag-to-reader')
+  const before = original.dataHex
+  const result = annotateTraceFrame(original, 'felica', 'application')
+  assert.equal(result.status, 'valid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'valid')
+  assert.match(result.checks.find((check) => check.id === 'protocol').message, /IDm 0102030405060708/)
+  assert.equal(original.dataHex, before)
+})
+
+test('FeliCa Polling Response shorter than 22 bytes is invalid even with valid frame CRC', () => {
+  const { resolveProtocolProfile } = await import('../src/services/protocolProfileRegistry.ts')
+  const profile = resolveProtocolProfile('felica').profile
+  const crcProfile = profile.crcProfiles.find((item) => item.id === 'felica-xmodem')
+  const body = [0x0e, 0x01, ...Array.from({ length: 6 }, (_, i) => i + 1), ...Array.from({ length: 7 }, (_, i) => 0xa0 + i)]
+  const crc = computeCrc(body, crcProfile.parameters)
+  const bytes = [0xb2, 0x4d, ...body, crc & 0xff, (crc >>> 8) & 0xff]
+  assert.equal(bytes.length, 18)
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'felica', 'application')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'invalid')
+})
+
 test('ISO-DEP I-block is decoded and CRC-checked in Type A trace annotations', () => {
   const body = [0x02, 0xaa]
   const crc = computeCrc(body, ISO14443A_CRC_A)

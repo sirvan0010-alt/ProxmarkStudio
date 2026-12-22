@@ -89,3 +89,15 @@ Findings:
 - Public standards/reference basis: ISO/IEC 15693-3:2026 publication record and response/error-field definitions; JIS X 6319-4:2016 and the FeliCa Lite-S Polling Response field description. The public previews/reference documents do not replace a full normative clause review.
 - This is not a full protocol-conformance assessment. No ASan, fuzzing, runtime reproduction, reader/tag interaction or firmware modification was performed.
 - Safe Studio follow-up: add an offline FeliCa frame decoder that validates B2 4D sync, LEN-derived exact total length, CRC-XMODEM and Polling Response minimum length of 22 bytes; parse IDm/PMm and retain unknown optional bytes raw. Add trace annotations and synthetic positive/negative vectors. No live transport, authentication, dumping, writes, cloning or replay.
+
+
+### FeliCa offline decoder implementation checkpoint (2026-12-22)
+
+Studio now has `src/services/felicaFrameDecoder.ts`:
+- validates sync `B2 4D`, LEN-derived exact total length (`LEN + 4`), and CRC-16/XMODEM over the length byte through the final payload byte, with little-endian wire CRC;
+- exposes command code and raw payload without interpreting unknown command payloads;
+- parses Polling Response command `0x01` only when the complete header + IDm(8) + PMm(8) + CRC frame is at least 22 bytes;
+- preserves optional bytes after PMm as raw hex; does not infer System Code from them;
+- trace annotation validates FeliCa frame structure and CRC, and labels Polling Response IDm/PMm without claiming authentication or access rights.
+
+Synthetic tests cover valid Polling Response, optional raw bytes, invalid sync, inconsistent LEN, bad CRC, and undersized Polling Responses. These vectors are synthetic regression tests, not independent vendor/standard golden captures.
