@@ -1,6 +1,6 @@
 # Proxmark5 / Iceman — studijní plán útoků, generátorů a technický audit
 
-**Aktuální stav k 2026-12-22:** fáze 0–3 staticky uzavřeny; fáze 4 je další plánovaná etapa. Syntetické C testy, runtime provenance a PM5/BWM ověření zůstávají validačními úkoly.  
+**Aktuální stav k 2026-12-22:** fáze 0–4 staticky uzavřeny; fáze 5 je částečně uzavřena na aplikační integrační vrstvě. Audit interní implementace transportního pluginu a PM5/BWM ověření zůstávají otevřené. Fáze 6 navazuje opravami a dynamickou validací.  
 **Cílový repozitář:** `sirvan0010-alt/ProxmarkStudio`  
 **Pracovní větev:** `feature/wireless-workbench`  
 **Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
@@ -180,12 +180,19 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 **Výsledek:** statický audit je uzavřen v `PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md`. Původní C# nálezy GEN-001 až GEN-013 a cílové zbytkové nálezy SIM-001 až SIM-004 jsou evidovány. Dynamické upstream C testy, fuzz běhy, Android benchmark a PM5/BWM ověření zůstávají otevřené validační úkoly.
 
 ### Fáze 5 — Integrace do ProxmarkStudio
-- [ ] Ověřit, které příkazy jsou skutečně obsažené v připnutém embedded klientovi.
-- [ ] Ověřit dostupnost na Androidu a přes BLE/BWM, USB a TCP podle podpory klienta.
-- [ ] Prověřit dlouhotrvající úlohy, streaming, frontu příkazů, timeouty, přerušení a odpojení.
-- [ ] Prověřit ukládání výstupu, souborů a evidence.
-- [ ] Prověřit, zda UI nepřepisuje příkazy nebo neztrácí části výstupu.
-- [ ] Zaznamenat rozdíly mezi nativním terminálem, katalogem, rychlými tlačítky a makry.
+- [x] Staticky ověřit aplikační cestu přes `src/services/pm3.ts` k nativnímu Tauri pluginu (`connect`, `disconnect`, `execute`, `execute_stream`, `status`, `version`, `input`).
+- [x] Zkontrolovat serializaci příkazů, foreground kontrolu, čekání na idle a bezpečné výchozí odpojení v `src/services/commandQueue.ts`.
+- [x] Zkontrolovat tenký Research Engine adapter, který předává příkazy nativnímu klientovi bez druhého aplikačního command allowlistu.
+- [x] Zaznamenat rizika force disconnect, absence doloženého in-flight cancellation, mock/browser větve a chybějících metadat úplnosti streamu.
+- [ ] Ověřit přesnou revizi a interní implementaci připnutého transportního pluginu.
+- [ ] Ověřit seznam příkazů skutečně obsažených v embedded klientovi a jeho paritu s katalogem.
+- [ ] Auditovat Android USB CDC, Bluetooth SPP, BLE/BWM a Wi-Fi/TCP včetně fragmentace, backpressure, částečných zápisů, timeoutů, enumerace a cleanup.
+- [ ] Prověřit úplnost a pořadí streamovaných chunků, reconnect, odpojení a chování nejistých příkazů.
+- [ ] Prověřit ukládání výstupu, souborů a evidence včetně rozlišení mock/hardware.
+- [ ] Ověřit rozdíly mezi nativním terminálem, katalogem, rychlými tlačítky a makry.
+- [ ] Provést Android/BWM a fyzický PM5 smoke test, až bude zařízení dostupné.
+
+**Výsledek statické aplikační části:** viz `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`. Aplikační cesta je doložena, ale fáze 5 jako celek zůstává otevřená do auditu interního pluginu a transportů. CI nenahrazuje fyzické RF ověření.
 
 ### Fáze 6 — Opravy a ověřování
 - [ ] Opravy dělat po malých logických celcích.
@@ -209,9 +216,9 @@ Samotné zvýšení rychlosti nebo počtu pokusů není důkazem vyšší správ
 
 Studium může podrobně mapovat zdrojový kód, architekturu, protokolové předpoklady, chyby, chybové stavy, testovatelnost, přenositelnost, paměťovou a výpočetní náročnost a integraci s aplikací.
 
-Audit nesmí být zaměněn za návod k neoprávněnému získávání přístupových klíčů nebo obcházení autentizace. Nebudeme vytvářet ani optimalizovat postupy, jejichž účelem je zvýšit úspěšnost získání tajných klíčů z libovolných reálných karet. Praktické ověřování správnosti a výkonu se opírá o syntetické fixtures, veřejné testovací vektory a výslovně určené laboratorní testovací materiály. Závěry o chování hardwaru musí být označeny podle skutečně provedeného testu.
+Projekt má podporovat také autorizované bezpečnostní hodnocení vlastních čipů, čteček a přístupových systémů zákazníků. Rozsah proto není předem omezen pouze na pasivní čtení nebo syntetické testy; podle doloženého zadání může zahrnovat i testování autentizace a ověřování bezpečnostních slabin. Před praktickým testem se eviduje vlastník/oprávnění, cílové zařízení, povolené operace, časový a technický rozsah, testovací materiál a způsob obnovy systému. Výsledky musí rozlišovat syntetický test, laboratorní test a skutečné ověření na zařízení.
 
-Tato hranice neznamená svévolné skrývání nativních funkcí v dokumentaci nebo jejich nesprávné označování. Inventura má pravdivě popsat, co upstream klient a firmware obsahují; odděleně se hodnotí technická podpora konkrétního buildu a rozsah bezpečně proveditelného testu.
+Nástroje mají pravdivě popisovat a auditovat schopnosti upstream klienta a firmwaru; nesmí svévolně skrývat funkce ani přidávat nesouvisející aplikační příkazové blacklisty. Bezpečnostní omezení se uplatňují podle konkrétního kontextu, oprávnění a dopadu operace. Neznámé oprávnění nebo neurčený rozsah nejsou automaticky důkazem autorizace.
 
 ## 8. Vztah k existujícím dokumentům
 
