@@ -284,7 +284,7 @@ Otevřený integrační kontrolní bod: ověřit runtime `version` v instalovan�
 Další práce přechází do fáze 2: detailní audit jednotlivých implementačních skupin. Crypto1 nebude samostatná priorita a macOS buildy nejsou cílovou platformou tohoto studia.
 
 
-## 13. Zahájení fáze 2 — auditní baseline a první nálezy (2026-12-22)
+## 13. Historický záznam — zahájení fáze 2 a první nálezy (2026-12-22; stav před uzavřením)
 
 První statický podaudit je zapsán v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md](PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md).
 
@@ -304,7 +304,7 @@ První statický podaudit je zapsán v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md
 - [ ] Doplnit testy a prověřit další host-side kontrolní cesty.
 - [ ] Provést hardware/BWM testy po návratu zařízení.
 
-**Fáze 2 zůstává rozpracovaná.** Zatím jde o statický zdrojový audit, nikoli o potvrzení chování na fyzickém Proxmark5.
+Tento odstavec zachycuje pouze tehdejší stav při zahájení prvního podauditu. Byl následně nahrazen uzavřením statické části fáze 2 v sekci 14; nejde o aktuální status.
 
 
 ## 14. Fáze 2 — uzavření statické části (2026-12-22)
