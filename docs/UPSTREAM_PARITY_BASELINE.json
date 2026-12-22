@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "02a6935e923f398f46d16593513f3472e3e0ead9",
-      "changeReason": "Expanded CI coverage for native parity, protocol, trace import/export, P0 JSON Schema, upstream source registry validation, and PR validation; avoids duplicate feature push builds."
+      "currentBlobSha": "7df4fdc8657094528396ef17cb74e1bf6d3c30ae",
+      "changeReason": "Fork CI matrix and release pipeline: retain core cross-platform validation, generate a tag-aware desktop matrix so macOS x64 runs only for v* releases, and remove unsupported Windows x86 build and release artifacts."
     },
     {
       "path": ".github/workflows/sign-request.yml",

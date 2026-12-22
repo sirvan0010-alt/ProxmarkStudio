@@ -67,7 +67,7 @@ jobs:
       - name: Test upstream source registry
         run: pnpm test:source-registry
 
-  prepare-desktop-matrix:
+  prepare_desktop_matrix:
     name: Prepare desktop build matrix
     runs-on: ubuntu-latest
     outputs:
@@ -81,11 +81,11 @@ jobs:
 
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: prepare-desktop-matrix
+    needs: prepare_desktop_matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.prepare-desktop-matrix.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.prepare_desktop_matrix.outputs.matrix) }}
           - name: windows-x64
             os: windows-latest
             target: x86_64-pc-windows-gnu
