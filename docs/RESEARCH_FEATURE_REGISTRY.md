@@ -202,3 +202,11 @@ The detailed external AI reviewer ledger, including Grok's ISO14443-A/ISO14443-B
 - UI clearly identifies which battery/supply is being measured and whether the value is measured, device-reported or estimated.
 - BLE timeout diagnosis does not assert low battery without supporting evidence.
 - All telemetry and UI behavior are covered by deterministic offline tests; hardware validation is separately recorded as `HW_OBSERVED`.
+
+## 5.2 ISO14443-B source audit
+
+**Status:** RESEARCH COMPLETE — implementation blocked by review gates.  
+**Audit:** [ISO14443-B six-point source audit](./ISO14443B_SOURCE_AUDIT.md)  
+**External review ledger:** [ISO14443-B second-pass findings](./EXTERNAL_REVIEW_REGISTER.md#2a-iso14443-b-second-pass-source-review-2026-12-22)
+
+The audit compares the offline Studio ATQB/ATTRIB/ISO-DEP decoders with the explicitly identified Iceman read-only source snapshot. It records confirmed Studio defects in S-block PCB mapping and Extended ATQB PLI_ATQ parsing; confirmed Iceman static issues in REQB/WUPB selection, ATQB marker validation, FWI=15 timeout handling and WTX handling; and coverage gaps for slot arbitration, activation state tracking, optional ATTRIB INF and multi-frame ISO-DEP. No firmware changes are authorized.
