@@ -88,13 +88,22 @@ export function decodeIsoDepBlock(
     if ((pcb & 0x02) === 0) issues.push('R-block PCB b2 should be set.')
   } else if (typeBits === 0xc0) {
     const subtype = pcb & 0x30
-    blockType = subtype === 0x00 ? 's-deselect' : subtype === 0x30 ? 's-wtx' : 's-parameters'
+    const parameterBit = (pcb & 0x02) !== 0
     cidPresent = (pcb & 0x08) !== 0
     if ((pcb & 0x04) !== 0) issues.push('S-block PCB b3 is RFU and set.')
     if ((pcb & 0x01) !== 0) issues.push('S-block PCB b1 should be clear.')
-    const parameterBit = (pcb & 0x02) !== 0
-    if (!parameterBit && subtype !== 0x10) issues.push('S-block PCB b2 must be set for S(DESELECT) and S(WTX).')
-    if (parameterBit && (subtype === 0x10 || subtype === 0x20)) issues.push('S-block PCB b2 must be clear for S(PARAMETERS).')
+    // ISO/IEC 14443-4:2018: F0 = S(PARAMETERS), F2 = S(WTX),
+    // C2 = S(DESELECT). D0 and the other unassigned subtype/bit
+    // combinations are invalid; do not infer a nearby S-block type.
+    if (subtype === 0x30 && !parameterBit) {
+      blockType = 's-parameters'
+    } else if (subtype === 0x30 && parameterBit) {
+      blockType = 's-wtx'
+    } else if (subtype === 0x00 && parameterBit) {
+      blockType = 's-deselect'
+    } else {
+      throw new Error('ISO-DEP S-block PCB subtype and b2 combination is RFU/invalid.')
+    }
   } else {
     throw new Error('ISO-DEP PCB type 01 is RFU.')
   }

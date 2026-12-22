@@ -7,7 +7,7 @@ import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from '../src
 import { decodeIso14443Ats } from '../src/services/iso14443AtsDecoder.ts'
 import { decodeIsoDepBlock } from '../src/services/isoDepFrameDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from '../src/services/iso14443bFrameDecoder.ts'
-import { decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
+import { decodeIso15693ErrorResponse, decodeIso15693InventoryResponse } from '../src/services/iso15693InventoryDecoder.ts'
 import { resolveProtocolProfile } from '../src/services/protocolProfileRegistry.ts'
 import {
   computeCrc,
@@ -299,6 +299,23 @@ test('ISO15693 inventory response validates CRC and preserves on-air versus disp
   const bad = decodeIso15693InventoryResponse([...body, crc[0] ^ 1, crc[1]])
   assert.equal(bad.crc.valid, false)
   assert.throws(() => decodeIso15693InventoryResponse(body), /exactly twelve bytes/)
+  assert.throws(() => decodeIso15693InventoryResponse([0x01, ...body.slice(1), ...crc]), /Error_flag/)
+})
+
+test('ISO15693 four-byte error response is decoded separately and CRC-checked', () => {
+  const lookup = resolveProtocolProfile('iso15693', '1.0.0')
+  const crcParams = lookup.profile.crcProfiles.find((item) => item.id === 'iso15693-x25')?.parameters
+  assert.ok(crcParams)
+  const body = [0x01, 0x0f]
+  const crc = crcToBytes(computeCrc(body, crcParams), 16, 'little-endian')
+  const decoded = decodeIso15693ErrorResponse([...body, ...crc])
+  assert.equal(decoded.flags, 0x01)
+  assert.equal(decoded.errorCode, 0x0f)
+  assert.equal(decoded.crc.valid, true)
+  const bad = decodeIso15693ErrorResponse([body[0], body[1], crc[0] ^ 1, crc[1]])
+  assert.equal(bad.crc.valid, false)
+  assert.throws(() => decodeIso15693ErrorResponse([0x00, 0x0f, ...crc]), /Error_flag/)
+  assert.throws(() => decodeIso15693ErrorResponse([0x01, 0x0f, crc[0]]), /exactly four bytes/)
 })
 
 
@@ -322,7 +339,7 @@ test('ISO-DEP R-block ACK/NAK and S-block DESELECT/WTX/PARAMETERS are classified
   const nak = decodeIsoDepBlock(crcA([0xb3]), { protocol: 'iso14443-a' })
   const deselect = decodeIsoDepBlock(crcA([0xc2]), { protocol: 'iso14443-a' })
   const wtx = decodeIsoDepBlock(crcA([0xf2, 0x03]), { protocol: 'iso14443-a' })
-  const parameters = decodeIsoDepBlock(crcA([0xd0, 0x11, 0x22]), { protocol: 'iso14443-a' })
+  const parameters = decodeIsoDepBlock(crcA([0xf0, 0x11, 0x22]), { protocol: 'iso14443-a' })
   assert.equal(ack.blockType, 'r-block')
   assert.equal(ack.nak, false)
   assert.equal(nak.nak, true)
@@ -334,6 +351,8 @@ test('ISO-DEP R-block ACK/NAK and S-block DESELECT/WTX/PARAMETERS are classified
   assert.ok(invalidWtx.issues.some((issue) => issue.includes('WTXM')))
   assert.equal(parameters.blockType, 's-parameters')
   assert.equal(parameters.informationHex, '1122')
+  assert.throws(() => decodeIsoDepBlock(crcA([0xd0, 0x11, 0x22]), { protocol: 'iso14443-a' }), /S-block PCB subtype/)
+  assert.throws(() => decodeIsoDepBlock(crcA([0xe2]), { protocol: 'iso14443-a' }), /S-block PCB subtype/)
   assert.ok([ack, nak, deselect, wtx, parameters].every((item) => item.protocolValid))
 })
 

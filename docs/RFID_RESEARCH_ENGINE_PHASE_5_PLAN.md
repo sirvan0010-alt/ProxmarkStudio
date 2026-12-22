@@ -843,3 +843,13 @@ Follow-up commits:
 - Type B tests and pinned golden vector: `24f7890e836840a80a69fac9b9fffd562d94542a`
 
 CI status: workflow lookup has not yet returned runs for these latest commits. These changes remain unverified until the protocol test workflow and full platform build complete on the resulting HEAD.
+
+
+## Protocol audit checkpoint — 2026-12-22
+
+Static audits of ISO/IEC 15693 and FeliCa are recorded in `RFID_PROTOCOL_STANDARDS_REGISTER.md`. These are source-level findings, not runtime or hardware verification.
+
+- ISO15693: V-01 nullable-pointer failure path in the upstream reader; V-02 response length/CRC/Error_flag acceptance gap; V-03 secondary receive path ignores transport result and CRC; V-04 debug UID formatting typo. Studio's 12-byte inventory parser now rejects Error_flag and a separate four-byte error-response decoder preserves raw error code and validates CRC.
+- FeliCa: F-01 upstream Polling Response minimum-length guard is 20 bytes although the full header + IDm + PMm + CRC frame requires 22; F-02 collision handling is explicitly not implemented upstream. Studio still needs a dedicated offline frame decoder, trace annotation and tests.
+- ISO-DEP: the S-block classifier is corrected to recognize F0 as S(PARAMETERS), F2 as S(WTX), C2 as S(DESELECT), and reject D0 and other invalid subtype/bit combinations. The prior D0 golden test was incorrect and has been replaced by F0 plus explicit negative vectors.
+- The next planned implementation item is the FeliCa offline decoder, followed by dedicated error/negative vectors and protocol CI. Do not treat green historical CI as evidence that the earlier incorrect D0 vector was normative.

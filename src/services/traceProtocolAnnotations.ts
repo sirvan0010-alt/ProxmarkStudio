@@ -2,7 +2,7 @@ import { decodeIso14443ASelectRequest, decodeIso14443ASakResponse } from './iso1
 import { decodeIso14443Ats } from './iso14443AtsDecoder.ts'
 import { decodeIsoDepBlock } from './isoDepFrameDecoder.ts'
 import { ISO14443A_CRC_A, validateCrc } from './protocolPrimitives.ts'
-import { decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
+import { decodeIso15693ErrorResponse, decodeIso15693InventoryResponse } from './iso15693InventoryDecoder.ts'
 import { decodeIso14443BAtqbResponse, decodeIso14443BAttribRequest, decodeIso14443BAttribResponse } from './iso14443bFrameDecoder.ts'
 import { resolveProtocolProfile, type ProtocolFamilyId } from './protocolProfileRegistry.ts'
 import type { ProxmarkTraceFrame } from './proxmarkTraceEvidence.ts'
@@ -58,6 +58,7 @@ export function annotateTraceFrame(
   const isIsoDepStandardBlock = (lookup.profile.id === 'iso14443-a' || lookup.profile.id === 'iso14443-b') && phase === 'application' && bytes.length >= 3 && (bytes[0] & 0xc0) !== 0x40
   const isIso14443BAttribRequest = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'reader-to-tag' && bytes.length >= 11 && bytes[0] === 0x1d
   const isIso14443BAttribResponse = lookup.profile.id === 'iso14443-b' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length === 3
+  const isIso15693ErrorResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 4 && (bytes[0] & 0x01) !== 0
   const isIso15693InventoryResponse = lookup.profile.id === 'iso15693' && phase === 'application' && frame.direction === 'tag-to-reader' && bytes.length === 12 && (bytes[0] & 0x01) === 0
 
   if (rule.bcc === 'iso14443-a-xor-over-four-byte-cascade-block' &&
@@ -77,7 +78,7 @@ export function annotateTraceFrame(
 
   if (rule.crcId === 'none') {
     checks.push({ id: 'crc', status: 'not-applicable', message: 'Pro tuto fázi profil CRC nepředepisuje.' })
-  } else if (isIso15693InventoryResponse || isIso14443AAts || isIsoDepStandardBlock || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
+  } else if (isIso15693ErrorResponse || isIso15693InventoryResponse || isIso14443AAts || isIsoDepStandardBlock || isIso14443BAtqbResponse || isIso14443BAttribRequest || isIso14443BAttribResponse) {
     // The command-specific ISO15693 decoder below owns CRC validation for this exact response shape.
   } else if (lookup.profile.id !== 'iso14443-a' || phase !== 'selection') {
     checks.push({ id: 'crc', status: 'unverified', message: 'Přesné pokrytí CRC pro tento profil/fázi vyžaduje příkazový dekodér, který zatím není implementován.' })
@@ -187,6 +188,26 @@ export function annotateTraceFrame(
       })
     } catch {
       checks.push({ id: 'protocol', status: 'unverified', message: 'ATQB nelze bezpečně dekódovat.' })
+    }
+  }
+
+  if (isIso15693ErrorResponse) {
+    try {
+      const decoded = decodeIso15693ErrorResponse(bytes)
+      checks.push({
+        id: 'protocol',
+        status: 'valid',
+        message: `ISO15693 Error Response: Error_flag set, error code 0x${decoded.errorCode.toString(16).padStart(2, '0').toUpperCase()}.`,
+      })
+      checks.push({
+        id: 'crc',
+        status: decoded.crc.valid ? 'valid' : 'invalid',
+        calculated: decoded.crc.calculated,
+        received: decoded.crc.received,
+        message: decoded.crc.valid ? 'CRC ISO15693 odpovídá Error Response.' : 'CRC ISO15693 neodpovídá Error Response.',
+      })
+    } catch {
+      checks.push({ id: 'protocol', status: 'unverified', message: 'ISO15693 error response nelze bezpečně dekódovat.' })
     }
   }
 

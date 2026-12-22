@@ -52,3 +52,40 @@ This implementation reference is not a substitute for checking each command's ex
 - **Type B field review** is pinned to ISO/IEC 14443-3:2018 Edition 4 plus published Amendment 2:2020. Amd 2 adds Type A field reset and anticollision collision-handling clarifications; it does not replace the Type B ATQB/ATTRIB field tables. Amendment 1:2021 is withdrawn and its PLI_ATQ additions are not treated as normative. ISO/IEC DIS 14443-3.2 remains a draft, not a published replacement. Primary publication records: https://www.iso.org/standard/73598.html and https://www.iso.org/standard/76926.html.
 
 A parser returning a structurally decoded block does not prove that the complete activation or multi-frame exchange was compliant, authenticated, or accepted by the PICC.
+
+
+## Source audit: ISO/IEC 15693 and FeliCa (2026-12-22)
+
+Audit scope is static source review against the pinned upstream snapshot below and the current ProxmarkStudio implementation. No firmware changes, hardware execution, sanitizer run or runtime reproduction were performed.
+
+### ISO/IEC 15693
+
+- Upstream: `RfidResearchGroup/proxmark3@1a67378043e61ca3b885b507dc4f6c2337960dd8`.
+- `armsrc/iso15693.c` blob: `a09e8e5cd7b2637971dafde9721d009852422a93`.
+- `common/crc16.c` blob: `ecf8c1ed7d87e13351bf4277c2a3905ee02d5126`.
+- Studio review base: `sirvan0010-alt/ProxmarkStudio@5fd63ac376b8c65b6bb15359dfa54b2fbf50f562`; inventory decoder blob `d9542ef7e0670a2111898e121e431ae5e0d403b4`.
+
+Findings:
+1. **V-01 — high, static null-dereference risk.** `ReaderIso15693(iso15_card_select_t *p_card)` accepts a nullable pointer: the success path explicitly checks `p_card != NULL`, and the ordinary command handler can call it with NULL. The short/no-response failure path writes `p_card->uidlen = 0` without a NULL guard. A no-tag/short-response execution through that call path can dereference NULL. This is a source-level call-flow finding, not a runtime reproduction.
+2. **V-02 — medium/high, response-integrity gap.** The main reader accepts `recvlen >= 12` and copies the UID without requiring an exact response length, validating CRC, or rejecting Error_flag. The debug decoder logs CRC but does not gate success.
+3. **V-03 — medium, secondary receive validation.** `get_uid_slix()` ignores the return from `SendDataTag()`, then checks only for a 12-byte length; it does not validate CRC. Some callers do not act on its return value. Treat downstream stale/invalid UID use as a possible consequence, not a demonstrated runtime outcome.
+4. **V-04 — low, diagnostic formatting.** The extended debug UID line repeats `uid[5]` and omits `uid[7]`.
+5. **Studio coverage gap addressed in this change.** The existing successful inventory decoder already requires exactly 12 bytes and validates CRC, but previously did not reject a 12-byte frame with Error_flag set. The four-byte error response is now decoded separately (flags, raw error code, CRC); inventory parsing rejects Error_flag. Error codes remain raw and are not mapped to meanings without a verified normative table.
+
+### FeliCa / NFC Forum Type 3
+
+- Upstream: `RfidResearchGroup/proxmark3@1a67378043e61ca3b885b507dc4f6c2337960dd8`.
+- `armsrc/felica.c` blob: `d89663644a8a641d6c67f9325a6cde920f954cf9`.
+- `common/crc16.c` blob: `ecf8c1ed7d87e13351bf4277c2a3905ee02d5126`.
+- Studio review base: `sirvan0010-alt/ProxmarkStudio@5fd63ac376b8c65b6bb15359dfa54b2fbf50f562`; no standalone FeliCa frame decoder or FeliCa trace annotation existed at that base.
+
+Findings:
+1. **F-01 — medium/high, minimum-length validation defect.** `Process18092Byte()` sets total frame length to `framebytes[2] + 4`, including the two sync bytes and two CRC bytes. `felica_select_card()` checks only `FelicaFrame.len < 20`, then copies 8-byte IDm at offset 4 and 8-byte PMm at offset 12. A valid frame containing header + IDm + PMm + CRC needs at least 22 total bytes. A 20- or 21-byte frame can pass the current guard and cause CRC byte(s) to be copied into PMm. Static bounds analysis only; no runtime reproduction.
+2. **F-02 — documented capability limitation.** The source comments state that polling currently does not perform collision handling. This is a known limitation, not by itself a defect in the frame decoder.
+3. **Positive behavior.** The low-level receiver checks sync, length cap and CRC-XMODEM and preserves timing/polarity metadata; the sniffer retains invalid-CRC evidence. These properties should be preserved by any offline decoder.
+
+### Evidence and limitations
+
+- Public standards/reference basis: ISO/IEC 15693-3:2026 publication record and response/error-field definitions; JIS X 6319-4:2016 and the FeliCa Lite-S Polling Response field description. The public previews/reference documents do not replace a full normative clause review.
+- This is not a full protocol-conformance assessment. No ASan, fuzzing, runtime reproduction, reader/tag interaction or firmware modification was performed.
+- Safe Studio follow-up: add an offline FeliCa frame decoder that validates B2 4D sync, LEN-derived exact total length, CRC-XMODEM and Polling Response minimum length of 22 bytes; parse IDm/PMm and retain unknown optional bytes raw. Add trace annotations and synthetic positive/negative vectors. No live transport, authentication, dumping, writes, cloning or replay.
