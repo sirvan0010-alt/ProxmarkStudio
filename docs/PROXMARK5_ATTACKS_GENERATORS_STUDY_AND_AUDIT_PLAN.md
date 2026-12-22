@@ -303,3 +303,18 @@ První statický podaudit je zapsán v [PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md
 - [ ] Provést hardware/BWM testy po návratu zařízení.
 
 **Fáze 2 zůstává rozpracovaná.** Zatím jde o statický zdrojový audit, nikoli o potvrzení chování na fyzickém Proxmark5.
+
+
+## 14. Fáze 2 — stav k 2026-12-22
+
+**Fáze 2 není dokončena.** Její první statický podaudit MIFARE Classic a sdílených generátorů je v `PROXMARK5_PHASE2_MIFARE_CLASSIC_AUDIT.md`. Zbývají syntetické testy, další kontrolní cesty, porovnání upstream/embedded klienta a ověření oprav. Na základě pokynu uživatele jsou tyto body výslovně odloženy; fáze 2 zůstává otevřená. Nesmí být označena jako hotová jen proto, že začala fáze 3.
+
+## 15. Zahájení fáze 3 — ostatní protokolové rodiny
+
+První inventura a statický audit jsou v `PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md`.
+
+- Auditní upstream master: f4a0d8619ed56a45048911d098b1e86c0ab91813.
+- Zmapované HF rodiny: iCLASS/Picopass, ISO14443-B/SRI, ISO15693, MIFARE Ultralight, MIFARE Plus, DESFire.
+- Zmapované LF rodiny: AWID, EM410x, HID, Indala, EM4x05, EM4x50, EM4x70, T55xx a Hitag.
+- Zapsané nálezy: HF15-001 (findafi vrací success i po abortu/timeoutu a časový limit nesedí s komentářem), LF-001 (chybějící délkové kontroly vybraných LF packet handlerů), ISO15-001 (ignorované druhé selhání BigBuf alokace a automatické mazání trace).
+- Fáze 3 je zahájena, nikoli uzavřena. Detailní audit jednotlivých funkcí, testy a hardware ověření zbývají.
