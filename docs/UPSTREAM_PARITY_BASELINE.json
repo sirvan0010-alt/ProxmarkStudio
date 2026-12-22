@@ -1527,9 +1527,9 @@
     },
     {
       "path": "src-tauri/src/resources.rs",
-      "upstreamBlobSha": "ac3194e3b9bba285df44a0db04725f17ea763c83",
-      "currentBlobSha": "ac3194e3b9bba285df44a0db04725f17ea763c83",
-      "changeReason": null
+      "upstreamBlobSha": "ac3194e3bba285df44a0db04725f17ea763c83",
+      "currentBlobSha": "630fa72ec7acfaa661c62d314d4c1486d4d54299",
+      "changeReason": "INT-008: resolve the embedded client version and firmware resource commit through one shared pinned-commit resolver; add regression tests for no-git release metadata and matching/unrelated hashes."
     },
     {
       "path": "src-tauri/src/state.rs",
