@@ -277,3 +277,31 @@ Kontrola GitHub Actions pro HEAD `3d4be5f07ef782afdaafabf77b99f73b6bd98aa6`:
 Opravná sada transportního lifecycle je implementována. Na tomto HEAD jsou potvrzeny Android, Linux a Windows buildy, 130/130 testů Command Center a protokolové golden/regresní testy. Zbývající selhání je evidenční chyba baseline, nikoli selhání protokolové implementace. Po opravě baseline musí nové CI na následujícím HEAD potvrdit oba parity joby; teprve poté bude fáze 5 uzavřena podle dohodnutých kritérií.
 
 Neověřeno bez fyzického zařízení: USB/BWM reconnect, SPP reconnect v reálném prostředí, skutečné RF transakce, chování s konkrétním PM5 firmware a dlouhodobá stabilita. Tyto body zůstávají explicitně jako hardware smoke testy; neblokují statické uzavření fáze 5, ale nesmějí být prezentovány jako ověřené.
+
+
+
+## 12. Konečné uzavření fáze 5 – HEAD 6cb6c04
+
+Kontrola aktuální větve `feature/wireless-workbench` a PR #4 potvrdila HEAD `6cb6c04293305e3b3240797d1abbbff8af71dd74`. Commit navazuje přímo na `3d4be5f` a opravuje jediný zbývající nesoulad parity baseline: `currentBlobSha` Android `TransportPlugin.kt` je nyní `361df0d748d318c4ddea2bce86bee0e4003d3121`, shodně se skutečným Git blob SHA souboru v tomto HEAD. `upstreamBlobSha`, pinned upstream revize a `changedOriginalFileCount=29` zůstaly zachovány.
+
+### Relevantní CI pro HEAD 6cb6c04
+
+- Build #784, run `51154316041`: Android universal **success**, Linux x64 **success**, Windows x64 **success**, macOS ARM64 **success**, Command Center / engine tests **success**. iOS unsigned byl zrušen; není podmínkou projektu.
+- RFID protocol primitives #903, run `51154316296`: Protocol primitives / golden vectors **success** a Operator command and upstream parity regressions **success**.
+- Tím je potvrzeno, že oprava baseline odstranila předchozí parity selhání. Command Center / engine job na tomto HEAD skončil úspěšně; nejde pouze o izolovaný výsledek 130/130 testů z předchozího běhu.
+- PR #4 zůstává otevřený jako Draft; tento záznam PR nemění ani nemerguje.
+
+### Konečné rozhodnutí
+
+**FÁZE 5 JE UZAVŘENA v rozsahu zdrojového auditu, oprav transportního lifecycle, regresních/parity testů a relevantního multiplatformního CI.** Splněny jsou dohodnuté podmínky: opravná sada transportu je dokončena, parity baseline odpovídá přesnému Git blob SHA, Command Center i RFID/operator parity testy prošly a Android/Linux/Windows buildy prošly.
+
+Následující body jsou výslovně **neověřené hardwarové limity**, nikoli další rozšiřování fáze 5:
+- fyzický USB reconnect a dlouhodobá stabilita na Proxmark5;
+- skutečný BWM/BLE link a reconnect;
+- reálné SPP/TCP chování v cílovém prostředí;
+- RF transakce s laboratorním tagem a ověření proti konkrétní verzi firmware;
+- reálné ověření telemetrie baterie a případných specifik BWM.
+
+CI potvrzuje sestavitelnost a automatizované softwarové kontrakty, nikoli fyzickou RF komunikaci ani funkčnost na konkrétním kusu PM5/BWM. Tyto testy se provedou až po dostupnosti zařízení a budou zaznamenány jako hardware validační výsledky. Nejsou důvodem držet fázi 5 otevřenou.
+
+Další práce pokračuje podle hlavního plánu ve **fázi 6**; zjištění z fází 1–5 se zachovávají jako podklad. Do fáze 5 se bez nového kritického důkazu nevracíme a nerozšiřujeme její seznam nálezů.
