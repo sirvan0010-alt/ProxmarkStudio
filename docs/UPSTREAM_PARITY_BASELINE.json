@@ -28,7 +28,7 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "05a96f6c39d7d2f3dfb2b1f2c2d0bfa1e2c34e51",
+      "currentBlobSha": "05a96a8a2b2cb314bc1bfae73ccf32dc74cad126",
       "changeReason": "Phase 6: run Android transport lifecycle invariant tests in the command-center CI job."
     },
     {

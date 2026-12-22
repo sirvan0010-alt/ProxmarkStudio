@@ -26,14 +26,16 @@ test('USB reader rechecks its generation after the blocking read before emitting
   const start = source.indexOf('val reader = Thread {')
   const end = source.indexOf('synchronized(sessionLock)', start)
   const reader = source.slice(start, end)
-  assert.match(reader, /bulkTransfer\([\s\S]*?if \(!isCurrentSession\(generation\)\) break[\s\S]*?emitData/)
+  assert.match(reader, /bulkTransfer\([\s\S]*?synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\)[\s\S]*?emitData/)
+  assert.match(reader, /synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\) emitDisconnect\(\)/)
 })
 
 test('SPP reader rechecks its generation after the blocking read before emitting data', () => {
   const start = source.indexOf('val reader = Thread {', source.indexOf('fun openSpp'))
   const end = source.indexOf('val activated = synchronized(sessionLock)', start)
   const reader = source.slice(start, end)
-  assert.match(reader, /inputStream\.read\(buffer\)[\s\S]*?if \(!isCurrentSession\(generation\)\) break[\s\S]*?emitData/)
+  assert.match(reader, /inputStream\.read\(buffer\)[\s\S]*?synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\)[\s\S]*?emitData/)
+  assert.match(reader, /synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\) emitDisconnect\(\)/)
 })
 
 test('USB permission requests remain single-flight across USB and SPP opens', () => {
