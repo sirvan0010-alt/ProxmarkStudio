@@ -169,7 +169,7 @@ jobs:
       - name: Test pinned client commit resolver
         if: matrix.name == 'linux-x64'
         shell: bash
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests::
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests
 
       - name: Build
         shell: bash
