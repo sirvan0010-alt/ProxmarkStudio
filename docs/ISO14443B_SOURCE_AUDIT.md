@@ -171,3 +171,13 @@ Studio audited commit:
 - [ISO/IEC 14443-4:2016 — FWI=15 compatibility handling](https://cdn.standards.iteh.ai/samples/70172/7dcbdfa8016446c1b389951d798cbb2f/ISO-IEC-14443-4-2016.pdf)
 
 The source and standard review above is an engineering audit, not a declaration of full ISO conformance.
+
+---
+
+## CI evidence and coverage limitation
+
+The GitHub Actions run named **RFID protocol primitives**, job **Protocol primitives / golden vectors**, for Studio commit `54514de9b241cbf199e2bea86b06c47198cab435` was run `#852` ([workflow run](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/50888401350)). Its actual command sequence was `pnpm test:command-center`, followed by `pnpm test:operator-parity`. The 130 command-center tests passed, but the job then failed in `test:upstream-parity` because `src-tauri/gen/android/app/build.gradle.kts` had actual blob SHA `73feb6cd9f29903ed6df530917f754a13b1d88ce` versus expected baseline `911e7d8dc5423c05ac38109f95b45a6c6827979c`.
+
+Crucially, that run did **not** invoke `test:protocol-primitives`, `test:protocol-profiles`, `test:trace-annotations`, `test:rfid-golden` or `test:proxmark-trace`. Therefore the Type B protocol tests are **not CI-verified** by this run, even though the workflow title suggests protocol coverage. This is a CI wiring/coverage defect separate from the protocol findings.
+
+Before treating Type B changes as tested, wire a dedicated workflow/job to execute the protocol suites directly and fix or formally review the unrelated upstream parity baseline discrepancy. Do not mark the protocol suite green based on the 130 command-center tests.
