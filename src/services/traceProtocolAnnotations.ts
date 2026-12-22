@@ -53,7 +53,7 @@ export function annotateTraceFrame(
 
   const checks: TraceAnnotationCheck[] = []
   const isSelectRequest = frame.direction === 'reader-to-tag' && bytes.length === 9 && [0x93, 0x95, 0x97].includes(bytes[0]) && bytes[1] === 0x70
-  const isSakResponse = frame.direction === 'tag-to-reader' && bytes.length >= 3
+  const isSakResponse = lookup.profile.id === 'iso14443-a' && phase === 'selection' && frame.direction === 'tag-to-reader' && bytes.length === 3
   const isIso14443BAtqbResponse = lookup.profile.id === 'iso14443-b' && phase === 'request' && frame.direction === 'tag-to-reader' && (bytes.length === 14 || bytes.length === 15) && bytes[0] === 0x50
   const isIso14443AAts = lookup.profile.id === 'iso14443-a' && phase === 'activation' && frame.direction === 'tag-to-reader' && bytes.length >= 3 && bytes[0] === bytes.length - 2
   const isIsoDepStandardBlock = (lookup.profile.id === 'iso14443-a' || lookup.profile.id === 'iso14443-b') && phase === 'application' && bytes.length >= 3 && (bytes[0] & 0xc0) !== 0x40
@@ -76,6 +76,15 @@ export function annotateTraceFrame(
     })
   } else if (rule.bcc !== 'none' && phase === 'anticollision') {
     checks.push({ id: 'bcc', status: 'unverified', message: 'Antikolizní rámec může mít částečnou bitovou délku; obecný .trace ji neobsahuje.' })
+  }
+
+  if (isSakResponse) {
+    const decoded = decodeIso14443ASakResponse(bytes)
+    checks.push({
+      id: 'protocol',
+      status: 'valid',
+      message: `ISO14443-A SAK has the expected three-byte shape; cascade ${decoded.cascadeRequired ? 'continues' : 'ends'}.`,
+    })
   }
 
   if (rule.crcId === 'none') {

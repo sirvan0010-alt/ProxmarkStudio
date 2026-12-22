@@ -246,15 +246,31 @@ test('ISO14443-A SELECT decoder checks selector, cascade BCC and CRC-A', () => {
   assert.throws(() => decodeIso14443ASelectRequest([0x93, 0x20, ...block, bcc, ...crc]), /NVB/)
 })
 
-test('ISO14443-A SAK decoder validates CRC-A and reports cascade bit explicitly', () => {
+test('ISO14443-A SAK decoder validates exact frame shape, CRC-A byte order and cascade bit', () => {
   const sak = 0x04
   const crc = crcToBytes(computeCrc([sak], ISO14443A_CRC_A), 16, 'little-endian')
   const decoded = decodeIso14443ASakResponse([sak, ...crc])
   assert.equal(decoded.sak, sak)
   assert.equal(decoded.cascadeRequired, true)
   assert.equal(decoded.crc.valid, true)
-  const bad = decodeIso14443ASakResponse([sak, crc[0] ^ 1, crc[1]])
-  assert.equal(bad.crc.valid, false)
+  assert.deepEqual([decoded.crc.received & 0xff, decoded.crc.received >>> 8], crc)
+
+  // Independent fixed vector: SAK 0x08 followed by CRC_A B6 DD (wire order).
+  const golden = decodeIso14443ASakResponse([0x08, 0xb6, 0xdd])
+  assert.equal(golden.sak, 0x08)
+  assert.equal(golden.cascadeRequired, false)
+  assert.equal(golden.crc.valid, true)
+
+  const badLow = decodeIso14443ASakResponse([sak, crc[0] ^ 1, crc[1]])
+  assert.equal(badLow.crc.valid, false)
+  const badHigh = decodeIso14443ASakResponse([sak, crc[0], crc[1] ^ 1])
+  assert.equal(badHigh.crc.valid, false)
+
+  for (const malformed of [[], [sak], [sak, crc[0]], [sak, ...crc, 0x00]]) {
+    assert.throws(() => decodeIso14443ASakResponse(malformed), /exactly three bytes/)
+  }
+  assert.throws(() => decodeIso14443ASakResponse([sak, crc[0], 256]), /exactly three bytes/)
+  assert.throws(() => decodeIso14443ASakResponse([sak, crc[0], -1]), /exactly three bytes/)
 })
 
 test('EM410x PSK variant applies its documented P0/P1 odd-parity exception explicitly', () => {

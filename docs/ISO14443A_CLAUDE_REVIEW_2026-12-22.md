@@ -65,3 +65,16 @@ The meaning of `cascade_level_done` must be explicit (for example, zero-based co
 ## Scope and status
 
 No Iceman firmware changes, firmware builds, flashing or hardware actions are part of this review. Follow-up implementation belongs in ProxmarkStudio's offline parser, trace annotations, tests and documentation. ISO/IEC 14443-A is **not complete**: this is an external review register with unresolved findings and proposals, not a conformance declaration.
+
+
+## Point 1 implementation — SAK response length and CRC_A
+
+Implementation prepared on the Studio branch after review of the current trace pipeline:
+
+- The strict SAK decoder accepts exactly three bytes: one SAK byte followed by two CRC_A bytes in little-endian wire order.
+- CRC_A is checked over the SAK byte only.
+- Regression coverage includes a fixed SAK/CRC_A vector (08 B6 DD), cascade-bit interpretation, corruption of each CRC byte, zero/one/two/four-byte malformed inputs, and out-of-range byte values.
+- Trace annotation classifies a tag-to-reader, Type A selection frame as SAK only when its captured byte length is exactly three. It records structural validity separately from CRC validity.
+- A non-three-byte response remains unverified rather than being passed to the strict decoder. In a generic .trace record, a two-byte response may be ATQA or a truncated SAK; without request/response state and exact bit length, the analyzer must not guess.
+
+Acceptance boundary: this completes strict offline SAK frame validation and safe trace integration. It does not repair the upstream Iceman reader-side receive/SAK validation path, which remains outside the Studio-only implementation scope. It also does not provide a complete selection state machine capable of correlating a preceding SELECT request with its response.

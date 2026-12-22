@@ -46,6 +46,30 @@ test('Type A SELECT corruption is reported, not silently normalized', () => {
   assert.equal(result.checks[0].status, 'invalid')
 })
 
+test('Type A SAK response requires exactly three bytes and validates CRC_A', () => {
+  const valid = annotateTraceFrame(frame([0x08, 0xb6, 0xdd], 'tag-to-reader'), 'iso14443-a', 'selection')
+  assert.equal(valid.status, 'valid')
+  assert.equal(valid.checks.find((check) => check.id === 'protocol').status, 'valid')
+  assert.equal(valid.checks.find((check) => check.id === 'crc').status, 'valid')
+
+  const invalidCrc = annotateTraceFrame(frame([0x08, 0xb6, 0xdc], 'tag-to-reader'), 'iso14443-a', 'selection')
+  assert.equal(invalidCrc.status, 'invalid')
+  assert.equal(invalidCrc.checks.find((check) => check.id === 'crc').status, 'invalid')
+})
+
+test('Type A selection keeps ambiguous non-three-byte tag responses unverified', () => {
+  // A two-byte ATQA has no CRC_A; a truncated SAK cannot be distinguished
+  // from another response without request/response state in the generic trace.
+  const atqaOrTruncated = annotateTraceFrame(frame([0x04, 0x00], 'tag-to-reader'), 'iso14443-a', 'selection')
+  assert.equal(atqaOrTruncated.status, 'unverified')
+  assert.equal(atqaOrTruncated.checks.find((check) => check.id === 'crc').status, 'unverified')
+
+  // Do not call the strict SAK decoder for an overlong, unclassified frame.
+  const overlong = annotateTraceFrame(frame([0x08, 0xb6, 0xdd, 0x00], 'tag-to-reader'), 'iso14443-a', 'selection')
+  assert.equal(overlong.status, 'unverified')
+  assert.equal(overlong.checks.find((check) => check.id === 'crc').status, 'unverified')
+})
+
 test('Type A anti-collision stays unverified when generic trace lacks bit length', () => {
   const result = annotateTraceFrame(frame([0x93, 0x20]), 'iso14443-a', 'anticollision')
   assert.equal(result.status, 'unverified')
