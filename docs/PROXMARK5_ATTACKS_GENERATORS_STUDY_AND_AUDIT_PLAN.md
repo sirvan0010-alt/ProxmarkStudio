@@ -170,12 +170,14 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 **Výsledek:** statický audit všech vymezených rodin je uzavřen v `PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md` na upstream master `2b427737ac593a1d6946e5ee5f44782d64b27d66`. Syntetické C testy a PM5/BWM ověření jsou otevřené validační úkoly, nikoli důvod znovu otevírat statickou inventuru.
 
 ### Fáze 4 — Generátory a fuzzovací infrastruktura
-- [ ] Projít všech šest původních strategií Research Engine.
-- [ ] Projít generátory a mutátory v upstream klientovi a závislostech.
-- [ ] Ověřit limity, determinismus, deduplikaci, validaci vstupů a paměťovou náročnost.
-- [ ] Oddělit syntetické fixtures, obecné kandidáty a protokolově validovaná testovací data.
-- [ ] Ověřit, že názvy strategií a deklarované schopnosti odpovídají skutečné implementaci.
-- [ ] Navrhnout regresní testy a měření.
+- [x] Projít všech šest původních strategií Research Engine a porovnat je se současným syntetickým simulátorem.
+- [x] Projít významné generátory, slovníky, testovací vektory a podpůrné subsystémy upstream klienta.
+- [x] Zaznamenat limity, determinismus, deduplikaci, validaci vstupů, evidenci a paměťové riziko.
+- [x] Oddělit syntetické fixtures, slovníky, obecné generátory a protokolově ověřená data.
+- [x] Ověřit názvy strategií a deklarované schopnosti proti implementaci.
+- [x] Navrhnout regresní testy, měření a bezpečný rozsah fuzz harnessů.
+
+**Výsledek:** statický audit je uzavřen v `PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md`. Původní C# nálezy GEN-001 až GEN-013 a cílové zbytkové nálezy SIM-001 až SIM-004 jsou evidovány. Dynamické upstream C testy, fuzz běhy, Android benchmark a PM5/BWM ověření zůstávají otevřené validační úkoly.
 
 ### Fáze 5 — Integrace do ProxmarkStudio
 - [ ] Ověřit, které příkazy jsou skutečně obsažené v připnutém embedded klientovi.
