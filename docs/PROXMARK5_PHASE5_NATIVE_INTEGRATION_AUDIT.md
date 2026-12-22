@@ -2,7 +2,7 @@
 
 **Datum kontroly:** 2026-12-22  
 **Cílová větev:** `feature/wireless-workbench`  
-**Kontrolovaný aplikační HEAD:** `8ebea66fc79facfcf7ded39cf1d6ebc655d17327`  
+**Kontrolovaný aplikační HEAD (CI kontrola):** `37d3ec55eda5e4ac335f695064b61ce188744f3f`  
 **PR:** [#4 — Wireless Workbench](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4)  
 **Rozsah:** statický audit TypeScript/Rust/C/Kotlin vrstvy, připnutých upstream balíčků, BLE/BWM, Android USB CDC/SPP, Wi-Fi/TCP, katalogu příkazů a evidence.
 
@@ -148,12 +148,12 @@ Nové nálezy z dokončeného statického auditu:
 
 | ID | Závažnost / jistota | Zjištění a dopad |
 |---|---|---|
-| INT-008 | **High / Confirmed → source fix implemented; CI pending** | **Opravený nesoulad embedded klientského commitu a fallback pinu.** Výchozí `PM3_CLIENT_COMMIT` v `src-tauri/build.rs` je nyní `86a854f88975fe39fcbea6e852518edbb53e2d74`; explicitní proměnná prostředí zůstává zachována. `resources.rs` používá čistý `resolve_client_commit(version, pinned_commit)`: `Iceman/master/release (no_git)` a odpovídající krátký hash vrací jako plný pin; jiný hash zachová; verze bez hashe použije pin. `firmware.rs` používá stejnou `current_client_commit()`. Přidáno pět regresních Rust testů a cílený Linux CI krok. Zdrojová oprava je připravena; CI nového HEAD zatím není vyhodnoceno. |
+| INT-008 | **High / Confirmed → source fix implemented; relevant CI success** | **Opravený nesoulad embedded klientského commitu a fallback pinu.** Výchozí `PM3_CLIENT_COMMIT` v `src-tauri/build.rs` je nyní `86a854f88975fe39fcbea6e852518edbb53e2d74`; explicitní proměnná prostředí zůstává zachována. `resources.rs` používá čistý `resolve_client_commit(version, pinned_commit)`: `Iceman/master/release (no_git)` a odpovídající krátký hash vrací jako plný pin; jiný hash zachová; verze bez hashe použije pin. `firmware.rs` používá stejnou `current_client_commit()`. Přidáno pět regresních Rust testů a cílený Linux CI krok. Zdrojová oprava je součástí kontrolovaného HEAD. RFID protocol primitives run `51117522698` (#898) prošel; Build run `51117522932` (#780) má úspěšné relevantní joby Android universal, Linux x64, Windows x64, Command Center/engine tests a pinned-client resolver. macOS/iOS joby byly zrušeny a nejsou podmínkou projektu. |
 | INT-009 | **High / Confirmed** | **Android USB zápis neřeší částečný ani nulový přenos.** Kotlin `bulkTransfer` odmítá jen záporný výsledek a vrací `bytesWritten`; `androidTransport.ts` návratovou délku ignoruje. Částečný zápis nebo timeout s nulou se může tvářit jako úspěch a zkrátit stream. Android API vrací skutečný počet přenesených bajtů, nikoli příslib celé délky. |
 | INT-010 | Medium / Confirmed | **Android transport tiše zahazuje chyby.** `writeBleBridge(...).catch(() => {})` a `plugin:transport|write.catch(() => {})` nevyvolají `onLost`, nezobrazí chybu a neukončí relaci. Data se mohou ztratit bez jasného stavu UI. |
 | INT-011 | Medium / Confirmed | **Android foreground service příkazy nejsou povolené v ACL.** Kotlin má `startConnectionForeground` a `stopConnectionForeground`; frontend je volá. Nejsou však v `plugins/tauri-plugin-transport/build.rs::COMMANDS` ani v `permissions/default.toml`. Aplikace používá `transport:default`, takže tyto invoke požadavky nemají výchozí povolení; volající pouze loguje warning. Zamýšlené foreground udržení spojení proto není spolehlivě aktivováno. |
 | INT-012 | Medium / Confirmed | **Neomezený backpressure.** Rust bridge používá neomezené `mpsc::channel<Vec<u8>>`; `ble_bridge_write` nemá limit payloadu/fronty. `SerializedBleWriteQueue` řadí Promise úlohy a kopíruje data bez maximálního počtu čekajících bajtů. Při pomalém BLE/TCP příjemci může růst paměť. |
-| INT-013 | Medium / Probable | **Android reader thread lifecycle race.** `closeAll()` nastaví sdílený `closed`, přeruší vlákna a zavře spojení, ale nečeká na jejich ukončení. Nové otevření nastaví stejný `closed` zpět na false. Staré USB/SPP reader vlákno tak může doběhnout do nové relace nebo vyvolat opožděný disconnect. Chybí generation/session token. |
+| INT-013 | **Medium / Confirmed** | **Android reader thread lifecycle race.** `closeAll()` nastaví sdílený `closed`, přeruší vlákna a zavře spojení, ale nečeká na jejich ukončení. Nové otevření nastaví stejný `closed` zpět na false. Staré USB/SPP reader vlákno tak může doběhnout do nové relace nebo vyvolat opožděný disconnect. Chybí generation/session token. |
 | INT-014 | Medium / Confirmed | **USB CDC control transfer výsledky se ignorují.** Výsledky `controlTransfer` pro line coding a control line state nejsou kontrolovány; otevření může pokračovat, i když zařízení nastavení odmítlo. |
 | INT-015 | Medium / Confirmed | **Android USB/SPP nesleduje stav lokálního TCP bridge klienta.** `bridge.rs` emituje `bridge://state=false` po ukončení TCP klienta. BLE cesta tento event poslouchá, ale `androidTransport.ts` nikoli; poslouchá jen transport data/disconnect a bridge data. Watcher USB/SPP kontroluje přítomnost fyzického zařízení, ne stav lokálního TCP klienta. Při ztrátě bridge při stále připojeném USB/SPP může UI zůstat ve stavu connected. |
 | INT-016 | Medium / Confirmed | **Session status není kontrola živého transportu.** `pm3x_is_open()` vrací pouze lokální `g_opened` flag, který se nastavuje při open a čistí při explicitním close. Neověřuje živý TCP socket. `ConnectionStore` u TCP periodicky kontroluje `pm3.status()`, takže výpadek vzdálené TCP linky za nečinnosti nemusí být odhalen, dokud další příkaz nevyvolá chybu. |
@@ -164,10 +164,11 @@ Nové nálezy z dokončeného statického auditu:
 | INT-021 | Medium / Confirmed | **Lokální historie a evidence nemají praktický limit.** `MACRO_HISTORY_LIMIT` a limity `WORK_ORDER_LIMITS` jsou `MAX_SAFE_INTEGER`; kompletní raw výstupy se ukládají do localStorage. Trace parser má naproti tomu explicitní limit 64 MiB a 100 000 rámců. Bez limitu historie může dojít k vyčerpání kvóty/velké migraci. |
 | INT-022 | Low / Confirmed | **BLEC může odstranit expirovaný queued write bez explicitního reject.** Android `Peripheral.kt` přesune expirované položky do `to_reject`, zaloguje je a odstraní z fronty, ale v této větvi nevolá `invoke.reject`. Volající pak čeká na vnější IPC timeout. Aplikace vlastní zápisy serializuje, takže dopad je omezený; přesto patří do BLE regresních testů. |
 | INT-023 | Low / Confirmed | **Nejednotná dokumentace null portu.** Rust komentář uvádí offline nebo auto-detekci prvního zařízení, ale C implementace `pm3x_open(NULL)` výslovně neprohledává USB a otevře offline session. Dokumentace má odpovídat skutečnému chování. |
+| INT-024 | **Medium / Confirmed** | **Souběžné Android USB permission requesty si přepisují stav.** `TransportPlugin` má pouze jednu globální trojici `pendingInvoke`, `pendingDevice`, `pendingBaud`. Druhé `openUsb()` před dokončením prvního requestu přepíše první Invoke a zařízení/baud rate. Permission receiver následně vyřeší jen poslední uložený request; předchozí Invoke může zůstat nevyřízený. Opravit serializací requestů s explicitním reject souběhu nebo korelačním ID; každý Invoke musí skončit resolve/reject. |
 
 ### Poznámka k Android USB API
 
-Android `UsbDeviceConnection.bulkTransfer` vrací počet skutečně přenesených bajtů; záporná hodnota značí chybu. `controlTransfer` vrací počet přenesených bajtů nebo chybu. Viz [Android UsbDeviceConnection API](https://developer.android.com/reference/android/hardware/usb/UsbDeviceConnection). Implementace proto musí ověřit přesnou délku a případný zbytek opakovaně doposlat nebo skončit chybou.
+Android `UsbDeviceConnection.bulkTransfer` vrací počet skutečně přenesených bajtů; nula je možný výsledek bez přenosu a záporná hodnota značí chybu. `controlTransfer` vrací počet přenesených bajtů nebo chybu; u `SET_LINE_CODING` musí být ověřeno přesně 7 bajtů, zatímco zero-length request může legitimně vrátit 0. Viz [Android UsbDeviceConnection API](https://developer.android.com/reference/android/hardware/usb/UsbDeviceConnection). Implementace proto musí ověřit přesnou délku a případný zbytek opakovaně doposlat nebo skončit chybou.
 
 ## 6. Výstupy, mock/hardware a evidence
 
@@ -210,25 +211,27 @@ Android `UsbDeviceConnection.bulkTransfer` vrací počet skutečně přenesenýc
 
 ## 8. CI a validační stav
 
-Pro kontrolovaný HEAD `8ebea66fc79facfcf7ded39cf1d6ebc655d17327`:
+Pro kontrolovaný HEAD `37d3ec55eda5e4ac335f695064b61ce188744f3f`:
 
-- RFID protocol primitives, run `51098810053`: **success**.
-- Build, run `51098809955`: workflow jako celek je stále **queued**, protože iOS arm64 a macOS arm64 joby zůstaly ve frontě.
+- RFID protocol primitives, run `51117522698` (#898): **success**, oba joby.
+- Build, run `51117522932` (#780): workflow jako celek má **failure**, protože macOS/iOS joby byly zrušeny.
 - Command Center / engine tests: **success**.
-- Android universal: **success**.
-- Windows x64: **success**.
-- Linux x64: **success**.
-- iOS a macOS nejsou podmínkou projektu; jejich queued stav není vydáván za úspěch ani za blokaci statického auditu.
+- Android universal: **success**, APK build a upload artefaktu; AAB krok byl přeskočen.
+- Windows x64: **success**, build a portable package.
+- Linux x64: **success**, build a upload artefaktu; pinned-client resolver test **success**.
+- Prepare desktop build matrix: **success**.
+- macOS/iOS nejsou podmínkou projektu; jejich zrušení neblokuje pokračování. Celkový workflow výsledek ale nesmí být označen jako success.
 
 Žádný z těchto CI běhů nedokazuje fyzickou RF komunikaci, skutečný BWM link, částečné USB zápisy ani funkčnost firmware na PM5.
 
 ## 9. Rozhodnutí a další postup
 
 1. **Statický audit fáze 5 je uzavřen.** Interní plugin a transportní zdroje byly dohledány a zkontrolovány.
-2. **INT-008: zdrojová oprava implementována, CI čeká na výsledek.** Do potvrzení relevantního CI a kontroly sestaveného artefaktu neprovádět instalaci resources ani flashování firmwaru přes aplikaci.
-3. V opravné etapě řešit nejprve INT-009 až INT-016: úplnost USB zápisu, propagaci chyb, ACL foreground služby, bounded queues, lifecycle a disconnect detekci.
-4. Následně řešit session race, limity výstupu a kvalitu evidence (INT-017 až INT-023).
-5. Po P1/P2 opravách pokračovat detailním rozborem šesti strategií Research Engine.
-6. Hardwarové testy PM5/BWM, USB, BLE a TCP zůstávají samostatnou otevřenou validační etapou.
+2. **INT-008: zdrojová oprava implementována a relevantní CI prošlo.** Android/Linux/Windows buildy a pinned-client resolver test prošly. To potvrzuje sestavitelnost a regresní test resolveru, nikoli instalaci resources ani flashování firmwaru na zařízení.
+3. INT-013 je po kontrole sdíleného `closed` flagu a reader threadů potvrzený; INT-024 je potvrzený z jediné globální sady pending permission fields.
+4. V opravné etapě řešit nejprve INT-009 až INT-016 a INT-024: úplnost USB zápisu, propagaci chyb, ACL foreground služby, bounded queues, lifecycle, disconnect detekci a korelaci USB permission requestů.
+5. Následně řešit session race, limity výstupu a kvalitu evidence (INT-017 až INT-023).
+6. Po P1/P2 opravách pokračovat detailním rozborem šesti strategií Research Engine.
+7. Hardwarové testy PM5/BWM, USB, BLE a TCP zůstávají samostatnou otevřenou validační etapou.
 
-**Stav fáze 5: statický audit uzavřen; INT-008 má implementovanou zdrojovou opravu a regresní testy, ale čeká na CI. Dynamická validace a fyzický hardware zůstávají otevřené.**
+**Stav fáze 5: statický audit uzavřen; INT-008 má implementovanou zdrojovou opravu, regresní testy a úspěšné relevantní CI. INT-013 a INT-024 jsou potvrzené. Opravy transportních nálezů, dynamická validace a fyzický hardware zůstávají otevřené.**
