@@ -10,7 +10,7 @@
 
 Iceman is READ-ONLY. No firmware patching, flashing, RF transmission changes, or firmware implementation is authorized. This catalog is distinct from the read-only work assigned to external auditors: validated research notes are recorded here so they are not lost.
 
-## 1. Evidence labels
+## ISO14443-A detailed source audit\n\nThe complete six-point source and Studio comparison, including exact Iceman call paths, A1–A14 dispositions, static safety findings, test vectors and implementation gates, is maintained in [ISO14443A_SOURCE_AUDIT.md](./ISO14443A_SOURCE_AUDIT.md). Reviewer provenance and updated finding dispositions are recorded in [EXTERNAL_REVIEW_REGISTER.md](./EXTERNAL_REVIEW_REGISTER.md).\n\n## 1. Evidence labels
 - CONFIRMED — directly established by pinned source, normative text, or reproducible test.
 - STRONGLY_SUPPORTED — credible source support, but edition/profile/edge-case caveat remains.
 - HYPOTHESIS — plausible, not demonstrated.
