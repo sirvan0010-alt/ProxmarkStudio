@@ -4,6 +4,14 @@ on:
   push:
     branches:
       - feature/wireless-workbench
+      - research/feature-registry-catalog
+    paths:
+      - 'src/services/**'
+      - 'scripts/**'
+      - 'tests/golden/fixtures/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/rfid-primitives.yml'
   pull_request:
     paths:
       - 'src/services/protocolPrimitives.ts'
@@ -84,8 +92,6 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Run command-center and operator-parity regressions
-        run: pnpm test:command-center
       - name: Run native Proxmark trace import/export tests
         run: pnpm test:proxmark-trace
       - name: Run protocol golden tests
@@ -104,3 +110,25 @@ jobs:
         run: pnpm bench:rfid
       - name: Type-check application
         run: pnpm exec vue-tsc --noEmit
+
+  operator-regressions:
+    name: Operator command and upstream parity regressions
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run command-center tests
+        run: node --test scripts/command-center.test.mjs
+      - name: Run upstream parity contract separately
+        run: pnpm test:operator-parity
