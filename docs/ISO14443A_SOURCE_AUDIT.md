@@ -201,3 +201,45 @@ The existing `RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md` contains a sent
 - Studio ATS decoder: [iso14443AtsDecoder.ts at audited HEAD](https://github.com/sirvan0010-alt/ProxmarkStudio/blob/54514de9b241cbf199e2bea86b06c47198cab435/src/services/iso14443AtsDecoder.ts)
 - Studio trace annotation: [traceProtocolAnnotations.ts at audited HEAD](https://github.com/sirvan0010-alt/ProxmarkStudio/blob/54514de9b241cbf199e2bea86b06c47198cab435/src/services/traceProtocolAnnotations.ts)
 - Studio tests: [protocol-primitives.test.mjs at audited HEAD](https://github.com/sirvan0010-alt/ProxmarkStudio/blob/54514de9b241cbf199e2bea86b06c47198cab435/scripts/protocol-primitives.test.mjs)
+
+---
+
+## Second-pass static review of A1–A5 and A13–A15 (2026-12-22)
+
+### Source provenance limitation
+
+The earlier register names Iceman reference `27c2551e011d62f3069a0f1fec1384ffde35aaae`. A fresh GitHub lookup of that exact SHA returned “No commit found” (contents API 404; commit API 422). Therefore this pass **cannot honestly claim to revalidate the earlier findings against that pinned revision**.
+
+To continue useful work without silently substituting revisions, the checks below were repeated against the currently resolvable upstream Iceman `master` commit `b1ab48baf0a1b8aa765c3bd855f13b38bcaad29e`. Treat them as a separate, explicitly identified source snapshot. Before implementation or final source-baseline sign-off, the intended historical commit must be recovered or the project must formally adopt a verified replacement pin.
+
+- Iceman `armsrc/iso14443a.c` blob: `3e5f3ea10a3a6b4efc533edaefa6ae27dcba3ad0`
+- Iceman `armsrc/mifarecmd.c` blob: `2cb20a6edec7917910eb3e6f63238209c87304d0`
+- Studio comparison remains pinned to `sirvan0010-alt/ProxmarkStudio@54514de9b241cbf199e2bea86b06c47198cab435`.
+
+### Re-review results
+
+| ID | Second-pass result on the explicitly stated snapshots | Evidence / qualification |
+|---|---|---|
+| A1 | **CONFIRMED — Studio static dispatch defect persists.** | `traceProtocolAnnotations.ts` sets `isSakResponse` for any tag→reader response with `bytes.length >= 3`; `decodeIso14443ASakResponse` accepts exactly 3 bytes and throws otherwise. Annotation dispatch must require the exact expected shape and remain exception-safe. No runtime reproduction claimed. |
+| A2 | **CONFIRMED STATIC ambiguity; targeted RF/bit-vector reproduction still pending.** | Current Iceman `iso14443a.c` line 670 assigns `collisionPos = (len << 3) + bitCount` only when `collisionPos == 0`. A collision at bit offset zero leaves the sentinel unchanged, while caller paths use truthiness (`if (Demod.collisionPos)`). The source-level ambiguity is real; runtime impact depends on the exact demodulator state/first-bit vector. |
+| A3 | **CONFIRMED STATIC bounds risk persists in the current snapshot.** | The primary `iso14443a_select_cardEx` collision reconstruction uses a 5-byte `uid_resp` and appends bits with `uid_resp[uid_resp_bits / 8]` without an explicit `uid_resp_bits < 40` guard in that loop. A malformed/overlong collision position can exceed the 40-bit UID+BCC destination. The separate enumeration path has explicit guards and does not retroactively bound this older path. No ASan reproduction claimed. |
+| A4 | **CONFIRMED STATIC integrity gap persists.** | Main selection path accepts any non-zero `ReaderReceive` result and reads `resp[0]` as SAK without requiring exactly 3 bytes or validating CRC_A. The fast-select path requires a 3-byte response but still reads the SAK without CRC_A validation. |
+| A5 | **CONFIRMED STATIC integrity gap persists.** | RATS response path checks `len >= 3` and `TL == len - 2`, then stores ATS and calls `iso14a_set_ATS_times(resp)`; no received CRC_A validation precedes those uses. |
+| A13 | **CONFIRMED STATIC NULL-dereference/write risk persists.** | Normal `ManchesterDecodingEx` parity flush/store paths write `Demod.parity[Demod.parityLen++]` without a NULL guard. Current master still contains direct `ReaderReceive(..., NULL)` callers in `Standalone/hf_aveful.c` (79, 86, 93), `hf_doegox_auth0.c` (137, 158, 358) and `hf_doegox_commit.c` (135, 304). Thinfilm's special decoder has a NULL guard, but that does not protect the normal decoder. No sanitizer/runtime reproduction claimed. |
+| A14 | **CONFIRMED STATIC local parity-buffer overflow risk persists.** | `MifareUFastRead0` in `mifarecmd.c` allocates `resp[18]` and `resp_par[1]`. Eighteen data bytes require `ceil(18/8) = 3` parity-storage bytes under the decoder's one-parity-bit-per-data-byte packing. The normal receive path can write beyond the one-byte local array. No ASan run claimed. |
+| A15 | **CONFIRMED STATIC NULL-source memcpy persists.** | `GetATQA` in `iso14443a.c` copies from `polling_parameters` before testing it for NULL; the fallback copy from `hf14a_polling_parameters` occurs only afterward. Current callers include `MifareUFastRead0` and `iso14443a_fast_select_card`, both passing NULL. This is undefined behavior and may fault before RF receive. No runtime reproduction claimed. |
+
+### Required next actions
+
+1. Recover and verify the intended historical Iceman commit, or obtain explicit approval to replace the source pin with a resolvable commit. Do not silently rewrite provenance.
+2. Keep A1–A5 and A13–A15 as source-review findings only; no Iceman firmware edits, builds, flashing or hardware deployment.
+3. For Studio, add offline regression tests for 2/3/4/long-byte tag responses and ensure annotation never throws on malformed evidence.
+4. For any independent parser/simulator, enforce a strict 40-bit UID+BCC bound, represent collision-at-bit-zero distinctly from “no collision”, validate exact SAK/ATS lengths and CRC_A, and validate parity-buffer capacity before use.
+5. Keep runtime/ASan and RF/hardware validation statuses separate from static source confirmation. None was performed in this review.
+
+### Exact current-source links
+
+- [Iceman iso14443a.c at current review commit](https://github.com/RfidResearchGroup/proxmark3/blob/b1ab48baf0a1b8aa765c3bd855f13b38bcaad29e/armsrc/iso14443a.c)
+- [Iceman mifarecmd.c at current review commit](https://github.com/RfidResearchGroup/proxmark3/blob/b1ab48baf0a1b8aa765c3bd855f13b38bcaad29e/armsrc/mifarecmd.c)
+- [Studio traceProtocolAnnotations.ts at audited Studio commit](https://github.com/sirvan0010-alt/ProxmarkStudio/blob/54514de9b241cbf199e2bea86b06c47198cab435/src/services/traceProtocolAnnotations.ts)
+- [Studio ISO-A frame decoder at audited Studio commit](https://github.com/sirvan0010-alt/ProxmarkStudio/blob/54514de9b241cbf199e2bea86b06c47198cab435/src/services/iso14443aFrameDecoder.ts)
