@@ -261,3 +261,19 @@ Opravná sada nyní:
 - spouští reader až po atomické aktivaci aktuální relace.
 
 Tato oprava je staticky zkontrolovaná; její Android kompilace a CI musí být potvrzeny na novém commitu. Fyzický reconnect test na PM5/BWM zůstává otevřený.
+
+
+## 11. CI kontrola HEAD 3d4be5f a uzavření opravné sady
+
+Kontrola GitHub Actions pro HEAD `3d4be5f07ef782afdaafabf77b99f73b6bd98aa6`:
+
+- Build #783, run `51143152112`: Android universal **success** (APK sestaveno), Windows x64 **success**, Linux x64 **success**; macOS ARM64 a iOS unsigned byly zrušeny a nejsou podmínkou projektu.
+- Command Center / engine: **130/130 testů success**. Následná parity kontrola selhala výhradně kvůli zastaralému `currentBlobSha` Android `TransportPlugin.kt` v baseline: očekáváno `93cefb82650e0d3d5cda3734f5e3647978602661`, skutečný blob v HEAD `361df0d748d318c4ddea2bce86bee0e4003d3121`.
+- RFID protocol primitives #902, run `51143153108`: protocol primitives, golden vectors, trace import/export, manifest kontrakty a protokolové profily **success**; samostatný upstream parity job selhal na stejném stale SHA.
+- Šest souborů baseline bylo v předchozí aktualizaci opraveno; při této kontrole je znovu nesprávný pouze Android `TransportPlugin.kt`. Ostatních pět záznamů zůstává beze změny. Opravený `currentBlobSha` je převzat z Git blob SHA souboru v přesném HEAD. `upstreamBlobSha` a pinned upstream revize se nemění. `changedOriginalFileCount=29`.
+
+### Rozsah uzavření
+
+Opravná sada transportního lifecycle je implementována. Na tomto HEAD jsou potvrzeny Android, Linux a Windows buildy, 130/130 testů Command Center a protokolové golden/regresní testy. Zbývající selhání je evidenční chyba baseline, nikoli selhání protokolové implementace. Po opravě baseline musí nové CI na následujícím HEAD potvrdit oba parity joby; teprve poté bude fáze 5 uzavřena podle dohodnutých kritérií.
+
+Neověřeno bez fyzického zařízení: USB/BWM reconnect, SPP reconnect v reálném prostředí, skutečné RF transakce, chování s konkrétním PM5 firmware a dlouhodobá stabilita. Tyto body zůstávají explicitně jako hardware smoke testy; neblokují statické uzavření fáze 5, ale nesmějí být prezentovány jako ověřené.

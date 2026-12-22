@@ -640,8 +640,8 @@
     {
       "path": "plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt",
       "upstreamBlobSha": "221ef6ffd084bb88a88ebd0f4375de2625ef931d",
-      "currentBlobSha": "93cefb82650e0d3d5cda3734f5e3647978602661",
-      "changeReason": "Android USB/SPP lifecycle hardening: validate complete USB writes and CDC control transfers, reject overlapping permission requests, and isolate reader threads by session generation."
+      "currentBlobSha": "361df0d748d318c4ddea2bce86bee0e4003d3121",
+      "changeReason": "Android USB/SPP lifecycle hardening: reserve session generation at open start, atomically activate resources under session lock, validate complete USB writes and CDC control transfers, reject overlapping permission requests, and isolate reader threads by session generation."
     },
     {
       "path": "plugins/tauri-plugin-transport/build.rs",
