@@ -850,8 +850,8 @@
     {
       "path": "src-tauri/build.rs",
       "upstreamBlobSha": "e96e7b91dcb306f5bb914aae2f5971bfe0acc310",
-      "currentBlobSha": "e96e7b91dcb306f5bb914aae2f5971bfe0acc310",
-      "changeReason": null
+      "currentBlobSha": "99c139f32882587d7ebcb9932f61d0ed45170c74",
+      "changeReason": "INT-008: align the embedded Proxmark client fallback commit pin with the client actually bundled by tauri-plugin-proxmark3 v0.2.9 (Iceman commit 86a854f88975fe39fcbea6e852518edbb53e2d74); retain explicit environment override."
     },
     {
       "path": "src-tauri/capabilities/default.json",
