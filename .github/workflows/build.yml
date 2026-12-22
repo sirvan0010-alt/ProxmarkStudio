@@ -166,6 +166,11 @@ jobs:
         shell: bash
         run: bash scripts/setup-plugin.sh
 
+      - name: Test pinned client commit resolver
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests::
+
       - name: Build
         shell: bash
         env:

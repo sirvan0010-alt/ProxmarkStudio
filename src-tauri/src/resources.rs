@@ -173,17 +173,23 @@ fn commit_from_version(version: &str) -> Option<String> {
     }
 }
 
+/// Resolve the client revision shared by resources and firmware selection.
+///
+/// Release builds of the embedded plugin may report `(no_git)` instead of a
+/// commit hash. In that case the compile-time pin is authoritative.
+fn resolve_client_commit(version: &str, pinned_commit: &str) -> String {
+    match commit_from_version(version) {
+        Some(reported) if pinned_commit.starts_with(&reported) => pinned_commit.to_string(),
+        Some(reported) => reported,
+        None => pinned_commit.to_string(),
+    }
+}
+
 /// Return the full commit when the compiled client's version string identifies
 /// the pinned revision, otherwise the hash reported by the client.
 pub fn current_client_commit() -> String {
     let version = tauri_plugin_proxmark3::client::version();
-    if let Some(short) = commit_from_version(&version) {
-        if PINNED_COMMIT.starts_with(&short) {
-            return PINNED_COMMIT.to_string();
-        }
-        return short;
-    }
-    PINNED_COMMIT.to_string()
+    resolve_client_commit(&version, PINNED_COMMIT)
 }
 
 fn short_commit(commit: &str) -> String {
@@ -743,4 +749,55 @@ pub async fn install_resources(
 pub fn resources_folder(state: State<'_, AppState>) -> Result<String, String> {
     let path = safe_existing_path(&state.pm3_dir, "")?;
     Ok(path.display().to_string())
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_client_commit;
+
+    const EMBEDDED_COMMIT: &str = "86a854f88975fe39fcbea6e852518edbb53e2d74";
+
+    #[test]
+    fn release_no_git_version_uses_embedded_commit_pin() {
+        assert_eq!(
+            resolve_client_commit("Iceman/master/release (no_git)", EMBEDDED_COMMIT),
+            EMBEDDED_COMMIT
+        );
+    }
+
+    #[test]
+    fn matching_short_hash_expands_to_full_embedded_commit() {
+        assert_eq!(
+            resolve_client_commit("Iceman/HEAD/v4.23346-1871-g86a854f88", EMBEDDED_COMMIT),
+            EMBEDDED_COMMIT
+        );
+    }
+
+    #[test]
+    fn unrelated_short_hash_is_preserved() {
+        assert_eq!(
+            resolve_client_commit("Iceman/HEAD/v4.23346-1871-gdeadbeef", EMBEDDED_COMMIT),
+            "deadbeef"
+        );
+    }
+
+    #[test]
+    fn version_without_git_hash_uses_embedded_commit_pin() {
+        assert_eq!(
+            resolve_client_commit("Iceman/master/release", EMBEDDED_COMMIT),
+            EMBEDDED_COMMIT
+        );
+    }
+
+    #[test]
+    fn full_matching_hash_is_preserved_as_full_commit() {
+        assert_eq!(
+            resolve_client_commit(
+                "Iceman/HEAD/v4.23346-1871-g86a854f88975fe39fcbea6e852518edbb53e2d74",
+                EMBEDDED_COMMIT
+            ),
+            EMBEDDED_COMMIT
+        );
+    }
 }

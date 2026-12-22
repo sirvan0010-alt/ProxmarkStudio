@@ -196,7 +196,7 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 - [ ] Ověřit USB partial writes, reconnect, timeouty, backpressure a disconnect na reálném transportu.
 - [ ] Provést Android/BWM a fyzický PM5 smoke test, až bude zařízení dostupné.
 
-**Výsledek:** statický audit fáze 5 je dokončen a zapsán v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`. Nálezy INT-008 až INT-023 jsou zdokumentované, ale zatím neopravované. Fyzické RF ověření zůstává otevřené.
+**Výsledek:** statický audit fáze 5 je dokončen a zapsán v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`. INT-008 má implementovanou zdrojovou opravu a pět regresních Rust testů; výsledek nového CI se ještě ověří. INT-009 až INT-023 zůstávají otevřené. Fyzické RF ověření zůstává otevřené.
 
 ### Fáze 6 — Opravy a ověřování
 - [ ] Opravy dělat po malých logických celcích.
@@ -209,7 +209,7 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 
 ### Prioritní backlog z fáze 5 před hardwarovým ověřením
 
-- [ ] **P0 / INT-008:** sjednotit fallback `PM3_CLIENT_COMMIT` s embedded pluginem 0.2.9 / commit 86a854 a přidat regresní test pro verzi `no_git`. Do opravy neflashovat firmware vybraný touto resolver cestou.
+- [x] **P0 / INT-008 — zdrojová oprava a regresní testy implementovány; CI pending:** sjednocen výchozí pin s embedded pluginem 0.2.9 / commit 86a854; resolver má testy pro `no_git`, matching short hash, cizí short hash a verzi bez hashe. Do potvrzení relevantního CI neflashovat firmware vybraný touto resolver cestou.
 - [ ] **P1 / INT-009 až INT-016:** opravit USB partial writes, propagaci transportních chyb, ACL foreground služby, limity backpressure front, Android reader lifecycle a ztrátu bridge/TCP spojení.
 - [ ] **P2 / INT-017 až INT-023:** opravit native session race, limity stream výstupu, metadata a heuristickou evidenci, BLE queued-write timeout a dokumentaci null portu.
 - [ ] Po bezpečnostně kritických opravách pokračovat detailním rozborem šesti původních strategií Research Engine: `BitFlip`, `NibbleByteMutation`, `IncrementalDecremental`, `PatternBased`, `ChecksumBrute`, `ManufacturerPrefix`.
@@ -265,7 +265,7 @@ Při rozporu je nutné rozlišit historický stav, aktuální implementaci a sch
 
 První inventura byla zapsána do [`PROXMARK5_PHASE1_SOURCE_INVENTORY.md`](PROXMARK5_PHASE1_SOURCE_INVENTORY.md), commit `aa773779ec3591947d5686c8512d059678bc09a9`.
 
-Historicky byl v `src-tauri/build.rs` ponechán fallback `e28401f24736427abc4f6e32f008136ef4fb236f`, který odpovídá plugin release v0.2.8. Aktuální embedded plugin crate v0.2.9 však obsahuje Iceman commit `86a854f88975fe39fcbea6e852518edbb53e2d74`. Katalog `catalog.ts` mapuje runtime label `Iceman/master/release (no_git)` správně na 86a854, ale resolver resources/firmware používá při `no_git` starý fallback e28401. Jde o potvrzený nález INT-008; před instalací resources/firmware a flashováním je nutné jej opravit. Podrobnosti jsou v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`.
+Historický záznam původního problému INT-008: fallback `e28401f24736427abc4f6e32f008136ef4fb236f` odpovídal plugin release v0.2.8, zatímco embedded plugin crate v0.2.9 obsahuje Iceman commit `86a854f88975fe39fcbea6e852518edbb53e2d74`. Runtime `Iceman/master/release (no_git)` neobsahoval parsovatelný hash a původní resolver proto používal starý fallback. **Oprava INT-008 je nyní implementována:** build fallback je sjednocen na 86a854; `resources.rs` používá testovatelný společný resolver a `firmware.rs` jej nadále sdílí přes `current_client_commit()`. Přidány regresní testy; CI nového commitu čeká na výsledek. Podrobnosti jsou v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`.
 
 ### Fáze 1 — stav
 
@@ -373,15 +373,15 @@ Kompletní statický audit je v [PROXMARK5_PHASE3_PROTOCOL_FAMILIES_AUDIT.md](PR
 | 1 | Kompletní inventura nativních funkcí | **Staticky uzavřena** | inventura HF/LF, firmware, packetů, resources a build omezení |
 | 2 | MIFARE Classic a sdílené generátory | **Staticky uzavřena** | MFC/BF/GEN nálezy a testovací scénáře; C a HW ověření otevřeno |
 | 3 | Ostatní HF/LF protokolové rodiny | **Staticky uzavřena** | šest HF + devět LF rodin, šest nálezů a regresní matice |
-| 4 | Generátory a fuzzovací infrastruktura | **Nezahájeno** | úplný audit šesti Research Engine strategií a upstream generátorů, validace, determinismus, limity, testovací fixtures |
-| 5 | Integrace do ProxmarkStudio | **Nezahájeno** | dostupnost nativních funkcí v embedded klientu, Android, USB/BWM/TCP, streaming, timeouty, abort, logy a resources |
-| 6 | Opravy a ověřování | **Připraveno / průběžně navazuje** | reprodukční test → malá oprava → relevantní CI → případné PM5/BWM ověření → evidence výsledku |
+| 4 | Generátory a fuzzovací infrastruktura | **Statický audit dokončen** | šest původních strategií, upstream generátory, limity, testovací matice; opravy a fuzz běhy navazují |
+| 5 | Integrace do ProxmarkStudio | **Statický audit dokončen** | nativní plugin a transporty zmapovány; runtime a HW ověření otevřeno |
+| 6 | Opravy a ověřování | **Probíhá** | INT-008 zdrojově opraven a pokryt regresními testy; CI čeká na výsledek; INT-009 až INT-023 v backlogu |
 
 ### 16.1 Pořadí další práce
 
-1. **Fáze 4:** nejprve inventura všech šesti generátorů Research Engine a jejich kontraktů; následně upstream generátory a syntetické/fuzz testovací nástroje. Crypto1 zůstává pouze kontextem, nikoli samostatnou prioritou.
-2. **Fáze 5:** ověřit, které funkce a resources jsou skutečně v embedded pluginu a Android APK; porovnat klientskou verzi, firmware capability a transportní podporu.
-3. **Fáze 6:** řešit nálezy po malých celcích. Nejdříve testy packet length/status/abort/timeout/cleanup, potom opravy a CI. Hardwarové ověření až s fyzickým Proxmark5/BWM.
+1. **Fáze 4:** statický audit šesti strategií a upstream generátorů je hotový; následuje detailní implementační rozbor a opravy šesti strategií.
+2. **Fáze 5:** statický audit nativního pluginu a transportů je hotový; runtime dump příkazů a fyzické PM5/BWM testy zůstávají otevřené.
+3. **Fáze 6:** pokračovat po malých opravách: po potvrzení INT-008 v CI řešit INT-009 až INT-016, následně INT-017 až INT-023; potom detailně projít `BitFlip`, `NibbleByteMutation`, `IncrementalDecremental`, `PatternBased`, `ChecksumBrute` a `ManufacturerPrefix`.
 4. Po každé etapě aktualizovat tento plán, příslušný detailní audit a master index; před každým commitem ověřit HEAD, PR a relevantní CI.
 
 ### 16.2 Trvalá pravidla projektu

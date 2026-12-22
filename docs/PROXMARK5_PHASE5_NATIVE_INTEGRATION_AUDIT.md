@@ -19,7 +19,7 @@ Potvrzená architektura:
 - Wi-Fi/TCP používá nativní síťový transport klienta.
 - Katalog aplikace obsahuje 1 141 unikátních příkazů a přesně odpovídá dokumentovanému dumpu `doc/commands.md` z embedded revize `86a854f...`.
 
-Audit současně odhalil několik reálných vad. Nejdůležitější je **nesoulad připnuté revize klienta pro resources/firmware**: embedded plugin je z revize `86a854f...`, ale fallback `PM3_CLIENT_COMMIT` aplikace zůstal na `e28401f...`. Protože zabalený klient používá verzi `no_git`, resolver resources/firmware spadne na starý fallback a může vybrat starší balíčky včetně firmwaru. Před instalací resources nebo flashováním firmwaru je nutné tento bod opravit.
+Audit původně odhalil **nesoulad připnuté revize klienta pro resources/firmware**. Oprava INT-008 je nyní implementována ve zdrojích: výchozí `PM3_CLIENT_COMMIT` odpovídá embedded pluginu 0.2.9 (`86a854f88975fe39fcbea6e852518edbb53e2d74`) a společný resolver používá tento pin pro runtime `Iceman/master/release (no_git)`. Regresní Rust testy pokrývají `no_git`, odpovídající krátký hash, cizí krátký hash a verzi bez hashe. Firmware resolver nadále používá `current_client_commit()`, takže resources i firmware sdílejí stejnou volbu revize. CI pro tuto změnu je po commitu ještě nutné vyhodnotit.
 
 **Fáze 5 není dokončena jako hardwarová validace.** Zbývá runtime výpis příkazů z reálného embedded klienta a fyzické testy PM5/BWM, USB, BLE a TCP. Statický audit ani CI tyto testy nenahrazují.
 
@@ -148,7 +148,7 @@ Nové nálezy z dokončeného statického auditu:
 
 | ID | Závažnost / jistota | Zjištění a dopad |
 |---|---|---|
-| INT-008 | **High / Confirmed** | **Nesoulad embedded klientského commitu a fallback pinu.** Plugin 0.2.9 obsahuje klienta `86a854f...`; aplikace má v `src-tauri/build.rs` fallback `e28401f...`. Zabalený klient používá verzi `Iceman/master/release (no_git)`; `catalog.ts` ji mapuje na `86a854f...`, ale `resources.rs` z ní hash nevyparsuje a použije fallback `e28401f...`. Výběr resources/firmware tak může skončit na release v0.2.8 z e28401 místo odpovídajícího v0.2.9 z 86a854. Diagnostika navíc zobrazuje starý pin. **Před instalací resources a zejména před flashováním firmwaru opravit.** |
+| INT-008 | **High / Confirmed → source fix implemented; CI pending** | **Opravený nesoulad embedded klientského commitu a fallback pinu.** Výchozí `PM3_CLIENT_COMMIT` v `src-tauri/build.rs` je nyní `86a854f88975fe39fcbea6e852518edbb53e2d74`; explicitní proměnná prostředí zůstává zachována. `resources.rs` používá čistý `resolve_client_commit(version, pinned_commit)`: `Iceman/master/release (no_git)` a odpovídající krátký hash vrací jako plný pin; jiný hash zachová; verze bez hashe použije pin. `firmware.rs` používá stejnou `current_client_commit()`. Přidáno pět regresních Rust testů a cílený Linux CI krok. Zdrojová oprava je připravena; CI nového HEAD zatím není vyhodnoceno. |
 | INT-009 | **High / Confirmed** | **Android USB zápis neřeší částečný ani nulový přenos.** Kotlin `bulkTransfer` odmítá jen záporný výsledek a vrací `bytesWritten`; `androidTransport.ts` návratovou délku ignoruje. Částečný zápis nebo timeout s nulou se může tvářit jako úspěch a zkrátit stream. Android API vrací skutečný počet přenesených bajtů, nikoli příslib celé délky. |
 | INT-010 | Medium / Confirmed | **Android transport tiše zahazuje chyby.** `writeBleBridge(...).catch(() => {})` a `plugin:transport|write.catch(() => {})` nevyvolají `onLost`, nezobrazí chybu a neukončí relaci. Data se mohou ztratit bez jasného stavu UI. |
 | INT-011 | Medium / Confirmed | **Android foreground service příkazy nejsou povolené v ACL.** Kotlin má `startConnectionForeground` a `stopConnectionForeground`; frontend je volá. Nejsou však v `plugins/tauri-plugin-transport/build.rs::COMMANDS` ani v `permissions/default.toml`. Aplikace používá `transport:default`, takže tyto invoke požadavky nemají výchozí povolení; volající pouze loguje warning. Zamýšlené foreground udržení spojení proto není spolehlivě aktivováno. |
@@ -194,7 +194,7 @@ Android `UsbDeviceConnection.bulkTransfer` vrací počet skutečně přenesenýc
 | T5-10 | Reconnect po výpadku | Nová relace je oddělená; staré eventy ani výstup se nepřiřadí nové relaci. |
 | T5-11 | Mock vs. hardware | Každý mock výsledek je zřetelně označen jako simulace. |
 | T5-12 | Android/BWM read-only smoke test | Zaznamená se verze klienta/firmwaru, transport, příkaz, status, úplný výstup a omezení testu. |
-| T5-13 | Runtime version `no_git` | Resources i firmware resolver zvolí přesně commit 86a854 a release v0.2.9. |
+| T5-13 | Runtime version `no_git` | Rust regresní test ověří, že resources i firmware společný resolver zvolí pin 86a854; release lookup se tímto statickým testem ani CI neověřuje vůči živému GitHub API. |
 | T5-14 | USB bulkTransfer vrátí 0, částečnou délku nebo chybu | Nulový/částečný přenos se neoprávněně neoznačí za úspěšný. |
 | T5-15 | Start/stop foreground service | Oba příkazy projdou Tauri ACL a služba se skutečně spustí/zastaví. |
 | T5-16 | TCP bridge klient skončí při aktivním USB/SPP | Android transport vyvolá lost callback, uklidí bridge a UI přejde do správného stavu. |
@@ -225,10 +225,10 @@ Pro kontrolovaný HEAD `8ebea66fc79facfcf7ded39cf1d6ebc655d17327`:
 ## 9. Rozhodnutí a další postup
 
 1. **Statický audit fáze 5 je uzavřen.** Interní plugin a transportní zdroje byly dohledány a zkontrolovány.
-2. **Před instalací resources/firmware a před flashováním opravit INT-008.** Do té doby nepovažovat výběr firmwaru aplikací za spolehlivě svázaný s embedded klientem.
+2. **INT-008: zdrojová oprava implementována, CI čeká na výsledek.** Do potvrzení relevantního CI a kontroly sestaveného artefaktu neprovádět instalaci resources ani flashování firmwaru přes aplikaci.
 3. V opravné etapě řešit nejprve INT-009 až INT-016: úplnost USB zápisu, propagaci chyb, ACL foreground služby, bounded queues, lifecycle a disconnect detekci.
 4. Následně řešit session race, limity výstupu a kvalitu evidence (INT-017 až INT-023).
-5. Uživatelova plánovaná detailní analýza šesti strategií Research Engine zůstává navazující prioritou fáze 6; statický audit fáze 5 je již hotov.
+5. Po P1/P2 opravách pokračovat detailním rozborem šesti strategií Research Engine.
 6. Hardwarové testy PM5/BWM, USB, BLE a TCP zůstávají samostatnou otevřenou validační etapou.
 
-**Stav fáze 5: staticky uzavřena; dynamická validace a fyzický hardware zůstávají otevřené. Zjištěné vady jsou zdokumentované, nikoli opravené.**
+**Stav fáze 5: statický audit uzavřen; INT-008 má implementovanou zdrojovou opravu a regresní testy, ale čeká na CI. Dynamická validace a fyzický hardware zůstávají otevřené.**
