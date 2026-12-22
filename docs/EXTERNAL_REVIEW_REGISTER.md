@@ -119,3 +119,27 @@ Second-pass disposition on the current upstream snapshot:
 - **A15 CONFIRMED STATIC NULL-source memcpy:** `GetATQA` copies from the optional polling pointer before checking NULL; known callers pass NULL.
 
 All eight are static source findings only. No ASan, runtime reproduction, RF test, hardware test or firmware change was performed. Keep Iceman READ-ONLY. The source pin discrepancy must be resolved before treating this as final validation of the original pinned baseline.
+
+## 2A. ISO14443-B second-pass source review (2026-12-22)
+
+The six-point Type B comparison is recorded in `ISO14443B_SOURCE_AUDIT.md`. This pass uses the explicitly resolvable Iceman snapshot `RfidResearchGroup/proxmark3@b1ab48baf0a1b8aa765c3bd855f13b38bcaad29e` and Studio snapshot `sirvan0010-alt/ProxmarkStudio@54514de9b241cbf199e2bea86b06c47198cab435`. This is not a claim that the earlier unresolvable Iceman SHA was revalidated.
+
+Second-pass dispositions:
+- **B-01 CONFIRMED:** Studio ISO-DEP S-block mapping incorrectly accepts D0 as S(PARAMETERS) and does not correctly classify F0; fix the conditional b2/b6..b5 logic and test vectors.
+- **B-02 CONFIRMED:** Extended ATQB parser treats the entire low nibble as RFU; ISO/IEC 14443-3:2018/Amd.1:2021 assigns b4..b3 to PLI_ATQ and only b2..b1 are RFU.
+- **B-03 CORRECTED:** ATQB frame-size codes D..F are non-compliant/RFU and compatibility mapping to C with an issue is acceptable; it does not assert an actual negotiated 4096-byte capability.
+- **B-04 COVERAGE_GAP:** Studio has no REQB/WUPB/PARAM/slot parser.
+- **B-11 CONFIRMED:** main Iceman selector's active `wupb` bytes use PARAM 0x00 (REQB), despite comment and commented-out WUPB bytes using 0x08.
+- **B-12 COVERAGE_GAP:** main selector does not request Extended ATQB and uses a 14-byte buffer; Studio parser can decode the optional 15-byte frame, but this reader path cannot capture it.
+- **B-13 CORRECTED:** Studio Protocol Info field split is consistent with the reviewed bit positions; retain exhaustive tests and add independent vectors.
+- **B-14 CONFIRMED:** main selector validates length/CRC_B but omits ATQB marker 0x50 validation.
+- **B-15/B-20 ACCEPTABLE RFU handling:** ATTRIB PCD frame-size codes above 8 are flagged RFU; no expansion without normative support.
+- **B-16 CONFIRMED:** FWI=15 skips FWT update and can leave stale global timeout; ISO/IEC 14443-4 compatibility says interpret FWI=15 as FWI=4.
+- **B-17 CONFIRMED:** Iceman APDU WTX path handles only no-CID F2 frames and does not reject WTXM 0 or 60..63.
+- **B-18 CONFIRMED:** receive failure inside WTX handling returns before restoring the previous global timeout.
+- **B-19 CONFIRMED STATIC integrity gap:** APDU path skips CRC_B rejection for non-empty response lengths 1 or 2, although standard ISO-DEP blocks require PCB plus two EDC bytes.
+- **B-20a COVERAGE_GAP:** 3-byte ATTRIB response buffer cannot preserve optional higher-layer response INF.
+- **B-21 COVERAGE_GAP:** trace annotation restricts ATTRIB response to exactly 3 bytes even though the dedicated parser supports optional INF.
+- **B-22 HYPOTHESIS:** review whether the main selector should propagate the ATQB Protocol Info RFU bit into ATTRIB Param 3; do not promote until exact clause and behavior are checked.
+
+No Iceman code was changed. No runtime/ASan, RF or hardware test was performed. The exact source references, line locations, standards evidence and deterministic test plan are in the Type B audit document.
