@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 22,
+  "changedOriginalFileCount": 23,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -880,8 +880,8 @@
     {
       "path": "src-tauri/gen/android/app/build.gradle.kts",
       "upstreamBlobSha": "911e7d8dc5423c05ac38109f95b45a6c6827979c",
-      "currentBlobSha": "911e7d8dc5423c05ac38109f95b45a6c6827979c",
-      "changeReason": null
+      "currentBlobSha": "73feb6cd9f29903ed6df530917f754a13b1d88ce",
+      "changeReason": "Fork-specific Android applicationId uses com.rfidresearchgroup.proxmarkstudio.custom so the fork can be installed alongside the upstream application; namespace remains com.rfidresearchgroup.proxmarkstudio."
     },
     {
       "path": "src-tauri/gen/android/app/proguard-rules.pro",
