@@ -143,3 +143,7 @@ Second-pass dispositions:
 - **B-22 HYPOTHESIS:** review whether the main selector should propagate the ATQB Protocol Info RFU bit into ATTRIB Param 3; do not promote until exact clause and behavior are checked.
 
 No Iceman code was changed. No runtime/ASan, RF or hardware test was performed. The exact source references, line locations, standards evidence and deterministic test plan are in the Type B audit document.
+
+### Type B CI status correction
+
+Studio commit `54514de9b241cbf199e2bea86b06c47198cab435` workflow run [#852](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/50888401350) did not execute the protocol test scripts. The job named “Protocol primitives / golden vectors” actually ran `test:command-center` (130 tests passed) and then `test:operator-parity`, which failed in the upstream parity baseline check for `src-tauri/gen/android/app/build.gradle.kts` (actual SHA `73feb6cd9f29903ed6df530917f754a13b1d88ce`, expected `911e7d8dc5423c05ac38109f95b45a6c6827979c`). Therefore Type B protocol tests are **not CI-verified** by that run. This is a separate CI wiring/coverage issue, not a Type B parser test failure.
