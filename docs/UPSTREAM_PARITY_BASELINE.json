@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "dbac57bd0c5ffc062d4f88921373f4399d5dd481",
-      "changeReason": "Fork CI matrix and release pipeline: retain core cross-platform validation, generate a tag-aware desktop matrix so macOS x64 runs only for v* releases, and remove unsupported Windows x86 build and release artifacts."
+      "currentBlobSha": "311445b896b3268c6e0286ecce6ec59ba12de458",
+      "changeReason": "Fork CI matrix and release pipeline: retain core cross-platform validation, generate a tag-aware desktop matrix so macOS x64 runs only for v* releases, remove unsupported Windows x86 build and release artifacts, and add a Linux-only targeted Rust unit-test step for INT-008 pinned client commit resolver regression coverage."
     },
     {
       "path": ".github/workflows/sign-request.yml",
