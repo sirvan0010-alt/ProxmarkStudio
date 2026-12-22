@@ -137,6 +137,14 @@ test('FeliCa Polling Response shorter than 22 bytes is invalid even with valid f
   assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'invalid')
 })
 
+test('FeliCa trace marks a sync-recognized frame with inconsistent LEN as invalid', () => {
+  const bytes = [0xb2, 0x4d, 0x04, 0x01, 0x00, 0x00]
+  const result = annotateTraceFrame(frame(bytes, 'tag-to-reader'), 'felica', 'application')
+  assert.equal(result.status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'protocol').status, 'invalid')
+  assert.equal(result.checks.find((check) => check.id === 'crc').status, 'unverified')
+})
+
 test('ISO-DEP I-block is decoded and CRC-checked in Type A trace annotations', () => {
   const body = [0x02, 0xaa]
   const crc = computeCrc(body, ISO14443A_CRC_A)

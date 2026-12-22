@@ -88,7 +88,7 @@ Findings:
 
 - Public standards/reference basis: ISO/IEC 15693-3:2026 publication record and response/error-field definitions; JIS X 6319-4:2016 and the FeliCa Lite-S Polling Response field description. The public previews/reference documents do not replace a full normative clause review.
 - This is not a full protocol-conformance assessment. No ASan, fuzzing, runtime reproduction, reader/tag interaction or firmware modification was performed.
-- Safe Studio follow-up: add an offline FeliCa frame decoder that validates B2 4D sync, LEN-derived exact total length, CRC-XMODEM and Polling Response minimum length of 22 bytes; parse IDm/PMm and retain unknown optional bytes raw. Add trace annotations and synthetic positive/negative vectors. No live transport, authentication, dumping, writes, cloning or replay.
+- Studio follow-up delivered on 2026-12-22: the offline FeliCa frame decoder, read-only trace annotations and synthetic positive/negative regression vectors are implemented in ProxmarkStudio. They validate B2 4D sync, LEN-derived exact total length, CRC-XMODEM and the 22-byte minimum Polling Response; IDm/PMm are parsed and unknown optional bytes remain raw. This does not add live transport, authentication, dumping, writes, cloning or replay.
 
 
 ### FeliCa offline decoder implementation checkpoint (2026-12-22)
@@ -101,3 +101,38 @@ Studio now has `src/services/felicaFrameDecoder.ts`:
 - trace annotation validates FeliCa frame structure and CRC, and labels Polling Response IDm/PMm without claiming authentication or access rights.
 
 Synthetic tests cover valid Polling Response, optional raw bytes, invalid sync, inconsistent LEN, bad CRC, and undersized Polling Responses. These vectors are synthetic regression tests, not independent vendor/standard golden captures.
+
+
+## Source audit: ISO-DEP / ISO/IEC 14443-4 (2026-12-22)
+
+Audit scope: static review of the upstream Type A and Type B APDU exchange paths and the Studio offline block parser. The upstream review is pinned to the exact commit below. No firmware changes, hardware execution, sanitizer run, fuzzing or runtime reproduction were performed.
+
+- Upstream: `RfidResearchGroup/proxmark3@1a67378043e61ca3b885b507dc4f6c2337960dd8`.
+- `armsrc/iso14443a.c` blob: `3e5f3ea10a3a6b4efc533edaefa6ae27dcba3ad0`.
+- `armsrc/iso14443b.c` blob: `93dcd8a2d1e057af25595ddda3024fd46af1f4c3`.
+- Studio review base: `sirvan0010-alt/ProxmarkStudio@a23b32333517a8222752fabb340066754621f7fc`.
+- Studio `src/services/isoDepFrameDecoder.ts` blob: `f5e6231f6ae9652da8069830d198f9f8a19b7685`.
+- Studio `src/services/traceProtocolAnnotations.ts` blob: `920fb4b55f9134f4a4b5d7b6c793388eedf4f316`.
+- Studio `scripts/protocol-primitives.test.mjs` blob: `45d6ffa4a285f6121af091c53fc279460db4587a`.
+
+### Findings
+
+1. **D-01 — Type A WTX frame-shape validation gap (medium/high).** `iso14_block_valid()` requires only at least PCB + two CRC bytes and a valid CRC. The WTX loop does not require the mandatory one-byte INF field. A three-byte S(WTX)-looking frame with valid CRC can therefore cause the CRC low byte to be read as WTXM and be echoed as a malformed WTX response. The WTX PCB mask also does not validate all reserved bits. Static control-flow finding; not runtime reproduced.
+2. **D-02 — Type A WTXM range validation gap (medium).** The handler masks the top two bits and uses the remaining value without enforcing WTXM 1..59. ISO/IEC 14443-4:2018, 7.4, requires the PCD to treat WTXM 0 and 60..63 as a protocol error.
+3. **D-03 — Type B WTX validation and CID capability gap (medium).** The handler recognizes only a four-byte no-CID frame with PCB exactly F2. It masks the WTXM field but does not reject values outside 1..59. A short S(WTX) shape is not treated as WTX, but the general APDU path does not perform complete PCB/subtype validation before returning a CRC-valid block. CID-bearing WTX is not supported by this path. Current Type B ATTRIB construction uses Param 4 = 0, so non-zero CID is not negotiated in this selection path; classify CID handling as a conditional capability gap, not a demonstrated defect in the current no-CID path.
+4. **D-04 — Type B timeout restoration on failure (medium/high).** After receiving S(WTX), the code saves `s_iso14b_timeout` and applies the extended timeout. If the following `Get14443bAnswerFromTag()` fails, the function returns before restoring the saved timeout. The global timeout can remain extended for a later exchange. Static state-lifetime finding.
+5. **D-05 — Type B FWI = 15 fallback (medium).** The Type B selector calls `iso14b_set_fwt()` only when FWI is below 15. For FWI 15 it leaves the previous global FWI/timeout unchanged. ISO/IEC 14443-3:2018, 7.9.4.3, requires the PCD to interpret FWI 15 as FWI 4.
+6. **D-06 — Type B short response integrity gap (medium).** The APDU path checks CRC only when `len >= 3`; a non-empty one- or two-byte response bypasses CRC validation and is not rejected at this point, although a standard block requires PCB plus a two-byte EDC. The receive helper exposes the demodulated length to this path. Static finding.
+7. **D-07 — Block sequence and error-recovery gaps (medium/high).** Type A's normal path calls `iso14_block_valid()`, not `iso14_answer_valid()`; the latter's expected-block-number and R(NAK) checks are used by the recovery helper but not by the ordinary receive path. Type B toggles the block number only for selected I/R-ACK cases but does not reject all unexpected block numbers or process R(NAK) as a retransmission request. Its CRC-error path returns an error without sending the PCD R(NAK) required by the normal recovery rules.
+8. **D-08 — PICC response chaining is not completed (high capability gap).** Both APDU paths contain a comment that a chained I-block should be acknowledged, but the reviewed receive path does not send R(ACK) and collect the remaining blocks. ISO/IEC 14443-4:2018, 7.6.5.2 Rule 2, requires an R(ACK) when an I-block with chaining is received. This means the current exchange implementation is not a complete ISO-DEP state machine.
+9. **D-09 — Type B ATTRIB higher-layer response capacity (low/medium capability gap).** The selection path allocates a three-byte `r_attrib` buffer and passes that size to the receive helper. Optional higher-layer INF beyond the MBLI/CID response cannot be retained by this path; the Studio offline ATTRIB decoder separately supports optional INF.
+
+### Studio implementation and test boundary
+
+The Studio decoder parses one byte-aligned standard block, validates CRC_A/CRC_B, classifies I/R/S blocks, extracts optional CID/NAD and validates the one-byte WTXM range. It is deliberately not a multi-frame state machine: it does not track block numbers or chaining across frames, enforce negotiation context for CID/NAD, or decode enhanced error-correction and partial-bit frames. Existing vectors are synthetic regression fixtures, not independent vendor captures or a complete conformance suite.
+
+The current standards basis is ISO/IEC 14443-4:2018 with published amendments recorded above, including Amd 3:2026; the Type B FWI=15 fallback is in ISO/IEC 14443-3:2018, 7.9.4.3. Public preview references used for this source review:
+- https://previewnorm.com/iso/ISO%20IEC%2014443-4-2018%20PDF.pdf
+- https://cdn.standards.iteh.ai/samples/66332/03ec225ef39a4b4295989a4222338821/SIST-TS-CEN-TS-16794-2-2019.pdf
+
+This audit is not a full conformance verdict. No firmware source was changed. Follow-up remains within Studio's offline parser, trace annotations, synthetic tests and documentation.

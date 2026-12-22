@@ -263,7 +263,7 @@ export function annotateTraceFrame(
         message: decoded.crc.valid ? 'CRC-16/XMODEM FeliCa odpovídá.' : 'CRC-16/XMODEM FeliCa neodpovídá.',
       })
     } catch {
-      checks.push({ id: 'protocol', status: 'unverified', message: 'FeliCa rámec nelze bezpečně dekódovat; surová data zůstávají zachována.' })
+      checks.push({ id: 'protocol', status: 'invalid', message: 'Struktura FeliCa rámce je neplatná; surová data zůstávají zachována.' })
       checks.push({ id: 'crc', status: 'unverified', message: 'CRC FeliCa nebylo možné ověřit kvůli neplatné struktuře rámce.' })
     }
   }

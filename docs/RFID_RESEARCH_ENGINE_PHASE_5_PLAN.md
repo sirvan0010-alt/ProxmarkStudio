@@ -850,9 +850,9 @@ CI status: workflow lookup has not yet returned runs for these latest commits. T
 Static audits of ISO/IEC 15693 and FeliCa are recorded in `RFID_PROTOCOL_STANDARDS_REGISTER.md`. These are source-level findings, not runtime or hardware verification.
 
 - ISO15693: V-01 nullable-pointer failure path in the upstream reader; V-02 response length/CRC/Error_flag acceptance gap; V-03 secondary receive path ignores transport result and CRC; V-04 debug UID formatting typo. Studio's 12-byte inventory parser now rejects Error_flag and a separate four-byte error-response decoder preserves raw error code and validates CRC.
-- FeliCa: F-01 upstream Polling Response minimum-length guard is 20 bytes although the full header + IDm + PMm + CRC frame requires 22; F-02 collision handling is explicitly not implemented upstream. Studio still needs a dedicated offline frame decoder, trace annotation and tests.
+- FeliCa: F-01 upstream Polling Response minimum-length guard is 20 bytes although the full header + IDm + PMm + CRC frame requires 22; F-02 collision handling is explicitly not implemented upstream. Studio's offline frame decoder, read-only trace annotation and synthetic positive/negative regression tests are now implemented. This does not add collision handling to Iceman.
 - ISO-DEP: the S-block classifier is corrected to recognize F0 as S(PARAMETERS), F2 as S(WTX), C2 as S(DESELECT), and reject D0 and other invalid subtype/bit combinations. The prior D0 golden test was incorrect and has been replaced by F0 plus explicit negative vectors.
-- The next planned implementation item is the FeliCa offline decoder, followed by dedicated error/negative vectors and protocol CI. Do not treat green historical CI as evidence that the earlier incorrect D0 vector was normative.
+- The FeliCa offline decoder, trace annotations and synthetic negative vectors are implemented. The corrected vectors and protocol tests passed on commit `a23b32333517a8222752fabb340066754621f7fc` (push run `51007155813`, PR run `51007165988`). Do not treat green historical CI as evidence that the earlier incorrect D0 vector was normative.
 
 
 ## FeliCa offline frame decoder checkpoint — 2026-12-22
@@ -864,4 +864,21 @@ Implemented in ProxmarkStudio only:
 - read-only trace annotation reports structure, CRC and Polling Response fields;
 - synthetic negative vectors include 20/21-byte Polling Response shapes, invalid sync, bad LEN and CRC corruption.
 
-No firmware changes, hardware communication, authentication, service access, dumping, writes, cloning or replay. Next: run protocol/trace tests and full CI on this exact HEAD; then return to ISO-DEP Type B / ISO-DEP exchange-level audit and standards evidence.
+No firmware changes, hardware communication, authentication, service access, dumping, writes, cloning or replay. Protocol/trace tests and the complete cross-platform Build workflow passed on commit `a23b32333517a8222752fabb340066754621f7fc`; the iOS job passed after rerunning only the previously cancelled job. Physical PM5+BWM testing remains a separate operator gate. Next: complete the ISO-DEP Type A/B exchange-level audit and add independent golden vectors before considering any state-machine implementation.
+
+
+## ISO-DEP source audit checkpoint — 2026-12-22
+
+Static audit pinned to upstream Proxmark3 commit `1a67378043e61ca3b885b507dc4f6c2337960dd8` (`armsrc/iso14443a.c` blob `3e5f3ea10a3a6b4efc533edaefa6ae27dcba3ad0`; `armsrc/iso14443b.c` blob `93dcd8a2d1e057af25595ddda3024fd46af1f4c3`). Studio base: `a23b32333517a8222752fabb340066754621f7fc`.
+
+Confirmed source-level gaps:
+- Type A WTX does not enforce the exact one-byte INF shape or WTXM 1..59; a short CRC-valid frame can expose a CRC byte as WTXM.
+- Type B WTX does not validate WTXM 1..59 and does not restore its previous timeout if the receive after WTX fails.
+- Type B FWI=15 leaves the previous global value instead of applying the ISO/IEC 14443-3:2018 clause 7.9.4.3 compatibility value FWI=4.
+- Type B skips CRC validation for non-empty responses shorter than three bytes.
+- The normal receive paths do not consistently enforce expected block numbers/R(NAK) handling; Type B lacks the PCD R(NAK) recovery path on CRC failure.
+- Neither APDU path completes PICC response chaining with R(ACK) and subsequent block collection.
+- CID-bearing WTX is not supported by the current APDU paths; current selection uses CID 0/no CID flag, so this remains a conditional capability gap.
+- Type B ATTRIB response receive capacity is three bytes and cannot preserve optional higher-layer INF.
+
+The Studio `isoDepFrameDecoder.ts` remains a per-frame offline parser, not an exchange state machine. It already parses I/R/S blocks, CRC_A/CRC_B, CID/NAD and WTXM. The new synthetic tests cover CID-bearing WTX, short WTX and invalid WTXM values for both Type A and Type B; independent golden captures and multi-frame state-machine coverage remain future work. Do not modify upstream firmware. See `RFID_PROTOCOL_STANDARDS_REGISTER.md` for the detailed evidence and confidence boundaries.
