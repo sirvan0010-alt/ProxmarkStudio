@@ -1,6 +1,6 @@
 # Proxmark5 / Iceman — studijní plán útoků, generátorů a technický audit
 
-**Aktuální stav k 2026-12-22:** fáze 0–4 staticky uzavřeny; fáze 5 je částečně uzavřena na aplikační integrační vrstvě. Audit interní implementace transportního pluginu a PM5/BWM ověření zůstávají otevřené. Fáze 6 navazuje opravami a dynamickou validací.  
+**Aktuální stav k 2026-12-22:** fáze 0–5 staticky uzavřeny. Fáze 5 má dokončený audit nativního pluginu a transportů; runtime/hardwarová validace PM5/BWM zůstává otevřená. Fáze 6 navazuje opravami a dynamickou validací.  
 **Cílový repozitář:** `sirvan0010-alt/ProxmarkStudio`  
 **Pracovní větev:** `feature/wireless-workbench`  
 **Pull request:** [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
@@ -180,19 +180,23 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 **Výsledek:** statický audit je uzavřen v `PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md`. Původní C# nálezy GEN-001 až GEN-013 a cílové zbytkové nálezy SIM-001 až SIM-004 jsou evidovány. Dynamické upstream C testy, fuzz běhy, Android benchmark a PM5/BWM ověření zůstávají otevřené validační úkoly.
 
 ### Fáze 5 — Integrace do ProxmarkStudio
+
 - [x] Staticky ověřit aplikační cestu přes `src/services/pm3.ts` k nativnímu Tauri pluginu (`connect`, `disconnect`, `execute`, `execute_stream`, `status`, `version`, `input`).
 - [x] Zkontrolovat serializaci příkazů, foreground kontrolu, čekání na idle a bezpečné výchozí odpojení v `src/services/commandQueue.ts`.
-- [x] Zkontrolovat tenký Research Engine adapter, který předává příkazy nativnímu klientovi bez druhého aplikačního command allowlistu.
-- [x] Zaznamenat rizika force disconnect, absence doloženého in-flight cancellation, mock/browser větve a chybějících metadat úplnosti streamu.
-- [ ] Ověřit přesnou revizi a interní implementaci připnutého transportního pluginu.
-- [ ] Ověřit seznam příkazů skutečně obsažených v embedded klientovi a jeho paritu s katalogem.
-- [ ] Auditovat Android USB CDC, Bluetooth SPP, BLE/BWM a Wi-Fi/TCP včetně fragmentace, backpressure, částečných zápisů, timeoutů, enumerace a cleanup.
-- [ ] Prověřit úplnost a pořadí streamovaných chunků, reconnect, odpojení a chování nejistých příkazů.
-- [ ] Prověřit ukládání výstupu, souborů a evidence včetně rozlišení mock/hardware.
-- [ ] Ověřit rozdíly mezi nativním terminálem, katalogem, rychlými tlačítky a makry.
+- [x] Zkontrolovat tenký Research Engine adapter bez druhého aplikačního command allowlistu.
+- [x] Dohledat přesný zdroj, verzi a SHA-256 `tauri-plugin-proxmark3 0.2.9`; embedded Iceman commit je `86a854f88975fe39fcbea6e852518edbb53e2d74`.
+- [x] Auditovat Rust/C shim nativního pluginu, včetně open/close, execute, streaming a input.
+- [x] Auditovat Android USB CDC a Bluetooth SPP implementaci v Kotlin pluginu.
+- [x] Auditovat BLE/BWM cestu přes `tauri-plugin-blec 0.18.0` a loopback TCP bridge.
+- [x] Staticky zkontrolovat Wi-Fi/TCP transport v upstream POSIX/Windows klientovi.
+- [x] Porovnat embedded revizi a katalog: 1 141 unikátních položek JSON se přesně shoduje s 1 141 položkami upstream `doc/commands.md` na commitu 86a854. Runtime dump všech příkazů zůstává dynamický test.
+- [x] Porovnat terminál, katalog, rychlá tlačítka a makra; nenašel se druhý globální execution allowlist.
+- [x] Prověřit mock/hardware rozlišení, výstupy, trace parser, makro historii a work-order evidence.
+- [ ] Runtime dump skutečných příkazů embedded klienta a porovnání s katalogem.
+- [ ] Ověřit USB partial writes, reconnect, timeouty, backpressure a disconnect na reálném transportu.
 - [ ] Provést Android/BWM a fyzický PM5 smoke test, až bude zařízení dostupné.
 
-**Výsledek statické aplikační části:** viz `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`. Aplikační cesta je doložena, ale fáze 5 jako celek zůstává otevřená do auditu interního pluginu a transportů. CI nenahrazuje fyzické RF ověření.
+**Výsledek:** statický audit fáze 5 je dokončen a zapsán v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`. Nálezy INT-008 až INT-023 jsou zdokumentované, ale zatím neopravované. Fyzické RF ověření zůstává otevřené.
 
 ### Fáze 6 — Opravy a ověřování
 - [ ] Opravy dělat po malých logických celcích.
@@ -201,6 +205,15 @@ Každý nález musí mít důkaz, nikoliv pouze obecný komentář typu „kód 
 - [ ] Před každým commitem ověřit aktuální HEAD a počkat na dokončení relevantních CI běhů.
 - [ ] Nepřidávat prázdné/no-op commity ani commit, který zneplatní probíhající testy.
 - [ ] Každou opravu propojit s nálezem a dokumentací.
+
+
+### Prioritní backlog z fáze 5 před hardwarovým ověřením
+
+- [ ] **P0 / INT-008:** sjednotit fallback `PM3_CLIENT_COMMIT` s embedded pluginem 0.2.9 / commit 86a854 a přidat regresní test pro verzi `no_git`. Do opravy neflashovat firmware vybraný touto resolver cestou.
+- [ ] **P1 / INT-009 až INT-016:** opravit USB partial writes, propagaci transportních chyb, ACL foreground služby, limity backpressure front, Android reader lifecycle a ztrátu bridge/TCP spojení.
+- [ ] **P2 / INT-017 až INT-023:** opravit native session race, limity stream výstupu, metadata a heuristickou evidenci, BLE queued-write timeout a dokumentaci null portu.
+- [ ] Po bezpečnostně kritických opravách pokračovat detailním rozborem šesti původních strategií Research Engine: `BitFlip`, `NibbleByteMutation`, `IncrementalDecremental`, `PatternBased`, `ChecksumBrute`, `ManufacturerPrefix`.
+
 
 ## 6. Výkon a pojem „efektivnost“
 
@@ -252,7 +265,7 @@ Při rozporu je nutné rozlišit historický stav, aktuální implementaci a sch
 
 První inventura byla zapsána do [`PROXMARK5_PHASE1_SOURCE_INVENTORY.md`](PROXMARK5_PHASE1_SOURCE_INVENTORY.md), commit `aa773779ec3591947d5686c8512d059678bc09a9`.
 
-Výchozí klientská revize potvrzená aplikací a fallbackem `src-tauri/build.rs` je `e28401f24736427abc4f6e32f008136ef4fb236f`. Plugin crate `0.2.9` a resources release `v0.2.8` jsou odlišné artefakty; nesmějí se zaměňovat.
+Historicky byl v `src-tauri/build.rs` ponechán fallback `e28401f24736427abc4f6e32f008136ef4fb236f`, který odpovídá plugin release v0.2.8. Aktuální embedded plugin crate v0.2.9 však obsahuje Iceman commit `86a854f88975fe39fcbea6e852518edbb53e2d74`. Katalog `catalog.ts` mapuje runtime label `Iceman/master/release (no_git)` správně na 86a854, ale resolver resources/firmware používá při `no_git` starý fallback e28401. Jde o potvrzený nález INT-008; před instalací resources/firmware a flashováním je nutné jej opravit. Podrobnosti jsou v `PROXMARK5_PHASE5_NATIVE_INTEGRATION_AUDIT.md`.
 
 ### Fáze 1 — stav
 

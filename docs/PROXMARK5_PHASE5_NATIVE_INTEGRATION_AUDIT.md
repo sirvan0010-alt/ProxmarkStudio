@@ -1,113 +1,184 @@
-# Fáze 5 — audit integrace nativního Proxmark klienta
+# Fáze 5 — audit integrace nativního Proxmark klienta a transportů
 
 **Datum kontroly:** 2026-12-22  
 **Cílová větev:** `feature/wireless-workbench`  
-**Kontrolovaný aplikační commit:** `47bce9c037b64ef32184750b55b257b8cee5fb6e`  
+**Kontrolovaný aplikační HEAD:** `8ebea66fc79facfcf7ded39cf1d6ebc655d17327`  
 **PR:** [#4 — Wireless Workbench](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4)  
-**Rozsah této revize:** aplikační TypeScript cesta k nativnímu pluginu, fronta příkazů a Research Engine adapter. Interní implementace transportního pluginu a fyzické zařízení nejsou v této revizi plně ověřeny.
+**Rozsah:** statický audit TypeScript/Rust/C/Kotlin vrstvy, připnutých upstream balíčků, BLE/BWM, Android USB CDC/SPP, Wi-Fi/TCP, katalogu příkazů a evidence.
 
 ## 1. Závěr
 
-Fáze 5 má potvrzenou skutečnou aplikační cestu k nativnímu Proxmark klientovi. Nejde pouze o offline simulátor:
+**Statická část fáze 5 je dokončena.** Už je dohledán a prohlédnut skutečný zdrojový kód nativního pluginu i transportů; nejde tedy jen o audit aplikačních wrapperů.
 
-`src/services/pm3.ts` používá Tauri invoke příkazy `plugin:proxmark3|connect`, `disconnect`, `execute`, `execute_stream`, `status`, `version` a `input`. Streaming přijímá události `proxmark3://output`.
+Potvrzená architektura:
 
-`src/services/researchDeviceAdapterCore.ts` je tenká vrstva nad aktivní nativní relací. Před spuštěním kontroluje, že relace je otevřená a není offline, načítá verzi klienta a předává operátorův příkaz nativnímu klientovi bez přepisování textu a bez druhého aplikačního příkazového allowlistu.
+- Aplikace volá skutečný Tauri plugin `tauri-plugin-proxmark3 0.2.9`, který obsahuje staticky sestavený Iceman klient.
+- Rust/C bridge předává příkazy nativnímu klientovi; jeho command parser zůstává autoritou pro podporu příkazů.
+- Android USB CDC a Bluetooth SPP se převádějí na lokální TCP stream, který spotřebuje nativní klient.
+- BLE/BWM používá `tauri-plugin-blec 0.18.0` a stejný lokální TCP bridge.
+- Wi-Fi/TCP používá nativní síťový transport klienta.
+- Katalog aplikace obsahuje 1 141 unikátních příkazů a přesně odpovídá dokumentovanému dumpu `doc/commands.md` z embedded revize `86a854f...`.
 
-`src/services/commandQueue.ts` serializuje příkazy, blokuje nové příkazy při bezpečném odpojování a čeká na dokončení příkazů i registrovaných automatizací.
+Audit současně odhalil několik reálných vad. Nejdůležitější je **nesoulad připnuté revize klienta pro resources/firmware**: embedded plugin je z revize `86a854f...`, ale fallback `PM3_CLIENT_COMMIT` aplikace zůstal na `e28401f...`. Protože zabalený klient používá verzi `no_git`, resolver resources/firmware spadne na starý fallback a může vybrat starší balíčky včetně firmwaru. Před instalací resources nebo flashováním firmwaru je nutné tento bod opravit.
 
-**Výsledek:** aplikační vrstva a její kontrakt jsou staticky zkontrolovány. Fázi 5 však nelze označit za plně uzavřenou: v této revizi nebyl kompletně auditován vnitřní kód USB/BLE/SPP/TCP transportního pluginu, nebyl proveden Android/BWM smoke test ani test s fyzickým Proxmark5. Závěry o reálném RF chování proto zůstávají otevřené.
+**Fáze 5 není dokončena jako hardwarová validace.** Zbývá runtime výpis příkazů z reálného embedded klienta a fyzické testy PM5/BWM, USB, BLE a TCP. Statický audit ani CI tyto testy nenahrazují.
 
-## 2. Zkontrolované zdroje a důkazy
+## 2. Přesná provenience a kontrolované zdroje
 
-| Soubor | Blob SHA | Ověřený obsah |
+### 2.1 Nativní Proxmark plugin
+
+| Položka | Ověřená hodnota |
+|---|---|
+| Upstream plugin | [xianglin1998/tauri-plugin-proxmark3](https://github.com/xianglin1998/tauri-plugin-proxmark3) |
+| Release | [v0.2.9](https://github.com/xianglin1998/tauri-plugin-proxmark3/releases/tag/v0.2.9) |
+| SHA-256 crate | `458d3a9fa93b87a35ddaedbdafce75af26f271963dce542bfcfe1ee9fbad50d8` |
+| Embedded Iceman commit | `86a854f88975fe39fcbea6e852518edbb53e2d74` |
+| Release verze klienta | `Iceman/HEAD/v4.23346-1871-g86a854f88` |
+| Aplikační download | `scripts/setup-plugin.sh`, verze `0.2.9`, stejný SHA-256 |
+
+Release `v0.2.9` obsahuje crate, resources a firmware sestavené z klientské revize `86a854f...`. Release `v0.2.8` je naopak z revize `e28401f...`. Nejde o zaměnitelné balíčky.
+
+### 2.2 BLE plugin
+
+- [tauri-plugin-blec v0.18.0](https://github.com/MnlPhlp/tauri-plugin-blec/tree/v0.18.0)
+- Commit: `d1b38b43e22ccaf8b10ef6fde963537551974dee`.
+- Android implementace používá vlastní GATT lifecycle, frontu operací, timeouty, retry a disconnect cleanup.
+- Aplikace používá `getMtu()`, při chybě výchozí chunk 20 B a jinak MTU − 3 B. Zápisy serializuje přes `SerializedBleWriteQueue`.
+
+### 2.3 Klíčové aplikační soubory
+
+| Soubor | Blob SHA | Co bylo ověřeno |
 |---|---|---|
-| `src/services/pm3.ts` | `dc59f5fa7570d820d1c008cbbd777d7dbcb5a80a` | Nativní Tauri příkazy, streaming event, mock/browser větev a přenos vstupu do stdin. |
-| `src/services/commandQueue.ts` | `3646bd2d2058049eacba676cec7866ad97b5318c` | Serializace, počítání čekajících příkazů a automatizací, foreground kontrola a čekání před disconnectem. |
-| `src/services/researchDeviceAdapterCore.ts` | `e130f2e22e1fb57e1bfaf0654f0ef36215c73a2b` | Kontrola aktivní relace, zjištění verze, zachování příkazu a výstupu, metadata důkazu. |
+| `scripts/setup-plugin.sh` | `d448b3158c0559d38b699726cfbf599956d84834` | Verze pluginu 0.2.9 a kontrola SHA-256 staženého crate. |
+| `src-tauri/Cargo.toml` | `da04dac4269edc9fe011cb272b24eb0922f693ba` | Lokální cesta k rozbalenému nativnímu pluginu a transport pluginu. |
+| `src-tauri/build.rs` | `e96e7b91dcb306f5bb914aae2f5971bfe0acc310` | Fallback `PM3_CLIENT_COMMIT`. |
+| `src-tauri/src/resources.rs` | `ac3194e3b9bba285df44a0db04725f17ea763c83` | Odvození klientského commitu a výběr resources release. |
+| `src-tauri/src/system.rs` | `8ffb5f29f8e5dfe48234f84ef16ba3c3722b5348` | Diagnostické zobrazení compile-time pinu. |
+| `src/services/commandCenter/catalog.ts` | `f1e53dcde7ef14e2af2113efd17112327a1cbd36` | Mapování `no_git` verze na embedded commit. |
+| `src/data/command-catalog-iceman-86a854f.json` | `b83c31ee43bd8301f764c5d304e454eede73df82` | 1 141 příkazů, verze 0.2.9 a commit 86a854. |
+| `src-tauri/src/bridge.rs` | `f834d6601795bd0a07f5e0fc297911033efd9fa4` | Loopback TCP bridge a fronta dat. |
+| `src/services/androidTransport.ts` | `034acb457cf688505e00020b9e6eb3344bbb28c3` | Android USB/SPP → loopback TCP. |
+| `src/services/ble.ts` | `14ba5e1078f77767ff5d1518a1a81322a10f870e` | BLE UART, BWM UUID, MTU, stream a disconnect listener. |
+| `src/services/serializedBleWriteQueue.ts` | `46421f0d995c81de91427df2db95c849dbfbfdc9` | Serializace BLE zápisů. |
+| `plugins/tauri-plugin-transport/build.rs` | `0a163aa7ba8011bffa7cf55ef5a522d383873679` | Generovaný seznam Android transport příkazů. |
+| `plugins/tauri-plugin-transport/permissions/default.toml` | `03a042c5e74b65912b7bf3b820afa264a68fb71a` | Výchozí ACL transport pluginu. |
+| `TransportPlugin.kt` | `d50c5c6735936f64502f0ed663d919f1dd44dfcb` | USB CDC, Bluetooth SPP, write, close a foreground service. |
+| `src/services/researchDeviceAdapterCore.ts` | `e130f2e22e1fb57e1bfaf0654f0ef36215c73a2b` | Předání příkazu a metadata nativního výsledku. |
+| `src/services/commandCenter/macroEngine.ts` | `01b2bb6cc8cde278494ec0a31123d69facedf2d6` | Makra, capture a heuristická klasifikace výstupu. |
+| `src/stores/macroHistory.ts` | `6b9d5289bd1234ac452fd0adcc2bd20e0c7416ad` | Lokální historie a její limity. |
+| `src/services/workOrders.ts` | `8382e5ce79f175eccc49c2d8923549135fc67fec` | Lokální evidence zakázek a důkazů. |
+| `src/services/proxmarkTraceEvidence.ts` | `6147373ad0d40b7a7b23db5b3b6cf6f988f3495a` | Parser/serializer binárního .trace a jeho limity. |
 
-Blob SHA identifikuje kontrolovanou verzi souboru; řádková čísla se mají při každé změně znovu načíst.
+Blob SHA identifikuje přesnou kontrolovanou verzi souboru. Při změně souboru se musí znovu načíst.
 
-## 3. Datový tok
+## 3. Architektura transportů
 
-### 3.1 Připojení
+### 3.1 Nativní klient
 
-1. UI zavolá `connect(port)`.
-2. V Tauri prostředí se předá `plugin:proxmark3|connect` s vybraným portem.
-3. Nativní plugin vrátí `SessionInfo`: `open`, `offline`, `port`, `version`.
+Plugin `tauri-plugin-proxmark3` obsahuje Rust příkazy a C shim nad statickou knihovnou klienta. Rust wrapper serializuje hlavní operace přes `PM3_LOCK`; streamovací výstup čte samostatné vlákno a předává ho callbackem.
 
-Browser preview má oddělenou mock větev. Mock výstup a jeho pevná verze nejsou důkazem připojení ani schopností fyzického zařízení.
+Upstream test `tests/offline.rs` ověřuje verzi, offline `hw version`, `data -h`, neznámý příkaz a streaming. To potvrzuje sestavení/linkování klienta a základní offline běh, **nikoli USB/BLE/TCP ani RF komunikaci**.
 
-### 3.2 Jednorázový příkaz
+### 3.2 Android USB CDC a Bluetooth SPP
 
-1. `execute(command)` vloží práci do `runCommandExclusive`.
-2. Fronta zkontroluje foreground stav aplikace a zda se kanál neodpojuje.
-3. Tauri větev předá nezměněný text příkazu přes `plugin:proxmark3|execute`.
-4. Vrátí se status, výstup a doba běhu.
+1. Kotlin plugin otevře USB CDC nebo RFCOMM SPP.
+2. Data se přenášejí přes událost `transport:data` a příkaz `transport:write`.
+3. `androidTransport.ts` je převádí na lokální TCP bridge.
+4. Embedded klient se připojí na `tcp:127.0.0.1:<port>`.
 
-### 3.3 Streaming
+USB CDC používá `bulkTransfer`; SPP používá RFCOMM socket. SPP se páruje a zkouší secure RFCOMM, následně fallbacky.
 
-1. `executeStream` získá exkluzivní místo ve stejné frontě.
-2. Před nativním voláním se přihlásí k `proxmark3://output`.
-3. Každý chunk je předán callbacku UI/volající vrstvy.
-4. Po dokončení nebo chybě se listener odhlásí ve `finally`.
-5. Finální návrat obsahuje status, kompletní výstup a dobu běhu.
+### 3.3 BLE/BWM
 
-Tato vrstva sama nedokazuje, že transportní plugin správně zachovává hranice rámců, pořadí bajtů, úplnost zápisu ani chování při fragmentaci. To musí být ověřeno na implementaci pluginu a následně testem.
+1. `tauri-plugin-blec` zajišťuje BLE scan, permission, GATT connect, služby, MTU, notifikace a zápisy.
+2. Pro PM5 BWM aplikace hledá service `AE86` a characteristic `AE88`; používá ji jako obousměrný UART.
+3. BLE payload jde přes `ble_bridge_write` do lokálního TCP streamu.
+4. Výstup nativního klienta se přes `bridge://data` vrací do BLE zápisové fronty.
 
-### 3.4 Vstup do běžícího příkazu
+BLE cesta poslouchá také `bridge://state` a při ztrátě klientského TCP spojení vyvolá disconnect callback.
 
-`sendInput(data)` volá `plugin:proxmark3|input`. Tato operace je určena pro vstup do právě běžícího interaktivního příkazu. Nesmí být chápána jako nový paralelní příkaz; její správné párování s aktivním během musí potvrdit nativní plugin.
+### 3.4 Wi-Fi/TCP
 
-### 3.5 Odpojení
+Wi-Fi/TCP používá nativní transport klienta `tcp:host:port`, nikoli Android USB/SPP plugin. V upstream revizi `86a854f...` byly staticky zkontrolovány `client/src/uart/uart_posix.c`, `uart_win32.c` a `client/src/comms.c`:
 
-Výchozí `disconnect()` používá `runAfterCommandQueueIdle`:
-- dočasně zakáže nové příkazy;
-- čeká na nulový počet čekajících příkazů a aktivních automatizací;
-- při timeoutu odpojení odmítne;
-- teprve poté zavolá nativní disconnect;
-- po dokončení obnoví přijímání příkazů.
+- POSIX i Windows TCP zápis opakuje částečné zápisy až do odeslání celé délky a používá čekání na zápis s timeoutem.
+- TCP používá `TCP_NODELAY`.
+- Příjem detekuje uzavření socketu a klientská komunikační vrstva umí skládat opožděné/fragmentované rámce do limitu 3 s.
+- Následuje kontrola délky, postamble a CRC rámce.
 
-Volba `waitForIdle: false` tuto ochranu explicitně obchází. Je to riziková/force cesta: při jejím použití může být aktivní příkaz nebo stream přerušen. Není doloženo, že nativní příkaz bude bezpečně zastaven nebo že jeho částečný výsledek bude možné považovat za úplný.
+To je statický důkaz implementace, nikoli test konkrétní Wi-Fi sítě nebo zařízení.
 
-## 4. Auditní nálezy
+## 4. Katalog a rozdíly mezi příkazovými plochami
 
-| ID | Závažnost / jistota | Místo | Zjištění | Doporučené ověření / opatření |
-|---|---|---|---|---|
-| INT-001 | Medium / Confirmed | `pm3.ts: disconnect({ waitForIdle: false })` | Veřejná volba umožňuje obejít čekání na prázdnou frontu a odpojit relaci i při probíhající práci. | V UI ji nepoužívat jako běžnou cestu. Pojmenovat ji jako force disconnect, vyžadovat explicitní potvrzení a zobrazit varování o ztrátě výstupu/neznámém stavu příkazu. |
-| INT-002 | Medium / Confirmed | `commandQueue.ts: beginAutomation` a `runAfterCommandQueueIdle` | `beginAutomation()` navyšuje čítač automatizací, ale samo nekontroluje `acceptingCommands`. Samotné příkazy jsou při odpojování blokovány; kontrakt zahájení automatizace proto není stejně přísný jako kontrakt příkazů. | Přidat test závodu automation-start vs. disconnect. Rozhodnout, zda začátek automatizace musí atomicky odmítnout start při zavřeném kanálu. |
-| INT-003 | Medium / Confirmed | `pm3.ts: executeStream` | Stream čeká na dokončení nativního invoke. Aplikační vrstva nemá doložený in-flight cancellation kontrakt ani skutečné přerušení nativního příkazu. | UI musí rozlišit „zastavit další kroky“ od „zastavit právě běžící nativní příkaz“. Timeout nesmí být simulován pouhým `Promise.race`. |
-| INT-004 | Low / Confirmed | `pm3.ts: browser/mock větev` | Browser preview vrací pevné simulované výstupy a verzi klienta. Preview může vypadat jako reálná identifikace čipu, ačkoliv není spojeno s hardwarem. | Trvale označit mock/offline režim v UI a v exportu. Mock výsledky nikdy nevydávat za RF evidence. |
-| INT-005 | Medium / Probable | `pm3.ts: proxmark3://output` | Událost streamu je globální název bez identifikátoru relace/příkazu v aplikačním payload typu. Serializace omezuje souběh přes tuto frontu, ale izolace vůči jiným producentům/listenerům není doložena jen tímto souborem. | Prověřit nativní event emitter a lifecycle při reconnectu. Pokud plugin podporuje více relací, zavést korelační ID; jinak doložit single-session invariant. |
-| INT-006 | Medium / Confirmed | `researchDeviceAdapterCore.ts: runCommand` | Adapter kontroluje relaci před příkazem, ale mezi `status()`, `version()` a `executeStream()` může stav relace změnit odpojení nebo chyba transportu. | Nativní plugin musí být autoritou pro atomické ověření session při execute; přidat test odpojení mezi kontrolou a spuštěním. |
-| INT-007 | Enhancement / Confirmed | `researchDeviceAdapterCore.ts: ResearchCommandResult` | Výsledek ukládá command, status, output, duration, čas, verzi a port, ale nemá explicitní transportní identifikátor, firmware verzi, stav úplnosti streamu ani příčinu přerušení. | Rozšířit evidenci až podle skutečných polí dostupných z pluginu; nevyplňovat neznámé hodnoty odhadem. |
+Katalog `command-catalog-iceman-86a854f.json` obsahuje **1 141 položek, 1 141 unikátních příkazů**. Porovnání normalizovaných názvů proti `doc/commands.md` na přesném upstream commitu `86a854f...` dalo:
 
-### Poznámka k předchozím tvrzením o Android USB/BLE chybách
+- dokumentace: 1 141 řádků / 1 141 unikátních příkazů;
+- JSON katalog: 1 141 položek / 1 141 unikátních příkazů;
+- chybějící položky: 0;
+- položky navíc: 0;
+- duplicity: 0.
 
-Předchozí pracovní poznámka uváděla možné problémy s částečným `bulkTransfer` zápisem, zahozenými chybami BLE/TCP a enumerací zařízení. Tyto tři body nebyly v této revizi doloženy konkrétními zdrojovými soubory a řádky transportního pluginu, proto je **neoznačuji za potvrzené nálezy**. Zůstávají jako kontrolní otázky pro audit pluginu, nikoli jako prokázané vady.
+Všechny položky katalogu jsou označeny jako `verified`, ale zdrojem je upstream command dump. Znamená to shodu s dokumentovaným katalogem na konkrétní revizi, nikoli runtime ověření všech 1 141 příkazů na fyzickém PM5.
 
-## 5. Co je již potvrzeno a co nikoli
+Staticky byly porovnány tyto plochy:
 
-### Potvrzeno staticky
-- [x] Aplikace má skutečné Tauri rozhraní k nativnímu Proxmark pluginu.
-- [x] Jednorázové příkazy a streaming používají stejnou exkluzivní frontu.
-- [x] Výchozí odpojení čeká na dokončení příkazů a automatizací.
-- [x] Research adapter předává příkaz nativnímu klientovi a nevytváří druhý příkazový allowlist.
-- [x] Browser mock větev je oddělena od Tauri nativní větve.
-- [x] Identifikována rizika force disconnect, absence in-flight cancellation a chybějících metadat úplnosti.
+- Terminál předává operátorův text nativnímu klientovi.
+- Rychlá tlačítka předávají příkaz přes `executeStream`; jejich potvrzení je volitelná uživatelská vlastnost.
+- Makra validují strukturu, délku a počet kroků, ale schopnost příkazu rozhoduje nativní klient.
+- Katalog poskytuje metadata, nápovědu a rizikové štítky; nejde o globální druhý allowlist.
+- AI Command Center je poradní/plánovací vrstva; neprovádí automaticky příkazy bez operátorova kroku.
 
-### Neověřeno — nutné doplnit
-- [ ] Přesná revize a interní implementace připnutého `tauri-plugin-proxmark3`.
-- [ ] Skutečný seznam příkazů a verzí obsažených v embedded klientovi; porovnání s katalogem.
-- [ ] Android USB CDC: částečné zápisy, délky, timeouty, přerušení, odpojení a enumerace.
-- [ ] Android Bluetooth SPP a BLE/BWM: fragmentace, backpressure, pořadí, retry, ztráta spojení a cleanup.
-- [ ] Wi-Fi/TCP: framing, reconnect, částečné čtení/zápis a chybové stavy.
-- [ ] Ověření, že stream vrácený invoke odpovídá všem doručeným chunkům bez ztráty/duplicity.
-- [ ] Ověření, že po odpojení nebo timeoutu není nejistý příkaz automaticky opakován.
-- [ ] Fyzický Proxmark5/BWM smoke test s bezpečným read-only příkazem a laboratorním testovacím tagem.
-- [ ] Reálné ověření výstupu, evidence a exportu na Androidu.
+**Nenašel jsem druhý globální aplikační command allowlist.** To odpovídá záměru projektu zachovat nativní příkazový jazyk.
 
-## 6. Testovací matice pro dokončení fáze
+## 5. Auditní nálezy
+
+Původní aplikační nálezy INT-001 až INT-007 zůstávají platné:
+
+| ID | Závažnost / jistota | Zjištění |
+|---|---|---|
+| INT-001 | Medium / Confirmed | `disconnect({ waitForIdle: false })` obchází čekání na prázdnou frontu; má být pouze explicitní force disconnect s varováním o nejistém stavu příkazu. |
+| INT-002 | Medium / Confirmed | `beginAutomation()` samo nekontroluje `acceptingCommands`; start automatizace může závodit s odpojováním. |
+| INT-003 | Medium / Confirmed | Aplikační `executeStream` nemá doložený in-flight cancellation kontrakt; `Promise.race` samo nativní příkaz nepřeruší. |
+| INT-004 | Low / Confirmed | Browser preview vrací pevné mock výstupy/verzi; musí zůstat trvale označen jako mock. |
+| INT-005 | Medium / Probable | `proxmark3://output` nemá korelační ID relace/příkazu; izolace jiných producentů není doložena pouze aplikačním payloadem. |
+| INT-006 | Medium / Confirmed | Kontrola session, načtení verze a execute nejsou atomická operace; stav se může mezi kroky změnit. |
+| INT-007 | Enhancement / Confirmed | `ResearchCommandResult` neobsahuje transport ID, firmware verzi, stav úplnosti streamu ani příčinu přerušení. |
+
+Nové nálezy z dokončeného statického auditu:
+
+| ID | Závažnost / jistota | Zjištění a dopad |
+|---|---|---|
+| INT-008 | **High / Confirmed** | **Nesoulad embedded klientského commitu a fallback pinu.** Plugin 0.2.9 obsahuje klienta `86a854f...`; aplikace má v `src-tauri/build.rs` fallback `e28401f...`. Zabalený klient používá verzi `Iceman/master/release (no_git)`; `catalog.ts` ji mapuje na `86a854f...`, ale `resources.rs` z ní hash nevyparsuje a použije fallback `e28401f...`. Výběr resources/firmware tak může skončit na release v0.2.8 z e28401 místo odpovídajícího v0.2.9 z 86a854. Diagnostika navíc zobrazuje starý pin. **Před instalací resources a zejména před flashováním firmwaru opravit.** |
+| INT-009 | **High / Confirmed** | **Android USB zápis neřeší částečný ani nulový přenos.** Kotlin `bulkTransfer` odmítá jen záporný výsledek a vrací `bytesWritten`; `androidTransport.ts` návratovou délku ignoruje. Částečný zápis nebo timeout s nulou se může tvářit jako úspěch a zkrátit stream. Android API vrací skutečný počet přenesených bajtů, nikoli příslib celé délky. |
+| INT-010 | Medium / Confirmed | **Android transport tiše zahazuje chyby.** `writeBleBridge(...).catch(() => {})` a `plugin:transport|write.catch(() => {})` nevyvolají `onLost`, nezobrazí chybu a neukončí relaci. Data se mohou ztratit bez jasného stavu UI. |
+| INT-011 | Medium / Confirmed | **Android foreground service příkazy nejsou povolené v ACL.** Kotlin má `startConnectionForeground` a `stopConnectionForeground`; frontend je volá. Nejsou však v `plugins/tauri-plugin-transport/build.rs::COMMANDS` ani v `permissions/default.toml`. Aplikace používá `transport:default`, takže tyto invoke požadavky nemají výchozí povolení; volající pouze loguje warning. Zamýšlené foreground udržení spojení proto není spolehlivě aktivováno. |
+| INT-012 | Medium / Confirmed | **Neomezený backpressure.** Rust bridge používá neomezené `mpsc::channel<Vec<u8>>`; `ble_bridge_write` nemá limit payloadu/fronty. `SerializedBleWriteQueue` řadí Promise úlohy a kopíruje data bez maximálního počtu čekajících bajtů. Při pomalém BLE/TCP příjemci může růst paměť. |
+| INT-013 | Medium / Probable | **Android reader thread lifecycle race.** `closeAll()` nastaví sdílený `closed`, přeruší vlákna a zavře spojení, ale nečeká na jejich ukončení. Nové otevření nastaví stejný `closed` zpět na false. Staré USB/SPP reader vlákno tak může doběhnout do nové relace nebo vyvolat opožděný disconnect. Chybí generation/session token. |
+| INT-014 | Medium / Confirmed | **USB CDC control transfer výsledky se ignorují.** Výsledky `controlTransfer` pro line coding a control line state nejsou kontrolovány; otevření může pokračovat, i když zařízení nastavení odmítlo. |
+| INT-015 | Medium / Confirmed | **Android USB/SPP nesleduje stav lokálního TCP bridge klienta.** `bridge.rs` emituje `bridge://state=false` po ukončení TCP klienta. BLE cesta tento event poslouchá, ale `androidTransport.ts` nikoli; poslouchá jen transport data/disconnect a bridge data. Watcher USB/SPP kontroluje přítomnost fyzického zařízení, ne stav lokálního TCP klienta. Při ztrátě bridge při stále připojeném USB/SPP může UI zůstat ve stavu connected. |
+| INT-016 | Medium / Confirmed | **Session status není kontrola živého transportu.** `pm3x_is_open()` vrací pouze lokální `g_opened` flag, který se nastavuje při open a čistí při explicitním close. Neověřuje živý TCP socket. `ConnectionStore` u TCP periodicky kontroluje `pm3.status()`, takže výpadek vzdálené TCP linky za nečinnosti nemusí být odhalen, dokud další příkaz nevyvolá chybu. |
+| INT-017 | Medium / Confirmed | **Opakované connect na jiný port může klamně uspět.** `pm3x_open()` při `g_opened == true` okamžitě vrací OK bez porovnání požadovaného portu. Přímý caller může požádat o jiné zařízení, ale zůstane stará relace. UI běžně před připojením odpojuje, pluginový kontrakt je přesto chybný. |
+| INT-018 | Medium / Confirmed | **Race při kontrole otevřené relace.** Rust `execute()` a `execute_stream()` čtou `pm3x_is_open()` ještě před získáním `PM3_LOCK`. C `g_opened` není atomický a disconnect jej mění pod mutexem; čtení mimo stejný zámek není synchronizované. |
+| INT-019 | Medium / Confirmed | **Nativní výstup nemá maximální velikost.** C bridge zachytává celý výstup do tmpfile/heap; Rust `StreamState.collected` a `pending` ukládají celý stream do vektorů. Velký výstup může vyčerpat RAM. Streaming callback přitom už průběžně dostává data. |
+| INT-020 | Medium / Confirmed | **Macro capture je heuristika, nikoli protokolová validace.** `macroEngine.ts` odhaduje protokol a výsledek pomocí textových regexů. Raw nativní výstup ukládá, což je správně, ale odvozené `protocol/outcome` nemají confidence ani označení `heuristic`; nesmí být prezentovány jako ověřený protokolový výsledek. |
+| INT-021 | Medium / Confirmed | **Lokální historie a evidence nemají praktický limit.** `MACRO_HISTORY_LIMIT` a limity `WORK_ORDER_LIMITS` jsou `MAX_SAFE_INTEGER`; kompletní raw výstupy se ukládají do localStorage. Trace parser má naproti tomu explicitní limit 64 MiB a 100 000 rámců. Bez limitu historie může dojít k vyčerpání kvóty/velké migraci. |
+| INT-022 | Low / Confirmed | **BLEC může odstranit expirovaný queued write bez explicitního reject.** Android `Peripheral.kt` přesune expirované položky do `to_reject`, zaloguje je a odstraní z fronty, ale v této větvi nevolá `invoke.reject`. Volající pak čeká na vnější IPC timeout. Aplikace vlastní zápisy serializuje, takže dopad je omezený; přesto patří do BLE regresních testů. |
+| INT-023 | Low / Confirmed | **Nejednotná dokumentace null portu.** Rust komentář uvádí offline nebo auto-detekci prvního zařízení, ale C implementace `pm3x_open(NULL)` výslovně neprohledává USB a otevře offline session. Dokumentace má odpovídat skutečnému chování. |
+
+### Poznámka k Android USB API
+
+Android `UsbDeviceConnection.bulkTransfer` vrací počet skutečně přenesených bajtů; záporná hodnota značí chybu. `controlTransfer` vrací počet přenesených bajtů nebo chybu. Viz [Android UsbDeviceConnection API](https://developer.android.com/reference/android/hardware/usb/UsbDeviceConnection). Implementace proto musí ověřit přesnou délku a případný zbytek opakovaně doposlat nebo skončit chybou.
+
+## 6. Výstupy, mock/hardware a evidence
+
+- `ResearchCommandResult` uchovává command, status, output, duration, observedAt, clientVersion, sessionPort a `evidenceKind=native-client-command`. Chybí transport kind, firmware version, model zařízení, session/correlation ID a explicitní stav úplnosti streamu.
+- Research adapter vyžaduje otevřenou ne-offline relaci a předává příkaz bez druhého allowlistu. Otevřená session ale není důkazem úspěšné RF komunikace s tagem.
+- Browser preview má samostatnou mock větev; mock výstup nesmí být označen jako hardware evidence. Makra mají stav `simulated` pro dry-run.
+- `ProxmarkTraceEvidence` zachovává binární .trace data beze ztráty, nepředstírá absolutní čas/protokol a má limity 64 MiB / 100 000 rámců.
+- Macro capture zachovává kompletní raw output, ale odvozený protokol/outcome je heuristika (INT-020).
+- Lokální historie a work-order evidence zachovávají raw data; automatické tiché redigování nebylo nalezeno. Je však nutné přidat limity a jasně oddělit lokální surovou evidenci od exportu (INT-021).
+
+## 7. Testovací matice pro uzavření dynamické části
 
 | ID | Scénář | Očekávaný výsledek |
 |---|---|---|
@@ -119,31 +190,45 @@ Předchozí pracovní poznámka uváděla možné problémy s částečným `bul
 | T5-06 | Odpojení mezi status/version/execute | Příkaz se bezpečně odmítne; žádné falešné potvrzení provedení. |
 | T5-07 | Timeout nebo transportní chyba | Chyba je viditelná, relace přejde do správného stavu, nejistý příkaz se neopakuje. |
 | T5-08 | BLE/TCP fragmentace a backpressure | Žádná ztráta, duplicita ani přeuspořádání dat; paměť zůstane omezená. |
-| T5-09 | USB částečný zápis | Smyčka dopíše zbytek nebo vrátí jednoznačnou chybu; částečný zápis se nevydává za úplný. |
+| T5-09 | USB částečný/nulový zápis | Smyčka dopíše zbytek nebo vrátí chybu; neúplný zápis se nevydává za úplný. |
 | T5-10 | Reconnect po výpadku | Nová relace je oddělená; staré eventy ani výstup se nepřiřadí nové relaci. |
-| T5-11 | Mock vs. hardware | Každý mock výsledek je zřetelně označen jako simulace a nelze jej zaměnit za hardware evidence. |
+| T5-11 | Mock vs. hardware | Každý mock výsledek je zřetelně označen jako simulace. |
 | T5-12 | Android/BWM read-only smoke test | Zaznamená se verze klienta/firmwaru, transport, příkaz, status, úplný výstup a omezení testu. |
+| T5-13 | Runtime version `no_git` | Resources i firmware resolver zvolí přesně commit 86a854 a release v0.2.9. |
+| T5-14 | USB bulkTransfer vrátí 0, částečnou délku nebo chybu | Nulový/částečný přenos se neoprávněně neoznačí za úspěšný. |
+| T5-15 | Start/stop foreground service | Oba příkazy projdou Tauri ACL a služba se skutečně spustí/zastaví. |
+| T5-16 | TCP bridge klient skončí při aktivním USB/SPP | Android transport vyvolá lost callback, uklidí bridge a UI přejde do správného stavu. |
+| T5-17 | Pomalý BLE příjemce | Fronty mají pevný byte limit, backpressure je viditelný a paměť neroste bez omezení. |
+| T5-18 | Rychlý reconnect USB/SPP | Staré reader vlákno nemůže emitovat data/disconnect do nové generace relace. |
+| T5-19 | Connect na jiný port při otevřené session | Plugin odmítne požadavek nebo bezpečně přepne; nikdy nevrátí falešný úspěch. |
+| T5-20 | Idle výpadek TCP | Watchdog rozpozná mrtvý transport, nikoli pouze lokální `g_opened` flag. |
+| T5-21 | Velký command output | Stream zůstane průběžný; finální buffer má limit a explicitní informaci o zkrácení. |
+| T5-22 | Macro capture | Heuristický výsledek je označen jako heuristika a raw výstup zůstává zachován. |
+| T5-23 | BLE write timeout v plugin queue | Každý čekající invoke dostane úspěch nebo explicitní reject; žádný visící request. |
+| T5-24 | Runtime dump příkazů | Skutečný `help` dump embedded klienta se porovná s 1 141 položkami katalogu. |
+| T5-25 | Fyzický PM5/BWM | Read-only smoke test na skutečném zařízení a laboratorním testovacím tagu. |
 
-## 7. CI a validační stav
+## 8. CI a validační stav
 
-Pro kontrolovaný commit `47bce9c037b64ef32184750b55b257b8cee5fb6e`:
+Pro kontrolovaný HEAD `8ebea66fc79facfcf7ded39cf1d6ebc655d17327`:
 
-- RFID protocol primitives, run `51094155722`: **success**.
-- Build, run `51094155637`: **failure** jako celek, protože job `iOS / arm64 (unsigned)` skončil `cancelled`.
-- Command Center / engine tests: success.
-- Android universal build: success.
-- Windows x64 build: success.
-- Linux x64 build: success.
-- macOS arm64 desktop build: success.
+- RFID protocol primitives, run `51098810053`: **success**.
+- Build, run `51098809955`: workflow jako celek je stále **queued**, protože iOS arm64 a macOS arm64 joby zůstaly ve frontě.
+- Command Center / engine tests: **success**.
+- Android universal: **success**.
+- Windows x64: **success**.
+- Linux x64: **success**.
+- iOS a macOS nejsou podmínkou projektu; jejich queued stav není vydáván za úspěch ani za blokaci statického auditu.
 
-Závěr CI proto není „všechny joby zelené“. Podstatné cílové Android/Windows/Linux joby a desktop macOS job uspěly; iOS job byl zrušen. iOS není podmínkou projektu a nemá se bez konkrétní potřeby znovu spouštět. Žádný z těchto CI výsledků nedokazuje fyzickou RF komunikaci ani funkčnost BWM.
+Žádný z těchto CI běhů nedokazuje fyzickou RF komunikaci, skutečný BWM link, částečné USB zápisy ani funkčnost firmware na PM5.
 
-## 8. Rozhodnutí a další postup
+## 9. Rozhodnutí a další postup
 
-1. Považovat aplikační cestu UI → Tauri plugin → nativní klient za staticky doloženou.
-2. Opravit nebo otestovat INT-001 až INT-006 v navazující opravné etapě; INT-007 je rozšíření evidence podle skutečných možností pluginu.
-3. Dokončit audit vnitřní implementace pluginu pro USB/BLE/SPP/TCP a zjistit přesnou připnutou upstream revizi.
-4. Spustit cílené testy transportů a streamingu; fyzické testy provést, až bude dostupný PM5/BWM.
-5. Teprve po těchto bodech označit fázi 5 jako plně dokončenou.
+1. **Statický audit fáze 5 je uzavřen.** Interní plugin a transportní zdroje byly dohledány a zkontrolovány.
+2. **Před instalací resources/firmware a před flashováním opravit INT-008.** Do té doby nepovažovat výběr firmwaru aplikací za spolehlivě svázaný s embedded klientem.
+3. V opravné etapě řešit nejprve INT-009 až INT-016: úplnost USB zápisu, propagaci chyb, ACL foreground služby, bounded queues, lifecycle a disconnect detekci.
+4. Následně řešit session race, limity výstupu a kvalitu evidence (INT-017 až INT-023).
+5. Uživatelova plánovaná detailní analýza šesti strategií Research Engine zůstává navazující prioritou fáze 6; statický audit fáze 5 je již hotov.
+6. Hardwarové testy PM5/BWM, USB, BLE a TCP zůstávají samostatnou otevřenou validační etapou.
 
-**Stav fáze 5: částečně uzavřena — aplikační integrační vrstva staticky auditována; interní transportní plugin a hardwarové ověření zůstávají otevřené.**
+**Stav fáze 5: staticky uzavřena; dynamická validace a fyzický hardware zůstávají otevřené. Zjištěné vady jsou zdokumentované, nikoli opravené.**
