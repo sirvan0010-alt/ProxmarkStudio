@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 23,
+  "changedOriginalFileCount": 25,
   "files": [
     {
       "path": ".cargo/config.toml",
