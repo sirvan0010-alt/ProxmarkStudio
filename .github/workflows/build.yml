@@ -52,6 +52,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Test macro engine
         run: pnpm test:command-center
+      - name: Test Phase 6 Android transport invariants
+        run: pnpm test:transport-phase6
       - name: Test native Proxmark trace import/export
         run: pnpm test:proxmark-trace
       - name: Test RFID protocol primitives

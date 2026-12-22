@@ -35,7 +35,8 @@
     "test:trace-annotations": "node --experimental-strip-types --test scripts/trace-protocol-annotations.test.mjs",
     "bench:rfid": "node --experimental-strip-types scripts/rfid-performance-baseline.mjs",
     "test:run-manifest-schema": "node --test scripts/run-manifest-schema.test.mjs",
-    "test:source-registry": "node --test scripts/upstream-source-registry.test.mjs"
+    "test:source-registry": "node --test scripts/upstream-source-registry.test.mjs",
+    "test:transport-phase6": "node --test scripts/transport-phase6.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
