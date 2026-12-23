@@ -100,7 +100,7 @@ Fáze 6F uzavře:
 - integrační testy frontend ↔ Tauri ↔ nativní klient ↔ transport;
 - upstream parity baseline a zdokumentování každé záměrné odchylky;
 - regresní testy evidence, úložiště, historie, migrací a BLE stavů;
-- platformní CI pro podporované cíle projektu: Android, Windows a Linux. iOS a macOS jsou vyřazené a jejich joby se nespouštějí ani neblokují projekt;
+- platformní CI pro podporované cíle projektu: Android, Windows a Linux. Legacy iOS/macOS joby se mohou ve workflow stále zobrazovat jako queued nebo cancelled; tyto platformy jsou vyřazené, jejich joby nejsou required a neblokují projekt;
 - dokumentaci a odkazy na reprodukovatelné důkazy;
 - fyzické testy PM5/BWM, pokud vyžadují skutečné zařízení;
 - závěrečný seznam omezení, která zůstávají pouze staticky analyzovaná nebo čekají na upstream.
@@ -149,15 +149,15 @@ Pouhé zobrazení textu „telemetrie nedostupná“ není implementací Battery
 
 ## 9. Aktuální CI baseline a nejbližší navazující krok
 
-Ověřený HEAD: `cbeeef78f381e449dd124089f5b648df18830f76` (23. 12. 2026).
-- RFID protocol primitives run `51390622896`: **SUCCESS** — golden vectors, manifest/schema, fixtures, protocol profiles, command regressions a upstream parity.
-- Build run `51390623006`: workflow summary je `failure`, protože iOS a macOS joby skončily `cancelled`; tyto platformy jsou z projektu vyřazené a jejich zrušení není blokující chyba. Všechny podporované joby jsou **SUCCESS**: Android/universal, Windows/x64, Linux/x64 a Command Center/engine tests.
-- Command Center/engine tests: **133/133 passed**.
-- PR #4 zůstává otevřený jako Draft.
+Ověřený HEAD: `3aee29da22c4c8e563716e29e6aca5f13f678f43` (23. 12. 2026).
+- RFID protocol primitives run `51403753124`: **SUCCESS** — golden vectors, manifest/schema, fixtures, protocol profiles, trace import/export, read-only trace annotations, command regressions a upstream parity.
+- Build run `51403753472`: celkový workflow summary je **FAILURE** pouze kvůli legacy jobům iOS a macOS, které skončily `cancelled`. Všechny podporované cíle jsou **SUCCESS**: Android/universal (APK build), Windows/x64, Linux/x64 a Command Center/engine tests.
+- Command Center/engine tests: **133/133 passed**. Pinned Proxmark3 patch overlay, Android transport invariants, macro engine, native trace import/export, RFID primitives, manifest/schema, golden fixtures, protocol profile registry a upstream source registry prošly.
+- PR #4 zůstává otevřený jako Draft; tento commit se neslučuje.
 
-**Pravidlo vyhodnocení platforem:** pro tento projekt se jako povinné CI cíle počítají Android, Windows a Linux. iOS a macOS jsou nepodporované/vyřazené a jejich workflow joby se ignorují jako neblokující; nikdy se nesmí označit jejich zrušení za chybu podporované platformy.
+**Pravidlo vyhodnocení platforem:** povinné CI cíle jsou Android, Windows a Linux. iOS a macOS jsou nepodporované/vyřazené; jejich legacy joby se mohou ve workflow zobrazovat jako queued nebo cancelled, ale nejsou required a neblokují projekt. Celkový stav workflow může být kvůli těmto jobům `failure`, aniž by selhal některý podporovaný cíl.
 
-Nejbližší krok: dokončit nezávislou revizi a první opravnou/validační iteraci 6E. Fyzické BLE a PM5/BWM ověření zůstávají ve fázi 6F.
+Nejbližší krok: dokončit nezávislou revizi a první validační iteraci 6E. Fyzické BLE a PM5/BWM ověření zůstávají ve fázi 6F.
 
 ## 10. Autorita plánu
 
