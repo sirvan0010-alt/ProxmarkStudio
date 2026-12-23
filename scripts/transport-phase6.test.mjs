@@ -24,7 +24,9 @@ test('USB CDC control transfers validate exact line coding and error status', ()
 
 test('USB reader rechecks its generation after the blocking read before emitting data', () => {
   const start = source.indexOf('val reader = Thread {')
-  const end = source.indexOf('synchronized(sessionLock)', start)
+  const end = source.indexOf('\n    private fun isLikelySpp', start)
+  assert.notEqual(start, -1, 'USB reader thread must exist')
+  assert.notEqual(end, -1, 'USB reader method boundary must exist')
   const reader = source.slice(start, end)
   assert.match(reader, /bulkTransfer\([\s\S]*?synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\)[\s\S]*?emitData/)
   assert.match(reader, /synchronized\(sessionLock\)[\s\S]*?if \(isCurrentSession\(generation\)\) emitDisconnect\(\)/)

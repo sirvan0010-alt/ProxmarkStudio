@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "05a96a8a2b2cb314bc1bfae73ccf32dc74cad126",
-      "changeReason": "Phase 6: run Android transport lifecycle invariant tests in the command-center CI job."
+      "currentBlobSha": "d640e091ebddd86dc5af24e7fc429224a0283cb9",
+      "changeReason": "Phase 6: run Android transport lifecycle invariant tests before the command-center tests so transport coverage still executes when later parity checks fail."
     },
     {
       "path": ".github/workflows/sign-request.yml",
