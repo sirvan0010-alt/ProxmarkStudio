@@ -386,3 +386,50 @@ Základní overlay byl ověřen pro commit `638d9600395ffe66ddd8f8a07d53cb747f2c
 **Implementační rozhodnutí:** nález byl převeden do připraveného overlay jako koordinovaná změna tří souborů. `StartReconnectProxmark()` nyní vrací `bool`, používá detached `pthread_attr_t`, kontroluje `pthread_attr_init()`, `pthread_attr_setdetachstate()` i `pthread_create()`, a odstraní se nevyužívaný globální joinable handle. `comms.h` deklaruje nový návratový kontrakt a caller v `proxmark3.c` při selhání vypíše explicitní chybu a nenastaví reconnect prompt jako aktivní. Patcher nově hash-guarduje i `comms.h` a `proxmark3.c`.
 
 Tím je staticky ošetřeno tiché selhání startu a joinable thread resource leak. Zůstává otevřené runtime fault-injection pro selhání inicializace atributů / `pthread_create()`, opakované reconnect cykly a souběh automatického reconnectu s ručním `hw connect`. Detached worker stále běží ve své reconnect smyčce, dokud se zařízení nevrátí nebo proces neskončí; cancel/stop kontrakt není tímto patchem vyřešen. Testy patcheru ověřují pouze transformaci zdroje, nikoli skutečné selhání pthread API.
+---
+
+## 15. Dodatečný nález — závod automatického reconnectu a ručního připojení (2026-12-23)
+
+**Stav:** zdrojově potvrzený problém; oprava zatím neimplementována. Brání uzavření bodu 4 miniplánu.
+
+### 15.1 Důkaz
+
+- Pinned RRG proxmark3.c, blob 81584432d69a85d0ba2e11edaf26933641f091c2: check_comm() zavolá CloseProxmark() a poté StartReconnectProxmark().
+- Pinned RRG comms.c, blob 88e8b748b7217a0aa4c85f852c61e079a368f6a9: uart_reconnect() opakuje OpenProxmarkSilent(), následně TestProxmark() a případně CloseProxmark().
+- Pinned RRG cmdhw.c, blob c3fb6c24a4af7d77eb392b736c50a32acdb7154a: CmdConnect() při pm3_present == false přeskočí CloseProxmark() a přímo volá OpenProxmark().
+
+### 15.2 Dopad
+
+Reconnect worker a ruční hw connect používají stejné globální prostředky: sp, g_conn, communication_thread, g_session.current_device a příznaky session. Po automatickém odpojení může reconnect worker stále opakovat open pokusy, zatímco pm3_present je false. Operátor může v tomto stavu spustit hw connect; CmdConnect() nepozná aktivní reconnect worker a otevře port souběžně.
+
+PTHREAD_CREATE_DETACHED řeší joinable resource leak, ale neumožňuje worker zastavit ani počkat na uvolnění globálního transportního stavu. Závod proto zůstává.
+
+### 15.3 Požadovaná oprava
+
+Preferovaná varianta je řízený lifecycle reconnect workeru: ponechat joinable handle; přidat atomický cancellation flag; doplnit StopReconnectProxmark(), která požádá worker o ukončení a provede pthread_join(); v CmdConnect() nejprve zastavit a joinovat worker a teprve poté otevřít ruční spojení; po automatickém reconnectu worker rovněž reapnout; zabránit spuštění druhého workeru, dokud předchozí není joinován. Cancellation se musí kontrolovat mezi retry pokusy a nesmí se zavírat UART z druhého vlákna, dokud jej worker používá.
+
+### 15.4 Povinné testy
+
+- Selhání pthread_create() → explicitní chyba a konzistentní offline stav.
+- Cancellation mezi retry pokusy → worker se ukončí a join proběhne.
+- Ruční hw connect během čekání, OpenProxmarkSilent() i TestProxmark() → žádný souběžný přístup ke globálnímu UART/session stavu.
+- Automatický reconnect uspěje → prompt se obnoví a worker se reapne.
+- Opakované start/stop cykly → žádný souběžný worker ani kumulace joinable resources.
+- Skutečné injektování chyb pthread_attr_init(), pthread_attr_setdetachstate() a pthread_create(); textové Node testy patcheru nejsou fault injection.
+
+**Rozhodnutí:** neprovádět další izolovanou úpravu StartReconnectProxmark(). Koordinovaně upravit comms.c, comms.h, proxmark3.c a cmdhw.c. Přednost má řízené zastavení a join před detached workerem, protože aplikace musí podporovat ruční připojení během reconnectu.
+
+## 16. Stav miniplánu 6C po commitu c2f0fe6
+
+| Bod | Stav | Důkaz / zbývající práce |
+|---|---|---|
+| 1. CI baseline a opravy | Hotovo pro povinné cíle | Run 51320055333: engine tests, Android, Linux, Windows a macOS ARM64 success; iOS unsigned queued. RFID workflow 51320055259 success. |
+| 2. Upstream provenance / callback audit | Hotovo | Přesná provenance pluginu a pinned RRG revize; callback vs. přímé stdout/stderr cesty v sekci 13. |
+| 3. P0 lifecycle / návratové hodnoty / synchronizace | Overlay implementován; runtime otevřeno | Commit c2f0fe6 kontroluje tři thread-start cesty a synchronizaci Rust session; chybí fault injection a fyzické runtime ověření. Reconnect/manual-connect závod zůstává otevřený. |
+| 4. Fault injection a regresní testy | Rozpracováno | Stávající Node testy ověřují patch transformace, nikoli skutečné POSIX fault injection. Přidat C test seam/harness a scénáře v sekci 15.4. |
+| 5. Bounded output, UTF-8, callback prototyp | Nezahájeno | Omezit retained output a pending, explicitní truncation; otestovat invalid UTF-8. Callback/hybrid přijmout jen po srovnávacím měření s pipe capture. |
+| 6. Interaktivní input a diagnostika | Nezahájeno | Prompt/session-scoped input, délkový limit, blokující write, stale bytes, samostatný error stav a bezpečné diagnostické stavy. |
+| 7. Android arm64, Windows x64 GNU/MinGW, Linux x64 | CI build hotov | Všechny tři povinné buildy success; chybí runtime/fyzické testy a fault injection podle platformní matice. |
+| 8. Integrace a vyhodnocení | Čeká | Po dokončení bodů 4–7 aktualizovat plán, důkazy a omezení; chybějící HW testy neoznačovat jako PASS. |
+
+**Omezení:** fyzický PM5/BWM, BLE/SPP/TCP reálné relace, USB reconnect a RF transakce nebyly tímto CI ověřeny. Zůstanou explicitně čekající na zařízení; absence těchto testů neblokuje softwarové CI, ale blokuje tvrzení o fyzické validaci.
