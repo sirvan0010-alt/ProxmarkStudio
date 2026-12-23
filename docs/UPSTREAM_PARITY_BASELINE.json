@@ -1660,8 +1660,8 @@
     {
       "path": "src/services/ble.ts",
       "upstreamBlobSha": "ccad83b363d51b618dcb0eab7ea4fd5351ac0cb5",
-      "currentBlobSha": "81e2b5ee75149e3f630e314506072f2954f84465",
-      "changeReason": "Use a serialized BLE write queue with bounded pending message/byte capacity and explicit failure/close handling."
+      "currentBlobSha": "d644e3779da0e03904dfeaa171708087aea07909",
+      "changeReason": "BLE transport hardening: fail-closed permission checks, GATT characteristic capability validation, bounded serialized writes, close/drain handling, transport-error propagation, disconnect signaling, and explicit GATT link-state reporting. This supersedes the earlier queue-only reason."
     },
     {
       "path": "src/services/deviceInfo.ts",
@@ -1684,8 +1684,8 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "6c2588fcc3b796297bd5d62c8a430cbad1a13eac",
-      "changeReason": "Fork connection state integration plus wireless session supervision, bounded automatic reconnect, and command-queue coordination; covered by wireless recovery and lifecycle tests."
+      "currentBlobSha": "f467eb40b6595effa3d98c02d10b6e2efeffb3ca",
+      "changeReason": "Wireless connection-store integration: BLE/TCP session supervision, Android foreground/background lifecycle handling, generation guards, command-queue coordination, separate BLE GATT state, and bounded app-layer auto-reconnect without command replay. This is not a repair of the native Proxmark reconnect-worker lifecycle, which remains deferred pending an upstream Iceman fix."
     },
     {
       "path": "src/stores/files.ts",

@@ -1,0 +1,158 @@
+# ProxmarkStudio — hlavní plán projektu
+
+> **Účel:** jediný autoritativní přehled hlavních fází 6A–6F, jejich návazností, funkčních požadavků, ověřovacích kritérií a otevřených omezení. Historické dílčí checklisty nejsou paralelním pracovním plánem.
+
+- Repozitář: `sirvan0010-alt/ProxmarkStudio`
+- Pracovní větev: `feature/wireless-workbench`
+- Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — musí zůstat **open + Draft**.
+- Aplikace / aktuální výchozí bod tohoto plánu: commit `2bd3d9b481cfb9f531c11993b1d1502d32ab201b`.
+- Připnutý upstream klient Proxmark3: `RfidResearchGroup/proxmark3` @ `86a854f88975fe39fcbea6e852518edbb53e2d74`.
+- Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` @ `v0.2.9`, commit `5d1d5e61d7bde163f49cf3e6b82be914f9787c3b`.
+
+## 1. Stavová legenda
+
+- **DONE** — dokončeno v uvedeném rozsahu a doloženo.
+- **IN PROGRESS** — práce probíhá; není uzavřena.
+- **BLOCKED / DEFERRED** — čeká na externí opravu, hardware nebo jinou podmínku.
+- **PLANNED** — dosud nezačato.
+- **NOT VERIFIED** — implementace nebo dokumentace existuje, ale chybí požadovaný důkaz.
+
+Stav implementace se nesmí zaměňovat za stav ověření. Úspěšný unit test není důkaz fyzického chování PM5/BWM.
+
+## 2. Přehled hlavních fází
+
+| Fáze | Rozsah | Stav | Výsledek / návaznost |
+|---|---|---|---|
+| 6A | Historická fáze před auditem transportů; přesný původní název a úplný rozsah se z dostupných verzovaných podkladů nepodařilo spolehlivě rekonstruovat. Historické materiály zahrnují šest strategií UID generátoru a související Research Engine analýzu. | DONE — historický audit doložen | Zachovat původní dokumenty; nepřepisovat odhadovaný název jako ověřený fakt. |
+| 6B | Historická fáze před 6C; přesný původní název a hranice rozsahu nejsou spolehlivě rekonstruovatelné. Podklady pokrývají transportní a integrační práci, ale nejde o potvrzení konkrétního původního názvu fáze. | DONE — historické podklady existují; přesný štítek NOT VERIFIED | Navazuje audit nativního pluginu v 6C. |
+| 6C | Audit nativního Proxmark3 pluginu, transportních cest a reconnect lifecycle. | DONE — audit; reconnect BLOCKED / DEFERRED | Auditní závěr a implementační brána jsou v `PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md` a `PHASE6C_RECONNECT_LIFECYCLE_IMPLEMENTATION_GATE.md`. Nativní reconnect oprava se nyní v našem forku neprovádí. |
+| 6D | Evidence, historie, klasifikace výsledků, bezpečnost, limity úložiště, validace adopcí a oddělení BLE GATT stavu od klientské relace. | IN PROGRESS — implementace zapsána; CI verification pending | Pět položek INT-020, INT-021, RE-005, INT-022 a INT-023 je popsáno níže. Aktuální CI na výchozím HEAD odhalilo nesoulad parity baseline; metadata baseline se aktualizují v tomto commitu a testy musí následně znovu proběhnout. |
+| 6E | Detailní návrat k šesti C# generátorům, algoritmům, analyzátorům, efektivitě, chybám a testům; fuzzing a výzkumné nástroje. | PLANNED | Oddělit původní C# zdroj, simulátor ProxmarkStudio a upstream nástroje. Syntetické výstupy nejsou důkazem protokolové validity. |
+| 6F | Integrační ověření, upstream parity, dokumentace, CI, hardwarové smoke testy a závěrečné uzavření. | PLANNED | Uzavřít až po splnění testovacích kritérií a explicitním seznamu fyzicky neověřených oblastí. |
+
+### Historická poznámka k 6A a 6B
+
+Názvy 6A a 6B se zde záměrně nedoplňují odhadem. V repozitáři jsou starší fáze 0–5 a dílčí auditní dokumenty; ty dokládají historické oblasti práce, ale neumožňují s jistotou obnovit přesný původní název a hranice 6A/6B. Tento plán proto zachovává nejistotu místo vytváření falešné historie.
+
+## 3. Fáze 6C — nativní plugin a reconnect
+
+**Audit nativního pluginu: DONE. Reconnect lifecycle repair: DEFERRED.**
+
+- Audit pokrývá vlastnictví reconnect workeru, souběh open/close, transportní lifecycle a cesty přes flash, knihovní API a ruční connect.
+- Současný upstream návrh nelze bezpečně opravit pouhou změnou detached/joinable threadu nebo wrapperem v Rust/Tauri. Worker i další upstream volající sdílejí transportní stav.
+- V našem forku se neprovádějí další pokusy o produkční opravu reconnect lifecycle.
+- Čeká se na relevantní upstream opravu Icemana. Po jejím vydání se provede cílené porovnání s připnutým pluginem a rozhodne se o převzetí.
+- App-level bounded auto-reconnect v connection store není oprava nativního reconnect workeru. Nesmí být takto prezentován.
+
+## 4. Fáze 6D — evidence, historie a bezpečnost
+
+| ID | Oblast | Implementační záměr / přijaté pravidlo | Stav ověření |
+|---|---|---|---|
+| INT-020 | Klasifikace evidence | Textové rozpoznání protokolu a výsledku je označeno jako heuristika včetně metody a verze parseru. Heuristika není protokolový důkaz. | NOT VERIFIED — relevantní CI po opravě parity baseline |
+| INT-021 | Historie a zakázky | Limit úložiště 4 MiB; při překročení zápis odmítnout. Bez automatického ořezu, mazání nebo nahrazování původních dat. | NOT VERIFIED — relevantní CI po opravě parity baseline |
+| RE-005 | Adopce upstream zdroje | Adopce musí odkazovat na zdroj patřící do stejné analýzy a na validaci stejné analýzy i přesného zdroje. | NOT VERIFIED — negativní regresní testy čekají na čisté CI |
+| INT-022 | BLE stav | GATT link stav je samostatný od Proxmark klientské relace a loopback TCP bridge. Telemetrie baterie se nesmí odhadovat. | NOT VERIFIED — CI a následně fyzické BLE ověření |
+| INT-023 | Zachování dat a redakce | Lokální evidence zachovává původní obsah; redakce se provádí pouze explicitně při exportu. | NOT VERIFIED — relevantní CI po opravě parity baseline |
+
+Podrobnější implementační záznam: `PHASE6D_EVIDENCE_STORAGE_SECURITY.md`.
+
+### Pravidla 6D
+
+1. Výsledek odvozený z textu se nikdy nesmí prezentovat jako ověřená protokolová validace.
+2. Historie a zakázky se při překročení limitu nesmějí tiše zkrátit ani smazat.
+3. Selhání zápisu musí zachovat předchozí data a být viditelné operátorovi.
+4. Adopce zdroje musí být svázána s přesnou analýzou, zdrojem a validací.
+5. Raw evidence zůstává lokálně zachována; redakce je explicitní exportní krok.
+6. Externí AI nesmí dostat citlivá data bez předchozího explicitního souhlasu a kontroly payloadu.
+7. BLE GATT stav, klientská relace a bridge stav jsou odlišné veličiny a nesmějí se zaměňovat.
+
+## 5. Fáze 6E — generátory, fuzzing a výzkumné nástroje
+
+**Stav: PLANNED.**
+
+Základní inventura původního Research Engine uvádí šest strategií:
+
+- `BitFlip`
+- `NibbleByteMutation`
+- `IncrementalDecremental`
+- `PatternBased`
+- `ChecksumBrute`
+- `ManufacturerPrefix`
+
+Pro každou strategii a související analyzátor se posoudí:
+- skutečný algoritmus, vstupy, výstupy a matematické předpoklady;
+- časová a paměťová složitost, limity, determinismus a možnost přerušení;
+- chybové a hraniční stavy, validace vstupů a deduplikace;
+- testy, golden fixtures a reprodukovatelnost;
+- rozdíl mezi původní C# implementací, simulátorem v aplikaci a upstream funkcemi Iceman.
+
+**Důležité rozlišení:** syntetický generátor nebo fuzzovací fixture není validátor skutečného RFID protokolu. Shoda názvu strategie ani náhodná XOR/LRC shoda nedokazuje platný identifikátor, checksum nebo oprávnění. Testovací generátory nesmějí vytvářet falešné tvrzení o skutečné RF validaci.
+
+Podkladové dokumenty: `PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md`, `PROXMARK5_ATTACKS_GENERATORS_STUDY_AND_AUDIT_PLAN.md` a `RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`.
+
+## 6. Fáze 6F — integrace a uzavření
+
+**Stav: PLANNED.**
+
+Fáze 6F uzavře:
+- integrační testy frontend ↔ Tauri ↔ nativní klient ↔ transport;
+- upstream parity baseline a zdokumentování každé záměrné odchylky;
+- regresní testy evidence, úložiště, historie, migrací a BLE stavů;
+- platformní CI pro podporované cíle projektu, zejména Android, Windows a Linux;
+- dokumentaci a odkazy na reprodukovatelné důkazy;
+- fyzické testy PM5/BWM, pokud vyžadují skutečné zařízení;
+- závěrečný seznam omezení, která zůstávají pouze staticky analyzovaná nebo čekají na upstream.
+
+Build nebo unit test sám o sobě neprokazuje RF, USB, BLE ani chování fyzického BWM modulu.
+
+## 7. Registr funkčních požadavků aplikace
+
+Tento registr uchovává produktové požadavky napříč fázemi. Neznamená, že jsou všechny položky již implementované.
+
+| ID | Požadavek | Stav / hranice |
+|---|---|---|
+| FR-WIRELESS-001 | Wireless Workbench pro PM5 přes BLE, Bluetooth SPP a Wi-Fi/TCP; USB/serial zůstává v běžném device workspace. | Základní workspace existuje; úplná fyzická validace NOT VERIFIED. |
+| FR-TRANSPORT-002 | Diagnostika spojení, jasné stavy transportu a klientské relace, bezpečné odpojení a řízené zotavení. | Část implementována; nativní reconnect lifecycle DEFERRED dle 6C. |
+| FR-CMD-003 | Příkazy a makra zůstávají explicitně řízené operátorem, sekvenční a přerušitelné; aplikace nesmí automaticky přehrávat příkazy po výpadku. | Zachovat jako bezpečnostní invariant. |
+| FR-EVIDENCE-004 | Evidence, historie, zakázky, trace import/export a provenance výsledků. | Navazuje 6D a 6F; fyzické ověření podle typu evidence. |
+| FR-RESEARCH-005 | Research Engine, analyzátory, generátory a fuzzing s transparentním původem a klasifikací syntetických dat. | Detailní audit v 6E. |
+| PM5-BAT-001 | Trvalé monitorování baterie Proxmark5/BWM. | PLANNED — skutečný zdroj telemetrie zatím není ověřen ani implementován. |
+
+### PM5-BAT-001 — trvalé monitorování baterie Proxmark5/BWM
+
+Požadované chování:
+1. Zjistit v BWM firmware a protokolu, zda existuje skutečný zdroj telemetrie napětí/stavu baterie a jak se bezpečně čte.
+2. Ověřit přesný význam, jednotky, rozsah, aktualizační interval a chybové stavy telemetrie.
+3. Navrhnout datový model s časem měření, zdrojem a stavem platnosti.
+4. Zobrazit trvalý indikátor v horní stavové liště a detail baterie v detailu připojení.
+5. Rozlišovat stavy **OK / nízká / kritická / neznámá / nedostupná telemetrie**.
+6. Napětí a procenta zobrazovat pouze při dostupném a ověřeném skutečném měření. Nikdy nevyrábět odhadované hodnoty, pokud zdroj neexistuje.
+7. Ověřit chování při výpadku, zastarání, chybné hodnotě a opětovném navázání BLE.
+8. Provést fyzický smoke test na skutečném PM5/BWM a uložit surové důkazy, firmware verzi a postup.
+
+Pouhé zobrazení textu „telemetrie nedostupná“ není implementací Battery Monitoru. Bez ověřeného zdroje napětí a procent zůstávají tyto hodnoty neznámé/nedostupné.
+
+## 8. Povinné ověřovací a bezpečnostní zásady
+
+- **Žádný automatický replay:** po ztrátě spojení se nesmějí automaticky opakovat příkazy ani části maker; zejména ne ne-idempotentní nebo stav měnící operace.
+- **Žádná falešná validace:** syntetická data, heuristiky a textové odhady nesmějí být povýšeny na skutečné protokolové důkazy.
+- **Provenance:** každý důkaz má nést původ, verzi nástroje/klienta, čas a rozsah, pokud jsou dostupné.
+- **Zachování originálu:** žádné tiché mazání, ořezávání nebo přepis historie; neúspěšný zápis nesmí zničit původní data.
+- **Redakce:** pouze explicitně při exportu; interní raw evidence zůstává zachována.
+- **Externí AI:** explicitní souhlas a kontrola/redakce payloadu před odesláním.
+- **Hardware:** fyzické výsledky se označí jako ověřené až po doložení testu na konkrétním zařízení a firmware.
+- **Upstream parity:** každá záměrná změna původního upstream souboru musí mít aktualizovaný blob hash a věcný důvod v `UPSTREAM_PARITY_BASELINE.json`; test se nesmí obcházet ani vypínat.
+- **CI a commity:** před každým dalším commitem musí doběhnout všechny relevantní CI běhy pro aktuální HEAD a jejich selhání musí být analyzována. Po novém commitu se znovu čeká na CI tohoto nového HEAD.
+- **PR:** PR #4 zůstává otevřený a v Draft stavu.
+
+## 9. Aktuální CI baseline a nejbližší navazující krok
+
+Na HEAD `2bd3d9b481cfb9f531c11993b1d1502d32ab201b` (23. 12. 2026) byly relevantní běhy dokončeny, ale oba skončily neúspěšně kvůli zastaralým očekávaným blob hashům v upstream parity baseline:
+- Build run `51386633565`: 133/133 Command Center/engine testů prošlo; navazující upstream parity test v tomto jobu selhal na `src/services/ble.ts`. Android, Windows a Linux buildy prošly; iOS a macOS joby byly zrušeny.
+- RFID protocol primitives run `51386633527`: golden vectors, manifest, fixtures, profily a type-check prošly; samostatný upstream parity kontrakt selhal na stejném souboru.
+
+Při porovnání celého Git tree s parity baseline byly nalezeny právě dva zastaralé záznamy: `src/services/ble.ts` a `src/stores/connection.ts`. Jejich nové hashe a popisy změn se aktualizují společně s tímto plánem. Po tomto commitu musí znovu proběhnout relevantní CI. Do té doby zůstává fáze 6D implementovaná, ale CI-neověřená.
+
+## 10. Autorita plánu
+
+Tento soubor je hlavním přehledem fází a funkčních požadavků. Podrobné auditní dokumenty zůstávají technickými důkazy a specifikacemi jednotlivých oblastí; jejich obsah se tímto plánem nenahrazuje. Historický osmibodový miniplán není aktivním plánem práce a znovu se neobnovuje.
