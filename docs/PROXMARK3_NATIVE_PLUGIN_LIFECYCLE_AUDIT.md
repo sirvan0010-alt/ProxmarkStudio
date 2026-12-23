@@ -251,7 +251,7 @@ Všechny platformy musí mít shodný session/output kontrakt; platformní rozd�
 - Pinned dostupnost callback API je potvrzena; jeho vhodnost a přínos v hybridním prototypu ale dosud nejsou runtime ověřeny.
 - Nebyl proveden běh s reálným PM5/BWM.
 - Nebyl proveden runtime stress test, ASan/LSan/TSan ani měření paměti.
-- Nebyla provedena změna zdrojového kódu pluginu ani implementace P0 oprav.
+- P0 opravy jsou nyní připravené jako verzovaný overlay v aplikaci; jejich kompilace a runtime ověření čekají na CI a testovací běhy.
 - CONC/LIFE/OUT/IN jsou pracovní ID tohoto rozboru; před implementací se mají sladit s master registrem INT nálezů.
 
 ## 12. Zdroje
@@ -260,7 +260,7 @@ Všechny platformy musí mít shodný session/output kontrakt; platformní rozd�
 - [Plugin v0.2.9 — Rust bridge](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/src/bridge.rs)
 - [Plugin v0.2.9 — Tauri commands](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/src/commands.rs)
 - [RRG pm3.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/e059ce6e344c7148245bc5e63ac6266b8e6ac200/client/src/pm3.c)
-- [RRG comms.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/f7364f9f081f0b89b33371f5b0c6b2299c8d7b47/client/src/comms.c)
+- [RRG comms.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/86a854f88975fe39fcbea6e852518edbb53e2d74/client/src/comms.c)
 - [RRG comms.h — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3d24240b92fd54cbecc553752e235c77df11c60a/client/src/comms.h)
 - [RRG ui.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3999cd63070292bb7de52dc1d39425b3ec600a2b/client/src/ui.c)
 - [Plugin README / platform matrix](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/README.md)
@@ -349,16 +349,17 @@ Tato sekce odděluje staticky potvrzené chyby od dosud neprovedených oprav.
 - Pinned upstream `client/src/comms.c`: blob `88e8b748b7217a0aa4c85f852c61e079a368f6a9` v RRG commit `86a854f88975fe39fcbea6e852518edbb53e2d74`.
 - Plugin crate je do aplikace extrahován skripty `scripts/setup-plugin.sh` a `scripts/setup-plugin.ps1`; `src-tauri/Cargo.toml` odkazuje na lokální cestu `../_temp/plugin-crate/tauri-plugin-proxmark3-0.2.9`.
 
-### 14.2 Důležité zjištění o patchování
+### 14.2 Reprodukovatelný patch overlay — implementován, CI čeká
 
-Aktuální setup skripty ověřují SHA-256 staženého crate archivu, ale při již existujícím adresáři pluginu skončí bez kontroly jednotlivých zdrojových souborů. Pluginový `build.rs` umí dočasně kopírovat soubory z `patch/proxmark3/` do submodulu; tento mechanismus však pokrývá pouze upstream strom `proxmark3/`, nikoli `shim/pm3_bridge.c` a `src/bridge.rs`. Prosté přidání nového souboru do `patch/proxmark3/` proto nevyřeší celý lifecycle problém.
+Overlay je uložen v aplikaci a upravuje pouze rozbalenou kopii plugin crate v `_temp`; upstream repozitáře ani jejich tagy se nemění.
 
-Před implementací musí vzniknout verzovaný patch overlay pro přesnou verzi pluginu, který:
-1. ověří identitu každého původního souboru (pinned crate SHA-256 a přesné zdrojové blob identity);
-2. aplikuje změny pouze na očekávaný originální obsah;
-3. je idempotentní při opakovaném spuštění setup skriptů;
-4. odmítne neznámou nebo změněnou upstream revizi místo tichého pokračování;
-5. používá shodnou cestu v Unix, Windows a Android CI.
+- Plugin crate `tauri-plugin-proxmark3-0.2.9.crate` je ověřován SHA-256 `458d3a9fa93b87a35ddaedbdafce75af26f271963dce542bfcfe1ee9fbad50d8`.
+- `scripts/setup-plugin.sh` a `scripts/setup-plugin.ps1` nyní vždy ověří archiv, znovu jej čistě rozbalí a zavolají `scripts/patch-proxmark-plugin.mjs`. Nedůvěřují existujícímu `_temp` adresáři.
+- Patcher kontroluje Git blob SHA-1 přesných originálních souborů: C bridge `2350cd17b82110d8cef47e4db9ef11610c0da928`, Rust bridge `602ef96e2673217b5d56a9659de8fa14bceae7b2` a pinned RRG `comms.c` `88e8b748b7217a0aa4c85f852c61e079a368f6a9`.
+- Při jiné revizi nebo neočekávaném obsahu build skončí chybou; opakované spuštění nad overlay verzí ověřuje přítomnost všech markerů a klíčových invariantů.
+- `build.yml` spouští `node --test scripts/patch-proxmark-plugin.test.mjs`; následné Android, Windows GNU/MinGW a Linux buildy kompilují skutečně patchovaný crate.
+
+Tím je vyřešena reprodukovatelnost aplikace overlay pro všechny uvedené platformy. Ještě není potvrzeno, že konkrétní transformace projde CI; to bude potvrzeno až workflow běhy pro nový HEAD.
 
 ### 14.3 P0 opravy, které je nutné implementovat
 
@@ -368,4 +369,4 @@ Před implementací musí vzniknout verzovaný patch overlay pro přesnou verzi 
 4. V C bridge odmítnout opakované otevření jiného portu. Stejný port může být idempotentní; jiný port musí vrátit explicitní chybu a nesmí předstírat úspěch.
 5. Přidat fault-injection/regresní testy pro neúspěšné open, selhání thread creation, selhání alokace, duplicitní open, port mismatch a souběh execute/disconnect.
 
-**Implementační stav:** žádná z těchto P0 oprav zatím není v aplikaci ani v pluginu implementována. Aktuální úspěšné CI potvrzuje pouze dosavadní aplikaci a testy; neověřuje tyto nové změny. Fyzické PM5/BWM ověření zůstává samostatným omezením.
+**Implementační stav overlay:** pět P0 změn je připraveno v patcheru: (1) kontrola bool návratu `OpenProxmark()`, (2) alokace device objektu před startem threadu a kontrola `pthread_create()` v `OpenProxmark()` i `OpenProxmarkSilent()`, (3) rollback UART/thread/device při chybě startu, (4) kontrola session stavu a offline auto-open uvnitř `PM3_LOCK` v `execute()`/`execute_stream()` a serializace `set_home()`, (5) explicitní odmítnutí jiného portu při otevřené relaci. Jde o změny připravené v overlay; dosud nejsou kompilací ani runtime testy potvrzené. Přidané Node testy ověřují transformace a fail-closed chování patcheru, nikoli fault injection skutečného C threadu či UART. Fyzické PM5/BWM ověření zůstává samostatným omezením.

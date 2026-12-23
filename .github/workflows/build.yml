@@ -48,6 +48,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Test pinned Proxmark3 patch overlay
+        run: node --test scripts/patch-proxmark-plugin.test.mjs
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Test Phase 6 Android transport invariants

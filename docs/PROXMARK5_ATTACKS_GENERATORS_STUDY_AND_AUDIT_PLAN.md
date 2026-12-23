@@ -520,3 +520,31 @@ Pro aplikační HEAD `872909dcf2806a9aa5f88daea3f464244fcb0a8d` byly relevantní
 - RFID protocol primitives: success.
 
 iOS unsigned a macOS ARM64 zůstaly queued a nejsou podmínkou podle projektových pravidel. Fyzické PM5/BWM testy nebyly provedeny. Tento záznam potvrzuje CI pro předchozí HEAD, nikoli pro nový dokumentační commit.
+
+
+## 22. Fáze 6C — implementace P0 patch overlay nativního pluginu (2026-12-23)
+
+### CI baseline před změnou
+
+Pro HEAD `334fbd11125d1bdf5d7d2819ef0d8d533e954540` byly potvrzeny:
+- Android universal: success.
+- Windows x64 GNU/MinGW: success.
+- Linux x64: success.
+- Command Center / engine tests: success.
+- RFID protocol primitives a operator parity: success.
+- iOS unsigned a macOS ARM64 byly cancelled; nejsou podmínkou projektu.
+
+### Implementační sada
+
+Byl připraven verzovaný overlay pro přesný plugin crate `v0.2.9`, ověřovaný archive SHA-256 a Git blob SHA-1 třech patchovaných zdrojů. Setup skripty pro Unix a Windows vždy vycházejí z čistého ověřeného archivu. Patcher selže při odchylce zdrojové revize a ověřuje opakované použití overlay.
+
+P0 změny v overlay:
+1. `pm3x_open()` nyní kontroluje bool návrat `OpenProxmark()`.
+2. Upstream `OpenProxmark()` a `OpenProxmarkSilent()` mají alokovat device state před startem worker threadu, kontrolovat `pthread_create()` a při chybě vrátit stav, zavřít UART a uvolnit nově alokovaný objekt.
+3. Rust `execute()` a `execute_stream()` mají kontrolu session, případné offline otevření a vlastní příkaz provést pod stejným `PM3_LOCK`; změna HOME je rovněž serializována.
+4. C bridge má odmítnout požadavek na jiný port, pokud je již otevřená relace na jiném portu; offline relace nemá předstírat otevření fyzického portu.
+5. Přidány transformační testy patcheru a jeho fail-closed chování; workflow test spouští před dalšími testy.
+
+### Stav ověření
+
+Tato implementační sada je commitována jako další HEAD až po ověření CI baseline. **Výsledek CI pro nový HEAD je zatím pending**. Úspěšné buildy předchozího HEAD se nesmí vydávat za ověření nového overlay. Fault-injection testy přímo nad C/POSIX API, runtime stress a fyzické PM5/BWM testy zůstávají otevřené.
