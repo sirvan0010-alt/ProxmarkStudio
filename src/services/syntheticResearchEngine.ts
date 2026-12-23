@@ -50,6 +50,8 @@ export interface SyntheticEvidenceEntry {
 
 const MAX_FIXTURES = 100_000
 const MAX_EVIDENCE = 100_000
+const MAX_EVIDENCE_NOTE_CODE_UNITS = 4_096
+const MAX_TOTAL_EVIDENCE_NOTE_CODE_UNITS = 4 * 1024 * 1024
 const BYTE_LENGTH = 8
 
 function normalizeScope(value: string): string {
@@ -57,6 +59,45 @@ function normalizeScope(value: string): string {
   if (!scope) throw new Error('Simulační scénář musí mít neprázdné označení.')
   if (scope.length > 512) throw new Error('Označení simulačního scénáře překračuje 512 znaků.')
   return scope
+}
+
+function isNormalizedScope(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length < 1 || value.length > 512) return false
+  try {
+    return normalizeScope(value) === value
+  } catch {
+    return false
+  }
+}
+
+function assertSyntheticSeed(seed: SyntheticSeed): void {
+  if (!seed || typeof seed !== 'object' ||
+      seed.namespace !== SYNTHETIC_FIXTURE_NAMESPACE ||
+      !isNormalizedScope(seed.scope) ||
+      !isNormalizedScope(seed.protocolScope) ||
+      typeof seed.seedMaterial !== 'string' ||
+      seed.seedMaterial.length < 1 || seed.seedMaterial.length > 4_096) {
+    throw new Error('Neplatný seed simulátoru.')
+  }
+}
+
+function assertSyntheticFixture(value: SyntheticFixture): asserts value is SyntheticFixture {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Neplatný syntetický vzorek.')
+  }
+  const candidate = value as SyntheticFixture
+  if (candidate.namespace !== SYNTHETIC_FIXTURE_NAMESPACE ||
+      !isNormalizedScope(candidate.scope) ||
+      !isNormalizedScope(candidate.protocolScope) ||
+      !SYNTHETIC_STRATEGIES.includes(candidate.strategy) ||
+      typeof candidate.token !== 'string') {
+    throw new Error('Neplatný syntetický vzorek.')
+  }
+  const prefix = `${SYNTHETIC_FIXTURE_NAMESPACE}:${candidate.scope}:${candidate.protocolScope}:`
+  const hex = candidate.token.startsWith(prefix) ? candidate.token.slice(prefix.length) : ''
+  if (!/^(?:[0-9A-F]{2}){8}$/.test(hex)) {
+    throw new Error('Poškozený syntetický token.')
+  }
 }
 
 /** Creates an opaque, deterministic simulator seed from a scenario label. */
@@ -114,13 +155,9 @@ export function sameSyntheticFixture(a: SyntheticFixture, b: SyntheticFixture): 
 }
 
 function tokenBytes(value: SyntheticFixture): number[] {
-  if (!value || value.namespace !== SYNTHETIC_FIXTURE_NAMESPACE ||
-      typeof value.token !== 'string' ||
-      !value.token.startsWith(`${SYNTHETIC_FIXTURE_NAMESPACE}:${value.scope}:${value.protocolScope}:`)) {
-    throw new Error('Vstup není platný token syntetického simulátoru.')
-  }
-  const hex = value.token.slice(value.token.lastIndexOf(':') + 1)
-  if (!/^(?:[0-9A-F]{2}){8}$/.test(hex)) throw new Error('Poškozený syntetický token.')
+  assertSyntheticFixture(value)
+  const prefix = `${SYNTHETIC_FIXTURE_NAMESPACE}:${value.scope}:${value.protocolScope}:`
+  const hex = value.token.slice(prefix.length)
   return hex.match(/../g)!.map((part) => Number.parseInt(part, 16))
 }
 
@@ -142,7 +179,7 @@ export function generateSyntheticFixtures(
   strategies: SyntheticStrategy[],
   maxCandidates = 200,
 ): SyntheticFixture[] {
-  if (!seed || seed.namespace !== SYNTHETIC_FIXTURE_NAMESPACE) throw new Error('Neplatný seed simulátoru.')
+  assertSyntheticSeed(seed)
   if (!Array.isArray(strategies) || strategies.some((item) => !SYNTHETIC_STRATEGIES.includes(item))) {
     throw new Error('Neplatná strategie simulátoru.')
   }
@@ -239,6 +276,7 @@ function entropy(values: number[]): number {
 export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): SyntheticAnalysis {
   if (!Array.isArray(fixtures) || fixtures.length < 2) throw new Error('Analýza vyžaduje alespoň dva syntetické vzorky.')
   if (fixtures.length > MAX_FIXTURES) throw new Error(`Analýza přijímá nejvýše ${MAX_FIXTURES} vzorků.`)
+  fixtures.forEach(assertSyntheticFixture)
   const scopes = new Set(fixtures.map((item) => item.scope))
   const protocolScopes = new Set(fixtures.map((item) => item.protocolScope))
   if (scopes.size !== 1 || protocolScopes.size !== 1) throw new Error('Vzorky musí pocházet z jednoho simulačního scénáře a protokolového profilu simulátoru.')
@@ -255,7 +293,9 @@ export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): Syntheti
     Number(entropy(values.map((item) => item[position])).toFixed(4)))
   const integers = values.map((bytes) => bytes.reduce((acc, byte) => (acc << 8n) | BigInt(byte), 0n)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
   const step = integers[1] - integers[0]
-  const sequentialPatternDetected = step !== 0n && integers.every((value, index) => index === 0 || value - integers[index - 1] === step)
+  // Two distinct samples define one interval, not enough evidence for a sequence.
+  const sequentialPatternDetected = unique >= 3 && step !== 0n &&
+    integers.every((value, index) => index === 0 || value - integers[index - 1] === step)
   const xorLike = values.every((bytes) => bytes.slice(0, -1).reduce((acc, byte) => acc ^ byte, 0) === bytes[BYTE_LENGTH - 1])
   const lrcLike = values.every((bytes) => ((-bytes.slice(0, -1).reduce((acc, byte) => acc + byte, 0)) & 0xff) === bytes[BYTE_LENGTH - 1])
   return {
@@ -275,6 +315,7 @@ export function analyzeSyntheticFixtures(fixtures: SyntheticFixture[]): Syntheti
 export function scoreSyntheticFixtures(fixtures: SyntheticFixture[]): Array<{ token: string; score: number }> {
   if (!Array.isArray(fixtures) || fixtures.length < 2) throw new Error('Skórování vyžaduje alespoň dva syntetické vzorky.')
   if (fixtures.length > MAX_FIXTURES) throw new Error(`Skórování přijímá nejvýše ${MAX_FIXTURES} syntetických vzorků.`)
+  fixtures.forEach(assertSyntheticFixture)
   const scopes = new Set(fixtures.map((item) => item.scope))
   const protocolScopes = new Set(fixtures.map((item) => item.protocolScope))
   if (scopes.size !== 1 || protocolScopes.size !== 1) throw new Error('Skórování vyžaduje jeden scénář a jeden profil simulátoru.')
@@ -304,25 +345,40 @@ export function inspectSyntheticChecksum(_fixture: SyntheticFixture) {
 /** Metadata-only, bounded evidence. Fixture tokens and bytes are never retained. */
 export class SyntheticEvidenceLog {
   private entries: SyntheticEvidenceEntry[] = []
+  private noteCodeUnits = 0
+
   add(entry: SyntheticEvidenceEntry): void {
-    if (!entry || !['generation', 'analysis'].includes(entry.event) ||
-        typeof entry.at !== 'string' || !Number.isFinite(Date.parse(entry.at)) ||
-        !Array.isArray(entry.strategies) || entry.strategies.some((item) => !SYNTHETIC_STRATEGIES.includes(item)) ||
+    if (!entry || typeof entry !== 'object' ||
+        !['generation', 'analysis'].includes(entry.event) ||
+        typeof entry.at !== 'string' || entry.at.length > 64 || !Number.isFinite(Date.parse(entry.at)) ||
+        !isNormalizedScope(entry.scope) ||
+        !Array.isArray(entry.strategies) || entry.strategies.length > SYNTHETIC_STRATEGIES.length ||
+        entry.strategies.some((item) => !SYNTHETIC_STRATEGIES.includes(item)) ||
+        new Set(entry.strategies).size !== entry.strategies.length ||
         !Number.isInteger(entry.fixtureCount) || entry.fixtureCount < 0 || entry.fixtureCount > MAX_FIXTURES ||
-        typeof entry.note !== 'string') {
+        typeof entry.note !== 'string' || entry.note.length > MAX_EVIDENCE_NOTE_CODE_UNITS) {
       throw new Error('Neplatná evidence simulace.')
     }
     const clean: SyntheticEvidenceEntry = {
       at: new Date(entry.at).toISOString(),
       event: entry.event,
-      scope: normalizeScope(entry.scope),
+      scope: entry.scope,
       strategies: [...entry.strategies],
       fixtureCount: entry.fixtureCount,
       note: entry.note,
     }
+    if (this.entries.length >= MAX_EVIDENCE ||
+        this.noteCodeUnits + clean.note.length > MAX_TOTAL_EVIDENCE_NOTE_CODE_UNITS) {
+      throw new Error('Evidence simulace dosáhla kapacity; starší záznamy nebyly odstraněny.')
+    }
     this.entries.push(clean)
-    if (this.entries.length > MAX_EVIDENCE) { this.entries.pop(); throw new Error('Evidence simulace dosáhla kapacity; starší záznamy nebyly odstraněny.') }
+    this.noteCodeUnits += clean.note.length
   }
+
   list(): readonly SyntheticEvidenceEntry[] { return this.entries.map((entry) => ({ ...entry, strategies: [...entry.strategies] })) }
-  clear(): void { this.entries = [] }
+
+  clear(): void {
+    this.entries = []
+    this.noteCodeUnits = 0
+  }
 }
