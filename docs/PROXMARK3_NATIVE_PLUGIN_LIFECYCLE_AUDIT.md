@@ -2,7 +2,7 @@
 
 **Datum:** 2026-12-23  
 **Aplikační větev / PR:** feature/wireless-workbench / [PR #4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
-**Aplikační HEAD při auditu:** f1bc3ae1da9463d4b4509e4f8c280dc67e96b220  
+**Aplikační baseline při auditu:** 281827b779b8b0ea5445eb613560829c212e1d54  
 **Plugin:** [xianglin1998/tauri-plugin-proxmark3, v0.2.9](https://github.com/xianglin1998/tauri-plugin-proxmark3/tree/v0.2.9)  
 **Stav:** statický rozbor dokončen; návrhy oprav a testovací matice připraveny. Zdrojový kód pluginu nebyl změněn. Fyzický PM5/BWM test nebyl proveden.
 
@@ -20,12 +20,12 @@ Kontrolovány byly soubory pluginu v0.2.9:
 
 Srovnávací upstream zdroje RRG:
 - client/src/pm3.c — blob e059ce6e344c7148245bc5e63ac6266b8e6ac200
-- client/src/comms.c — blob f7364f9f081f0b89b33371f5b0c6b2299c8d7b47
+- client/src/comms.c — blob 88e8b748b7217a0aa4c85f852c61e079a368f6a9 (pinned commit 86a854f)
 - client/src/comms.h — blob 3d24240b92fd54cbecc553752e235c77df11c60a
 - client/src/ui.c — blob 3999cd63070292bb7de52dc1d39425b3ec600a2b
 - client/src/ui.h — blob 0431594ba622b6a498d631edf27f4579caabe45f
 
-**Provenance omezení:** plugin v0.2.9 používá git submodule RRG/proxmark3. V tomto průchodu nebyl samostatně ověřen gitlink SHA submodulu v tagu v0.2.9. Upstream API pm3_console_stream bylo ověřeno ve výše uvedeném blobu pm3.c; před jeho použitím v opravě se musí potvrdit, že je dostupné také v přesném submodule commitu připnutém pluginem. Aktuální upstream master a připnutý submodule se nesmějí automaticky považovat za totožné.
+**Provenance ověřena:** plugin tag v0.2.9 odpovídá plugin commitu `5d1d5e61d7bde163f49cf3e6b82be914f9787c3b`; jeho gitlink submodulu `RfidResearchGroup/proxmark3` ukazuje přesně na commit `86a854f88975fe39fcbea6e852518edbb53e2d74`. V této pinned revizi jsou přítomny `SetOutputCallback()` i `pm3_console_stream()`. Podrobný důkaz a omezení callbacku jsou v sekci 13. Starší text v tomto dokumentu, který uvádí neověřenou provenance, je tímto nahrazen.
 
 ## 2. Shrnutí
 
@@ -248,10 +248,10 @@ Všechny platformy musí mít shodný session/output kontrakt; platformní rozd�
 
 ## 11. Co není prokázáno
 
-- Není ověřeno, zda pinned submodule v pluginu v0.2.9 obsahuje přesně stejné pm3_console_stream() API jako kontrolovaný upstream blob.
+- Pinned dostupnost callback API je potvrzena; jeho vhodnost a přínos v hybridním prototypu ale dosud nejsou runtime ověřeny.
 - Nebyl proveden běh s reálným PM5/BWM.
 - Nebyl proveden runtime stress test, ASan/LSan/TSan ani měření paměti.
-- Nebyla provedena změna zdrojového kódu pluginu.
+- Nebyla provedena změna zdrojového kódu pluginu ani implementace P0 oprav.
 - CONC/LIFE/OUT/IN jsou pracovní ID tohoto rozboru; před implementací se mají sladit s master registrem INT nálezů.
 
 ## 12. Zdroje
@@ -336,3 +336,36 @@ Porovnáme jej se současným pipe capture na stejných testovacích výstupech:
 ### 13.6 Aktualizovaný stav OUT-006
 
 **Pinned API confirmed.** Původní tvrzení „pinned dostupnost neověřena“ již neplatí. Callback API existuje v přesném submodule commitu `86a854f88975fe39fcbea6e852518edbb53e2d74`. Zůstává otevřené implementační ověření prototypu, test úplnosti výstupu a rozhodnutí, zda hybrid skutečně přináší výhodu. Žádná implementace callback hybridu zatím není součástí tohoto dokumentačního commitu.
+
+
+## 14. P0 lifecycle — ověřená implementační základna (2026-12-23)
+
+Tato sekce odděluje staticky potvrzené chyby od dosud neprovedených oprav.
+
+### 14.1 Přesné zdrojové soubory
+
+- Plugin `shim/pm3_bridge.c`: blob `2350cd17b82110d8cef47e4db9ef11610c0da928`.
+- Plugin `src/bridge.rs`: blob `602ef96e2673217b5d56a9659de8fa14bceae7b2`.
+- Pinned upstream `client/src/comms.c`: blob `88e8b748b7217a0aa4c85f852c61e079a368f6a9` v RRG commit `86a854f88975fe39fcbea6e852518edbb53e2d74`.
+- Plugin crate je do aplikace extrahován skripty `scripts/setup-plugin.sh` a `scripts/setup-plugin.ps1`; `src-tauri/Cargo.toml` odkazuje na lokální cestu `../_temp/plugin-crate/tauri-plugin-proxmark3-0.2.9`.
+
+### 14.2 Důležité zjištění o patchování
+
+Aktuální setup skripty ověřují SHA-256 staženého crate archivu, ale při již existujícím adresáři pluginu skončí bez kontroly jednotlivých zdrojových souborů. Pluginový `build.rs` umí dočasně kopírovat soubory z `patch/proxmark3/` do submodulu; tento mechanismus však pokrývá pouze upstream strom `proxmark3/`, nikoli `shim/pm3_bridge.c` a `src/bridge.rs`. Prosté přidání nového souboru do `patch/proxmark3/` proto nevyřeší celý lifecycle problém.
+
+Před implementací musí vzniknout verzovaný patch overlay pro přesnou verzi pluginu, který:
+1. ověří identitu každého původního souboru (pinned crate SHA-256 a přesné zdrojové blob identity);
+2. aplikuje změny pouze na očekávaný originální obsah;
+3. je idempotentní při opakovaném spuštění setup skriptů;
+4. odmítne neznámou nebo změněnou upstream revizi místo tichého pokračování;
+5. používá shodnou cestu v Unix, Windows a Android CI.
+
+### 14.3 P0 opravy, které je nutné implementovat
+
+1. V `pm3x_open()` vyhodnotit bool návrat `OpenProxmark()`; po false nevolat `TestProxmark()` a vrátit konkrétní chybu.
+2. V pinned `OpenProxmark()` alokovat `pm3_device_t` před spuštěním communication threadu, kontrolovat návrat `pthread_create()` a při chybě bezpečně vrátit `g_conn.run=false`, zavřít UART a uvolnit pouze nově alokovaný device state. Stejnou chybu prověřit v `OpenProxmarkSilent()`.
+3. V Rust bridge přesunout kontrolu `pm3x_is_open()` a případné offline open pod jediný `PM3_LOCK`; současné `execute()` a `execute_stream()` čtou stav před lockem a následně samostatně volají `connect()`.
+4. V C bridge odmítnout opakované otevření jiného portu. Stejný port může být idempotentní; jiný port musí vrátit explicitní chybu a nesmí předstírat úspěch.
+5. Přidat fault-injection/regresní testy pro neúspěšné open, selhání thread creation, selhání alokace, duplicitní open, port mismatch a souběh execute/disconnect.
+
+**Implementační stav:** žádná z těchto P0 oprav zatím není v aplikaci ani v pluginu implementována. Aktuální úspěšné CI potvrzuje pouze dosavadní aplikaci a testy; neověřuje tyto nové změny. Fyzické PM5/BWM ověření zůstává samostatným omezením.
