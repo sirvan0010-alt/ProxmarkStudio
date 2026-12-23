@@ -483,3 +483,40 @@ Hlavní závěry:
 - Upstream obsahuje pm3_console_stream()/SetOutputCallback(); použitelnost musí být potvrzena proti přesnému pinned submodule SHA pluginu v0.2.9.
 
 **Status:** statický rozbor dokončen; opravy zatím nejsou implementovány. Další krok je ověřit pinned submodule commit, následně řešit P0 lifecycle a synchronizaci, potom bounded output/input a regresní testy. Platformní CI má zahrnout Android arm64, Windows x64 GNU/MinGW a Linux x64. Fyzické PM5/BWM testy zůstávají oddělenou validační podmínkou.
+
+
+## 21. Fáze 6 — potvrzení callback/printf a jednotné pořadí další práce (2026-12-23)
+
+### Callback a přímý výstup — technické rozhodnutí
+
+Přesný plugin v0.2.9 používá RRG submodule commit `86a854f88975fe39fcbea6e852518edbb53e2d74`. V této revizi jsou dostupné `SetOutputCallback()` a `pm3_console_stream()`.
+
+Callback předává text generovaný upstream logovací cestou. Je volán pod `g_print_lock`, nesmí volat PM3 API ani blokovat a nesmí dovolit panic přes C ABI. Nezachytí automaticky přímé `printf()` / `fprintf(stdout,...)` výpisy ani `fprintf(stderr,...)`.
+
+Přímé `printf()` zapisuje na stdout; proto je současná stdout pipe cesta umí zachytit, pokud je fd 1 přesměrován. `fprintf(stderr,...)` jde na stderr a vyžaduje samostatné řešení. Některé help výpisy používají přímý stdout, takže samotný callback by mohl část výstupu ztratit.
+
+Hybrid callback + stdout pipe proto budeme pouze prototypovat a měřit. Cílem je ověřit úplnost výstupu, duplicity, pořadí, souběh, bounded buffering, stderr a výkon. Není předem považován za rychlejší ani čistší. Pokud nepřinese prokazatelný přínos, ponecháme pipe a opravíme její bezpečnostní nedostatky. Podrobnosti jsou v [PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md, sekce 13](PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md).
+
+### Jednotné závazné pořadí práce
+
+1. **Dokončit relevantní CI a opravit případné skutečné chyby.** Před každou změnou ověřit branch HEAD, PR #4 a relevantní běhy.
+2. **Aktualizovat audit a provenance.** Přesný plugin tag/commit a pinned submodule SHA; popis callbacku, printf/fprintf, rozdílu stdout/stderr a důvodu prototypu.
+3. **Opravit P0 lifecycle a synchronizaci.** Návrat OpenProxmark(), pthread_create(), cleanup, jeden synchronizovaný session state a idempotence/port mismatch.
+4. **Přidat fault-injection a regresní testy.** Testovat selhání open/thread/alokace, opakované relace, závody a cleanup.
+5. **Vyřešit bounded output, UTF-8 a callback.** Omezit všechny buffery, explicitně označovat truncation/drop, opravit dekódování a porovnat hybrid s baseline.
+6. **Opravit interaktivní vstup a diagnostiku spojení.** Prompt-scoped input, neblokující/časově omezený zápis, session generation a odlišení logical open od transport health.
+7. **Ověřit cílové platformy.** Android arm64, Windows x64 GNU/MinGW a Linux x64; macOS/iOS nejsou podmínkou. Fyzické PM5/BWM testy se vykazují odděleně.
+8. **Integrovat a vyhodnotit.** Zapsat výsledky, omezení a regresní důkazy; až poté pokračovat k dalším otevřeným bodům fáze 6.
+
+Toto pořadí sjednocuje dříve uvedené seznamy 1–8. „Nálezy potvrzeny“ nebo „testovací matice připravena“ neznamená, že je příslušná oprava implementována či otestována.
+
+### CI baseline před tímto dokumentačním commitem
+
+Pro aplikační HEAD `872909dcf2806a9aa5f88daea3f464244fcb0a8d` byly relevantní výsledky:
+- Android universal: success.
+- Windows x64 GNU/MinGW: success.
+- Linux x64: success.
+- Command Center / engine tests včetně Phase 6 transport invariants: success.
+- RFID protocol primitives: success.
+
+iOS unsigned a macOS ARM64 zůstaly queued a nejsou podmínkou podle projektových pravidel. Fyzické PM5/BWM testy nebyly provedeny. Tento záznam potvrzuje CI pro předchozí HEAD, nikoli pro nový dokumentační commit.

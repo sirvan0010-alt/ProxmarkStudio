@@ -264,3 +264,75 @@ Všechny platformy musí mít shodný session/output kontrakt; platformní rozd�
 - [RRG comms.h — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3d24240b92fd54cbecc553752e235c77df11c60a/client/src/comms.h)
 - [RRG ui.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3999cd63070292bb7de52dc1d39425b3ec600a2b/client/src/ui.c)
 - [Plugin README / platform matrix](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/README.md)
+
+
+## 13. Upřesnění pinned upstream revize a rozdílu callback vs. printf (2026-12-23)
+
+Tato sekce nahrazuje starší poznámku v sekci 1 a původní nejistotu v OUT-006. Pinned revize byla dodatečně ověřena přímo z gitlinku submodulu v pluginu v0.2.9.
+
+### 13.1 Přesná provenance
+
+- Plugin: `xianglin1998/tauri-plugin-proxmark3`, tag `v0.2.9`.
+- Commit pluginu: `5d1d5e61d7bde163f49cf3e6b82be914f9787c3b`.
+- Gitlink `proxmark3` v tomto plugin commitu ukazuje přesně na RRG commit `86a854f88975fe39fcbea6e852518edbb53e2d74`.
+- V tomto pinned RRG commitu byly ověřeny `client/src/ui.h`, `client/src/ui.c`, `client/src/pm3.c`, `client/src/comms.c` a `client/src/comms.h`.
+
+Nejde tedy pouze o API nalezené v aktuálním upstream masteru: `SetOutputCallback()` a `pm3_console_stream()` jsou přítomné také v přesné revizi RRG, kterou používá plugin v0.2.9.
+
+### 13.2 Co je upstream output callback
+
+Callback je běžná funkce, kterou předáme klientské knihovně. Když klient vytváří standardní výstup přes svůj tiskový/logovací systém, zavolá tuto funkci a předá jí textový blok a kontext.
+
+Relevantní API v pinned zdroji:
+
+- `output_cb_t`: typ ukazatele na funkci s argumenty `const char *text` a `void *ctx`.
+- `SetOutputCallback(cb, ctx, prev_cb, prev_ctx)`: nastaví callback a umožní zachovat/předat předchozí callback a kontext.
+- `output_cb_emit()`: předává text z logovací vrstvy do registrovaného callbacku.
+- `pm3_console_stream()`: spouští příkazovou cestu s callbackovým streamováním výstupu.
+
+Callback je volán pod `g_print_lock`. Proto:
+- nesmí rekurzivně volat PM3 API ani znovu tisknout přes stejnou logovací cestu;
+- nesmí provádět dlouhé blokující operace;
+- musí předávat data bezpečným a omezeným způsobem;
+- Rust callback nesmí dovolit, aby panic/unwind překročil hranici C ABI.
+
+Callback je určen pro výstup, který prochází upstream logovacím systémem. Není to univerzální zachytávač všech zápisů do standardních výstupních deskriptorů.
+
+### 13.3 Co dělá printf() a proč ho callback sám nezachytí
+
+- `printf(...)` formátuje text a zapisuje jej přímo na standardní výstup `stdout` (deskriptor 1).
+- `fprintf(stdout, ...)` zapisuje rovněž na `stdout`.
+- `fprintf(stderr, ...)` zapisuje na standardní chybový výstup `stderr` (deskriptor 2).
+- Tyto přímé zápisy obcházejí `SetOutputCallback()`, pokud je daná cesta výslovně nepřesměruje přes upstream logovací API.
+
+V pinned RRG zdrojích jsou přímé výpisy `printf()/fprintf()` mimo callbackovou logovací cestu skutečně přítomné. Například některé help výpisy používají přímý stdout výstup. Samotné zapojení callbacku by proto mohlo způsobit, že část výstupu příkazů v aplikaci neuvidíme. Callback také automaticky nezachytí `stderr`.
+
+### 13.4 Proč zkoumáme kombinaci callbacku a printf
+
+Současný bridge používá zachytávání přesměrováním stdout do pipe a čtením pipe v reader threadu. To umí zachytit přímé `printf()` zápisy, ale samo o sobě neřeší všechny problémy: globální změnu fd 1, souběžné zápisy jiných threadů, neomezené buffery, pomalého konzumenta ani výstup na stderr.
+
+Experimentální hybrid má ověřit, zda lze:
+1. standardní PM3 logovací výstup předávat přes upstream callback;
+2. přímé `printf()/fprintf(stdout,...)` výpisy nadále zachytit přes stdout pipe;
+3. zachovat úplnost výstupu bez nechtěných duplicit;
+4. správně definovat pořadí chunků a chování při souběžném výstupu;
+5. přidat bounded buffering, explicitní overflow/truncation metadata a bezpečné obnovení stdout;
+6. podle potřeby samostatně zachytit stderr, nikoli předstírat, že jej callback nebo stdout pipe automaticky pokrývá.
+
+### 13.5 Co od prototypu očekáváme — a co netvrdíme
+
+Prototyp vzniká proto, abychom ověřili úplnost, pořadí, bezpečnost a náklady obou cest. Není předem rozhodnuto, že hybrid je čistší, rychlejší nebo paměťově úspornější. Callback běží pod print lockem a jeho zápis do plné pipe by mohl blokovat logovací cestu; návrh proto musí otestovat bounded neblokující předání nebo jinou bezpečnou strategii.
+
+Porovnáme jej se současným pipe capture na stejných testovacích výstupech:
+- shoda obsahu včetně help výpisů a přímých stdout zápisů;
+- chybějící a duplicitní řádky;
+- relativní pořadí logovacích a přímých výpisů;
+- chování stderr;
+- maximální paměť, throughput a latence;
+- chování při pomalém konzumentovi, overflow a chybě callbacku.
+
+**Rozhodovací pravidlo:** hybrid přijmout pouze při prokazatelném zlepšení bez ztráty výstupu a bez nového deadlock/race rizika. Pokud nepřinese měřitelný přínos, zachováme současnou architekturu a bezpečně ji opravíme — zejména limity, chybové stavy a obnovu deskriptorů.
+
+### 13.6 Aktualizovaný stav OUT-006
+
+**Pinned API confirmed.** Původní tvrzení „pinned dostupnost neověřena“ již neplatí. Callback API existuje v přesném submodule commitu `86a854f88975fe39fcbea6e852518edbb53e2d74`. Zůstává otevřené implementační ověření prototypu, test úplnosti výstupu a rozhodnutí, zda hybrid skutečně přináší výhodu. Žádná implementace callback hybridu zatím není součástí tohoto dokumentačního commitu.
