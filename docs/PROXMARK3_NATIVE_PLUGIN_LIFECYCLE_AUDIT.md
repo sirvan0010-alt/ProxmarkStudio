@@ -419,13 +419,13 @@ Preferovaná varianta je řízený lifecycle reconnect workeru: ponechat joinabl
 
 **Rozhodnutí:** neprovádět další izolovanou úpravu StartReconnectProxmark(). Koordinovaně upravit comms.c, comms.h, proxmark3.c a cmdhw.c. Přednost má řízené zastavení a join před detached workerem, protože aplikace musí podporovat ruční připojení během reconnectu.
 
-## 16. Stav miniplánu 6C po commitu c2f0fe6
+## 16. Stav miniplánu 6C po commitu 75b0f65 (aktualizace 2026-12-23)
 
 | Bod | Stav | Důkaz / zbývající práce |
 |---|---|---|
-| 1. CI baseline a opravy | Hotovo pro povinné cíle | Run 51320055333: engine tests, Android, Linux, Windows a macOS ARM64 success; iOS unsigned queued. RFID workflow 51320055259 success. |
+| 1. CI baseline a opravy | Hotovo pro povinné cíle | Pro HEAD 75b0f652e63d5de843c5723fefb10cc1f0dd9a54: engine tests, Android universal, Windows x64, Linux x64 a RFID protocol primitives success. Volitelné macOS ARM64 a iOS unsigned mohou zůstat queued. |
 | 2. Upstream provenance / callback audit | Hotovo | Přesná provenance pluginu a pinned RRG revize; callback vs. přímé stdout/stderr cesty v sekci 13. |
-| 3. P0 lifecycle / návratové hodnoty / synchronizace | Overlay implementován; runtime otevřeno | Commit c2f0fe6 kontroluje tři thread-start cesty a synchronizaci Rust session; chybí fault injection a fyzické runtime ověření. Reconnect/manual-connect závod zůstává otevřený. |
+| 3. P0 lifecycle / návratové hodnoty / synchronizace | Částečně implementováno; runtime otevřeno | Commit c2f0fe6 kontroluje dvě komunikační thread-start cesty a Rust session lock; reconnect worker startup je v overlay kontrolován, ale detach lifecycle neřeší souběh s ručním connectem. |
 | 4. Fault injection a regresní testy | Rozpracováno | Stávající Node testy ověřují patch transformace, nikoli skutečné POSIX fault injection. Přidat C test seam/harness a scénáře v sekci 15.4. |
 | 5. Bounded output, UTF-8, callback prototyp | Nezahájeno | Omezit retained output a pending, explicitní truncation; otestovat invalid UTF-8. Callback/hybrid přijmout jen po srovnávacím měření s pipe capture. |
 | 6. Interaktivní input a diagnostika | Nezahájeno | Prompt/session-scoped input, délkový limit, blokující write, stale bytes, samostatný error stav a bezpečné diagnostické stavy. |
@@ -433,3 +433,47 @@ Preferovaná varianta je řízený lifecycle reconnect workeru: ponechat joinabl
 | 8. Integrace a vyhodnocení | Čeká | Po dokončení bodů 4–7 aktualizovat plán, důkazy a omezení; chybějící HW testy neoznačovat jako PASS. |
 
 **Omezení:** fyzický PM5/BWM, BLE/SPP/TCP reálné relace, USB reconnect a RF transakce nebyly tímto CI ověřeny. Zůstanou explicitně čekající na zařízení; absence těchto testů neblokuje softwarové CI, ale blokuje tvrzení o fyzické validaci.
+
+
+## 17. Návrhová kontrola řízeného reconnect lifecycle (2026-12-23)
+
+**Stav:** návrh zpřesněn; implementace nebyla aplikována. Patcher zůstal beze změny, protože transformace reconnect bloku neprošla bezpečnou kontrolou přesného upstream anchoru. Nebyl vytvořen commit s částečnou nebo neověřenou opravou.
+
+### 17.1 Požadovaný kontrakt
+
+- `StartReconnectProxmark()` vrací `bool`; při již aktivním workeru nesmí vytvořit druhé vlákno.
+- Worker je joinable a jeho handle i stav jsou vlastněny jedním lifecycle koordinátorem.
+- Cancellation je atomická a kontroluje se před každým dalším retry pokusem.
+- `StopReconnectProxmark()` nastaví cancellation a provede join. Teprve úspěšný join dovoluje ruční cestě otevřít, zavřít nebo jinak měnit transport.
+- Po úspěšném automatickém reconnectu musí hlavní vlákno worker reapnout před dalším lifecycle přechodem.
+- `CmdConnect()` musí provést stop/join i v offline stavu, protože právě tehdy je současný upstream guard `if (g_session.pm3_present)` přeskočen.
+- Chyba joinu je fail-closed: ruční open se nesmí provést.
+
+### 17.2 Důležitá omezení cancellation
+
+Cancellation flag sám o sobě nepřeruší právě probíhající `OpenProxmarkSilent()` nebo `TestProxmark()`. Ruční `hw connect` proto může čekat na dokončení aktuálního pokusu; nesmí však souběžně manipulovat se sdíleným `sp`, `g_conn` nebo `g_session`. Nesmí se zavádět druhé vlákno, které by během joinu zavíralo UART pod workerem.
+
+Před implementací je nutné ověřit, zda všechny cesty `OpenProxmarkSilent()`, `TestProxmark()` a `CloseProxmark()` mají konečný timeout a zda join nemůže čekat neomezeně. Pokud ne, je nutné nejprve doplnit omezené timeouty nebo bezpečný cancellation point na úrovni transportu; nesmí se použít nebezpečné `pthread_cancel()`.
+
+### 17.3 Testovací seam a regresní matice
+
+Fault injection musí být skutečná, nikoli pouze textové hledání ve výsledném patchi. Navržené rozhraní testovací vrstvy má injektovat wrappery pro:
+- `pthread_create` (chyba vytvoření a úspěšný start),
+- `OpenProxmarkSilent` (opakovaný neúspěch, dlouhý pokus, úspěch),
+- `TestProxmark` (úspěch/chyba),
+- `CloseProxmark` (ověření, že jej worker volá jen ve vlastnictví svého pokusu),
+- `pthread_join` (úspěch a chybový návrat).
+
+Minimální regresní scénáře:
+1. Start workeru selže → explicitní chyba, offline stav, žádný handle označený jako aktivní.
+2. Dva souběžné požadavky na start → právě jeden worker.
+3. Stop mezi retry pokusy → worker skončí a join proběhne.
+4. Stop během blokujícího open/test → žádný konkurenční open; join čeká pouze po definovanou horní mez.
+5. Ruční connect během reconnectu → nejprve stop/join, až potom jediný nový open.
+6. Auto reconnect uspěje → prompt se obnoví a dokončený worker je joinován právě jednou.
+7. Opakované start/stop → žádný souběžný worker ani nevyzvednuté joinable resources.
+8. Join selže → fail-closed; žádný nový open a stav workeru se nesmí falešně označit jako uvolněný.
+
+### 17.4 Další krok
+
+Implementaci rozdělit na malé změny: nejprve seam a testy lifecycle koordinátoru, potom overlay změny `comms.c/.h`, následně caller `proxmark3.c` a nakonec `cmdhw.c`. Patcher musí hash-guardovat všechny čtyři upstream soubory a jeho testy musí ověřit i idempotenci a odmítnutí driftu. Až poté spustit Android, Windows x64 a Linux x64 CI. Fyzický PM5/BWM test zůstává samostatný důkaz, nikoli náhrada fault injection.
