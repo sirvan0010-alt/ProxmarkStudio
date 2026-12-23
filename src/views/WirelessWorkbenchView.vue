@@ -34,6 +34,7 @@ const diagnosticBusy = ref(false)
 
 const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
 const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
+const bleLinkLabel = computed(() => ({ 'not-applicable': 'Nepoužije se', connecting: 'Navazování GATT spojení', connected: 'GATT spojení potvrzeno', disconnected: 'GATT spojení přerušeno', unknown: 'Stav GATT spojení není znám' })[connection.bleLinkStatus])
 const readers = computed(() => ledger.value.readers)
 const credentials = computed(() => ledger.value.credentials)
 const pending = computed(() => selectedReaderId.value ? pendingCredentialAttempts(ledger.value, selectedReaderId.value) : [])
@@ -193,6 +194,11 @@ function openHome() { void router.push({ name: 'home' }) }
             <div><strong>{{ transportLabel }}</strong><div class="muted">{{ connection.portLabel || 'Není aktivní bezdrátová relace' }}</div></div>
           </div>
           <div class="muted">{{ connection.device?.firmware || connection.clientVersion || 'Verze zařízení zatím neověřena' }}</div>
+          <div v-if="connection.transport === 'ble'" class="wireless-workbench__telemetry">
+            <span>BLE GATT: <strong>{{ bleLinkLabel }}</strong></span>
+            <span>BWM baterie: <strong>Telemetrie není dostupná</strong></span>
+            <small class="muted">Stav klientské relace není důkazem stavu GATT. Napětí ani procenta baterie se bez skutečného měření nezobrazují.</small>
+          </div>
         </div>
         <div v-if="connection.autoReconnectPending" class="notice notice--warning">
           Spojení se přerušilo. Automaticky se pokouším obnovit transport (pokus {{ connection.autoReconnectAttempt + 1 }}/3).
@@ -290,6 +296,7 @@ function openHome() { void router.push({ name: 'home' }) }
 .wireless-workbench__transport{justify-content:flex-start}
 .wireless-workbench__form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;align-items:end;margin:14px 0}
 .wireless-workbench__attempts{display:grid;gap:10px;margin-top:12px}
+.wireless-workbench__telemetry{display:grid;gap:4px;padding:10px;border:1px solid var(--border);border-radius:var(--radius)}
 .wireless-workbench__attempt{display:grid;gap:7px;padding:12px;border:1px solid var(--border);border-radius:var(--radius)}
 .wireless-workbench__diagnostic{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;padding:12px;background:var(--surface-2);border-radius:8px;font-size:12px}\n.actions-row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 @media(max-width:600px){.wireless-workbench__status{align-items:flex-start;flex-direction:column}}

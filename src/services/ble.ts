@@ -254,6 +254,7 @@ class BleUart {
 export interface OpenBleBridgeOptions {
   config?: BleUartConfig
   onDisconnect?: () => void
+  onLinkStateChange?: (status: 'connected' | 'disconnected') => void
   onTransportError?: (error: unknown) => void
 }
 
@@ -286,8 +287,10 @@ export async function openBleBridge(
 
   try {
     connection = await bleConnect(device.address, () => {
+      options.onLinkStateChange?.('disconnected')
       notifyDisconnect()
     })
+    options.onLinkStateChange?.('connected')
     const services = await connection.listServices()
     const uartConfig = chooseUart(services, options.config ?? {})
     if (!uartConfig) {
@@ -380,7 +383,10 @@ export async function openBleBridge(
     unlistenData?.()
     unlistenState?.()
     if (uart) await uart.close().catch(() => {})
-    if (connection) await bleDisconnect(connection.address).catch(() => {})
+    if (connection) {
+      await bleDisconnect(connection.address).catch(() => {})
+      options.onLinkStateChange?.('disconnected')
+    }
     if (bridgeStarted) await stopBleBridge().catch(() => {})
     throw error
   }

@@ -1,7 +1,7 @@
 /**
- * Output redaction for persisted diagnostics and application metadata.
- * Native command execution and local Research Engine analysis use their own
- * unredacted in-memory result path.
+ * Explicit export-time output redaction only.
+ * Local history and Research Engine evidence preserve the complete native output;
+ * this module never silently redacts data during persistence.
  */
 const SECRET_LABEL = /\b(?:KEY(?:\s*[AB])?|PASSWORD|PASS(?:WORD)?|SECRET|HESLO|KL[IÍ]Č|PIN|SCBK|TOKEN)\s*[:=]\s*[^\r\n,;]+/gi
 const ID_LABEL = /\b(?:UID|CSN|PUPI|IDm|TAG\s*ID|CARD\s*ID)\s*[:=]\s*(?:0x)?(?:[0-9a-f]{2}[\s:-]*){4,10}/gi

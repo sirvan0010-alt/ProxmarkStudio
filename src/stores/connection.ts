@@ -29,6 +29,7 @@ import { waitForCommandIdle } from '@/services/commandQueue'
 import { isAppForeground } from '@/services/appLifecycle'
 import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
+import { transitionBleLinkStatus, type BleLinkStatus } from '@/services/bleLinkState'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
 export type Transport = 'usb' | 'ble' | 'spp' | 'tcp'
@@ -67,6 +68,7 @@ export const useConnectionStore = defineStore('connection', () => {
   const loadingPorts = ref(false)
   const bridgePort = ref<number | null>(null)
   const lastBleDevice = ref<BleDeviceInfo | null>(null)
+  const bleLinkStatus = ref<BleLinkStatus>('not-applicable')
   const autoReconnectPending = ref(false)
   const autoReconnectAttempt = ref(0)
   const lastSerial = ref('')
@@ -313,6 +315,7 @@ export const useConnectionStore = defineStore('connection', () => {
     portLabel.value = ''
     connectedAt.value = null
     bridgePort.value = null
+    bleLinkStatus.value = transitionBleLinkStatus('closed')
   }
 
   async function init() {
@@ -558,6 +561,7 @@ export const useConnectionStore = defineStore('connection', () => {
     if (isConnected.value) await disconnect()
     status.value = 'connecting'
     transport.value = 'ble'
+    bleLinkStatus.value = transitionBleLinkStatus('connect-started')
     portLabel.value = `BLE · ${bleDevice.name}`
     lastError.value = ''
     lastBleDevice.value = bleDevice
@@ -576,7 +580,11 @@ export const useConnectionStore = defineStore('connection', () => {
         onDisconnect: () => {
           void handleBleDisconnect(attempt)
         },
+        onLinkStateChange: (linkStatus) => {
+          bleLinkStatus.value = transitionBleLinkStatus(linkStatus === 'connected' ? 'gatt-connected' : 'gatt-disconnected')
+        },
         onTransportError: () => {
+          bleLinkStatus.value = transitionBleLinkStatus('transport-error')
           void handleBleDisconnect(attempt)
         },
       })
@@ -610,6 +618,7 @@ export const useConnectionStore = defineStore('connection', () => {
       if (bridge === openedBridge) bridge = null
       if (attempt === connectionGeneration) {
         lastError.value = errorMessage(error)
+        if (bleLinkStatus.value !== 'not-applicable') bleLinkStatus.value = transitionBleLinkStatus('gatt-disconnected')
         status.value = 'error'
         bridgePort.value = null
         try {
@@ -632,7 +641,7 @@ export const useConnectionStore = defineStore('connection', () => {
       console.warn('Could not stop Android connection foreground service', error)
     })
     try {
-      lastError.value = 'Bluetooth LE link lost'
+      lastError.value = 'Bluetooth LE client bridge or transport lost'
       status.value = 'error'
       session.value = null
       device.value = null
@@ -747,6 +756,7 @@ export const useConnectionStore = defineStore('connection', () => {
     loadingPorts,
     bridgePort,
     lastBleDevice,
+    bleLinkStatus,
     lastTcp,
     autoReconnectPending,
     autoReconnectAttempt,

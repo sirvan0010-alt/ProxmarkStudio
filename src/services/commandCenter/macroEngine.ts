@@ -201,12 +201,12 @@ export async function executeMacro(
               : /\b(?:tag detected|card detected|found tag|UID present)\b/i.test(source) ? 'tag-detected'
               : 'inconclusive'
             if (!options.onCapture) throw new Error('Ukládání pozorování není nakonfigurováno; nic nebylo uloženo.')
-            const observation = { title: step.observationTitle, protocol, outcome, sourceCommand: context.lastCommand, rawOutput: source, capturedAt: new Date().toISOString() }
+            const observation = { title: step.observationTitle, protocol, outcome, sourceCommand: context.lastCommand, rawOutput: source, capturedAt: new Date().toISOString(), classification: 'heuristic' as const, classificationMethod: 'text-regex-v1' as const, parserVersion: 1 as const }
             // Persist first. A failed/missing persistence callback must never produce
             // a successful capture event or an in-memory observation that looks saved.
             await options.onCapture(observation)
             context.observations.push(observation)
-            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Zachyceno: ${protocol}; ${outcome}. Kompletní nativní výstup byl předán do evidence.`, output: source })
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Textově heuristicky rozpoznáno: ${protocol}; ${outcome}. Nejde o ověřený protokolový důkaz; kompletní nativní výstup je zachován.`, output: source })
             break
           }
           case 'output':

@@ -4,6 +4,7 @@ import type { MacroRunResult } from '@/services/commandCenter/types'
 import { preserveMacroRunResult } from '@/services/commandCenter/redaction'
 import { backupStorageSnapshot } from '@/services/storageMigration'
 import { isMacroHistoryEntry } from '@/services/commandCenter/macroHistoryValidation'
+import { assertLocalStorageBudget, DEFAULT_LOCAL_STORAGE_BUDGET_BYTES } from '@/services/storageBudget'
 
 export interface MacroHistoryEntry {
   macroId: string
@@ -14,7 +15,9 @@ export interface MacroHistoryEntry {
 }
 
 export const MACRO_HISTORY_STORAGE_KEY = 'pm3-studio.macro-history.v1'
+/** Deprecated count ceiling retained for compatibility; byte budget is authoritative. */
 export const MACRO_HISTORY_LIMIT = Number.MAX_SAFE_INTEGER
+export const MACRO_HISTORY_MAX_STORAGE_BYTES = DEFAULT_LOCAL_STORAGE_BUDGET_BYTES
 export const MACRO_HISTORY_SCHEMA_VERSION = 2
 
 
@@ -44,6 +47,7 @@ function readHistory(): { entries: MacroHistoryEntry[]; error: string } {
   const canonical = JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: safe })
   if (canonical !== raw) {
     try {
+      assertLocalStorageBudget(canonical, MACRO_HISTORY_STORAGE_KEY, MACRO_HISTORY_MAX_STORAGE_BYTES);
       backupStorageSnapshot(localStorage, MACRO_HISTORY_STORAGE_KEY, raw)
       localStorage.setItem(MACRO_HISTORY_STORAGE_KEY, canonical)
     } catch (cause) {
@@ -68,10 +72,12 @@ export const useMacroHistoryStore = defineStore('macroHistory', () => {
     const safe = preserveMacroRunResult(entry)
     const next = [safe, ...entries.value]
     try {
-      localStorage.setItem(MACRO_HISTORY_STORAGE_KEY, JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: next }))
+      const serialized = JSON.stringify({ schemaVersion: MACRO_HISTORY_SCHEMA_VERSION, entries: next })
+      assertLocalStorageBudget(serialized, MACRO_HISTORY_STORAGE_KEY, MACRO_HISTORY_MAX_STORAGE_BYTES)
+      localStorage.setItem(MACRO_HISTORY_STORAGE_KEY, serialized)
       entries.value = next
-    } catch {
-      throw new Error('Historii běhů se nepodařilo uložit.')
+    } catch (cause) {
+      throw new Error(cause instanceof Error ? cause.message : 'Historii běhů se nepodařilo uložit. Původní data zůstala zachována.')
     }
   }
 

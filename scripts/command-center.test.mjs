@@ -34,6 +34,8 @@ compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
 compile('src/services/commandCenter/redaction.ts', 'redaction.js')
 compile('src/services/commandCenter/redaction.ts', 'commandCenter/redaction.js')
 compile('src/services/storageMigration.ts', 'storageMigration.js')
+compile('src/services/storageBudget.ts', 'storageBudget.js')
+compile('src/services/bleLinkState.ts', 'bleLinkState.js')
 compile('src/services/workOrders.ts', 'workOrders.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
@@ -57,6 +59,8 @@ const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isD
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
 const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
+const { estimateLocalStorageBytes, assertLocalStorageBudget } = require(path.join(temp, 'storageBudget.js'))
+const { transitionBleLinkStatus } = require(path.join(temp, 'bleLinkState.js'))
 const { createWorkOrderWorkspace, validateWorkOrderWorkspace, migrateWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, redactWorkOrderWorkspace, preserveWorkOrderWorkspace, WORK_ORDERS_STORAGE_KEY } = require(path.join(temp, 'workOrders.js'))
 const { OpenAICompatiblePlanner, containsSensitiveRfidData } = require(path.join(temp, 'openAiCompatibleProvider.js'))
 const { READER_FIXTURES, classifyReaderResponse, preserveReaderEvidence, runReaderSimulation } = require(path.join(temp, 'readerAnalyzer.js'))
@@ -109,6 +113,9 @@ test('macro history validates the complete nested run result before accepting it
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: { answer: 42 } } } }), false)
   const pollutedVariables = JSON.parse('{"__proto__":"polluted"}')
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, variables: pollutedVariables } } }), false)
+  const legacyObservation = { title: 'Legacy', protocol: 'ISO 14443', outcome: 'tag-detected', sourceCommand: 'hf 14a info', rawOutput: 'UID: 01020304', capturedAt: new Date().toISOString() }
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, observations: [legacyObservation] } } }), true)
+  assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, context: { ...result.context, observations: [{ ...legacyObservation, classification: 'heuristic' }] } } }), false)
   assert.equal(isMacroHistoryEntry({ ...entry, result: { ...result, events: new Array(10001).fill(result.events[0]) } }), true)
 })
 
@@ -1810,6 +1817,9 @@ test('macro ask records operator verdict and capture stores native structured ev
   assert.equal(captured.length, 1)
   assert.equal(captured[0].protocol, 'ISO 14443')
   assert.equal(captured[0].outcome, 'rejected')
+  assert.equal(captured[0].classification, 'heuristic')
+  assert.equal(captured[0].classificationMethod, 'text-regex-v1')
+  assert.equal(captured[0].parserVersion, 1)
   assert.equal(captured[0].sourceCommand, 'hw status --verbose private-argument')
   assert.match(JSON.stringify(captured), /04 A1 B2 C3|UID/)
   assert.equal(captured[0].rawOutput.includes('Authentication failed'), true)
@@ -1828,4 +1838,33 @@ test('macro ask cancellation stops subsequent steps and dry-run never asks or ca
   const simulated = await executeMacro(macro(steps), { ...baseOptions([]), dryRun: true, askOperator: async () => { throw new Error('must not ask') }, onCapture: () => { throw new Error('must not capture') } })
   assert.equal(simulated.status, 'simulated')
   assert.ok(simulated.events.filter((event) => (event.stepType === 'ask' || event.stepType === 'capture') && event.state !== 'running').every((event) => event.state === 'skipped'))
+})
+
+
+test('local storage budget rejects oversize writes without truncating data', () => {
+  assert.equal(estimateLocalStorageBytes('abcd'), 8)
+  assert.throws(() => assertLocalStorageBudget('x'.repeat(10), 'fixture', 16), /Původní data nebyla změněna/)
+  assert.doesNotThrow(() => assertLocalStorageBudget('x'.repeat(8), 'fixture', 16))
+})
+
+test('work order persistence rejects a workspace exceeding the byte budget without replacing prior data', () => {
+  const storage = { map: new Map([[WORK_ORDERS_STORAGE_KEY, 'existing-data']]), setItem(key, value) { this.map.set(key, value) }, getItem(key) { return this.map.get(key) ?? null } }
+  const workspace = createWorkOrderWorkspace()
+  const customer = { id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+  workspace.customers.push(customer)
+  const site = { id: 'site-1', customerId: customer.id, name: 'Site', address: '', notes: '' }
+  workspace.sites.push(site)
+  const order = { id: 'order-1', number: '1', customerId: customer.id, siteId: site.id, status: 'draft', title: 'Order', scope: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }
+  workspace.workOrders.push(order)
+  for (let i = 0; i < 5; i++) workspace.evidence.push({ id: 'evidence-' + i, workOrderId: order.id, readerId: '', doorId: '', kind: 'note', title: 'large', description: 'x'.repeat(450_000), source: 'test', createdAt: new Date().toISOString() })
+  assert.throws(() => saveWorkOrderWorkspace(workspace, storage), /limit této evidence/)
+  assert.equal(storage.getItem(WORK_ORDERS_STORAGE_KEY), 'existing-data')
+})
+
+test('BLE GATT link state is independent from the Proxmark client session state', () => {
+  assert.equal(transitionBleLinkStatus('connect-started'), 'connecting')
+  assert.equal(transitionBleLinkStatus('gatt-connected'), 'connected')
+  assert.equal(transitionBleLinkStatus('gatt-disconnected'), 'disconnected')
+  assert.equal(transitionBleLinkStatus('transport-error'), 'unknown')
+  assert.equal(transitionBleLinkStatus('closed'), 'not-applicable')
 })

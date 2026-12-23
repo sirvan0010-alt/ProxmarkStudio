@@ -1,4 +1,5 @@
 import { backupStorageSnapshot } from './storageMigration'
+import { assertLocalStorageBudget, DEFAULT_LOCAL_STORAGE_BUDGET_BYTES } from './storageBudget'
 
 export type WorkOrderStatus = 'draft' | 'in-progress' | 'review' | 'completed' | 'archived'
 export type EvidenceKind = 'photo-reference' | 'configuration' | 'protocol-observation' | 'test-result' | 'document' | 'note'
@@ -10,8 +11,9 @@ export interface EvidenceRecord { id:string; workOrderId:string; readerId:string
 export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
 export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
 export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
-/* No product-level record ceiling: actual storage/runtime capacity is the only bound. */
-export const WORK_ORDER_LIMITS = { customers:Number.MAX_SAFE_INTEGER, sites:Number.MAX_SAFE_INTEGER, doors:Number.MAX_SAFE_INTEGER, readers:Number.MAX_SAFE_INTEGER, workOrders:Number.MAX_SAFE_INTEGER, evidence:Number.MAX_SAFE_INTEGER, text:Number.MAX_SAFE_INTEGER } as const
+/** Storage size is bounded without record deletion or lossy truncation. */
+export const WORK_ORDER_MAX_STORAGE_BYTES = DEFAULT_LOCAL_STORAGE_BUDGET_BYTES
+export const WORK_ORDER_LIMITS = { customers:Number.MAX_SAFE_INTEGER, sites:Number.MAX_SAFE_INTEGER, doors:Number.MAX_SAFE_INTEGER, readers:Number.MAX_SAFE_INTEGER, workOrders:Number.MAX_SAFE_INTEGER, evidence:Number.MAX_SAFE_INTEGER, text:1_000_000 } as const
 const id = (prefix:string) => `${prefix}-${globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)}`
 const stamp = (now:Date) => now.toISOString()
 export function createWorkOrderWorkspace(now=new Date()):WorkOrderWorkspace { return {schemaVersion:1,customers:[],sites:[],doors:[],readers:[],workOrders:[],evidence:[],updatedAt:stamp(now)} }
@@ -68,7 +70,7 @@ export function migrateWorkOrderWorkspace(input:unknown,now=new Date()):WorkOrde
 export function preserveWorkOrderWorkspace(value:WorkOrderWorkspace):WorkOrderWorkspace {
   return value
 }
-/** @deprecated Use preserveWorkOrderWorkspace; this legacy name never redacts data. */
+/** @deprecated Misleading legacy alias; this function preserves data and performs no redaction. */
 export const redactWorkOrderWorkspace = preserveWorkOrderWorkspace
 export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):WorkOrderWorkspace{
  const raw=storage.getItem(WORK_ORDERS_STORAGE_KEY)
@@ -92,6 +94,8 @@ export function loadWorkOrderWorkspace(storage:Pick<Storage,'getItem'|'setItem'>
 
  // Keep an exact, local-only recovery copy before any schema migration. Never overwrite first.
  const serialized=JSON.stringify(migrated)
+ // Reject oversized migrations before making a backup or attempting a write; the original remains untouched.
+ assertLocalStorageBudget(serialized,WORK_ORDERS_STORAGE_KEY,WORK_ORDER_MAX_STORAGE_BYTES)
  if(serialized!==raw){
   try{
    backupStorageSnapshot(storage,WORK_ORDERS_STORAGE_KEY,raw)
@@ -110,7 +114,10 @@ export function saveWorkOrderWorkspace(value:WorkOrderWorkspace,storage:Pick<Sto
  const next={...value,updatedAt:stamp(now)}
  const errors=validateWorkOrderWorkspace(next)
  if(errors.length)throw new Error(errors.join(' '))
- storage.setItem(WORK_ORDERS_STORAGE_KEY,JSON.stringify(next))
+ const serialized=JSON.stringify(next)
+ assertLocalStorageBudget(serialized,WORK_ORDERS_STORAGE_KEY,WORK_ORDER_MAX_STORAGE_BYTES)
+ try { storage.setItem(WORK_ORDERS_STORAGE_KEY,serialized) }
+ catch(error) { throw new Error('Evidence zakázek se nepodařilo uložit (může být zaplněné místní úložiště). Původní data nebyla úmyslně změněna. '+(error instanceof Error?error.message:String(error))) }
  return next
 }
 export function createWorkOrder(input:Omit<WorkOrderRecord,'id'|'createdAt'|'updatedAt'>,now=new Date()):WorkOrderRecord{return {...input,id:id('wo'),createdAt:stamp(now),updatedAt:stamp(now)}}

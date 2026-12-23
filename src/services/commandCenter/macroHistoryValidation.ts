@@ -32,10 +32,15 @@ function isCommandOutput(value: unknown): boolean {
 }
 
 function isObservation(value: unknown): boolean {
-  return isRecord(value) &&
-    isText(value.title, 512, false) &&
+  if (!isRecord(value)) return false
+  const metadataAbsent = value.classification === undefined && value.classificationMethod === undefined && value.parserVersion === undefined
+  const metadataValid =
+    (value.classification === 'heuristic' && value.classificationMethod === 'text-regex-v1' && value.parserVersion === 1) ||
+    (value.classification === 'unclassified' && value.classificationMethod === undefined && value.parserVersion === undefined)
+  return isText(value.title, 512, false) &&
     isText(value.protocol, 80, false) &&
     isText(value.outcome, 80, false) &&
+    (metadataAbsent || metadataValid) &&
     isText(value.sourceCommand, Number.MAX_SAFE_INTEGER, false) &&
     (value.rawOutput === undefined || isText(value.rawOutput, Number.MAX_SAFE_INTEGER)) &&
     isTimestamp(value.capturedAt)
