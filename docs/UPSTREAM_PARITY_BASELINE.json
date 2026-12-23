@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "42c4475f1d9c130423594de8dfa0457507b1f5ed",
-      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added."
+      "currentBlobSha": "ffc3ec2f48802b3142e701c2bb15c2a357b08242",
+      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added. Added the Phase 6 Android transport lifecycle invariant test command; no runtime dependency added."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",

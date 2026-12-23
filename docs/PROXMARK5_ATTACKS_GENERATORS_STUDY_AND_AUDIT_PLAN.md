@@ -440,3 +440,20 @@ Než se změní algoritmy, je nutné:
 5. Až po správnosti a omezení zdrojů provést měření výkonu.
 
 Před každým commitem v C# repozitáři ověřit jeho aktuální HEAD a relevantní CI. Změny mají být v oddělené větvi/PR; nerozšiřovat znovu fázi 5 a nemíchat její hardwarová omezení s offline algoritmickými testy.
+
+
+## 18. Fáze 6 — průběžný stav implementace a CI opravy (2026-12-23)
+
+### Dokončené dílčí výstupy
+
+- **C# UID generátory (repozitář `sirvan0010-alt/proxmark`):** implementační opravy šesti strategií, deterministické a omezené generování, testy a dokumentace jsou na větvi `feature/rfid-generator-phase6a-audit`. Aktuální HEAD `9634ed3adc8ef71dc55c5d65c38bc1d5f18c0133`; CI run `51189583254` je úspěšný. Jde o dokončení C# UID-generator workstreamu, nikoli celé fáze 6.
+- **Android transport (tento repozitář):** opraveny závody při USB/SPP reader generation, atomická kontrola generace před emitováním dat/odpojení, single-flight USB permission flow a explicitní odmítnutí čekajícího invoke při zavření. Přidány statické regresní invarianty v `scripts/transport-phase6.test.mjs`.
+- **CI parity baseline:** poslední neúspěšné běhy odhalily zastaralý otisk `package.json` po přidání `test:transport-phase6`. Nejde o selhání transportního testu. Otisk se nyní aktualizuje spolu s vysvětlením změny.
+
+### Ověření a omezení
+
+- Na HEAD `06ed50825770140fce287d75e490afc48bcbc00e` proběhlo 130 testů Command Center bez chyby; šest transportních invariantů je součástí tohoto běhu.
+- Android universal, Linux x64 a Windows x64 buildy prošly.
+- Operator parity job selhal výhradně na nesouladu SHA `package.json`; parity baseline se proto opravuje a musí se znovu ověřit na novém HEAD.
+- Zdrojem Kotlin transportu je stále statická kontrola a CI build. Bez fyzického PM5/BWM nelze tvrdit, že jsou ověřeny reálné USB reconnect, BLE/SPP přenosy, RF transakce ani bateriová telemetrie.
+- Fáze 6 zůstává **otevřená**. INT-009 až INT-023 se budou řešit po jednotlivých důkazně podložených sadách; tato aktualizace je neoznačuje za hotové.
