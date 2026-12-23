@@ -452,8 +452,17 @@ Před každým commitem v C# repozitáři ověřit jeho aktuální HEAD a releva
 
 ### Ověření a omezení
 
-- Na HEAD `06ed50825770140fce287d75e490afc48bcbc00e` proběhlo 130 testů Command Center bez chyby; šest transportních invariantů je součástí tohoto běhu.
+- Na HEAD `b910909b3ef811fdd5cca2f44a07eba4040ec4a5` proběhlo 130 testů Command Center bez chyby. Samostatný krok `test:transport-phase6` byl v tomto běhu přeskočen, protože předchozí parity krok selhal.
 - Android universal, Linux x64 a Windows x64 buildy prošly.
-- Operator parity job selhal výhradně na nesouladu SHA `package.json`; parity baseline se proto opravuje a musí se znovu ověřit na novém HEAD.
+- Operator parity job selhal na chybném počtu změněných originálních souborů (`29 !== 31`). Skutečný počet byl znovu vypočten z 299 položek baseline a opraven na 29; musí jej potvrdit nové CI.
 - Zdrojem Kotlin transportu je stále statická kontrola a CI build. Bez fyzického PM5/BWM nelze tvrdit, že jsou ověřeny reálné USB reconnect, BLE/SPP přenosy, RF transakce ani bateriová telemetrie.
 - Fáze 6 zůstává **otevřená**. INT-009 až INT-023 se budou řešit po jednotlivých důkazně podložených sadách; tato aktualizace je neoznačuje za hotové.
+
+
+## 19. Fáze 6 — oprava parity evidence a pořadí transportních testů (2026-12-23)
+
+- CI run `51272684988` dokončil protokolové golden vectors úspěšně; operator parity selhal pouze na assertion `29 !== 31`. Počet změněných originálních souborů byl nezávisle přepočten porovnáním `upstreamBlobSha` a `currentBlobSha` u všech 299 položek manifestu. Výsledek je 29.
+- CI run `51272685008` skončil chybou; 130 Command Center testů prošlo, ale parity krok selhal před spuštěním transportního kroku. Proto nelze tento běh uvádět jako úspěšné ověření transportních invariantů.
+- Baseline byla opravena na 29. Krok `Test Phase 6 Android transport invariants` byl přesunut před `Test macro engine`, aby se jeho šest statických invariantů spustilo nezávisle na výsledku parity testu.
+- Jde o statické zdrojové invarianty, nikoli o simulaci USB/BLE/SPP zařízení nebo validaci skutečných protokolových transakcí.
+- Následující podmínka: nové CI na aktualizovaném HEAD musí potvrdit parity, transportní invarianty a relevantní platform buildy. Teprve poté se budou uzavírat další INT nálezy.
