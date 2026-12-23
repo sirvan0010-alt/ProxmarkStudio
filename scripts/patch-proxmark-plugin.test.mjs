@@ -108,6 +108,7 @@ test("Rust command auto-open and HOME mutation move under the session mutex", ()
     "        let _guard = lock();",
     "        unsafe {",
     "            pm3x_execute_stream(",
+    "",
   ].join("\n");
   const patched = patchBridgeRs(fixture);
   assert.equal(patched.split("PM3X_PHASE6_P0_LOCKED_AUTO_OPEN").length - 1, 3);

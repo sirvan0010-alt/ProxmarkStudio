@@ -548,3 +548,15 @@ P0 změny v overlay:
 ### Stav ověření
 
 Tato implementační sada je commitována jako další HEAD až po ověření CI baseline. **Výsledek CI pro nový HEAD je zatím pending**. Úspěšné buildy předchozího HEAD se nesmí vydávat za ověření nového overlay. Fault-injection testy přímo nad C/POSIX API, runtime stress a fyzické PM5/BWM testy zůstávají otevřené.
+
+
+## 23. Fáze 6C — první CI zpětná vazba k overlay (2026-12-23)
+
+CI pro commit `dfb0077a23d1b67073caccf4e0d48b929c2e294d` odhalilo dvě chyby validační vrstvy:
+
+1. Čtyři z pěti testů patcheru prošly. Rust transformační test nedodal koncový newline za syntetickým řádkem `pm3x_execute_stream(`; skutečný pinned zdroj tento newline má. Testovací fixture byla opravena, nikoli produkční patch.
+2. Upstream parity test správně odmítl změněné `scripts/setup-plugin.ps1` a `scripts/setup-plugin.sh`, protože jejich nové blob SHA nebyly zahrnuty do baseline. Baseline se doplňuje na 31 změněných původních souborů; kontrola parity zůstává zapnutá.
+
+Samostatný RFID workflow potvrdil 130/130 Command Center testů a protocol golden vectors prošly. V hlavním Build workflow setup overlay uspěl na Androidu i Windows; následné buildy pro Android universal, Windows x64 a Linux x64 všechny skončily úspěšně. Command Center job však skončil před navazujícími testy kvůli transformačnímu testu patcheru: fixture postrádala koncový newline po řádku `pm3x_execute_stream(`. Pinned upstream zdroj tento newline obsahuje; oprava je pouze v testovací fixture (přidání prázdné položky před `join("\\n")`), nikoli změna produkčního patcheru. Druhý RFID workflow potvrdil 130/130 testů, ale parity kontrola správně odmítla dvě nové blob SHA setup skriptů; baseline je aktualizována na 31 změněných souborů a parity kontrola zůstává zapnutá. macOS ARM64 v době kontroly ještě běžel a iOS unsigned byl queued; nejsou podmínkou projektu.
+
+Opravená fixture, parity baseline a tato evidence jsou připraveny v navazující opravné sadě. Žádný fault-injection test nad skutečnými C/POSIX selháními ani runtime stress tímto CI prokázán není.

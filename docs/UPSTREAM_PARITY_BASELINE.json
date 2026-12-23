@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 29,
+  "changedOriginalFileCount": 31,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -796,14 +796,14 @@
     {
       "path": "scripts/setup-plugin.ps1",
       "upstreamBlobSha": "5ce2f1fa5f04da4671dc098dd17d5b549f571772",
-      "currentBlobSha": "5ce2f1fa5f04da4671dc098dd17d5b549f571772",
-      "changeReason": null
+      "currentBlobSha": "3feb56d906f74a9f610878db24571992ad551b7a",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
     },
     {
       "path": "scripts/setup-plugin.sh",
       "upstreamBlobSha": "d448b3158c0559d38b699726cfbf599956d84834",
-      "currentBlobSha": "d448b3158c0559d38b699726cfbf599956d84834",
-      "changeReason": null
+      "currentBlobSha": "d3d5024b92de34088606d9b0683953c15bf0bfaa",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
     },
     {
       "path": "scripts/sync-ios-app-icon.sh",
