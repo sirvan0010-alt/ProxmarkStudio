@@ -1,0 +1,266 @@
+# Fáze 6 — hloubkový audit nativního Proxmark3 pluginu
+
+**Datum:** 2026-12-23  
+**Aplikační větev / PR:** feature/wireless-workbench / [PR #4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4), Draft  
+**Aplikační HEAD při auditu:** f1bc3ae1da9463d4b4509e4f8c280dc67e96b220  
+**Plugin:** [xianglin1998/tauri-plugin-proxmark3, v0.2.9](https://github.com/xianglin1998/tauri-plugin-proxmark3/tree/v0.2.9)  
+**Stav:** statický rozbor dokončen; návrhy oprav a testovací matice připraveny. Zdrojový kód pluginu nebyl změněn. Fyzický PM5/BWM test nebyl proveden.
+
+## 1. Rozsah a důkazní základ
+
+Kontrolovány byly soubory pluginu v0.2.9:
+- shim/pm3_bridge.c — blob 2350cd17b82110d8cef47e4db9ef11610c0da928
+- shim/pm3_bridge.h — blob d6930304c81b3481b635c863649488f594269e9c
+- src/bridge.rs — blob 602ef96e2673217b5d56a9659de8fa14bceae7b2
+- src/commands.rs — blob a16f74976bf1f54bf9ea5d6408b5a31d6f38f8ae
+- src/models.rs — blob 6cbadf159e86c84769c112997a9b294951ae0e75
+- src/error.rs — blob 919e5ea9fc97c14146a70da89e0c14747835466a
+- build.rs — blob 625e0cabcd253303378d79d439c97f55dbe32c04
+- Cargo.toml — blob 9e24e553163f1c9970d888668b5b024eb4a6ac04
+
+Srovnávací upstream zdroje RRG:
+- client/src/pm3.c — blob e059ce6e344c7148245bc5e63ac6266b8e6ac200
+- client/src/comms.c — blob f7364f9f081f0b89b33371f5b0c6b2299c8d7b47
+- client/src/comms.h — blob 3d24240b92fd54cbecc553752e235c77df11c60a
+- client/src/ui.c — blob 3999cd63070292bb7de52dc1d39425b3ec600a2b
+- client/src/ui.h — blob 0431594ba622b6a498d631edf27f4579caabe45f
+
+**Provenance omezení:** plugin v0.2.9 používá git submodule RRG/proxmark3. V tomto průchodu nebyl samostatně ověřen gitlink SHA submodulu v tagu v0.2.9. Upstream API pm3_console_stream bylo ověřeno ve výše uvedeném blobu pm3.c; před jeho použitím v opravě se musí potvrdit, že je dostupné také v přesném submodule commitu připnutém pluginem. Aktuální upstream master a připnutý submodule se nesmějí automaticky považovat za totožné.
+
+## 2. Shrnutí
+
+Největší rizika jsou v obcházení globální synchronizace, neúplném lifecycle cleanupu a neomezeném zachytávání výstupu.
+
+1. execute() a execute_stream() čtou pm3x_is_open() před získáním PM3_LOCK. connect() mění procesové HOME před lockem. send_input() lock záměrně obchází a sdílí globální error buffer.
+2. pm3x_open() ignoruje návrat OpenProxmark(). Upstream OpenProxmark() nekontroluje pthread_create(); při selhání alokace device objektu po spuštění threadu je cleanup rizikový.
+3. pm3x_is_open() je pouze logický příznak relace, nikoli důkaz živého transportu.
+4. C capture zapisuje do tmpfile() bez limitu a poté alokuje celý obsah. Rust stream současně neomezeně ukládá výstup do collected.
+5. StreamState.pending může růst bez omezení, pokud výstup obsahuje neplatný UTF-8 byte; invalidní prefix se neodstraní a další chunky jej dále zvětšují.
+6. Upstream pm3_console_stream() používá SetOutputCallback(), ale callback je podle API volán pod print lockem a nesmí volat PM3 API. Rust callback navíc musí zachytit panic, aby unwind nepřekročil C ABI.
+7. Input pipe je vytvořena jednou, její write FD se při close neuvolňuje a send_input() může blokovat při zaplnění pipe.
+
+## 3. Souběh a synchronizace
+
+### CONC-001 — čtení stavu mimo mutex
+**High / Confirmed.** V bridge.rs execute() a execute_stream() volají pm3x_is_open() před lock(). C g_opened/g_offline a klientský singleton jsou globální stav. Čtení C bool současně se zápisem bez atomiky nebo mutexu je data race; pozdější zamčení před vlastní command funkcí předchozí závod neodstraňuje.
+
+**Návrh:** přesunout rozhodnutí o automatickém offline open pod jediný session lock. Zavést interní ensure_session_unlocked(), volaný pouze s drženým guardem. Status, connect, disconnect, execute i execute_stream musí číst/měnit lifecycle podle stejného synchronizačního pravidla.
+
+### CONC-002 — HOME mimo lock
+**Medium / Confirmed.** connect() volá set_home() před získáním mutexu. C pm3x_set_home() mění procesové prostředí přes setenv/_putenv_s. Souběžné connect/init operace mohou pozorovat nesourodý stav.
+
+**Návrh:** serializovat změnu HOME a inicializaci klienta pod lifecycle lockem. Pokud klient umožní explicitní user-data path, preferovat izolovanou konfiguraci před procesovým environmentem. Po inicializaci změnu HOME odmítnout nebo vyžadovat úplný teardown.
+
+### CONC-003 — input obchází lock a sdílí error buffer
+**Medium / Confirmed.** send_input() musí běžet během commandu, který drží mutex, proto command lock záměrně nebere. Při chybě však pm3x_send_input() zapisuje do globálního g_last_error, který mohou současně číst/zapisovat jiné operace.
+
+**Návrh:** oddělit input synchronization od command/session mutexu. Chybu inputu vracet samostatně, přes thread-local stav nebo samostatný error lock; nesdílet mutable g_last_error bez synchronizace.
+
+### CONC-004 — globální klient a stdout
+**High / Confirmed.** Upstream používá globální g_session, g_conn, command parser a globální print callback. Přesměrování fd 1 v C bridge ovlivňuje celý proces. PM3_LOCK chrání jen volání přes plugin; jiné části host procesu mohou psát do stdout souběžně.
+
+**Návrh:** ponechat jednu globální serializaci PM3 command API. Preferovat upstream output callback, pokud je dostupný v pinned submodule. Pokud zůstane fd redirection kvůli přímým printf(), zavést procesový capture lock pro všechny cesty měnící fd 1 a zdokumentovat omezení.
+
+### CONC-005 — panic přes C ABI
+**High / Confirmed jako FFI pravidlo.** stream_trampoline() volá generické FnMut(&str) přes extern C callback. Panic nesmí projít přes C stack.
+
+**Návrh:** obalit uživatelský callback v catch_unwind(AssertUnwindSafe(...)), uložit panic/error flag a po návratu z C funkce vrátit strukturovanou chybu. Nikdy nepřenášet unwind přes C.
+
+## 4. Lifecycle připojení
+
+### LIFE-001 — ignorovaný návrat OpenProxmark()
+**High / Confirmed.** pm3x_open() volá OpenProxmark(), ale ignoruje jeho bool návrat. Následně odvozuje úspěch z g_session.pm3_present. Upstream nastavuje pm3_present=true po vytvoření communication threadu, ale před dokončením alokace pm3_device_t; příznak proto není dostatečný důkaz dokončeného open kontraktu.
+
+**Návrh:** vyhodnotit návrat OpenProxmark() přímo. Po neúspěchu rollback: worker neběží, port zavřený, pm3_present=false, current_device=NULL, g_opened=false, g_offline=false. Nevolat TestProxmark() po neúspěšném open.
+
+### LIFE-002 — nekontrolovaný pthread_create()
+**High / Confirmed ve zkoumaném upstream zdroji.** OpenProxmark() ignoruje návrat pthread_create(). Pokračuje nastavením pm3_present=true. Při selhání threadu může být session označena jako otevřená bez workeru; CloseProxmark() následně joinuje neověřený handle.
+
+**Návrh:** kontrolovat návrat pthread_create(); označit worker jako started pouze při úspěchu. Cleanup smí joinovat pouze skutečně vytvořený thread. Při selhání vrátit chybu a zavřít UART.
+
+### LIFE-003 — selhání alokace po spuštění threadu
+**High / Confirmed jako riziková cleanup sekvence.** OpenProxmark() spustí communication thread před alokací pm3_device_t. Při selhání calloc zavře sp, ale v této větvi není odpovídající g_conn.run=false a pthread_join(). Worker může ještě používat zavíraný port. C bridge navíc ignoruje návrat OpenProxmark().
+
+**Návrh:** alokovat device state před spuštěním workeru, nebo při každém selhání po startu workeru provést stop → wake → join → close. Upstream fix je preferovaný; lokální patch musí být malý a testovaný.
+
+### LIFE-004 — opakované open s jiným portem
+**Medium / Confirmed.** pm3x_open() vrátí PM3X_OK, pokud g_opened již platí, aniž porovná požadovaný port s aktivním. connect(COM4) po existujícím connect(COM3) tedy může hlásit úspěch a ponechat COM3.
+
+**Návrh:** stejný port = idempotentní úspěch; jiný port = explicitní AlreadyConnectedDifferentPort chyba; přepnutí pouze explicitním disconnect → connect nebo atomickou transakcí s rollbackem.
+
+### LIFE-005 — logický open není zdraví transportu
+**Medium / Confirmed.** pm3x_is_open() vrací g_opened. Po výpadku TCP/USB může zůstat true až do detekce chyby upstream communication threadem. Upstream má IsCommunicationThreadDead() a IsReconnectedOk(); tyto lokální signály jsou lepší než samotné g_opened, ale nejsou aktivním end-to-end pingem.
+
+**Návrh:** oddělit sessionOpen od transportHealth. Stavy: closed, offline, connecting, connected, degraded, lost, closing, error. Connected znamená lokálně potvrzený stav open/worker, ne nepřetržitě ověřenou dostupnost vzdáleného TCP peeru. Aktivní ping musí být explicitní diagnostická operace s timeoutem, nikoli vedlejší účinek status getteru.
+
+### LIFE-006 — cleanup a opakované relace
+**Medium / Probable.** Po CloseProxmark() se current_device nastaví na NULL, ale device struktura se ve zkoumaném CloseProxmark() neuvolňuje. Input write FD a stdin pipe zůstávají vytvořené po dobu procesu. Je třeba ověřit, zda jde o záměrný process-lifetime, nebo únik dalších zdrojů.
+
+**Návrh:** vlastnit device handle explicitně a uvolnit jej po stop/join workeru a zrušení odkazů. U input pipe určit její lifecycle a reset bufferu mezi relacemi.
+
+### LIFE-007 — disconnect neumí zrušit probíhající command
+**Medium / Confirmed na úrovni API.** execute() a execute_stream() drží PM3_LOCK po dobu commandu; disconnect() čeká na stejný lock. Dlouhý command proto nelze tímto API přerušit přes disconnect.
+
+**Návrh:** definovat cancellation kontrakt. Nezavírat transport z druhého threadu, pokud upstream není pro takové přerušení navržen. Cancel API musí mít podporu upstreamu nebo dokumentovaný abort mechanismus a testy timeoutů.
+
+### LIFE-008 — nesoulad dokumentace portu
+**Low / Confirmed.** Rust komentář u connect(None) uvádí offline nebo první automaticky nalezené zařízení. C implementace pm3x_open(NULL) však USB neprohledává a otevře offline session; C header to rovněž popisuje.
+
+**Návrh:** sjednotit dokumentaci: None = offline session. Automatické hledání zařízení vyžaduje samostatnou funkci.
+
+## 5. Výstupní data a paměť
+
+### OUT-001 — neomezené tmpfile capture
+**High / Confirmed.** pm3x_capture_begin() přesměruje stdout do tmpfile(). pm3x_capture_end() zjistí velikost přes ftell() a alokuje size+1 bajtů. Není zde limit ani explicitní truncation. Velký výstup může vyčerpat disk nebo RAM.
+
+Další zjištění: zachycuje se stdout, nikoli stderr; PrintAndLogEx(ERR) používá stderr. Přesměrování fd 1 je globální. Návrat dup2/_dup2 při obnově stdout se nekontroluje. Krátký fread není explicitně hlášen. Typ long použitý ftell má na některých Windows ABI užší rozsah než size_t.
+
+**Návrh:** preferovat callback/stream API, zavést konfigurovatelný limit a metadata truncated/capturedBytes/droppedBytes. Nikdy netruncovat potichu. Selhání obnovy stdout musí být explicitní capture error.
+
+### OUT-002 — neomezené Rust collected
+**High / Confirmed.** StreamState.collected roste přes extend_from_slice() bez limitu. Streamování do UI tedy stále drží kompletní kopii v RAM.
+
+**Návrh:** limit retained output. Po dosažení limitu pokračovat ve streamování podle zvolené politiky, přestat ukládat další bajty, počítat dropped bytes a vrátit outputTruncated=true. Limit zvolit po měření reálných příkazů.
+
+### OUT-003 — invalid UTF-8 může nafukovat pending
+**High / Confirmed.** stream_trampoline() odstraní jen validní UTF-8 prefix. Pokud je první bajt nevalidní, valid_up_to() je 0; celý pending zůstane a další chunky se připojují. U binárního nebo poškozeného výstupu může buffer růst po celou dobu commandu.
+
+**Návrh:** použít inkrementální UTF-8 decoder, který nevalidní sekvenci nahradí replacement character a pokračuje. Pokud je nutná přesná evidence, uchovávat raw bytes odděleně v bounded capture.
+
+### OUT-004 — duplicita bufferů a kopírování
+**Medium / Confirmed.** Stream drží collected i pending; data se převádějí do String a následně sanitizují. U velkých výstupů se násobí RAM a kopírování.
+
+**Návrh:** jeden bounded byte accumulator + inkrementální decoder/sanitizer. Nabídnout stream-only režim bez finální kopie, pokud ji frontend nepotřebuje.
+
+### OUT-005 — pomalý konzument blokuje command
+**Medium / Confirmed.** C reader thread předává každý chunk synchronně callbacku. Pokud callback zpomalí, pipe se zaplní a command thread blokuje při zápisu stdout. Backpressure není sama o sobě chyba, ale musí mít definovanou latenci, overflow a cancel politiku.
+
+**Návrh:** bounded queue s backpressure, nebo explicitní dropped-byte counter; nikdy nezahazovat data potichu. Chyba callbacku musí být přenesena zpět do command výsledku.
+
+### OUT-006 — upstream callback API
+**Enhancement / Confirmed existence v kontrolovaném upstream blobu; pinned dostupnost neověřena.** Upstream pm3.c obsahuje pm3_console_stream(), které používá SetOutputCallback(). ui.c callback volá pod g_print_lock; API uvádí, že callback nesmí volat pm3_* funkce. Je to vhodný základ pro stream standardních PM3 logů a může odstranit vlastní pipe/reader thread i fd redirection. Přímé printf/fprintf mimo UI callback nemusí být zachyceny.
+
+**Návrh:** prototypovat callback cestu až po ověření pinned submodule. Callback pouze předává bounded data, nevolá PM3 API, neprovádí dlouhé I/O a zachytává panic. Přímý stdout/stderr fallback zachovat jen pokud je prokázaně potřebný.
+
+### OUT-007 — upstream grabber je také neomezený
+**Medium / Confirmed.** upstream fill_grabber() rozšiřuje g_grabbed_output po blocích MAX_PRINT_BUFFER bez tvrdého stropu. Přechod na pm3_console(capture=true) sám o sobě bounded memory nezajistí.
+
+**Návrh:** limitovat výstup v callback vrstvě nebo doplnit upstream bounded capture kontrakt.
+
+### OUT-008 — stderr není zachycen
+**Medium / Confirmed.** PrintAndLogEx(ERR) používá stderr, bridge přesměrovává pouze stdout; část chybových hlášení se nemusí objevit v CommandOutput.output.
+
+**Návrh:** definovat výstupní kontrakt pro stdout/log callback/stderr, případně je sloučit s explicitním zdrojem.
+
+## 6. Input pipe
+
+### IN-001 — blokující input write
+**Medium / Confirmed.** pm3x_send_input() zapisuje celý řetězec v cyklu write/_write. Pipe je blokující; pokud konzument stdin nečte a pipe se zaplní, volání se může zablokovat. Tauri input command je synchronní a přímo volá send_input(), nikoli spawn_blocking.
+
+**Návrh:** limitovat payload, provádět write mimo UI/runtime thread, mít timeout/cancel a stav „command čeká na interaktivní vstup“. Bez aktivního promptu input odmítnout.
+
+### IN-002 — stale input mezi relacemi
+**Medium / Probable.** g_input_write_fd se vytváří jednou a pm3x_close() jej neuzavírá ani nečistí. Nepřečtená data mohou zůstat ve stdin pipe a být spotřebována později.
+
+**Návrh:** testovat input bez promptu, close/reopen a následující interaktivní command. Vázat input na aktivní prompt a session generation; buffer mezi relacemi explicitně resetovat.
+
+## 7. Doporučená cílová architektura
+
+1. **Session manager:** jeden mutex chrání veškerý stav klientského singletonu. Stavový automat closed → opening → offline/connected → degraded/lost → closing → closed.
+2. **Operation lease:** command získá lease pro jednu operaci. Disconnect nejprve zabrání novým operacím, potom čeká na ukončení nebo bezpečný podporovaný cancel, až pak zavře transport.
+3. **Transport health:** oddělit logical open od lokálně detekovaného stavu communication threadu. Status getter neposílá skryté pingy.
+4. **Output adapter:** preferovat pm3_console_stream() po ověření pinned submodule. Callback nesmí volat PM3 API, nesmí unwindovat přes FFI a předává data do bounded bufferu.
+5. **Bounded evidence:** retained text má limit; truncation/drop metadata jsou explicitní. Raw bytes, decoded text a UI chunks mají definovaný kontrakt.
+6. **Input channel:** input je povolen pouze pro právě čekající prompt, omezen délkou, časem a generací session.
+7. **Error model:** rozlišit transport error, command status, capture error, output truncated, callback failure a session lifecycle error.
+
+Nepřecházet rovnou na lock-free architekturu. Pro globální upstream klient je nejbezpečnější jednoduchá serializace a jasný ownership.
+
+## 8. Regresní testovací matice
+
+### Rust unit / model tests
+- [ ] execute() při closed session provede právě jedno offline open.
+- [ ] paralelní execute() a disconnect() nemohou číst/zapisovat lifecycle mimo lock.
+- [ ] paralelní connect() na stejný port je idempotentní.
+- [ ] connect() na jiný port vrátí definovanou chybu.
+- [ ] set_home() nemůže závodit s init/connect.
+- [ ] callback panic je zachycen a nepřekročí FFI.
+- [ ] invalid UTF-8 na začátku i uprostřed streamu nevede k neomezenému pending.
+- [ ] hranice UTF-8 2/3/4-byte znaků přes chunky zachová správný text.
+- [ ] výstup nad cap nastaví truncation metadata a nepřekročí limit.
+- [ ] command status a capture status jsou nezávislé.
+- [ ] slow consumer a queue overflow mají deterministickou politiku.
+- [ ] input bez aktivního promptu je odmítnut.
+- [ ] input při close/reopen nepřenese stale bytes.
+
+### C bridge fault injection
+- [ ] OpenProxmark() vrátí false → žádné TestProxmark, worker ani otevřený port.
+- [ ] pthread_create() selže → správný error a cleanup bez join neplatného handle.
+- [ ] alokace device objektu selže po port open → stop/wake/join/close.
+- [ ] startup ping timeout a capabilities mismatch → kompletní teardown.
+- [ ] dup2/_dup2 setup/restore failure → chyba je viditelná a stdout/stderr zůstane obnoven.
+- [ ] short fread je explicitně detekován.
+- [ ] opakované open/close N cyklů nezvyšuje živé thready, FD ani alokace.
+- [ ] ztráta TCP peeru → communication thread přejde do dead/lost.
+- [ ] status getter neodesílá nevyžádaný command.
+
+### Output stress / sanitizer tests
+- [ ] nulový, malý a velmi velký výstup; výstup nad cap.
+- [ ] invalid UTF-8 a libovolné binární bajty.
+- [ ] ANSI CSI/OSC a progress carriage-return rozdělené přes chunky.
+- [ ] cizí thread zapisuje stdout/stderr během commandu.
+- [ ] pomalý konzument, callback error a callback panic.
+- [ ] ASan/LSan/UBSan na Linux host build; TSan pro izolované testy, pokud toolchain dovolí.
+
+## 9. Platformní dopady a CI
+
+| Platforma | Povinné ověření | Poznámky |
+|---|---|---|
+| Android arm64-v8a | C/Rust build, unit tests, bounded output, FFI callback, lifecycle tests | Bionic, pthread, pipe/tmpfile; následně fyzické USB/BWM testy |
+| Windows x64 GNU/MinGW | build, pipe/short-write, _dup2 restore, GUI bez konzole, COM fault injection | Plugin uvádí GNU ABI, nikoli MSVC |
+| Linux x64 | build, PTY/TCP loopback, fd restore, ASan/LSan a concurrency stress | Nejvhodnější pro sanitizery a TCP disconnect |
+| macOS/iOS | není projektová podmínka | Nespouštět pouze pro formální coverage |
+
+Android rizika: blokující input write, životní cyklus procesu, Bionic/POSIX rozdíly a NDK ABI. USB/BLE/BWM vyžadují fyzický test.  
+Windows rizika: _dup2, _dup/_close, _pipe, _read/_write, GUI proces bez konzole a limity long/ftell.  
+Linux: vhodný host pro fault injection, PTY/TCP, sanitizery a opakované FD/thread testy.  
+Všechny platformy musí mít shodný session/output kontrakt; platformní rozdíly patří do izolovaných C helperů.
+
+## 10. Doporučené pořadí oprav
+
+**P0 — lifecycle correctness**
+1. Vyhodnotit návrat OpenProxmark(); nevolat TestProxmark po neúspěšném open.
+2. Opravit kontrolu pthread_create() a cleanup.
+3. Zavést jediný synchronizovaný session state path.
+4. Definovat opakované connect na stejný/jiný port.
+
+**P1 — output/input safety**
+5. Přidat bounded output a explicitní truncation metadata.
+6. Opravit invalid UTF-8 pending buffer a zachytit callback panic.
+7. Ověřit pm3_console_stream() na pinned submodule; zkontrolovat stderr a přímé printf cesty.
+8. Ošetřit stdout/stderr restore.
+9. Zamezit blokujícímu input write v Tauri runtime threadu a vázat input na aktivní prompt.
+
+**P2 — observability**
+10. Přidat transport health stav odvozený z lokálních signálů.
+11. Měřit opakované lifecycle cykly, FD/thread/memory.
+12. Sjednotit dokumentaci port None a error model.
+
+## 11. Co není prokázáno
+
+- Není ověřeno, zda pinned submodule v pluginu v0.2.9 obsahuje přesně stejné pm3_console_stream() API jako kontrolovaný upstream blob.
+- Nebyl proveden běh s reálným PM5/BWM.
+- Nebyl proveden runtime stress test, ASan/LSan/TSan ani měření paměti.
+- Nebyla provedena změna zdrojového kódu pluginu.
+- CONC/LIFE/OUT/IN jsou pracovní ID tohoto rozboru; před implementací se mají sladit s master registrem INT nálezů.
+
+## 12. Zdroje
+
+- [Plugin v0.2.9 — C bridge](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/shim/pm3_bridge.c)
+- [Plugin v0.2.9 — Rust bridge](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/src/bridge.rs)
+- [Plugin v0.2.9 — Tauri commands](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/src/commands.rs)
+- [RRG pm3.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/e059ce6e344c7148245bc5e63ac6266b8e6ac200/client/src/pm3.c)
+- [RRG comms.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/f7364f9f081f0b89b33371f5b0c6b2299c8d7b47/client/src/comms.c)
+- [RRG comms.h — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3d24240b92fd54cbecc553752e235c77df11c60a/client/src/comms.h)
+- [RRG ui.c — audited blob](https://github.com/RfidResearchGroup/proxmark3/blob/3999cd63070292bb7de52dc1d39425b3ec600a2b/client/src/ui.c)
+- [Plugin README / platform matrix](https://github.com/xianglin1998/tauri-plugin-proxmark3/blob/v0.2.9/README.md)

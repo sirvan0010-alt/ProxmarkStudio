@@ -468,3 +468,18 @@ Před každým commitem v C# repozitáři ověřit jeho aktuální HEAD a releva
 - CI run `51276096418` potvrdil, že po opravě počtu 29 parity stále selhala na zastaralém SHA `.github/workflows/build.yml` (`05a96a8a…` místo aktuálního `d640e091…`).
 - CI run `51276096448` spustil transportní invarianty před Command Center: 5/6 prošlo. USB reader test selhal kvůli chybě ve výřezu testovaného zdrojového bloku — řez končil na prvním `synchronized(sessionLock)` uvnitř správně implementovaného readeru, a proto test neviděl `emitData`. Není to důkaz chyby Kotlin transportu. Oprava rozšíří výřez na konec `openUsbInternal` a současně aktualizuje baseline SHA workflow.
 - Následující podmínka: nové CI na aktualizovaném HEAD musí potvrdit parity, transportní invarianty a relevantní platform buildy. Teprve poté se budou uzavírat další INT nálezy.
+
+
+## 20. Fáze 6 — hloubkový rozbor souběhu, lifecycle a výstupu nativního pluginu (2026-12-23)
+
+Byl dokončen statický rozbor pluginu tauri-plugin-proxmark3 v0.2.9, včetně C bridge, Rust bridge, Tauri commands a relevantních upstream funkcí RRG klienta. Detailní důkazy, pracovní ID nálezů CONC/LIFE/OUT/IN, návrhy oprav a regresní matice jsou v [PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md](PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md).
+
+Hlavní závěry:
+- execute() a execute_stream() čtou stav session před získáním globálního mutexu; set_home() mění procesové prostředí mimo lock.
+- pm3x_open() ignoruje návrat OpenProxmark(); upstream OpenProxmark() nekontroluje pthread_create() a má rizikovou cleanup větev při selhání alokace po spuštění threadu.
+- pm3x_is_open() označuje logickou session, ne živé transportní spojení.
+- C capture přes tmpfile() a Rust collected jsou neomezené; invalid UTF-8 může navíc ponechat neomezeně rostoucí pending.
+- Input pipe může blokovat a její data/FD nemají explicitní session-scoped lifecycle.
+- Upstream obsahuje pm3_console_stream()/SetOutputCallback(); použitelnost musí být potvrzena proti přesnému pinned submodule SHA pluginu v0.2.9.
+
+**Status:** statický rozbor dokončen; opravy zatím nejsou implementovány. Další krok je ověřit pinned submodule commit, následně řešit P0 lifecycle a synchronizaci, potom bounded output/input a regresní testy. Platformní CI má zahrnout Android arm64, Windows x64 GNU/MinGW a Linux x64. Fyzické PM5/BWM testy zůstávají oddělenou validační podmínkou.
