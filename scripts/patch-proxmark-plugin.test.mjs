@@ -6,6 +6,8 @@ import {
   patchBridgeC,
   patchComms,
   patchBridgeRs,
+  patchReconnectHeader,
+  patchReconnectCaller,
   replaceOnce,
 } from "./patch-proxmark-plugin.mjs";
 
@@ -38,12 +40,17 @@ test("C bridge validates repeated opens and propagates OpenProxmark failure", ()
 
 test("both upstream open paths check thread creation and roll back allocation", () => {
   const fixture = [
+    "static pthread_t reconnect_thread;",
     "        // start the communication thread",
     "        pthread_create(&communication_thread, NULL, &uart_communication, &g_conn);",
     "        return true;",
     "        // start the communication thread",
     "        pthread_create(&communication_thread, NULL, &uart_communication, &g_conn);",
     "        return true;",
+    "void StartReconnectProxmark(void) {",
+    "    pthread_create(&reconnect_thread, NULL, &uart_reconnect, &g_conn);",
+    "}",
+    "",
   ].join("\n");
   const patched = patchComms(fixture);
   assert.equal(
@@ -53,6 +60,13 @@ test("both upstream open paths check thread creation and roll back allocation", 
   assert.equal(patched.split("PM3X_PHASE6_P0_THREAD_START").length - 1, 2);
   assert.equal(patched.split("if (allocated_device) {").length - 1, 2);
   assert.equal(patched.includes("pthread_create(&communication_thread, NULL, &uart_communication, &g_conn);\n        return true;"), false);
+  assert.match(patched, /bool StartReconnectProxmark\(void\)/);
+  assert.match(patched, /PTHREAD_CREATE_DETACHED/);
+  assert.match(patched, /pthread_attr_init\(&attr\)/);
+  assert.match(patched, /pthread_attr_setdetachstate\(&attr, PTHREAD_CREATE_DETACHED\)/);
+  assert.match(patched, /if \(thread_status != 0\)/);
+  assert.match(patched, /int thread_status = pthread_create\(&reconnect_thread/);
+  assert.equal(patched.includes("static pthread_t reconnect_thread;"), false);
 });
 
 
@@ -115,6 +129,18 @@ test("Rust command auto-open and HOME mutation move under the session mutex", ()
   assert.equal(patched.split("ensure_open_unlocked(home)?;").length - 1, 2);
   assert.equal(patched.includes("connect(None, home)?;"), false);
   assert.match(patched, /let _guard = lock\(\);\n    set_home_unlocked\(home\);/);
+});
+
+
+test("reconnect worker API propagates thread creation failure to its caller", () => {
+  const header = patchReconnectHeader("void StartReconnectProxmark(void);");
+  assert.match(header, /bool StartReconnectProxmark\(void\);/);
+  const caller = patchReconnectCaller(
+    "        StartReconnectProxmark();\n        c_update_reconnect_prompt = true;\n",
+  );
+  assert.match(caller, /if \(StartReconnectProxmark\(\)\)/);
+  assert.match(caller, /Automatic reconnect could not start/);
+  assert.match(caller, /c_update_reconnect_prompt = false;/);
 });
 
 test("overlay replacement fails closed if the pinned upstream anchor drifts", () => {

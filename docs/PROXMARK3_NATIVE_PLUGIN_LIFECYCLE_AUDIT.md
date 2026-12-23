@@ -355,11 +355,11 @@ Overlay je uložen v aplikaci a upravuje pouze rozbalenou kopii plugin crate v `
 
 - Plugin crate `tauri-plugin-proxmark3-0.2.9.crate` je ověřován SHA-256 `458d3a9fa93b87a35ddaedbdafce75af26f271963dce542bfcfe1ee9fbad50d8`.
 - `scripts/setup-plugin.sh` a `scripts/setup-plugin.ps1` nyní vždy ověří archiv, znovu jej čistě rozbalí a zavolají `scripts/patch-proxmark-plugin.mjs`. Nedůvěřují existujícímu `_temp` adresáři.
-- Patcher kontroluje Git blob SHA-1 přesných originálních souborů: C bridge `2350cd17b82110d8cef47e4db9ef11610c0da928`, Rust bridge `602ef96e2673217b5d56a9659de8fa14bceae7b2` a pinned RRG `comms.c` `88e8b748b7217a0aa4c85f852c61e079a368f6a9`.
+- Patcher kontroluje Git blob SHA-1 pěti přesných originálních souborů: C bridge `2350cd17b82110d8cef47e4db9ef11610c0da928`, Rust bridge `602ef96e2673217b5d56a9659de8fa14bceae7b2`, pinned RRG `comms.c` `88e8b748b7217a0aa4c85f852c61e079a368f6a9`, `comms.h` `3d24240b92fd54cbecc553752e235c77df11c60a` a `proxmark3.c` `81584432d69a85d0ba2e11edaf26933641f091c2`.
 - Při jiné revizi nebo neočekávaném obsahu build skončí chybou; opakované spuštění nad overlay verzí ověřuje přítomnost všech markerů a klíčových invariantů.
 - `build.yml` spouští `node --test scripts/patch-proxmark-plugin.test.mjs`; následné Android, Windows GNU/MinGW a Linux buildy kompilují skutečně patchovaný crate.
 
-Tím je vyřešena reprodukovatelnost aplikace overlay pro všechny uvedené platformy. Ještě není potvrzeno, že konkrétní transformace projde CI; to bude potvrzeno až workflow běhy pro nový HEAD.
+Základní overlay byl ověřen pro commit `638d9600395ffe66ddd8f8a07d53cb747f2cc830`: transformační testy patcheru 5/5, Command Center / engine tests, Android universal, Windows x64 GNU/MinGW, Linux x64 a macOS ARM64 skončily úspěšně; iOS unsigned zůstalo queued a není podmínkou projektu. Rozšíření o třetí reconnect worker je navazující připravená sada, která ještě není součástí tohoto CI. Fault-injection skutečných chyb pthread/UART, runtime stress a fyzické PM5/BWM ověření zůstávají otevřené.
 
 ### 14.3 P0 opravy, které je nutné implementovat
 
@@ -369,4 +369,20 @@ Tím je vyřešena reprodukovatelnost aplikace overlay pro všechny uvedené pla
 4. V C bridge odmítnout opakované otevření jiného portu. Stejný port může být idempotentní; jiný port musí vrátit explicitní chybu a nesmí předstírat úspěch.
 5. Přidat fault-injection/regresní testy pro neúspěšné open, selhání thread creation, selhání alokace, duplicitní open, port mismatch a souběh execute/disconnect.
 
-**Implementační stav overlay:** pět P0 změn je připraveno v patcheru: (1) kontrola bool návratu `OpenProxmark()`, (2) alokace device objektu před startem threadu a kontrola `pthread_create()` v `OpenProxmark()` i `OpenProxmarkSilent()`, (3) rollback UART/thread/device při chybě startu, (4) kontrola session stavu a offline auto-open uvnitř `PM3_LOCK` v `execute()`/`execute_stream()` a serializace `set_home()`, (5) explicitní odmítnutí jiného portu při otevřené relaci. Jde o změny připravené v overlay; dosud nejsou kompilací ani runtime testy potvrzené. Přidané Node testy ověřují transformace a fail-closed chování patcheru, nikoli fault injection skutečného C threadu či UART. Fyzické PM5/BWM ověření zůstává samostatným omezením.
+**Implementační stav overlay:** základní sada obsahuje (1) kontrolu bool návratu `OpenProxmark()`, (2) alokaci device objektu před startem threadu a kontrolu `pthread_create()` v `OpenProxmark()` i `OpenProxmarkSilent()`, (3) rollback UART/thread/device při chybě startu, (4) kontrolu session stavu a offline auto-open uvnitř `PM3_LOCK` v `execute()`/`execute_stream()` a serializaci `set_home()`, (5) explicitní odmítnutí jiného portu při otevřené relaci. Navazující připravená sada přidává (6) kontrolu `pthread_attr_init()`, `pthread_attr_setdetachstate()` a `pthread_create()` v `StartReconnectProxmark()`, detached worker bez globálního joinable handle, změnu návratu API na `bool` a explicitní chybovou větev v `check_comm()`. Základní sada prošla CI pro commit `638d960`; navazující reconnect rozšíření zatím není commitnuté ani CI ověřené. Node testy ověřují transformace a fail-closed chování patcheru, nikoli fault injection skutečného C threadu či UART. Fyzické PM5/BWM ověření zůstává samostatným omezením.
+
+
+### 14.4 Dodatečný nález — reconnect worker thread
+
+**Pinned source:** RRG `client/src/comms.c` na commitu `86a854f88975fe39fcbea6e852518edbb53e2d74`.
+
+- `StartReconnectProxmark()` na řádcích 449–451 volá `pthread_create(&reconnect_thread, NULL, &uart_reconnect, &g_conn)` bez kontroly návratové hodnoty.
+- Caller `check_comm()` v `client/src/proxmark3.c` (řádky 373–387) nejprve vyhodnotí mrtvý komunikační thread a `g_session.pm3_present`, zavolá `CloseProxmark()` a poté spustí reconnect worker. `CloseProxmark()` nastaví `g_session.pm3_present = false`; reconnect worker ji nastaví zpět až při úspěšném `OpenProxmarkSilent()`.
+- Pokud `pthread_create()` selže, worker vůbec neběží, `reconnect_ok` nedostane úspěšný stav a automatická reconnect cesta nemá další pokus: podmínka v `check_comm()` pro opakované spuštění vyžaduje `g_session.pm3_present`, které zůstalo false. Z pohledu operátora tak může automatické obnovení zůstat viset v offline stavu; ruční `hw connect` je oddělená cesta.
+- `reconnect_thread` je v pinned stromu deklarován a zapisován pouze v `comms.c`; nebyl nalezen `pthread_join(reconnect_thread)` ani `pthread_detach(reconnect_thread)`. Thread vytvořený standardním `pthread_create()` je joinable; po opakovaných úspěšných reconnect cyklech proto hrozí kumulace nevyzvednutých thread resources.
+
+**Klasifikace:** Medium / Confirmed na úrovni zdrojového kódu. Nejde o jednu ze dvou startovacích cest, které overlay již patchuje; jde o třetí samostatný `pthread_create()`.
+
+**Implementační rozhodnutí:** nález byl převeden do připraveného overlay jako koordinovaná změna tří souborů. `StartReconnectProxmark()` nyní vrací `bool`, používá detached `pthread_attr_t`, kontroluje `pthread_attr_init()`, `pthread_attr_setdetachstate()` i `pthread_create()`, a odstraní se nevyužívaný globální joinable handle. `comms.h` deklaruje nový návratový kontrakt a caller v `proxmark3.c` při selhání vypíše explicitní chybu a nenastaví reconnect prompt jako aktivní. Patcher nově hash-guarduje i `comms.h` a `proxmark3.c`.
+
+Tím je staticky ošetřeno tiché selhání startu a joinable thread resource leak. Zůstává otevřené runtime fault-injection pro selhání inicializace atributů / `pthread_create()`, opakované reconnect cykly a souběh automatického reconnectu s ručním `hw connect`. Detached worker stále běží ve své reconnect smyčce, dokud se zařízení nevrátí nebo proces neskončí; cancel/stop kontrakt není tímto patchem vyřešen. Testy patcheru ověřují pouze transformaci zdroje, nikoli skutečné selhání pthread API.

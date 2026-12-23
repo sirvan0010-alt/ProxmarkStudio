@@ -560,3 +560,25 @@ CI pro commit `dfb0077a23d1b67073caccf4e0d48b929c2e294d` odhalilo dvě chyby val
 Samostatný RFID workflow potvrdil 130/130 Command Center testů a protocol golden vectors prošly. V hlavním Build workflow setup overlay uspěl na Androidu i Windows; následné buildy pro Android universal, Windows x64 a Linux x64 všechny skončily úspěšně. Command Center job však skončil před navazujícími testy kvůli transformačnímu testu patcheru: fixture postrádala koncový newline po řádku `pm3x_execute_stream(`. Pinned upstream zdroj tento newline obsahuje; oprava je pouze v testovací fixture (přidání prázdné položky před `join("\\n")`), nikoli změna produkčního patcheru. Druhý RFID workflow potvrdil 130/130 testů, ale parity kontrola správně odmítla dvě nové blob SHA setup skriptů; baseline je aktualizována na 31 změněných souborů a parity kontrola zůstává zapnutá. macOS ARM64 v době kontroly ještě běžel a iOS unsigned byl queued; nejsou podmínkou projektu.
 
 Opravená fixture, parity baseline a tato evidence jsou připraveny v navazující opravné sadě. Žádný fault-injection test nad skutečnými C/POSIX selháními ani runtime stress tímto CI prokázán není.
+
+
+## 24. Fáze 6C — CI opravné sady a reconnect worker audit (2026-12-23)
+
+### Ověření commit `638d9600395ffe66ddd8f8a07d53cb747f2cc830`
+
+- Command Center / engine tests: success.
+- Pinned plugin overlay transformation tests in commit `638d960`: 5/5 passed. Rozšíření overlay o reconnect worker API je připraveno v navazující, dosud necommitnuté sadě a čeká na CI gate.
+- Phase 6 Android transport invariants, macro engine, trace import/export, RFID protocol primitives, run manifest/schema/golden fixture/profile/source-registry tests: success.
+- Samostatný RFID protocol primitives workflow: success.
+- Android universal: success; Windows x64 GNU/MinGW: success; Linux x64: success; macOS ARM64: success (informativní, mimo povinné cíle). iOS unsigned zůstalo queued a není podmínkou projektu.
+- PR #4 zůstává open/Draft.
+
+### Další potvrzený zdrojový nález
+
+Při opětovné kontrole pinned `client/src/comms.c` bylo potvrzeno, že overlay opravuje dva `pthread_create()` v `OpenProxmark()` a `OpenProxmarkSilent()`, ale třetí v `StartReconnectProxmark()` zůstává bez kontroly návratu. Caller `check_comm()` v `client/src/proxmark3.c` spouští reconnect po `CloseProxmark()`; při selhání vytvoření workeru zůstává session offline a automatická větev se sama znovu nespustí. `reconnect_thread` navíc nemá v pinned stromu nalezený join/detach path, což při opakovaných reconnect cyklech vytváří riziko úniku joinable thread resources.
+
+Nález je zaznamenán jako **Medium / Confirmed** v lifecycle auditu, nikoli jako rozšíření seznamu INT-001 až INT-024. Připravený overlay nyní koordinovaně mění `comms.c`, `comms.h` a caller v `proxmark3.c`: API vrací `bool`, reconnect worker je detached a selhání atributů nebo `pthread_create()` se předává calleru jako explicitní chyba. Patcher ověřuje přesné blob SHA všech tří zdrojů. Nové Node testy ověřují transformační kontrakt; skutečné fault-injection pthread API, opakované reconnect cykly a závod s ručním `hw connect` zůstávají otevřené.
+
+### Callback audit — rozhodnutí beze změny
+
+Pinned `SetOutputCallback()`/`pm3_console_stream()` existují, ale callback se volá pod `g_print_lock`, `PRINTANDLOG_GRAB` jej může potlačit a přímé `printf()/fprintf()` výpisy mimo logovací cestu nezachytí. Callback-only tedy není úplnou náhradou stdout capture. Hybrid zůstává pouze měřitelným experimentem; musí prokázat úplnost, pořadí, bezpečný bounded buffering a absenci deadlocků, jinak zůstane současná pipe architektura s opravami limitů.

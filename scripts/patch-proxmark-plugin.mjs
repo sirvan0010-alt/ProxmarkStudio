@@ -8,11 +8,15 @@ const EXPECTED = {
   "shim/pm3_bridge.c": "2350cd17b82110d8cef47e4db9ef11610c0da928",
   "src/bridge.rs": "602ef96e2673217b5d56a9659de8fa14bceae7b2",
   "proxmark3/client/src/comms.c": "88e8b748b7217a0aa4c85f852c61e079a368f6a9",
+  "proxmark3/client/src/comms.h": "3d24240b92fd54cbecc553752e235c77df11c60a",
+  "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
   "src/bridge.rs": ["PM3X_PHASE6_P0_LOCKED_AUTO_OPEN", 3],
   "proxmark3/client/src/comms.c": ["PM3X_PHASE6_P0_THREAD_START", 2],
+  "proxmark3/client/src/comms.h": ["PM3X_PHASE6_P0_RECONNECT_API", 1],
+  "proxmark3/client/src/proxmark3.c": ["PM3X_PHASE6_P0_RECONNECT_RESULT", 1],
 };
 
 function gitBlobSha1(bytes) {
@@ -145,7 +149,64 @@ function patchComms(source) {
   const marker = "        // start the communication thread";
   source = replaceNthBlock(source, marker, threadBlock("false"), 0, "OpenProxmarkSilent");
   source = replaceNthBlock(source, marker, threadBlock("flash_mode"), 0, "OpenProxmark");
+  source = replaceOnce(source, "static pthread_t reconnect_thread;\n", "", "obsolete joinable reconnect handle");
+  source = replaceOnce(source,
+`void StartReconnectProxmark(void) {
+    pthread_create(&reconnect_thread, NULL, &uart_reconnect, &g_conn);
+}
+`,
+`/* PM3X_PHASE6_P0_RECONNECT_THREAD: detach the worker and report startup failure. */
+bool StartReconnectProxmark(void) {
+    pthread_attr_t attr;
+    int attr_status = pthread_attr_init(&attr);
+    if (attr_status != 0) {
+        PrintAndLogEx(ERR, "Failed to initialize reconnect thread attributes (error %d)", attr_status);
+        return false;
+    }
+
+    attr_status = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (attr_status != 0) {
+        (void)pthread_attr_destroy(&attr);
+        PrintAndLogEx(ERR, "Failed to configure detached reconnect thread (error %d)", attr_status);
+        return false;
+    }
+
+    pthread_t reconnect_thread;
+    int thread_status = pthread_create(&reconnect_thread, &attr, &uart_reconnect, &g_conn);
+    int destroy_status = pthread_attr_destroy(&attr);
+    if (thread_status != 0) {
+        PrintAndLogEx(ERR, "Failed to start Proxmark3 reconnect thread (error %d)", thread_status);
+        return false;
+    }
+    if (destroy_status != 0) {
+        PrintAndLogEx(WARNING, "Failed to destroy reconnect thread attributes (error %d)", destroy_status);
+    }
+    return true;
+}
+`, "StartReconnectProxmark checked detached worker");
   return source;
+}
+
+function patchReconnectHeader(source) {
+  return replaceOnce(source,
+    "void StartReconnectProxmark(void);",
+    "/* PM3X_PHASE6_P0_RECONNECT_API: caller handles worker startup failure. */\nbool StartReconnectProxmark(void);",
+    "StartReconnectProxmark header contract");
+}
+
+function patchReconnectCaller(source) {
+  return replaceOnce(source,
+`        StartReconnectProxmark();
+        c_update_reconnect_prompt = true;
+`,
+`        // PM3X_PHASE6_P0_RECONNECT_RESULT: do not leave a silent reconnect failure.
+        if (StartReconnectProxmark()) {
+            c_update_reconnect_prompt = true;
+        } else {
+            PrintAndLogEx(ERR, "Automatic reconnect could not start; use \\"hw connect\\" to reconnect");
+            c_update_reconnect_prompt = false;
+        }
+`, "check_comm reconnect result");
 }
 
 function patchBridgeRs(source) {
@@ -298,6 +359,27 @@ function applyOne(pluginDir, relative, transform) {
         text.split("int thread_status = pthread_create(&communication_thread").length - 1 !== 2) {
       throw new Error("Communication thread startup is not checked in both open paths");
     }
+    if (relative === "proxmark3/client/src/comms.c" &&
+        (!text.includes("PM3X_PHASE6_P0_RECONNECT_THREAD") ||
+         !text.includes("bool StartReconnectProxmark(void)") ||
+         !text.includes("PTHREAD_CREATE_DETACHED") ||
+         !text.includes("pthread_attr_init(&attr)") ||
+         !text.includes("pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED)") ||
+         !text.includes("if (thread_status != 0)") ||
+         text.includes("static pthread_t reconnect_thread;"))) {
+      throw new Error("Reconnect worker startup is not checked and detached");
+    }
+    if (relative === "proxmark3/client/src/comms.h" &&
+        (!text.includes("PM3X_PHASE6_P0_RECONNECT_API") ||
+         !text.includes("bool StartReconnectProxmark(void);"))) {
+      throw new Error("Reconnect worker API does not expose startup failure");
+    }
+    if (relative === "proxmark3/client/src/proxmark3.c" &&
+        (!text.includes("PM3X_PHASE6_P0_RECONNECT_RESULT") ||
+         !text.includes("if (StartReconnectProxmark())") ||
+         !text.includes("Automatic reconnect could not start"))) {
+      throw new Error("Reconnect caller does not handle worker startup failure");
+    }
   };
   if (actual === EXPECTED[relative]) {
     const patched = Buffer.from(transform(bytes.toString("utf8")), "utf8");
@@ -327,10 +409,12 @@ function main() {
   applyOne(pluginDir, "shim/pm3_bridge.c", patchBridgeC);
   applyOne(pluginDir, "src/bridge.rs", patchBridgeRs);
   applyOne(pluginDir, "proxmark3/client/src/comms.c", patchComms);
+  applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
+  applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
   console.log("Pinned Proxmark3 plugin P0 overlay applied and verified.");
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main();
 }
 
-export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchComms, replaceOnce };
+export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };
