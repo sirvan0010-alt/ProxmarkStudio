@@ -103,6 +103,9 @@ Fáze 6F uzavře:
 - platformní CI pro podporované cíle projektu: Android, Windows a Linux. Legacy iOS/macOS joby se mohou ve workflow stále zobrazovat jako queued nebo cancelled; tyto platformy jsou vyřazené, jejich joby nejsou required a neblokují projekt;
 - dokumentaci a odkazy na reprodukovatelné důkazy;
 - fyzické testy PM5/BWM, pokud vyžadují skutečné zařízení;
+- TERM-001 — terminál: kopírování celého výstupu i označené části, export diagnostického protokolu a zachování formátování i časových údajů;
+- MACRO-001 — oprava ukládání a importu maker; odstranit chybu `Failed to execute "structuredClone" on window. Object could not be cloned.` a ověřit bezpečnou serializaci maker včetně podmínek a větvení;
+- APP-001 — odolnost terminálu vůči dlouhému/průběžnému výstupu: omezené a řízené zpracování výstupních dávek, backpressure, možnost bezpečně zastavit běžící příkaz a korektní uvolnění zdrojů. Incident z 24. 12. 2026: při `hw detectreader` aplikace zobrazila velké množství řádků `HF 13.56MHz Field Change` a následně spadla. Příčina zatím není potvrzena; ověřit, zda jde o zahlcení terminálu, transportní fronty, vykreslování nebo jinou chybu. Nepovažovat zatím za prokázanou příčinu samotný objem výstupu;
 - závěrečný seznam omezení, která zůstávají pouze staticky analyzovaná nebo čekají na upstream.
 
 Build nebo unit test sám o sobě neprokazuje RF, USB, BLE ani chování fyzického BWM modulu.
@@ -119,6 +122,9 @@ Tento registr uchovává produktové požadavky napříč fázemi. Neznamená, �
 | FR-EVIDENCE-004 | Evidence, historie, zakázky, trace import/export a provenance výsledků. | Navazuje 6D a 6F; fyzické ověření podle typu evidence. |
 | FR-RESEARCH-005 | Research Engine, analyzátory, generátory a fuzzing s transparentním původem a klasifikací syntetických dat. | Detailní audit v 6E. |
 | PM5-BAT-001 | Trvalé monitorování baterie Proxmark5/BWM. | PLANNED — skutečný zdroj telemetrie zatím není ověřen ani implementován. |
+| TERM-001 | Terminál: kopírování celého výstupu i výběru, export diagnostického protokolu, zachování formátování a časových údajů. | PLANNED — požadavek doplněn 24. 12. 2026. |
+| MACRO-001 | Opravit ukládání/import maker; odstranit chybu structuredClone a ověřit serializaci maker s podmínkami/větvením. | OPEN — reprodukovaná chyba v Android aplikaci; oprava a regresní testy čekají. |
+| APP-001 | Odolnost terminálu vůči velkému/průběžnému výstupu, backpressure, bezpečné zastavení příkazu a cleanup. | OPEN — pád po vysokém objemu výpisů `hw detectreader` nahlášen 24. 12. 2026; kořenová příčina NOT VERIFIED. |
 
 ### PM5-BAT-001 — trvalé monitorování baterie Proxmark5/BWM
 
@@ -133,6 +139,33 @@ Požadované chování:
 8. Provést fyzický smoke test na skutečném PM5/BWM a uložit surové důkazy, firmware verzi a postup.
 
 Pouhé zobrazení textu „telemetrie nedostupná“ není implementací Battery Monitoru. Bez ověřeného zdroje napětí a procent zůstávají tyto hodnoty neznámé/nedostupné.
+
+### TERM-001 — terminálový výstup a export
+
+Požadované chování:
+1. Umožnit kopírovat celý aktuální výstup terminálu.
+2. Umožnit označit a kopírovat pouze vybranou část textu.
+3. Exportovat diagnostický protokol do souboru.
+4. Zachovat pořadí řádků, formátování a časové údaje; export musí být jednoznačně označen jako úplný nebo zkrácený.
+5. Ověřit funkčnost na Androidu včetně xterm.js a Bluetooth transportu.
+
+### MACRO-001 — ukládání a import maker
+
+Požadované chování:
+1. Opravit selhání ukládání s chybou `structuredClone`.
+2. Identifikovat neklonovatelné hodnoty v modelu editoru; ukládat pouze explicitní serializovatelný datový model, nikoli živé objekty UI/runtime.
+3. Zachovat názvy maker, příkazy, pořadí, podmínky a větvení ANO/NE.
+4. Ověřit vytvoření, uložení, zavření editoru, opětovné načtení, export/import a běh neškodného testovacího makra.
+5. Při chybě zachovat původní makro a zobrazit srozumitelnou chybu; žádná tichá ztráta dat.
+
+### APP-001 — stabilita terminálu při dlouhém výstupu
+
+Požadované chování:
+1. Zvládnout dlouhý i rychle přicházející výstup bez pádu aplikace nebo ztráty transportní relace.
+2. Zavést řízené dávkování/backpressure a limity vykreslovací fronty; případné omezení historie musí být viditelné a nesmí být zaměněno za úplný diagnostický záznam.
+3. Poskytnout operátorovi funkční zastavení běžícího příkazu a po zastavení bezpečně ukončit odběr dat a uvolnit zdroje.
+4. Ošetřit odpojení Bluetooth, zrušení obrazovky a opětovné připojení během příchozího proudu.
+5. Přidat regresní test s dlouhým proudem řádků a test fyzického Android/Bluetooth běhu. Incident s `hw detectreader` je reprodukční vodítko, nikoli potvrzená diagnóza příčiny.
 
 ## 8. Povinné ověřovací a bezpečnostní zásady
 
