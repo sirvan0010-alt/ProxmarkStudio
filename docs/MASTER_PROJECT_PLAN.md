@@ -92,6 +92,38 @@ Pro každou strategii a související analyzátor se posoudí:
 
 Podkladové dokumenty: `PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md`, `PROXMARK5_ATTACKS_GENERATORS_STUDY_AND_AUDIT_PLAN.md` a `RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`.
 
+### 6E-001 — víceúrovňová automatická diagnostika LF/HF a protokolů
+
+**Stav: PLANNED — požadavek přijat 24. 12. 2026; zatím bez implementace.**
+
+Cíl: aplikace má nabídnout vlastní řízený diagnostický orchestrátor, aby operátor nemusel po obecném vyhledávání ručně odhadovat a spouštět specializované příkazy. Orchestrátor naváže na existující Proxmark klient, command catalogue, transportní služby a Research Engine.
+
+Požadovaný tok:
+1. **Preflight a oprávnění:** ověřit zařízení, klienta/firmware, dostupné schopnosti, relaci a transport. Předem sestavit plán podle katalogové klasifikace. Rozlišit pasivní metadata od RF operací aktivujících/interrog ujících RF front-end; u RF operací vyžadovat explicitní potvrzení operátora pro daný běh. Zachovat zákaz automatického replay po výpadku.
+2. **Discovery:** provést pouze schválené LF/HF vyhledávací kroky. Evidovat nálezy, negativní výsledky, šum, timeouty a nejednoznačnost odděleně. Nenalezení LF není důkazem absence LF části.
+3. **Classification:** normalizovat UID (pouze dočasný runtime kontext), ATQA, SAK, ATS, délky, výrobce, verzi klienta/firmware a provenienci každého údaje. Využít verzované protokolové profily. Každý závěr označit jako `confirmed`, `probable`, `unknown` nebo `conflicting`; uvést podpůrné důkazy. Samotné UID/ATQA/SAK/ATS nesmí potvrdit konkrétní generaci čipu.
+4. **Specialized detection:** podle klasifikace vybrat jen relevantní specializované kroky. Pro kandidáty DESFire nabídnout větev `hf mfdes info`, pokud je příkaz katalogově schválen a operátor potvrdil požadovanou RF operaci. Výstup smí potvrdit jen pole, která skutečně vrací. Automaticky neprovádět hádání klíčů, autentizační útoky, změny dat, zápis, emulaci, replay ani obcházení přístupových pravidel.
+5. **Detailed report:** oddělit pozorování, interpretaci, jistotu, neprovedené kroky a doporučení. Uvést příkazy, čas, zařízení, verzi klienta/firmware, transport, potvrzení operátora a důvod přeskočení kroku. Rozlišit „technologie nalezena“, „typ čipu potvrzen“, „aplikační obsah zjištěn“ a „kryptografická autentizace ověřena“. Historie/export musí respektovat redakci citlivých údajů podle 6D.
+
+**Bezpečnostní invariant příkazu `auto`:** Proxmark klientský příkaz `auto` zůstává `restricted`. Nesmí být použit jako implementace aplikačního orchestrátoru, protože upstream `CmdAuto` může vedle vyhledávání spustit také `hf mf autopwn -f mfc_default_keys`. Aplikační automatická diagnostika musí být samostatná orchestrace katalogově schválených kroků a nesmí obcházet zákaz `auto`/`autopwn` v quick actions a makrech.
+
+**Referenční terénní případ — anonymizovaný DESFire EV1:**
+- Obecné `auto` nedalo použitelnou identifikaci chipsetu; LF část vyhodnotila zachycený signál jako šum.
+- `hf search` a `hf 14a info` nalezly ISO14443-A a uvedly DESFire EV1 jako možný typ.
+- `hf mf info` rozpoznal MIFARE DESFire.
+- Specializované `hf mfdes info` vrátilo HW verzi 1.0, SW verzi 1.4, typ DESFire EV1, deklarovanou kapacitu 4096 B a počet aplikací 0.
+- UID, batch/serial údaje a další identifikátory fyzické karty se do repozitáře ani golden fixture nepřenášejí. Fixture musí být syntetická nebo bezpečně anonymizovaná. „0 applications“ je výsledek konkrétního příkazu, nikoliv důkaz o přístupových oprávněních nebo kompletní historii karty.
+
+**Akceptační kritéria:**
+- Testy pokrývají LF-only, HF ISO14443-A, neznámou technologii, šum/negativní nález, nejednoznačné a konfliktní výsledky.
+- DESFire fixture ověřuje přechod od obecného kandidáta k potvrzení specializovaným výstupem a extrakci verzí/kapacity/počtu aplikací.
+- Neúspěšný/přeskočený krok není negativním důkazem o technologii.
+- Katalogová politika je vynucena i v orchestrátoru; `auto` a `autopwn` zůstávají blokované.
+- RF kroky vyžadují explicitní potvrzení; běh je sekvenční a po odpojení se automaticky neopakuje.
+- Report/historie rozlišují fakta, heuristiky a neznámé údaje; testy ověřují redakci UID, batch údajů a citlivých dat.
+- Golden fixtures a regresní testy jsou součástí RFID/Command Center CI. Fyzické ověření vyžaduje doložený test na konkrétním PM5/BWM.
+
+
 ## 6. Fáze 6F — integrace a uzavření
 
 **Stav: PLANNED.**
@@ -121,6 +153,7 @@ Tento registr uchovává produktové požadavky napříč fázemi. Neznamená, �
 | FR-CMD-003 | Příkazy a makra zůstávají explicitně řízené operátorem, sekvenční a přerušitelné; aplikace nesmí automaticky přehrávat příkazy po výpadku. | Zachovat jako bezpečnostní invariant. |
 | FR-EVIDENCE-004 | Evidence, historie, zakázky, trace import/export a provenance výsledků. | Navazuje 6D a 6F; fyzické ověření podle typu evidence. |
 | FR-RESEARCH-005 | Research Engine, analyzátory, generátory a fuzzing s transparentním původem a klasifikací syntetických dat. | Detailní audit v 6E. |
+| FR-RESEARCH-006 | Víceúrovňová automatická LF/HF diagnostika: discovery → classification → specializované testy → strukturovaný report s proveniencí a jistotou. | PLANNED — specifikace 6E-001; `auto`/`autopwn` zůstávají restricted. |
 | PM5-BAT-001 | Trvalé monitorování baterie Proxmark5/BWM. | PLANNED — skutečný zdroj telemetrie zatím není ověřen ani implementován. |
 | TERM-001 | Terminál: kopírování celého výstupu i výběru, export diagnostického protokolu, zachování formátování a časových údajů. | PLANNED — požadavek doplněn 24. 12. 2026. |
 | MACRO-001 | Opravit ukládání/import maker; odstranit chybu structuredClone a ověřit serializaci maker s podmínkami/větvením. | OPEN — reprodukovaná chyba v Android aplikaci; oprava a regresní testy čekají. |
@@ -182,7 +215,13 @@ Požadované chování:
 
 ## 9. Aktuální CI baseline a nejbližší navazující krok
 
-Ověřený HEAD: `3aee29da22c4c8e563716e29e6aca5f13f678f43` (23. 12. 2026).
+Ověřený HEAD: `3aee29da22c4c8e563716e29e6aca5f13f678f43` (23. 12. 2026; historický snapshot).
+
+**Novější CI snapshot před dokumentační aktualizací 24. 12. 2026:** HEAD `5b8af3337bcc6881056cd5fc98a46e6d825b2caa`.
+- RFID protocol primitives run `51595567269`: **SUCCESS**.
+- Build run `51595567272`: workflow summary **FAILURE** kvůli zrušenému legacy iOS/arm64 jobu; Android/universal, Windows/x64, Linux/x64, macOS/arm64 a Command Center/engine tests jsou **SUCCESS**.
+- Povinné Android, Windows a Linux prošly; iOS/macOS legacy joby nejsou required.
+- Tento snapshot patří předchozímu HEAD, nikoliv následujícímu dokumentačnímu commitu. Nový commit musí projít vlastním relevantním CI; fyzické PM5/BWM ověření z něj nelze odvozovat.
 - RFID protocol primitives run `51403753124`: **SUCCESS** — golden vectors, manifest/schema, fixtures, protocol profiles, trace import/export, read-only trace annotations, command regressions a upstream parity.
 - Build run `51403753472`: celkový workflow summary je **FAILURE** pouze kvůli legacy jobům iOS a macOS, které skončily `cancelled`. Všechny podporované cíle jsou **SUCCESS**: Android/universal (APK build), Windows/x64, Linux/x64 a Command Center/engine tests.
 - Command Center/engine tests: **133/133 passed**. Pinned Proxmark3 patch overlay, Android transport invariants, macro engine, native trace import/export, RFID primitives, manifest/schema, golden fixtures, protocol profile registry a upstream source registry prošly.
