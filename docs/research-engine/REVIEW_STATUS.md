@@ -10,6 +10,7 @@
 |---|---|
 | `MASTER_IMPLEMENTATION_PLAN.md` | Added; working plan |
 | `CHAT_DRAFT_CODE_AUDIT_2026-12-25.md` | Added; source audit plus partial chat-draft review |
+| `AI_CODE_EXCERPTS_AND_PROVENANCE_2026-12-25.md` | Added; exact recoverable snippets, prior AI-assisted implementation excerpts and upstream audit |
 | `SOURCE_INVENTORY.md` | Not created; existing inventory remains authoritative |
 | `ARCHITECTURE.md` | Not created; existing Phase 5 and Engine Architecture documents remain authoritative |
 

@@ -16,6 +16,7 @@ This document is the entry point for contributors and AI agents working on the R
 - [AI Change Guardrails](../AI_CHANGE_GUARDRAILS.md) — non-regression and contributor workflow.
 - [Operator Control and Application Restrictions](../OPERATOR_CONTROL_AND_APPLICATION_RESTRICTIONS_PLAN.md) — operator and application responsibilities.
 - [Protocol review archive](../ISO14443A_CLAUDE_REVIEW_2026-12-22.md) — previous independent review notes.
+- [AI Code Excerpts and Provenance Archive](AI_CODE_EXCERPTS_AND_PROVENANCE_2026-12-25.md) — exact recoverable snippets, AI review provenance, prior implementation excerpts and upstream cross-checks.
 
 The original C# source of record remains `sirvan0010-alt/proxmark`, branch `main`, under `src/PM5Control.Core/WirelessSecurityLab/Rfid/`. The source revision used for the C# audit recorded on 2026-12-25 is `15f8ef07aa90f8b612373632a2011356aca78065`.
 
