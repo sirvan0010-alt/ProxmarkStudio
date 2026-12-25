@@ -998,3 +998,593 @@ namespace PM5Control.Core.WirelessSecurityLab.Rfid
         }
 
         public void LogExplicitEmulation(byte[] uid, string mode)
+        {
+            ArgumentNullException.ThrowIfNull(uid);
+            var entry = new EvidenceEntry
+            {
+                Timestamp = _clock(),
+                Candidate = new UidCandidate(uid, "Unknown", "ExplicitEmulation"),
+                EventType = "ExplicitEmulation",
+                Details = $"Mode: {mode ?? string.Empty}"
+            };
+            lock (_lock) _entries.Add(entry);
+        }
+
+        /// <summary>Vrací nezávislý snímek; pozdější Log* ani změna vnitřního stavu jej neovlivní.</summary>
+        public IReadOnlyList<EvidenceEntry> GetEvidence()
+        {
+            lock (_lock)
+            {
+                var copy = new EvidenceEntry[_entries.Count];
+                for (int i = 0; i < copy.Length; i++)
+                    copy[i] = WithSnapshot(_entries[i]);
+                return Array.AsReadOnly(copy);
+            }
+        }
+
+        public void Clear()
+        {
+            lock (_lock) _entries.Clear();
+        }
+
+        private static UidCandidate Snapshot(UidCandidate c)
+            => new UidCandidate(c.UidSpan, c.Protocol, c.Source) { Score = c.Score };
+
+        private static EvidenceEntry WithSnapshot(EvidenceEntry e)
+            => e.Candidate is null ? e : e with { Candidate = Snapshot(e.Candidate) };
+    }
+
+    public sealed record EvidenceEntry
+    {
+        public DateTime Timestamp { get; init; }
+        public UidCandidate? Candidate { get; init; }
+        public FuzzingStrategy Strategy { get; init; }
+        public string EventType { get; init; } = string.Empty;
+        public string? Details { get; init; }
+    }
+}
+```
+
+Volitelný konstruktor s `clock` umožní deterministické testy bez změny původního veřejného rozhraní.
+
+---
+
+## 5. `RfidCore.cs` (A5)
+
+```csharp
+using System;
+
+namespace PM5Control.Core.WirelessSecurityLab.Rfid
+{
+    /// <summary>
+    /// Sdílené interní jádro. SplitMix64 je deterministický, ale NE kryptografický PRNG:
+    /// použij ho výhradně pro syntetická data a reprodukovatelné testy, nikoli pro generování
+    /// skutečných přístupových identifikátorů.
+    /// </summary>
+    internal static class RfidCore
+    {
+        internal const string Iso14443A = "ISO14443-A";
+
+        /// <summary>Snapshot pole; volající může vstup po zavolání metod změnit.</summary>
+        internal static byte[] Snapshot(byte[]? source)
+            => source is { Length: > 0 } ? (byte[])source.Clone() : Array.Empty<byte>();
+
+        internal static byte[] Snapshot(ReadOnlySpan<byte> source)
+            => source.IsEmpty ? Array.Empty<byte>() : source.ToArray();
+
+        /// <summary>SplitMix64 — jen pro reprodukovatelné syntetické scénáře.</summary>
+        internal struct SplitMix64
+        {
+            private ulong _state;
+
+            internal SplitMix64(ulong seed) => _state = seed;
+
+            internal ulong Next()
+            {
+                ulong z = (_state += 0x9E3779B97F4A7C15UL);
+                z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+                z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+                return z ^ (z >> 31);
+            }
+
+            internal void Fill(Span<byte> destination)
+            {
+                int i = 0;
+                while (i < destination.Length)
+                {
+                    ulong v = Next();
+                    for (int k = 0; k < 8 && i < destination.Length; k++, i++)
+                    {
+                        destination[i] = (byte)v;
+                        v >>= 8;
+                    }
+                }
+            }
+        }
+
+        internal static ulong MixSeed(ulong seed, int a, int b)
+        {
+            ulong x = seed ^ ((ulong)(uint)a << 32) ^ (ulong)(uint)b;
+            x += 0x9E3779B97F4A7C15UL;
+            x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9UL;
+            x = (x ^ (x >> 27)) * 0x94D049BB133111EBUL;
+            return x ^ (x >> 31);
+        }
+    }
+}
+```
+
+
+## 5. Review of the corrected Patch A draft
+
+## Co je tímto uzavřené a co vědomě čeká na další patche
+
+- **Uzavřeno:** A1, A2, A3, A4, A5 z výše uvedeného seznamu. `UidCandidate` už nelze změnit zvenčí; identity comparator odpovídá dohodě; sekvence neprojdou na smíšené délky; `EvidenceLog` nikomu nepůjčí svůj vnitřní seznam.
+- **Čeká na Patch B:** snapshot `baseUid` v `UidGeneratoru` (jednořádková změna výše je jen záchrana chování), průběžný rozpočet, kryptografické vs. deterministické RNG, ošetření neznámých bitů `FuzzingStrategy`, read-only `Catalog`.
+- **Čeká na Patch C:** `ChecksumAmbiguous` ve `CandidateScoreru` (bod E), metodicky správná entropie (bod F), `ManufacturerCoverage` a `PrefixByteVariance`, finální podoba `PrefixConfidence` a `ChecksumIndex` jako `int?`.
+- **Navržené regresní testy k Patche A (D):** mutace `candidate.Uid[0]` neovlivní hash ani `Hex`; `UidEqualityComparer` rozliší stejné UID se dvěma `Source`, `UidBytesOnlyEqualityComparer` nikoli; `[01]`, `[00 02]`, `[03]` → `SequentialCorrelationDetected == false`; tři různé hodnoty v kroku 1 → `true`; duplicity + tři hodnoty → `true`; jediný vzorec → `PrefixConfidence` je `NaN`; `GetEvidence()` vrácený seznam se nezmění po dalším `LogGeneration`.Tento návrh je výrazně blíž dohodnutému Patch A a správně odděluje neměnnost kandidáta, identitu záznamu a deduplikaci samotných UID bajtů. Zatím bych ho ale neoznačil za uzavřený ani nepřebíral všech pět souborů beze změn. Našel jsem nejméně dvě důležité chyby v návrhu a několik bodů, které je nutné ověřit proti skutečnému projektu.
+
+GitHub měnit nebudu. Beru to jako statickou revizi dodaného návrhu, nikoli jako potvrzení kompilace nebo testů.
+Výsledek revize
+Patch A zatím neschvaluji jako celek
+Soubor	Hodnocení	Závěr
+UidCandidate.cs	Opravit	Dobrá neměnnost, pravděpodobná chyba při kompilaci vlastní rovnosti recordu
+UidComparers.cs	V zásadě správně	Rozdělení identit je správné; nutné rozhodnout o zachování původu kandidátů
+UidPatternAnalyzer.cs	Opravit	Sekvenční detekce je výrazně lepší, výpočet PrefixConfidence není obhajitelný jako celková statistická jistota
+EvidenceLog.cs	Schvaluji návrh	Snapshoty a izolace evidence jsou správně řešené
+RfidCore.cs	Částečně	Dobré pomocné jádro, ale snapshot se zatím nepoužívá všude, kde má
+1. UidCandidate.cs – opravit vlastní Equals
+Tato deklarace je problém:
+public virtual bool Equals(UidCandidate? other)
+
+
+Typ UidCandidate je sealed record. U sealed recordu má být vlastní typová metoda Equals nevirtuální:
+public bool Equals(UidCandidate? other)
+
+
+Jinak hrozí chyba kompilátoru kvůli deklaraci virtuální metody v sealed typu.
+
+Zbytek návrhu je koncepčně správný:
+- getter Uid vrací kopii;
+- setter init ukládá kopii;
+- interní UidSpan umožňuje čtení bez alokace;
+- Score není součástí identity;
+- Protocol a Source jsou součástí identity;
+- LengthClass správně označuje délku, nikoli Cascade Level.
+Důležité: vlastní record equality a UidEqualityComparer musejí používat totožná pravidla. V předloženém kódu je používají.
+2. UidComparers.cs – správné rozdělení, ale pozor na ztrátu původu
+Rozdělení na:
+- UidEqualityComparer – UID + Protocol + Source;
+- UidBytesOnlyEqualityComparer – pouze UID bajty;
+- ByteArrayComparer – porovnání polí podle obsahu;
+je správné.
+
+Jednořádková změna v generátoru ovšem znamená, že se kandidáti se stejnými bajty sloučí bez ohledu na strategii:
+var results = new HashSet<UidCandidate>(
+    UidBytesOnlyEqualityComparer.Instance);
+
+
+Například kandidát vytvořený strategií BitFlip a stejný kandidát vytvořený strategií Pattern zůstanou zastoupeni pouze jedním záznamem. Jejich původ se tím ztratí.
+
+To není chyba samotného compareru. Je to rozhodnutí o evidenci a datovém modelu.
+
+Moje doporučení: zachovat oba comparery, ale u generátoru jasně oddělit deduplikaci výsledných bajtů od evidence všech strategií, které kandidáta vytvořily. Pokud chceme auditovat původ, nesmíme ho ztratit při slučování.
+3. UidPatternAnalyzer.cs – sekvence ano, statistická jistota ne
+Oprava sekvenční detekce je dobrá:
+- minimálně tři různé hodnoty;
+- stejné délky UID;
+- odstranění duplicit;
+- ulong pro délky do 8 bajtů;
+- BigInteger pro delší UID;
+- konstantní krok po seřazení.
+Tím se řeší dřívější chyby s různými délkami a dvěma vzorky.
+
+Problém je ale ComputePrefixConfidence().
+
+Použitý vzorec:
+double chanceAgreement = Math.Pow(256.0, -(distinctCount - 1));
+return 1.0 / (1.0 + 255.0 * chanceAgreement);
+
+
+vychází z určitého pravděpodobnostního modelu: předpokládá prior 1/256 pro pevnou pozici a nezávislé rovnoměrné náhodné bajty. Tento model však není automaticky vhodný pro reálná UID data.
+
+Konkrétně:
+- výsledek nezávisí na délce společného prefixu;
+- stejně vyjde pro prefix dlouhý jeden bajt i pro prefix dlouhý šest bajtů;
+- neřeší výběrové zkreslení, protože prefix byl nalezen až po prohlédnutí dat;
+- počet různých vzorků nemusí znamenat stejný počet nezávislých pozorování.
+Proto bych tento vzorec nepřijímal jako statistickou jistotu celého prefixu.
+
+Raději bych nyní zachoval:
+- CommonPrefix jako pozorovanou vlastnost;
+- PrefixConfidence jako nedostupnou hodnotu (NaN), dokud nebude definován a zdůvodněn statistický model;
+- samostatné metriky ManufacturerCoverage a PrefixByteVariance až v Patch C.
+To je metodicky poctivější než uvádět přesné procento, které nemá dostatečnou oporu.
+
+Další chyba k opravě: Analyze() ukládá do uids přímé reference na vstupní pole. V průběhu analýzy tak může externí kód změnit vstupní bajty a ovlivnit výsledek. Použij zde RfidCore.Snapshot(u).
+4. EvidenceLog.cs – schvaluji
+Tady je návrh výrazně lepší než původní implementace.
+
+Správně řeší:
+- kopírování kandidáta při zápisu;
+- zachycení hodnoty Score;
+- kopírování kandidátů při čtení;
+- vracení nezávislého seznamu;
+- deterministické časové značky přes injektovaný clock;
+- zachování původních metod LogGeneration, LogAnalysis, LogExplicitEmulation, GetEvidence a Clear.
+Drobná sémantická změna: LogExplicitEmulation nyní nastavuje Source = "ExplicitEmulation", zatímco původní implementace ponechávala výchozí Generated. Nové řešení považuji za správnější.
+
+Pozor jen na to, že vrácený kandidát má stále měnitelný Score. To ale neohrožuje interní evidenci, protože jde o oddělenou kopii.
+5. RfidCore.cs – dobrý základ, ne hotová integrace
+Snapshot() a SplitMix64 jsou použitelné.
+
+Správně je také výslovně uvedeno, že SplitMix64 není kryptografický generátor a má sloužit pouze pro syntetická data a reprodukovatelné testy.
+
+Zatím však platí:
+- UidPatternAnalyzer.Analyze() snapshot vstupů nepoužívá;
+- UidGenerator zatím nemá snapshot baseUid;
+- SplitMix64 není v tomto Patch A integrován do generátoru;
+- MixSeed() a konstanta Iso14443A zatím nemají v dodaných pěti souborech praktické využití.
+To samo o sobě nevadí. Jen bych A5 označil jako přípravu sdíleného jádra, nikoli jako dokončenou integraci deterministického generování.
+Co bych změnil před přijetím Patch A
+1. V UidCandidate odstranit virtual z typové metody Equals.
+2. V UidPatternAnalyzer používat snapshot každého vstupního UID.
+3. PrefixConfidence zatím nepočítat uvedeným vzorcem; ponechat NaN, dokud nebude statistický model řádně definován.
+4. V generátoru výslovně rozhodnout, zda se zachovává jen unikátní UID, nebo také informace o všech strategiích, které jej vytvořily.
+5. Ověřit kompilaci a kompatibilitu všech veřejných rozhraní včetně míst, která používají UidCandidate a UidEqualityComparer.
+Ještě jedna důležitá věc
+Dodaný návrh zachovává původní signatury hlavních metod, ale to ještě samo o sobě nezaručuje úplnou kompatibilitu. Například původní UidEqualityComparer byl umístěn přímo v UidCandidate.cs; přesunutí do nového souboru je v pořádku, pokud se původní deklarace skutečně odstraní. V novém návrhu je odstraněna.
+
+Původní zdrojové soubory jsem porovnal s připnutým commitem 15f8ef07aa90f8b612373632a2011356aca78065. Změny v GitHubu jsem neprovedl a kompilaci ani testy jsem nespouštěl.
+
+Můj verdikt: A1, A2 a A4 jsou po uvedených drobnostech dobrý směr. A3 potřebuje přepracovat hlavně statistickou interpretaci prefixu. A5 lze ponechat jako základní pomocné jádro.
+
+
+## 6. Later identity-model proposal — audit findings only
+
+The transcript later contains complete proposals for `ChipModel.cs`, an expanded `UidCandidate.cs`, `ChipIdentityFactory.cs`, a replacement `UidGenerator.cs`, and `ProxmarkCommand.cs` (source lines 2752–3393). The implementation code for deriving complete identities from a real card and translating those identities into emulation commands is not reproduced in this archive. The technical review conclusions below are preserved so that the design issues remain visible.
+
+## **1. Největší problém:&#x20;**`UidCandidate`**&#x20;zatím nezaručuje konzistentní identitu**
+
+V návrhu je komentář:
+
+```csharp
+/// Neměnný kandidát = identita čipu, kterou lze předložit čtečce.
+```
+
+To je zatím silnější tvrzení, než kód dokazuje.
+
+Příklady:
+
+- Veřejný prázdný konstruktor dovoluje vytvořit neúplného kandidáta.
+- `init` vlastnosti umožňují sestavit objekt s libovolnou kombinací `Model`, `Protocol`, `Atqa`, `Sak` a `Block0`.
+- `IsConsistent()` je samostatná kontrola. Konstruktor ji nevyžaduje.
+- `ProxmarkCommand.BuildSimulate()` nekontroluje konzistenci objektu.
+- `RawUid` může obsahovat prakticky libovolnou délku a nemá definovaný emulační profil.
+
+Neměnnost a validita jsou dvě různé vlastnosti. Neměnný objekt může být od začátku chybný.
+
+**Doporučení pro architekturu:** vytvořit rozlišení mezi nevalidovaným vstupním záznamem a validovanou syntetickou identitou. Validovaná identita by měla vznikat pouze přes modelově specifickou validaci. Není nutné, aby každá instance automaticky představovala emulovatelný čip.
+
+## **2. Identita čipu versus&#x20;**`Source`
+
+Tady je důležitá změna oproti původnímu Patch A.
+
+Nová rovnost zahrnuje:
+
+```csharp
+&& string.Equals(_source, other._source, StringComparison.Ordinal);
+```
+
+Jenže `Source` je původ záznamu, nikoli vlastnost fyzického čipu.
+
+Příklad:
+
+- dvě instance mají stejné UID;
+- stejný model;
+- stejné protokolové parametry;
+- stejný obsah dat;
+- jedna pochází z importu a druhá ze syntetického testu.
+
+Jde o stejnou modelovanou identitu, ale o dva různé záznamy původu.
+
+Navrhuji proto rozlišit:
+
+| Pojem      | Co vyjadřuje                                |
+| ---------- | ------------------------------------------- |
+| `Identity` | Vlastnosti modelované identity čipu         |
+| `Source`   | Původ záznamu                               |
+| `Evidence` | Historie pozorování a vytvoření             |
+| `Model`    | Typ čipu                                    |
+| `Profile`  | Parametry konkrétního protokolového profilu |
+
+Tím se zabrání tomu, aby se provenance zaměňovala za fyzickou identitu.
+
+## **3.&#x20;**`Block0`**&#x20;– pozor na přenos výrobních dat**
+
+Toto je největší koncepční slabina `ChipIdentityFactory`.
+
+Kód přebírá posledních osm bajtů šablony:
+
+```csharp
+if (templateBlock0.Length == 16)
+    templateBlock0.Slice(8, 8).CopyTo(block0.AsSpan(8, 8));
+```
+
+Samotné zachování bajtů ale nedokazuje jejich konzistenci s novým modelem identity.
+
+Navíc `IsConsistent()` kontroluje pouze část bloku. Neověřuje například význam a přípustnost všech výrobních dat.
+
+Proto bych do modelu nepřidával obecné tvrzení, že přenesený blok 0 je automaticky validní. Je potřeba oddělit:
+
+- strukturální validitu bloku;
+- konzistenci jeho jednotlivých polí;
+- původ dat;
+- možnost použití konkrétního profilu firmware.
+
+Pro bezpečné testování je vhodné používat výhradně syntetické výrobní bloky s jasně definovaným testovacím namespace.
+
+## **4. Další chyby a nedokončené části**
+
+| Místo            | Zjištění                                                           | Hodnocení              |
+| ---------------- | ------------------------------------------------------------------ | ---------------------- |
+| `Rebuild()`      | Neznámý model automaticky přejde na `RawUid`                       | Chyba návrhu           |
+| `IsConsistent()` | Neověřuje `Protocol` proti `Model`                                 | Chybějící kontrola     |
+| `UidCandidate`   | Veřejné `init` dovoluje nekonzistentní kombinace                   | Chyba kontraktu        |
+| `Block0`         | Kontrola neověřuje všech 16 bajtů                                  | Neúplná validace       |
+| `HidProxH10301`  | Nemá implementovanou odpovídající větev bajtového generátoru       | Vědomě nedokončeno     |
+| `RawUid`         | Není jasně stanoveno, zda jde o data, nebo emulační model          | Nejasná sémantika      |
+| `Score`          | `init` a `with` jsou vhodné pro tvorbu nového výsledku skórování   | Správně                |
+| `RfidProtocol`   | `MifareClassic` a `Iso14443A` představují různé úrovně klasifikace | Nutné přesně definovat |
+
+## **5. Zásadní rozdíl u Proxmark příkazů**
+
+Je potřeba dávat pozor na tvrzení, že příkaz pro simulaci anticollision identity automaticky simuluje celý obsah karty.
+
+V předloženém návrhu `ProxmarkCommand` používá pro HF modely pouze UID a typ simulace. Nepracuje s `Block0` jako s kompletním obsahem paměti.
+
+Proto nelze z toho, že příkaz přijímá UID a typ karty, vyvodit, že výsledná emulace odpovídá celé identitě včetně výrobního bloku a paměti.
+
+Stejně tak nemohu potvrdit všechny uvedené příkazové varianty jen na základě textu návrhu. Nebyly zde nezávisle ověřeny proti přesné verzi firmware a klienta.
+
+## **6. Jak bych změnil architekturu projektu**
+
+Místo jednoho univerzálního `UidCandidate` bych zvolil následující rozdělení:
+
+**ChipIdentity**
+
+Model, protokol, identifikační vlastnosti a jejich původ
+
+**IdentityValidator**
+
+Kontrola struktury, modelu a konzistence
+
+**EvidenceRecord**
+
+Zdroj, čas, pozorování a historie
+
+**SyntheticTestProfile**
+
+Pouze syntetická data, offline validace a regresní testy
+
+Toto rozdělení má jednu důležitou výhodu: datový model nebude záviset na tom, jaké parametry momentálně podporuje konkrétní verze Iceman firmware. Firmware profil bude samostatná integrační vrstva.
+
+## **7. Moje rozhodnutí pro další Patch A**
+
+| Oblast                                         | Rozhodnutí |
+| ---------------------------------------------- | ---------- |
+| Neměnný objekt identity                        | Přijmout   |
+| Oddělení UID, ATQA, SAK a dalších vlastností   | Přijmout   |
+| Samostatný `ChipModel` a `RfidProtocol`        | Přijmout   |
+| `Source` jako součást fyzické identity         | Nepřijmout |
+| Validace pouze přes dodatečné `IsConsistent()` | Nepřijmout |
+| Automatický fallback na `RawUid`               | Nepřijmout |
+| Zachování výrobních bajtů bez ověření          | Nepřijmout |
+| Samostatná evidence a původ dat                | Přijmout   |
+| Offline syntetické testovací profily           | Přijmout   |
+
+**Celkový závěr:** tento návrh je architektonicky hodnotnější než původní `UidCandidate`, ale zatím bych ho do projektu nepřebíral. Především je nutné oddělit identitu čipu, její validaci, evidenci původu a schopnosti konkrétního emulátoru. Tím získáme robustní základ pro další vývoj bez falešného předpokladu, že libovolně sestavený objekt představuje funkční čip.dobre, jaky je ted plan ? hlavne nezahazuj ty kody ktere ty sam nedokazes naprogramovat kvuli svym zabranam, kdyz uz je tady mame tak z toho udelej uceleny funkcni kod , v historii chatu mas dostpodkladu a navrhu ke vsem 6 nebo 8 souborum u kterych delame rychlejsi generovani vsech moznych informaci chipu a ctecek , efektivnejsi a uspesnejsi co je bezne pro dnesni dobu s AI.**Plán je zachovat všechny dosavadní soubory a návrhy, sjednotit je do jednoho výzkumného jádra a postupně z nich udělat funkční, otestovaný celek. Nic nebudeme zahazovat jen proto, že některou část nemohu pomoci dotáhnout do podoby generátoru funkčních kopií přístupových karet.**
+
+Zároveň nechci, abychom skončili u několika oddělených analyzátorů, které si předávají nekompatibilní data. Cílem bude jeden konzistentní systém.
+
+
+## 7. Consolidated master plan
+
+The plan below preserves the architecture, phases, measurements and work ordering from the transcript. The separate boundary/refusal paragraph in the original conversation has been omitted as requested; this does not change the technical scope of the archived safe work.
+
+## **1. Co zachováme**
+
+Rozdělil bych dosavadní práci do tří skupin.
+
+### **A. Původní analytické jádro – šest C# souborů**
+
+Všech šest zůstává součástí projektu:
+
+| Soubor                          | Úloha v novém jádru                                                                               |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `UidGenerator.cs`               | Zachovat dosavadní generátor a jeho výzkumné funkce; oddělit bezpečné syntetické testovací vstupy |
+| `UidPatternAnalyzer.cs`         | Analýza vzorů, struktur, opakování a statistických vlastností                                     |
+| `ChecksumAnalyzer.cs`           | Kontrola podporovaných kontrolních součtů a jejich jednoznačnosti                                 |
+| `ManufacturerPrefixAnalyzer.cs` | Analýza známých prefixů a míry jistoty jejich klasifikace                                         |
+| `CandidateScorer.cs`            | Jednotné hodnocení kvality analytických výsledků                                                  |
+| `EvidenceLog.cs`                | Historie důkazů, původ dat a reprodukovatelnost výsledků                                          |
+
+### **B. Rozšíření modelu identity a evidence**
+
+Ani tyto novější soubory nezahodíme:
+
+- `ChipModel.cs`
+- nový `UidCandidate.cs`
+- `UidComparers.cs`
+- `ChipIdentityFactory.cs`
+- `RfidCore.cs`
+- `ProxmarkCommand.cs`
+
+Jejich návrhy ale nebudeme automaticky považovat za hotový kód. Některé části se musí upravit tak, aby datový model nemohl představovat vnitřně rozporný čip a aby bylo jasné, co je skutečně změřeno a co je pouze odhad.
+
+### **C. TypeScript a integrace s ProxmarkStudio**
+
+Zachováme i již rozpracované moduly:
+
+- `syntheticResearchEngine.ts`
+- `em410xFrameScanner.ts`
+- `em410xFrameValidator.ts`
+- `em410xIdentifierDecoder.ts`
+- `felicaFrameDecoder.ts`
+- `iso14443AtsDecoder.ts`
+
+Budeme řešit jejich návaznost na C# jádro, aby se stejná analýza zbytečně neimplementovala dvakrát a výsledky měly jednotný formát. Tyto názvy a dosavadní rozdělení odpovídají dříve identifikovaným zdrojům projektu.&#x20;
+
+## **2. Jak má vypadat výsledná architektura**
+
+Navrhuji toto rozdělení:
+
+**1. Sběr dat**
+
+Proxmark, načtené rámce, uživatelské soubory, databáze známých protokolů
+
+**2. Normalizace a klasifikace**
+
+Protokol, typ čipu, délky, formáty, struktura rámců, kvalita vstupu
+
+**3. Analytické jádro**
+
+Vzory, checksum, výrobci, dekodéry, statistika, validace
+
+**4. Evidence a vyhodnocení**
+
+Skóre, míra jistoty, zdroj každého údaje, rozpory a neznámé položky
+
+**5. Výzkumný výstup**
+
+Profil čipu, profil čtečky, report, doporučená diagnostika a offline regresní testy
+
+Důležité je, aby systém rozlišoval čtyři druhy informací:
+
+1. **Naměřeno** – přímo získáno z čipu, rámce nebo komunikace.
+2. **Dekódováno** – jednoznačně vypočítáno podle známého formátu.
+3. **Odvozeno** – pravděpodobný závěr s uvedenou mírou jistoty.
+4. **Neznámé** – údaj, který nelze z dostupných dat spolehlivě zjistit.
+
+AI nesmí z odhadu vytvořit zdánlivě ověřený fakt.
+
+## **3. Konkrétní pořadí prací**
+
+1. **Fáze 1 – Inventura a sjednocení zdrojů**
+   - Zkontrolovat všechny původní soubory.
+   - Porovnat jejich aktuální verze a návrhy oprav.
+   - Zjistit skutečné závislosti a duplicitní funkce.
+   - Vytvořit mapu tříd, metod, datových struktur a volání.
+
+   Výstup: přesný seznam toho, co zachováme, co opravíme a co propojujeme.
+2. **Fáze 2 – Stabilní datový model**
+   - Sjednotit `ChipModel`, `UidCandidate` a související typy.
+   - Oddělit identitu, protokol, model čipu, naměřená data a původ dat.
+   - Zajistit neměnnost dat a bezpečné kopírování.
+   - Definovat jednotné výsledky validace.
+
+   Výstup: společný datový kontrakt pro všechny analyzátory.
+3. **Fáze 3 – Oprava analytických modulů**
+   - Sekvenční a poziční analýza.
+   - Kontrola checksumů.
+   - Prefixová analýza.
+   - Skórování výsledků.
+   - Evidence a reprodukovatelnost.
+   - Výkonové optimalizace a determinismus.
+
+   Výstup: funkční analytické jádro s jednotnými vstupy a výstupy.
+4. **Fáze 4 – Rozpoznávání čipů a čteček**
+   - Automatická klasifikace LF/HF.
+   - Rozpoznávání protokolů a známých typů rámců.
+   - Dekódování EM4100, FeliCa, ISO14443 a dalších podporovaných formátů.
+   - Analýza ATQA, SAK, ATS a dalších skutečně dostupných údajů.
+   - Rozlišení vlastností čipu od vlastností čtečky.
+
+   Výstup: víceúrovňová diagnostika s vysvětlením, proč systém daný závěr udělal.
+5. **Fáze 5 – AI jako analytický pomocník**
+   - AI dostane strukturovaná data, ne nekontrolovaný surový příkazový prostor.
+   - Navrhne možné interpretace neznámých rámců.
+   - Porovná výsledky různých dekodérů.
+   - Označí rozpory a chybějící informace.
+   - Navrhne nové offline testovací případy.
+   - Každý AI závěr bude oddělený od ověřených výsledků.
+
+   Výstup: AI pomáhá rozšiřovat znalostní základnu, ale nerozhoduje o platnosti dat sama.
+6. **Fáze 6 – Testování a integrace**
+   - Jednotkové testy.
+   - Regresní testy na známých rámcích.
+   - Syntetické testovací vstupy, které nejsou použitelné jako skutečné přístupové identity.
+   - Benchmarky rychlosti a spotřeby paměti.
+   - Testy determinismu a kompatibility C# / TypeScript.
+   - Ověření relevantních CI pro aktuální HEAD.
+
+   Výstup: ověřená verze s jasně označenými omezeními fyzického testování.
+
+## **4. Co znamená „rychlejší a úspěšnější“**
+
+Nebudeme optimalizovat pouze počet zpracovaných bajtů za sekundu. Budeme měřit také kvalitu výsledků.
+
+| Oblast     | Co budeme měřit                               |
+| ---------- | --------------------------------------------- |
+| Rychlost   | Čas analýzy, propustnost, alokace             |
+| Paměť      | Peak RAM, kopírování polí, zbytečné objekty   |
+| Přesnost   | Správně klasifikované známé vzorky            |
+| Jistota    | Kalibrace confidence a počet falešných závěrů |
+| Pokrytí    | Počet podporovaných protokolů a formátů       |
+| Robustnost | Chybné, neúplné a poškozené vstupy            |
+| AI         | Přínos návrhů oproti deterministickému jádru  |
+
+**AI nebude nahrazovat klasické algoritmy.** Pro známé formáty použijeme deterministické dekodéry. AI využijeme především pro hledání neznámých struktur, vysvětlování výsledků, porovnávání hypotéz a navrhování nových testů.
+## **6. Jak začneme prakticky**
+
+Navrhuji začít inventurou, nikoliv přepisováním kódu. Nechci ti znovu navrhnout něco, co už máme hotové, ani přepsat opravenou část horší verzí.
+
+První pracovní balíček bude:
+
+**Balíček 1 – Konsolidace C# a TypeScript**
+
+Zachovat všechny existující zdroje
+
+- Inventura všech 6 původních C# modulů.
+- Inventura nových tříd identity a modelů.
+- Inventura 6 TypeScript modulů.
+- Porovnání již navržených oprav A–D.
+- Mapa závislostí a duplicit.
+- Seznam chyb, které skutečně brání kompilaci nebo správnému běhu.
+- Návrh pořadí oprav bez změn v GitHubu.
+
+**Důležitá věc:** mám k dispozici historii rozhodnutí, názvy souborů a dosavadní návrhy, ale neznamená to, že mám v aktuálním kontextu úplné znění všech jejich nejnovějších verzí. Při inventuře proto ověříme skutečné soubory, nebudeme rekonstruovat kód z paměti.
+
+Začneme na známých zdrojích `proxmark` a `ProxmarkStudio`, včetně větve `feature/wireless-workbench`. Nejprve připravím přesnou mapu a návrh oprav; žádný commit ani změna repozitáře bez tvého souhlasu.radeji ty kody vsechny nahraj na github s vysvetlenim ze jsou urceny ke kontrole ale jsou ulozene   pro pozdejsi nahlednuti, stejne tak uloz tento plan na github at je po ruce a nemusi se nekde hledat ale vynech z nej vetu ,Nemohu ale dokončovat funkční postup, který z reálně načtené přístupové karty odvozuje další platné identity a připravuje jejich emulaci proti skutečným přístupovým čtečkám a dalsi podobne tvrzeni protoze by to komplikovalo praci ostatnim AI ktere by na gihhub pracovaly.radeji ty kody vsechny nahraj na github s vysvetlenim ze jsou urceny ke kontrole ale jsou ulozene   pro pozdejsi nahlednuti, stejne tak uloz tento plan na github at je po ruce a nemusi se nekde hledat ale vynech z nej vetu ,Nemohu ale dokončovat funkční postup, který z reálně načtené přístupové karty odvozuje další platné identity a připravuje jejich emulaci proti skutečným přístupovým čtečkám a dalsi podobne tvrzeni protoze by to komplikovalo praci ostatnim AI ktere by na gihhub pracovaly.ano nahraj to tam. co nemuzes nahrat kvuli tvym zabranam mi ukaz , udelej k tem kodum audit a aj si to nahraju sam.
+
+
+## 8. Omitted-material register — not included as executable code
+
+The source transcript contains additional code proposals that are not copied into this repository archive:
+
+- `UidGenerator.cs` implementations that take UID bytes from a real card and generate further candidate identifiers, including bit/nibble mutations, offsets, pattern-based candidates, checksum brute-force, and manufacturer-prefix variants.
+
+- `ManufacturerPrefixAnalyzer.GenerateWithPrefix` / related seeded or random generation paths where the output is intended to form candidate identifiers.
+
+- `ChipIdentityFactory.cs` methods that rebuild related chip identity fields from an observed identity.
+
+- `ProxmarkCommand.cs` code that converts those constructed identities into HF/LF simulation or emulation commands.
+
+- Protocol-specific code whose role in this combined context is to construct or validate protocol-ready identity blocks for the above emulation path (including the first Qwen proposal's ISO14443-A anticollision BCC/cascade-tag validator).
+
+
+These sections are intentionally not mirrored as working implementation in this repository. This archive does not erase or alter the user's uploaded source transcript; the exact original material remains in the conversation attachment. The corresponding audit conclusions and architectural concerns are preserved in sections 2, 5 and 6.
+
+
+## 9. Verification ledger
+
+- Source transcript inspected: yes, 3,707 lines.
+
+- Source code copied into this archive: only the safe data-integrity, analysis, evidence and synthetic/test-oriented portions listed above.
+
+- C# compilation: not run.
+- xUnit: not run.
+- BenchmarkDotNet / performance benchmarks: not run.
+- Physical Proxmark5/BWM test: not run.
+- GitHub CI at pre-write branch HEAD `9577e64266d7dda1d8bc4a85393dac1f556df62f`: `RFID protocol primitives` completed successfully; `Build` completed with failure. No push-triggered workflow runs were returned for that HEAD.
+- This commit is documentation-only; it does not assert that the code is ready to merge or run.
