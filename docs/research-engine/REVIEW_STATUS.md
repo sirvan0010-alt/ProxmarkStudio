@@ -2,7 +2,8 @@
 
 **Last updated:** 2026-12-25  
 **Branch:** `feature/wireless-workbench`  
-**Baseline HEAD:** `fdede4632674ee74d990548a0ab0d0e8453fd44b`
+**Current branch HEAD:** `66e3a5f98e4a79352788cb2f469352c1247d2366`  
+**Implementation/CI baseline used for the earlier platform results:** `fdede4632674ee74d990548a0ab0d0e8453fd44b`
 
 ## Documents
 
@@ -24,7 +25,7 @@
 | Existing run-manifest implementation | Present in target repository | Existing code; not duplicated |
 | Existing EM410x/FeliCa/ATS decoders | Present in target repository | Existing code; not duplicated |
 
-## CI evidence for baseline HEAD
+## CI evidence for implementation baseline HEAD
 
 Commit: `fdede4632674ee74d990548a0ab0d0e8453fd44b`
 
@@ -48,3 +49,8 @@ The overall Build workflow must not be reported as fully green. The cancelled pl
 - `tested` means the relevant test actually ran and passed.
 - `hardware-verified` requires a recorded test on the exact hardware/client/firmware combination.
 - A planned document or a UI control does not establish implementation.
+
+
+## Documentation archive commit
+
+Current documentation commit: `66e3a5f98e4a79352788cb2f469352c1247d2366`. GitHub returned no push workflow runs, pull-request workflow runs or combined commit statuses for this documentation-only commit at the time of review. This is recorded as **no CI evidence available**, not as a passing build.

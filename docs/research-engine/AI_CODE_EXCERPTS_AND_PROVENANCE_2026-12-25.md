@@ -171,7 +171,40 @@ export function createSyntheticSeed(
 }
 ```
 
-The same file contains `generateSyntheticFixtures(seed, strategies, maxCandidates)`. Its complete implementation remains in the linked source file. It validates the synthetic namespace and seed, applies a maximum fixture budget, and emits namespaced simulator tokens. This archive intentionally links to the complete function rather than presenting a partial or altered function body as compilable code.
+The same file contains `generateSyntheticFixtures(seed, strategies, maxCandidates)`. The following are exact excerpts from its implementation (the surrounding function and local variables are in the linked source):
+
+```typescript
+const perStrategyLimit = Math.ceil(
+  maxCandidates / Math.max(1, enabled.size),
+)
+const strategyCounts = new Map<SyntheticStrategy, number>()
+const canEmit = (strategy: SyntheticStrategy) =>
+  result.length < maxCandidates &&
+  (strategyCounts.get(strategy) ?? 0) < perStrategyLimit
+
+const emit = (strategy: SyntheticStrategy, bytes: number[]) => {
+  if (!canEmit(strategy)) return false
+  const item = fixture(seed, strategy, bytes)
+  const key = item.token
+  if (!seen.has(key)) {
+    seen.add(key)
+    result.push(item)
+    strategyCounts.set(strategy, (strategyCounts.get(strategy) ?? 0) + 1)
+  }
+  return canEmit(strategy)
+}
+```
+
+The analysis module also uses a minimum of three unique samples before calling a sorted value set sequential:
+
+```typescript
+const step = integers[1] - integers[0]
+// Two distinct samples define one interval, not enough evidence for a sequence.
+const sequentialPatternDetected = unique >= 3 && step !== 0n &&
+  integers.every((value, index) => index === 0 || value - integers[index - 1] === step)
+```
+
+These are simulator-fixture algorithms only. The fixture namespace and type are not accepted by device APIs.
 
 
 ## 4. Audit of the AI-assisted TypeScript artifacts
