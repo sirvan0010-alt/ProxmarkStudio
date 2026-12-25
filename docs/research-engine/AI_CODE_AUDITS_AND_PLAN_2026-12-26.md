@@ -1588,3 +1588,477 @@ These sections are intentionally not mirrored as working implementation in this 
 - Physical Proxmark5/BWM test: not run.
 - GitHub CI at pre-write branch HEAD `9577e64266d7dda1d8bc4a85393dac1f556df62f`: `RFID protocol primitives` completed successfully; `Build` completed with failure. No push-triggered workflow runs were returned for that HEAD.
 - This commit is documentation-only; it does not assert that the code is ready to merge or run.
+
+
+## 10. Additional Qwen audit, corrections and implementation decisions
+
+The following source portions were omitted from the first archive pass and are added verbatim or near-verbatim from the uploaded transcript. The paragraph about security scope in the original Qwen review is not reproduced; the technical audit and implementation decisions are preserved.
+
+### Qwen's extended audit review and correction of its own estimates
+
+4\. \*\*Prokázaná logická chyba:\*\* \`PrefixConfidence\` je vždy 1,0, pokud prefix existuje.\
+5\. \*\*Prokázané hraniční chyby:\*\* dvouprvkový vstup vždy aktivuje \`SequentialCorrelationDetected\`; duplicity sekvenci rozbijí; \`ChecksumPosition\` přeteče pro délku > 256; prázdný kandidát v \`CandidateScorer\` dostane 0,3 bodu.\
+6\. \*\*Architektonické doporučení:\*\* zachovat šest veřejných modulů, ale sjednotit checksum, entropii, prefixový katalog a generování s rozpočtem do interního společného jádra.Tenhle Qwenův výstup je **velmi užitečný a obsahuje několik důležitých nálezů, které bych do našeho plánu určitě doplnil.** Nepřevzal bych ho ale celý bez oprav. Našel jsem v něm několik vnitřních rozporů a jednu zásadní chybu ve výkonnostních odhadech.
+
+Moje doporučení: použít ho jako rozšířený auditní podklad, opravit jeho nepřesnosti a následně podle něj upravit pořadí oprav.
+
+## **1. Co Qwen správně identifikoval**
+
+Převzít do plánu
+
+| Nález                                                      | Moje hodnocení                                                    | Rozhodnutí                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- | ----------------------------------------- |
+| `GeneratePatternBased` vynechává poslední platnou sekvenci | Správně, pokud zdrojový cyklus skutečně používá uvedenou podmínku | Opravit                                   |
+| `PrefixConfidence` je tautologická metrika                 | Správně                                                           | Předělat samostatně                       |
+| `GenerateCandidates` uplatňuje limit až po generování      | Správně                                                           | Navrhnout rozpočet generování             |
+| `GenerateNibbleMutations` vytváří duplicity                | Správně                                                           | Odstranit zbytečné generování             |
+| RNG znemožňuje reprodukovatelnost                          | Správně                                                           | Oddělit produkční RNG od testovacího      |
+| `DetectSequential` má problém se dvěma vzorky              | Správně                                                           | Vyžadovat alespoň tři unikátní vzorky     |
+| `DetectSequential` zpracovává jen prvních osm bajtů        | Správně                                                           | Podporovat celou délku                    |
+| `CandidateScorer` zbytečně počítá průměr uvnitř smyčky     | Správně                                                           | Opravit                                   |
+| Prázdné UID může dostat entropický bonus                   | Správně                                                           | Opravit                                   |
+| Duplicitní checksum logika                                 | Správně                                                           | Později sjednotit interní výpočetní jádro |
+
+Zvlášť důležité je, že Qwen rozšířil audit o `ManufacturerPrefixAnalyzer`. Ten nesmí zůstat mimo naši pozornost, protože má vlastní problémy s duplicitami, náhodností a validací parametrů.
+
+## **2. Co je v Qwenově textu chybně nebo neověřeně**
+
+Nutná korekce
+
+### **A. Zásadní chyba v počtu kandidátů**
+
+Qwen současně tvrdí:
+
+- `GenerateManufacturerPrefix` pro délku UID 1–3 vyčerpává prostor.
+- Pro délku 4 a více generuje pouze 100 náhodných kandidátů.
+- U čtyřbajtového UID ale údajně vytvoří 65 536 kandidátů.
+
+To si odporuje.
+
+Pro tři bajty může být počet kombinací zbývajících dvou bajtů skutečně:
+
+\\[ 256^2 = 65\\,536 \\]
+
+Pro čtyři bajty však podle popsané implementace nastupuje náhodná varianta se 100 kandidáty.
+
+Také celkový odhad 66 226 kandidátů pro čtyřbajtové UID proto není doložený. Podle jeho vlastní tabulky vychází přibližně:
+
+\\[ 32+128+20+255+256+100=791 \\]
+
+To je orientační součet vytvořených objektů podle uvedených počtů, nikoliv nutně počet unikátních kandidátů.
+
+**Důsledek:** výkonový problém s pozdním `maxCandidates` je skutečný, ale jeho závažnost musí být vyčíslena podle správných počtů pro každou délku UID a strategii.
+
+### **B. Počet načtených souborů nesedí**
+
+Qwen píše o šesti pomocných souborech, ale uvádí:
+
+1. `UidCandidate.cs`
+2. `PatternReport.cs`
+3. `EvidenceLog.cs`
+4. `README.md`
+5. `WirelessSecurityLabTests.cs`
+6. `WirelessSecurityLabPolicy.cs`
+7. `PM5Control.Core.csproj`
+8. `PM5Control.Core.Tests.csproj`
+
+To je osm položek, nikoliv šest.
+
+Neznamená to automaticky, že soubory nenačetl. Znamená to ale, že jeho potvrzení rozsahu auditu není účetně přesné.
+
+### **C. Některé návrhy potřebují přesnější definici**
+
+- **Detekce sekvence:** konstantní rozdíl po seřazení dokazuje pravidelnost množiny hodnot, nikoliv skutečné pořadí, v jakém byly UID pozorovány. Qwen to částečně správně rozlišuje, ale musí být jasně definována sémantika výsledku.
+- **Deterministický RNG:** pevný seed není automaticky vhodná výchozí volba pro produkční generování. Testovací režim má mít reprodukovatelný zdroj, běžný režim kryptograficky bezpečný zdroj.
+- `maxCandidates`**:** zastavení generování po dosažení limitu nemusí zachovat původní výstup. Záleží na pořadí strategií, deduplikaci a na tom, zda je požadován limit unikátních, nebo vytvořených kandidátů.
+- **Checksum:** zachování priority XOR před LRC je zpětně kompatibilní, ale neřeší nejednoznačnost. Lepší je interně vracet množinu splněných vlastností a původní API zachovat jako kompatibilní obal.
+- **BCC:** obecný XOR/LRC a ISO14443-A BCC se nesmějí směšovat. Tady zůstává správné oddělení, které jsme navrhli v A3.
+
+### **D. Druhý repozitář**
+
+Qwen tvrdí, že druhý repozitář nebyl dodán. To může být pravda pro jeho konkrétní zadání, ale v našem dosavadním projektu jsme už samostatně analyzovali také TypeScript simulátor v `sirvan0010-alt/ProxmarkStudio`, včetně jeho syntetického namespace `PM3-SIMFIX-V1`, omezení na osmibajtové tokeny a deterministického testovacího generátoru.
+
+Proto nesmíme při dalším rozhodování tvrdit, že integrační vrstva nebyla vůbec posuzována. Je ale nutné oddělit, co bylo ověřeno na C# commitu a co na samostatné větvi TypeScript projektu.&#x20;
+
+## **3. Co bych přidal do hlavního plánu**
+
+Navrhuji následující rozdělení:
+
+**Patch Set A – opravy datových typů a základní logiky**
+
+Pokračovat
+
+- A1 – `UidCandidate`, neměnnost UID a comparery.
+- A2 – korektní detekce sekvencí.
+- A3 – oddělení obecného checksumu a ISO14443-A BCC.
+- A4 – izolace evidence a snapshoty.
+- A5 – bezpečné opravy skórování.
+
+**Patch Set B – generátor**
+
+Samostatná fáze
+
+- B1 – oprava hranice `GeneratePatternBased`.
+- B2 – odstranění zbytečných duplicit nibble mutací.
+- B3 – správně definovaný rozpočet generování.
+- B4 – oddělení kryptografického RNG a deterministického testovacího zdroje.
+- B5 – validace parametrů a limity extrémních délek.
+- B6 – sjednocení pravidel pro výrobní prefixy.
+
+**Patch Set C – analytické jádro**
+
+Následná fáze
+
+- C1 – nová definice `PrefixConfidence`.
+- C2 – oddělení `ManufacturerCoverage` a `PrefixByteVariance`.
+- C3 – sjednocení checksum výpočtů.
+- C4 – přesná definice sekvenční korelace.
+- C5 – sjednocení reportovacích metrik.
+
+**Patch Set D – validace kvality**
+
+Následná fáze
+
+- D1 – regresní testy všech hraničních případů.
+- D2 – syntetické testovací datasety.
+- D3 – benchmarky výkonu a alokací.
+- D4 – test determinismu.
+- D5 – kontrola shody C# a TypeScript kontraktů.
+
+## **5. Moje konečné rozhodnutí**
+
+Qwenův audit bych **nevyřazoval ani nepřebíral celý**. Jeho největší přínos je rozšíření původního auditu o generátor a `ManufacturerPrefixAnalyzer`. Některé jeho závěry jsou ale kvantitativně chybné a nesmějí se dostat do implementace bez kontroly.
+
+Za další postup považuji:
+
+1. Zachovat A1–A5, ale ještě ověřit návrh proti skutečným call sites.
+2. Přidat opravu chyby hranice `GeneratePatternBased` do Patch Setu B.
+3. Připravit samostatné testy pro všechny nálezy Qwena.
+4. Neprovádět zatím žádné GitHub změny.
+5. Před případným commitem počkat na dokončení všech relevantních CI běhů aktuálního HEAD.
+
+**Nejdůležitější:** nechci, abychom opravili A1–A5 a následně zjistili, že jsme přehlédli chybu generátoru, která ovlivňuje správnost výsledků. Proto bych před implementací uzavřel ještě kontrolu všech šesti modulů a jejich vzájemných závislostí.Rozumím – ten rozsáhlý audit byl od **Google AI (Gemini)**, nikoli od Qwenu. Opravuji tedy původ autorství. Na technickém hodnocení to nic zásadního nemění: výstup budeme brát jako nezávislý auditní podklad, ne jako ověřenou pravdu.
+
+**Doporučuji teď přestat přidávat další obecné audity a přejít k ověřování a opravám Patch Setu A.** Nejdřív musíme pracovat s přesnými zdrojovými soubory a jejich skutečnými závislostmi, aby výsledkem nebyl jen další návrh kódu, který nepůjde zkompilovat.
+
+Ověřil jsem znovu skutečné soubory na připnutém commitu `15f8ef0…`. Několik zásadních bodů Gemini auditu se potvrzuje přímo v kódu:
+
+- `UidCandidate.Uid` je mutable `byte[]`; samotné `init` tomu nezabrání.
+- `UidEqualityComparer` porovnává jen bajty UID, nikoli `Protocol` a `Source`.
+- `DetectSequential` přijímá už dva vzorky a převádí maximálně osm bajtů na `long`.
+- `PrefixConfidence` měří podíl vzorků odpovídajících prefixu, který už byl nalezen jako společný všem. Při běžném vstupu je tedy prakticky tautologický.
+- `EvidenceLog` ukládá reference na kandidáty a `GetEvidence()` vrací živý pohled.
+- `CandidateScorer` opakovaně počítá průměr entropie a pracuje s jinou entropickou metrikou, než jakou dodává analyzátor.
+
+To už je dostatečný důvod začít Patch Set A opravovat. Zatím ale ještě nebudu tvrdit, že navržené změny jsou kompatibilní se všemi místy, která tyto třídy používají.
+
+## **Co bych udělal dál**
+
+### **1. Nejprve Patch A1 –&#x20;**`UidCandidate`**&#x20;a porovnávání**
+
+Tohle bych řešil jako první, protože na této třídě závisí generátor, skórování i evidence.
+
+- Zajistit, aby se UID nedalo změnit přes původní ani vrácené pole `byte[]`.
+- Zachovat současné veřejné API, pokud to půjde.
+- Upravit `UidEqualityComparer`, aby identita zahrnovala `Uid + Protocol + Source`.
+- Přidat samostatný comparer pouze podle UID bajtů.
+- Prověřit použití `Distinct`, `HashSet` a případných `with` výrazů. Automatickou rovnost `record` zatím nepřepisovat.
+
+### **2. Potom Patch A4 –&#x20;**`EvidenceLog`
+
+Zde jsou potvrzené problémy s ukládáním referencí. Oprava musí zajistit:
+
+- kopii kandidáta při zápisu;
+- izolovaný snapshot při čtení;
+- zachování existujících signatur metod;
+- zachování hodnoty `Score` tak, jak byla v okamžiku zápisu.
+
+### **3. Následují A2, A3 a A5**
+
+| Oprava                 | Co řeší                                                            |
+| ---------------------- | ------------------------------------------------------------------ |
+| A2 – sekvenční detekce | Nejméně tři různé vzorky, jednotná délka a bezpečné porovnávání    |
+| A3 – checksum          | Oddělení obecného XOR/LRC od protokolově specifického BCC          |
+| A5 – skórování         | Prázdné vstupy, zbytečné výpočty a konzistence entropických metrik |
+
+U A5 bych zachoval jasné oddělení od odvozování skutečných přístupových identifikátorů. Testy a vyhodnocování budeme stavět na syntetických datech.
+
+## **Jak budeme postupovat prakticky**
+
+1. **Ověření závislostí**
+
+   Zkontrolovat všechny relevantní reference a kompatibilitu změn s existující architekturou.
+2. **Návrh opravených souborů**
+
+   Připravit kompletní obsah změněných souborů, nikoli jen izolované ukázky.
+3. **Regresní testy**
+
+   Doplnit testy pro mutace polí, rovnost, snapshoty, hraniční vstupy a determinismus.
+4. **Lokální ověření**
+
+   Spustit build a testy, vyhodnotit chyby a opravit je.
+5. **Kontrola výsledného diffu**
+
+   Až po kontrole bude návrh připravený k případnému přenesení do GitHubu.
+
+**Moje rozhodnutí:** Začneme A1 a A4. Jsou to opravy integrity dat a evidence, které mají nejmenší vedlejší dopady. Následně přejdeme k A2–A5. Zatím nic nezapisuji do GitHubu a nevytvářím commit.
+
+Ještě jedna důležitá věc: ověřený zdrojový commit je `15f8ef07aa90f8b612373632a2011356aca78065`. Budu ho používat jako výchozí baseline, dokud neurčíme jiný.Pokračuji kódem. Níže je ==nové jádro a přepsaných sedm souborů==; veřejná rozhraní zůstávají, takže volající kód mimo tyto soubory není třeba měnit.
+
+**Přehled souborů**
+
+| Soubor | Stav | Co se mění |
+|---|---|---|
+| `RfidCore.cs` | **nový** | sdílené checksum jádro, SplitMix64, porovnávání bajtových polí |
+| `FuzzingStrategy.cs` | upravený | mapování příznak → název zdroje, detekce neznámých bitů |
+| `UidGenerator.cs` | přepsaný | rozpočet se uplatní hned, opravená hranice sekvencí, deterministický prefix |
+| `UidPatternAnalyzer.cs` | přepsaný | smysluplná `PrefixConfidence`, opravená detekce sekvencí, jednotný checksum |
+| `ChecksumAnalyzer.cs` | přepsaný | XOR i LRC v jednom průchodu, příznak nejednoznačnosti |
+| `ManufacturerPrefixAnalyzer.cs` | přepsaný | deterministické generování se seedem, bez duplicit |
+| `CandidateScorer.cs` | přepsaný | průměrná entropie mimo smyčku, bez LINQ v horké cestě, správné skóre u LRC |
+| `PatternReport.cs`, `UidCandidate.cs` | doplněné | nová pole a klasifikace délky, beze změny stávajících členů |
+
+---
+
+### Review of the first consolidated implementation draft
+
+## **1. Co je správně a stojí za převzetí**
+
+Převzít po ověření
+
+| Soubor                          | Hodnocení                                                                                         |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `RfidCore.cs`                   | Dobré oddělení společných výpočtů.                                                                |
+| `FuzzingStrategy.cs`            | Užitečné centralizování názvů strategií a detekce neznámých bitů.                                 |
+| `UidGenerator.cs`               | Opravená hranice sekvencí, odstranění původních hodnot z nibble mutací, průběžná kontrola limitu. |
+| `ChecksumAnalyzer.cs`           | Dobré společné vyhodnocení XOR a LRC.                                                             |
+| `ManufacturerPrefixAnalyzer.cs` | Lepší validace parametrů a možnost reprodukovatelného testování.                                  |
+| `CandidateScorer.cs`            | Průměr entropie mimo hlavní smyčku a odstranění části LINQ operací.                               |
+| `PatternReport.cs`              | Užitečné rozšíření o `ChecksumIndex`, `SampleCount` a `MinLength`.                                |
+
+Zvlášť oceňuji opravu:
+
+```csharp
+int lastStart = 256 - uid.Length;
+```
+
+Pro čtyřbajtovou sekvenci tak skutečně vznikne i poslední platné okno:
+
+```plaintext
+FC FD FE FF
+```
+
+To je správně.
+
+## **2. Zásadní problémy, které musíme opravit**
+
+Nepřebírat bez úpravy
+
+### **A.&#x20;**`UidCandidate`**&#x20;stále není neměnný**
+
+Toto je největší problém vzhledem k předchozímu Patch Setu A1.
+
+```csharp
+public byte[] Uid { get; init; } = Array.Empty<byte>();
+```
+
+`init` brání pozdějšímu přiřazení vlastnosti, ale nebrání změně obsahu pole:
+
+```csharp
+candidate.Uid[0] = 0xFF;
+```
+
+Tím lze změnit UID i poté, co kandidát vstoupil do `HashSet`, evidence nebo jiného datového úložiště.
+
+Musíme zachovat veřejné API, ale použít:
+
+- soukromé úložiště bajtů;
+- defenzivní kopii při nastavení;
+- kopii při veřejném čtení;
+- interní `ReadOnlySpan<byte>` pro efektivní práci.
+
+### **B.&#x20;**`UidEqualityComparer`**&#x20;neodpovídá našemu rozhodnutí**
+
+Předchozí dohoda byla:
+
+**Identita kandidáta = UID + Protocol + Source.**
+
+Nový kód ale stále porovnává pouze UID:
+
+```csharp
+return ByteArrayComparer.Instance.Equals(x.Uid, y.Uid);
+```
+
+Důsledek: stejný identifikátor vytvořený dvěma různými strategiemi bude považován za stejný záznam.
+
+Potřebujeme dva oddělené comparery:
+
+1. `UidEqualityComparer` – UID + Protocol + Source.
+2. `UidBytesOnlyEqualityComparer` – pouze UID bajty.
+
+A pozor: `UidGenerator` nyní používá:
+
+```csharp
+var seen = new HashSet<byte[]>(ByteArrayComparer.Instance);
+```
+
+Tím úmyslně slučuje kandidáty podle bajtů. To není automaticky špatně, ale musí být oddělené od identity kandidáta a nesmí se tím ztratit informace o původu.
+
+### **C.&#x20;**`PrefixConfidence`**&#x20;není statistická jistota**
+
+Nová definice:
+
+```csharp
+(double)commonPrefix.Length / minLength;
+```
+
+měří podíl nejkratšího UID pokrytý společným prefixem.
+
+To je legitimní metrika, ale není to statistická jistota.
+
+Při jediném vstupním UID bude například výsledek 1,0, přestože nemáme žádné nezávislé srovnání. Stejně tak u několika identických vzorků.
+
+Naše dřívější dohoda byla jiná:
+
+- `PrefixConfidence` má vyjadřovat statistickou důvěryhodnost;
+- musí zohledňovat počet vzorků a jejich strukturu;
+- pokud nelze obhájit spolehlivý výpočet, musí být hodnota nedostupná, nikoli falešně přesná;
+- `ManufacturerCoverage` a `PrefixByteVariance` mají být samostatné metriky.
+
+Tuto část bych tedy nepřebíral. Raději ji navrhneme znovu.
+
+### **D.&#x20;**`DetectSequential`**&#x20;stále nemá kontrolu stejné délky**
+
+Nová implementace správně používá `BigInteger` pro delší pole a vyžaduje nejméně tři různé hodnoty.
+
+Chybí ale kontrola stejné délky všech UID.
+
+Příklad:
+
+```plaintext
+01
+00 02
+03
+```
+
+Po převedení na čísla jde o hodnoty 1, 2, 3. Algoritmus může ohlásit sekvenci, přestože vstupní UID nemají jednotnou délku.
+
+Musíme zachovat původní rozhodnutí: před vyhodnocením sekvence ověřit stejnou délku všech vzorků.
+
+### **E.&#x20;**`ChecksumAmbiguous`**&#x20;se ve skórování ve skutečnosti neřeší**
+
+Autor v popisu tvrdí, že nejednoznačnost XOR/LRC už nezpůsobí ztrátu bodů.
+
+Jenže ve skutečném kódu:
+
+```csharp
+bool matches = report.DetectedChecksum switch
+{
+    ChecksumType.Xor => detection.XorMatches,
+    ChecksumType.Lrc => detection.LrcMatches,
+    _ => false
+};
+```
+
+Pokud jsou oba algoritmy platné a `DetectedChecksum` vrátí XOR, LRC se samostatně nevyhodnotí.
+
+To znamená, že deklarovaná oprava není implementována.
+
+Navíc `ChecksumAmbiguous` samo o sobě není v `CandidateScorer` vůbec použito.
+
+### **F. Entropie stále porovnává dvě rozdílné metriky**
+
+Analyzátor počítá entropii jednotlivých pozic UID:
+
+```csharp
+ByteEntropy
+```
+
+Skórovač ale počítá celkovou entropii rozložení bajtů v jednom UID:
+
+```csharp
+ByteEntropy(uid)
+```
+
+A následně je porovnává.
+
+To není metodicky správné. Entropie jednotlivých pozic a entropie rozložení bajtů celého UID jsou dvě různé veličiny.
+
+Původní problém CS-02 tedy není vyřešen.
+
+## **3. Další důležité nedostatky**
+
+| Oblast                               | Problém                                                                      | Náprava                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `UidGenerator`                       | Pracuje s původním `baseUid` i během odloženého vyhodnocování `IEnumerable`. | Udělat vstupní snapshot.                                     |
+| `RfidCore.SplitMix64`                | Není kryptografický generátor.                                               | Výslovně omezit na syntetická data a reprodukovatelné testy. |
+| `GenerateCandidates`                 | Výchozí seed 0 mění původní náhodné chování na deterministické.              | Rozhodnout podle účelu API.                                  |
+| `ManufacturerPrefixAnalyzer.Catalog` | Vrací rozhraní nad skutečným mutable `Dictionary`.                           | Použít skutečně read-only obal.                              |
+| `FuzzingStrategy`                    | `UnknownBits()` se nikde nevynucuje.                                         | Definovat chování při neznámých příznacích.                  |
+| `LengthClass`                        | 4/7/10 bajtů automaticky označuje jako konkrétní cascade level.              | Přesněji popsat, že jde jen o délkovou klasifikaci.          |
+| `UidGenerator`                       | Při deduplikaci se může ztratit informace o strategii původu.                | Oddělit deduplikaci výstupu a evidenci původu.               |
+
+Ještě upozorním na bezpečnostní vlastnost: SplitMix64 je předvídatelný generátor, nikoliv náhrada kryptografického RNG. Je vhodný pro reprodukovatelné syntetické testy, nikoli pro vytváření skutečných přístupových identifikátorů.
+
+## **4. Moje rozhodnutí: jak z toho udělat správný Patch Set**
+
+Nepřepisoval bych celý návrh znovu. Zachoval bych jeho dobré části a opravil konkrétní nedostatky.
+
+**Patch A – oprava datových struktur**
+
+První na řadě
+
+- A1: neměnnost `UidCandidate`.
+- A2: správné comparery.
+- A3: oprava sekvenční detekce.
+- A4: izolace `EvidenceLog`.
+
+**Patch B – generátor**
+
+- B1: průběžný rozpočet.
+- B2: opravené hranice.
+- B3: deduplikace a zachování původu.
+- B4: oddělení deterministického a kryptografického RNG.
+- B5: validace vstupů a limitů.
+
+**Patch C – analytické jádro**
+
+- C1: nová definice `PrefixConfidence`.
+- C2: samostatné statistické metriky.
+- C3: sjednocení checksumů.
+- C4: oprava nejednoznačnosti XOR/LRC.
+- C5: metodicky správné skórování entropie.
+
+**Patch D – testování**
+
+- Regresní testy všech hraničních případů.
+- Determinismus.
+- Syntetické testovací datasety.
+- Výkonové benchmarky.
+- Kontrola kompatibility C# a TypeScript.
+
+## **5. Co udělat teď konkrétně**
+
+Navrhuji tento postup:
+
+1. Nechat si původní návrh jako pracovní podklad.
+2. Připravit opravenou verzi A1–A5 podle skutečných zdrojových souborů.
+3. Vyhledat všechny závislosti a ověřit zachování veřejných rozhraní.
+4. Připravit regresní testy.
+5. Teprve potom ověřit build a testy.
+
+**Zatím bych žádný z těchto devíti souborů nenahrazoval.** Návrh má dobrý základ, ale zejména A1, A2, A5 a část C by jinak zůstaly chybné.
+
+Můžeme pokračovat přímo přípravou opraveného A1–A5 jako kompletních souborů, bez jakéhokoli zápisu do GitHubu.posila opravu Recenze je přesná a přijímám ji bez výhrad — zejména body A1 (neměnný `UidCandidate`), A2 (identita kandidáta vs. deduplikace bajtů), A3 (kontrola stejné délky u sekvencí) a upozornění, že deklarované opravy E a F ve skutečnosti nebyly v kódu. Níže dodávám ==opravený Patch A jako pět kompletních souborů==; zbytek (B, C, D) neměním. Vše je návrh k založení do projektu, ==žádný zápis do GitHubu== a ==kód jsem nezkompiloval ani nespustil==.
+
+| Soubor | Patch | Stav |
+|---|---|---|
+| `UidCandidate.cs` | A1 | přepsán — neměnné bajty, obranné kopie, `LengthClass` jen délka |
+| `UidComparers.cs` | A2 | nový — `UidEqualityComparer` (UID+Protocol+Source), `UidBytesOnlyEqualityComparer`, `ByteArrayComparer` |
+| `UidPatternAnalyzer.cs` | A3 | přepsán — stejná délka u sekvencí, ≥3různé vzorky, `BigInteger`, statistická `PrefixConfidence` (předzvěst C1) |
+| `EvidenceLog.cs` | A4 | přepsán — izolované snapshoty, vrácený seznam je kopie |
+| `RfidCore.cs` | A5 | nový — vstupní snapshot, SplitMix64 (výslovně nekryptografický), konstanty |
+
+A5 beru jako „vstupní snapshot a sdílené deterministické jádro“; pokud jste ji měli dřív definovanou jinak, řekněte a upravím ji.
+
+---
