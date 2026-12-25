@@ -137,3 +137,8 @@ The latest observed CI for the baseline had:
 - overall Build workflow: failed because iOS and macOS jobs were cancelled.
 
 No claim is made here that the complete platform matrix passed.
+
+
+## AI audit and proposal archive (2026-12-26)
+
+The full-chat review archive is available at [AI_CODE_AUDITS_AND_PLAN_2026-12-26.md](./AI_CODE_AUDITS_AND_PLAN_2026-12-26.md). It preserves the Gemini six-module audit, Qwen proposal iterations, the reviewed data-integrity/evidence/analysis code draft, the later identity-model review findings, and the consolidated phase plan. It is a review reference, not a verified production patch. See its verification ledger and omitted-material register before implementation.
