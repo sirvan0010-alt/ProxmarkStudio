@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25  
 **Branch:** `feature/wireless-workbench`  
-**Current branch HEAD:** `88c5cbd24d096ef0757b83fd908ae0402cc11e7a`  
+**Branch:** `feature/wireless-workbench` (check the live branch page for the current HEAD).  
 **Implementation/CI baseline used for the earlier platform results:** `fdede4632674ee74d990548a0ab0d0e8453fd44b`
 
 ## Documents
@@ -53,4 +53,4 @@ The overall Build workflow must not be reported as fully green. The cancelled pl
 
 ## Documentation archive commit
 
-Current documentation commit: `66e3a5f98e4a79352788cb2f469352c1247d2366`. GitHub returned no push workflow runs, pull-request workflow runs or combined commit statuses for this documentation-only commit at the time of review. This is recorded as **no CI evidence available**, not as a passing build.
+The documentation archive commits are documentation-only. GitHub returned no push workflow runs, pull-request workflow runs or combined commit statuses for the inspected archive commit at the time of review. This is recorded as **no CI evidence available**, not as a passing build. Check the live branch page for the current HEAD.
