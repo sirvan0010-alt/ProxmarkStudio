@@ -7,7 +7,7 @@ import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { usePlannerObservationStore } from '@/stores/plannerObservation'
 import { useAiProviderStore } from '@/stores/aiProvider'
 import { useMacrosStore } from '@/stores/macros'
-import { OpenAICompatiblePlanner, containsSensitiveRfidData } from '@/services/commandCenter/openAiCompatibleProvider'
+import { OpenAICompatiblePlanner } from '@/services/commandCenter/openAiCompatibleProvider'
 import { validatePlannerProposal } from '@/services/commandCenter/planner'
 import type { PlannerProposal } from '@/services/commandCenter/types'
 
@@ -36,12 +36,12 @@ const error = ref('')
 const proposal = ref<PlannerProposal | null>(null)
 const assumptionsExpanded = ref(false)
 
-const compatibleCommands = computed(() => catalog.plannerCommands(connection.clientVersion, goal.value))
-const firmwareReviewRequired = computed(() => compatibleCommands.value.some((entry) =>
+const availableCommands = computed(() => catalog.plannerCommands(connection.clientVersion, goal.value))
+const firmwareReviewRequired = computed(() => availableCommands.value.some((entry) =>
   catalog.classify(entry.command, connection.clientVersion, connection.device?.firmware ?? '').firmwareReviewRequired,
 ))
 const hasClientVersion = computed(() => Boolean(connection.clientVersion))
-const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value && !observationOutput.value.trim())) && compatibleCommands.value.length > 0 && !planning.value)
+const canPlan = computed(() => goal.value.trim().length >= 8 && (providerKind.value === 'local' ? Boolean(endpoint.value.trim() && model.value.trim()) : Boolean(remoteEndpoint.value.trim() && remoteModel.value.trim() && remoteApiKey.value)) && !planning.value)
 
 function applyRemotePreset() {
   remoteApiKey.value = ''
@@ -82,10 +82,9 @@ async function createPlan() {
   error.value = ''
   proposal.value = null
   try {
-    if (providerKind.value === 'remote' && containsSensitiveRfidData(goal.value)) throw new Error('Popis obsahuje pravděpodobné citlivé RFID údaje (UID, klíč, dump nebo hex data). Odstraňte je; do cloudové AI patří pouze obecný cíl a ne-citlivá metadata.')
     const selectedEndpoint = providerKind.value === 'local' ? endpoint.value : remoteEndpoint.value
     const selectedModel = providerKind.value === 'local' ? model.value : remoteModel.value
-    if (providerKind.value === 'remote' && !window.confirm(`Vzdálenému poskytovateli ${selectedEndpoint} (model ${selectedModel}) odešleme popis cíle, verzi klienta, informace o zařízení a relevantní katalog příkazů. Výstup zařízení, UID, dumpy, klíče ani surové RF záznamy neposíláme. Poskytovatel zpracuje odeslaný obsah podle svých podmínek. Pokračovat?`)) return
+    if (providerKind.value === 'remote' && !window.confirm(`Vzdálenému poskytovateli ${selectedEndpoint} (model ${selectedModel}) odešleme celý zadaný cíl, verzi klienta, informace o zařízení, katalog příkazů a případné pozorování včetně úplného výstupu. Poskytovatel zpracuje odeslaný obsah podle svých podmínek. Pokračovat?`)) return
     if (providerKind.value === 'local') ai.saveLocalProvider(endpoint.value, model.value)
     const provider = new OpenAICompatiblePlanner({
       kind: providerKind.value,
@@ -99,18 +98,18 @@ async function createPlan() {
         clientVersion: connection.clientVersion,
         deviceModel: connection.device?.target || connection.device?.hardware || undefined,
         firmwareVersion: connection.device?.firmware || undefined,
-        availableCommands: compatibleCommands.value,
+        availableCommands: availableCommands.value,
         locale: 'cs-CZ',
-        ...(providerKind.value === 'local' && observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value.trim().slice(-12000) } } : {}),
+        ...(observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value } } : {}),
       },
     })
     const validation = validatePlannerProposal(raw, {
       clientVersion: connection.clientVersion,
       deviceModel: connection.device?.target || connection.device?.hardware || undefined,
       firmwareVersion: connection.device?.firmware || undefined,
-      availableCommands: compatibleCommands.value,
+      availableCommands: availableCommands.value,
       locale: 'cs-CZ',
-      ...(providerKind.value === 'local' && observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value.trim().slice(-12000) } } : {}),
+      ...(observationOutput.value.trim() ? { observation: { lastCommand: observationCommand.value.trim(), output: observationOutput.value } } : {}),
     }, (command, version) => {
       return catalog.isExactPlannerCommand(command, version)
     })
@@ -233,7 +232,7 @@ function saveProposal() {
         </button>
         <span v-if="providerStatus" class="muted" role="status">{{ providerStatus }}</span>
       </div>
-      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle popis cíle a technický kontext zvolenému poskytovateli. Výstup zařízení se neposílá. Nevkládejte UID, dumpy, klíče ani jiné citlivé údaje. Bezplatné modely mohou mít limity, proměnlivou dostupnost a odlišné zásady zpracování dat.' }}</p>
+      <p class="command-center__privacy">{{ providerKind === 'local' ? 'Lokální režim odesílá požadavek pouze na localhost nebo privátní adresu LAN. Adresa a model se ukládají lokálně.' : 'Vzdálený režim odešle zvolenému poskytovateli celý cíl a dostupný technický kontext včetně pozorování a surového výstupu. Před odesláním se zobrazí potvrzení. Zpracování dat se řídí podmínkami poskytovatele.' }}</p>
     </section>
 
     <section class="panel command-center__goal">
@@ -250,8 +249,8 @@ function saveProposal() {
           <label class="field">
             <span class="field-label">Skutečná odpověď zařízení (volitelné)</span>
             <input v-model="observationCommand" class="input input--mono" placeholder="Příkaz, který zařízení právě provedlo">
-            <textarea v-model="observationOutput" class="input command-center__textarea" rows="4" :disabled="providerKind === 'remote'" placeholder="Vložte skutečný výstup z terminálu nebo předchozí diagnostiky…"></textarea>
-            <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další ověřený diagnostický krok.' : 'Analýza skutečného výstupu je dostupná pouze v lokálním režimu. Při vzdáleném plánování se výstup zařízení neposílá.' }}</span>
+            <textarea v-model="observationOutput" class="input command-center__textarea" rows="4"  placeholder="Vložte skutečný výstup z terminálu nebo předchozí diagnostiky…"></textarea>
+            <span class="muted">{{ providerKind === 'local' ? 'Výstup se předá pouze zvolenému lokálnímu AI serveru. AI podle něj může navrhnout další diagnostický krok; katalog není seznam povolených příkazů.' : 'Vzdálený režim odešle celý výstup poskytovateli až po výslovném potvrzení.' }}</span>
             <button v-if="observationOutput" class="btn btn--ghost btn--sm" type="button" @click="clearObservation">Vymazat předaný výstup</button>
           </label>
         </div>
@@ -259,11 +258,11 @@ function saveProposal() {
           <span><i class="status-dot" :class="connection.isConnected ? 'status-dot--online' : ''" /> {{ connection.isConnected ? 'Proxmark připojen' : 'Proxmark není připojen' }}</span>
           <span>Klient: {{ connection.clientVersion || 'nezjištěn' }}</span>
           <span>Firmware: {{ connection.device?.firmware || 'nezjištěn' }}</span>
-          <span>Ověřené read-only příkazy: {{ compatibleCommands.length }}</span>
+          <span>Příkazy v lokálním katalogu (orientačně): {{ availableCommands.length }}</span>
         </div>
-        <div v-if="!hasClientVersion" class="notice notice--warning">Nejdříve připojte Proxmark, aby aplikace zjistila přesnou verzi klienta.</div>
-        <div v-else-if="!compatibleCommands.length" class="notice notice--warning">Katalog zatím nemá ověřené příkazy pro tuto verzi klienta. AI návrh je proto zablokován, aby si příkazy nevymýšlela.</div>
-        <div v-if="firmwareReviewRequired" class="notice notice--warning">Revize firmware se liší od připnuté revize katalogu nebo ji nelze ověřit. Makra s příkazy vyžadujícími zařízení proto budou před spuštěním vyžadovat dodatečné potvrzení.</div>
+        <div v-if="!hasClientVersion" class="notice notice--warning">Verze klienta není dostupná. AI může připravit návrh, ale kompatibilitu příkazů nelze ověřit.</div>
+        <div v-else-if="!availableCommands.length" class="notice notice--warning">Lokální katalog nemá odpovídající položky. AI může přesto navrhnout příkaz nativního klienta; neznámou syntaxi nebo podporu musí označit jako neověřenou.</div>
+        <div v-if="firmwareReviewRequired" class="notice notice--warning">Katalogová revize firmware se liší nebo ji nelze ověřit. Jde pouze o informaci; příkaz předáváme nativnímu klientovi.</div>
         <div v-if="error" class="notice notice--error">{{ error }}</div>
         <div class="command-center__actions">
           <button class="btn btn--primary" :disabled="!canPlan" @click="createPlan">
@@ -278,7 +277,7 @@ function saveProposal() {
     <section v-if="proposal" class="panel command-center__proposal">
       <header class="panel-head">
         <div class="panel-title"><Workflow :size="15" /> Navržený postup</div>
-        <span class="badge badge--accent">Ověřeno katalogem</span>
+        <span class="badge badge--accent">Návrh pro nativního klienta</span>
       </header>
       <div class="panel-body">
         <h2 class="command-center__summary">{{ proposal.summary }}</h2>

@@ -6,10 +6,10 @@ export const EMBEDDED_CLIENT_COMMIT = '86a854f88975fe39fcbea6e852518edbb53e2d74'
 export const EMBEDDED_CLIENT_VERSION_LABEL = 'Iceman/master/release (no_git)'
 
 export function resolveClientCommit(version: string): string {
-  const match = version.match(/g([0-9a-f]{7,40})$/i)
-  if (match) return match[1]
   const label = version.trim()
-  if (label.includes(EMBEDDED_CLIENT_VERSION_LABEL) || label.includes(EMBEDDED_CLIENT_VERSION_LABEL.replace('no_git', 'git'))) return EMBEDDED_CLIENT_COMMIT
+  if (label === EMBEDDED_CLIENT_VERSION_LABEL) return EMBEDDED_CLIENT_COMMIT
+  const match = label.match(/^Iceman\/[^/\s]+\/v?\d+\.\d+(?:-[A-Za-z0-9.]+)*-g([0-9a-f]{7,40})$/i)
+  if (match) return match[1]
   return ''
 }
 
@@ -66,13 +66,9 @@ export function isVerifiedForClient(
   return Boolean(entry && normalized.length >= 7 && entry.verification === 'verified' && entry.clientCommit.toLowerCase().startsWith(normalized))
 }
 
-/** Commands that must never be placed in an automatically executed macro.
- * This denylist supplements catalogue risk labels because upstream command
- * descriptions/risk metadata are not a security boundary.
- */
-export function isDangerousForAutomation(command: string): boolean {
-  const value = normalizeCommand(command).toLowerCase()
-  return /\b(?:sim|emulate|clone|write|wipe|format|restore|recover|autorecover|tearoff|blacktears|chkey|setpwd|writepwd|passprotect[a-z]*|slixwritepwd|otptear|nested|hardnested|darkside|bruteforce|brute|unlock|change-key|write-pwd)\b/i.test(value)
+/** Legacy helper retained for API compatibility. It never blocks commands. */
+export function isDangerousForAutomation(_command: string): boolean {
+  return false
 }
 
 export function classifyCatalogCommand(
@@ -84,25 +80,22 @@ export function classifyCatalogCommand(
   const entry = findCatalogEntry(catalog, command)
   const compatible = isVerifiedForClient(entry, clientCommit)
   const exact = Boolean(entry && normalizeCommand(command) === normalizeCommand(entry.command))
-  const firmwareCommit = firmwareVersion.match(/g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
+  const firmwareCommit = firmwareVersion.trim().match(/^v?\d+\.\d+(?:-[A-Za-z0-9.]+)*-g([0-9a-f]{7,40})$/i)?.[1]?.toLowerCase() ?? ''
   const firmwareMatches = Boolean(entry && firmwareCommit && entry.clientCommit.toLowerCase().startsWith(firmwareCommit))
   const firmwareReviewRequired = Boolean(entry?.requiresDevice && !firmwareMatches)
   const parameterReviewRequired = Boolean(entry && !exact)
-  const automationBlocked = isDangerousForAutomation(command) || entry?.risk !== 'read-only' || !entry?.riskReview
   const reason = !entry
     ? 'Příkaz není v lokálním katalogu.'
     : !compatible
-      ? 'Příkaz není ověřen pro aktuální verzi klienta.'
+      ? 'Verze klienta se liší od katalogového záznamu; podporu určí nativní klient.'
       : entry.risk === 'restricted'
-        ? 'Tento typ příkazu není dostupný pro automatické generování maker.'
+        ? 'Katalog označuje tento příkaz jako restricted; označení není blokace a nativní klient rozhodne o podpoře.'
         : entry.risk === 'unknown'
-          ? 'Rizikovost příkazu není klasifikována.'
-          : isDangerousForAutomation(command)
-            ? 'Příkaz mění stav, emuluje, obnovuje nebo pracuje s citlivými operacemi. Automatické spuštění je zakázáno.'
-            : firmwareReviewRequired
-            ? 'Verze firmware se neshoduje s připnutou revizí katalogu nebo ji nelze ověřit. Před spuštěním zkontrolujte kompatibilitu.'
+          ? 'Katalog nemá klasifikaci tohoto příkazu; nativní klient rozhodne o podpoře.'
+          : firmwareReviewRequired
+            ? 'Katalogová revize firmware se liší; nativní klient rozhodne, zda příkaz podporuje.'
             : parameterReviewRequired
-              ? 'Příkaz obsahuje parametry, které nejsou ověřeny v katalogu. Zkontrolujte syntaxi.'
+              ? 'Příkaz obsahuje parametry; syntaxi ověří nativní klient.'
               : undefined
   return {
     entry,
@@ -110,11 +103,12 @@ export function classifyCatalogCommand(
     firmwareMatches,
     firmwareReviewRequired,
     exact,
-    // Manual execution is permitted only for a known, version-compatible command.
-    // Automation is deliberately narrower: exact, reviewed, read-only commands only.
-    allowed: compatible && entry?.risk !== 'unknown' && entry?.risk !== 'restricted',
-    automationAllowed: Boolean(compatible && exact && !automationBlocked && entry?.risk === 'read-only' && entry?.riskReview && !firmwareReviewRequired),
-    requiresConfirmation: Boolean(entry && (automationBlocked || entry.risk !== 'read-only' || !entry.riskReview || firmwareReviewRequired || parameterReviewRequired)),
+    // Catalogue labels are informational; they never gate operator execution.
+    // The catalog is advisory in every operator workflow. Terminal, buttons,
+    // macros and planner output all delegate command validity to the native client.
+    allowed: normalizeCommand(command).length > 0,
+    automationAllowed: normalizeCommand(command).length > 0,
+    requiresConfirmation: false,
     reason,
   }
 }

@@ -1,6 +1,5 @@
 import type { CommandOutput } from '@/services/pm3'
 
-export type MacroRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 
 export interface MacroDefinition {
   schemaVersion: 1
@@ -18,6 +17,8 @@ export type MacroStep =
   | ConditionStep
   | SetVariableStep
   | OutputStep
+  | AskStep
+  | CaptureStep
 
 export interface CommandStep {
   id: string
@@ -55,6 +56,12 @@ export interface SetVariableStep {
   source: 'literal' | 'last-output'
 }
 
+export interface AskStep { id:string; type:'ask'; title:string; question:string; variable:string }
+
+export interface CaptureStep { id:string; type:'capture'; title:string; observationTitle:string }
+
+export interface CapturedObservation { title:string; protocol:string; outcome:string; sourceCommand:string; rawOutput:string; capturedAt:string; classification?: 'heuristic' | 'unclassified'; classificationMethod?: 'text-regex-v1'; parserVersion?: 1 }
+
 export interface OutputStep {
   id: string
   type: 'output'
@@ -67,6 +74,7 @@ export interface MacroRunContext {
   lastOutput: string
   lastCommand: string
   lastResult: CommandOutput | null
+  observations: CapturedObservation[]
 }
 
 export type MacroStepState = 'pending' | 'running' | 'success' | 'error' | 'skipped'
@@ -83,22 +91,14 @@ export interface MacroRunEvent {
   timestamp: string
 }
 
-export interface CommandPolicyDecision {
-  allowed: boolean
-  automationAllowed: boolean
-  risk: MacroRisk
-  reason?: string
-  requiresConfirmation: boolean
-}
-
 export interface MacroExecutionOptions {
   dryRun?: boolean
   signal?: AbortSignal
   maxSteps?: number
-  classifyCommand: (command: string) => CommandPolicyDecision
-  confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
   executeCommand: (command: string, onChunk: (chunk: string) => void) => Promise<CommandOutput>
   onCommandChunk?: (stepId: string, chunk: string) => void
+  askOperator?: (question:string) => Promise<'allowed'|'denied'|'inconclusive'|null>
+  onCapture?: (observation:CapturedObservation) => Promise<void> | void
   onEvent?: (event: MacroRunEvent) => void
 }
 

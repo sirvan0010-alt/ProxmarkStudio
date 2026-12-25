@@ -45,6 +45,10 @@ export const zh: Record<TranslationKey, string> = {
   'common.seconds': '秒',
 
   'nav.home': '主页',
+  'nav.wirelessWorkbench': '无线工作台',
+  'nav.traceAnalysis': 'Trace 分析',
+  'nav.traceAnalysisShort': 'Trace',
+  'nav.wirelessWorkbenchShort': '无线',
   'nav.files': '文件',
   'nav.quickActions': '快捷按钮',
   'nav.settings': '设置',
@@ -55,6 +59,7 @@ export const zh: Record<TranslationKey, string> = {
   'nav.noDevice': '无设备',
   'nav.commandCenter': 'AI 助手',
   'nav.readerAnalyzer': '读卡器分析',
+  'nav.identityLab': '身份研究室',
   'nav.securityAssessment': '安全评估',
   'nav.installationAssessment': '系统安装评估',
   'nav.workOrders': '工单与证据',

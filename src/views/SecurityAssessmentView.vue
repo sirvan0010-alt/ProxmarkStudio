@@ -6,8 +6,12 @@ import {
   loadAuthenticationEvidence, saveAuthenticationEvidence,
   type AuthenticationEvidence, type EvidenceSource, type EvidenceQuality, type AuthenticationPhase,
 } from '@/services/authenticationAssessment'
+import { loadWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 
 const evidence = ref<AuthenticationEvidence[]>([])
+const workOrders = ref<WorkOrderWorkspace | null>(null)
+const selectedReaderId = ref('')
+const availableReaders = computed(() => workOrders.value?.readers ?? [])
 const source = ref<EvidenceSource>('reader-config')
 const quality = ref<EvidenceQuality>('verified')
 const phase = ref<AuthenticationPhase>('card-selected')
@@ -19,6 +23,7 @@ const controllerCorrelated = ref(false)
 const fallbackObserved = ref(false)
 const note = ref('')
 const error = ref('')
+const loadBlocked = ref(false)
 const message = ref('')
 
 const assessment = computed(() => assessAuthenticationMode(evidence.value))
@@ -48,7 +53,8 @@ const phaseLabels: Record<AuthenticationPhase, string> = {
 const modeLabel = computed(() => ({
   'uid-only': 'Pouze UID',
   cryptographic: 'Kryptografická autentizace',
-  mixed: 'Smíšený / fallback',
+  mixed: 'Smíšený režim na stejné čtečce',
+  'weak-path-observed': 'Slabší záložní cesta doložena',
   unknown: 'Nelze ověřit',
 }[assessment.value.mode]))
 const confidenceLabel = computed(() => ({
@@ -59,29 +65,42 @@ const confidenceLabel = computed(() => ({
   conflicting: 'Rozporné důkazy',
 }[assessment.value.confidence]))
 
-onMounted(() => { evidence.value = loadAuthenticationEvidence() })
+onMounted(() => {
+  try { evidence.value = loadAuthenticationEvidence() }
+  catch (cause) {
+    loadBlocked.value = true
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  }
+  try { workOrders.value = loadWorkOrderWorkspace() }
+  catch { if (!loadBlocked.value) error.value = 'Zakázkovou evidenci se nepodařilo načíst. Důkazy lze uložit i bez propojení na čtečku.' }
+})
 
 function persist() {
-  saveAuthenticationEvidence(evidence.value)
+  if (loadBlocked.value) throw new Error('Zápis evidence autentizace je zablokován, protože původní data nebyla bezpečně načtena.')
+  evidence.value = saveAuthenticationEvidence(evidence.value)
 }
 function addEvidence() {
   error.value = ''; message.value = ''
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   try {
-    if (evidence.value.length >= 100) throw new Error('Je dosažen limit 100 záznamů důkazů.')
     const item = createAuthenticationEvidence({
       source: source.value, quality: quality.value, phase: phase.value,
+      ...(workOrders.value?.readers.find((reader) => reader.id === selectedReaderId.value)
+        ? { readerId: selectedReaderId.value, doorId: workOrders.value.readers.find((reader) => reader.id === selectedReaderId.value)!.doorId }
+        : {}),
       component: component.value, firmware: firmware.value, credentialProfile: credentialProfile.value,
       explicitUidOnly: explicitUidOnly.value, controllerCorrelated: controllerCorrelated.value,
       fallbackObserved: fallbackObserved.value, note: note.value,
     })
     evidence.value.unshift(item)
     persist()
-    component.value = ''; firmware.value = ''; note.value = ''
+    component.value = ''; firmware.value = ''; note.value = ''; selectedReaderId.value = ''
     explicitUidOnly.value = false; controllerCorrelated.value = false; fallbackObserved.value = false
     message.value = 'Důkaz byl uložen lokálně a vyhodnocení přepočítáno.'
   } catch (cause) { error.value = cause instanceof Error ? cause.message : String(cause) }
 }
 function removeEvidence(id: string) {
+  if (loadBlocked.value) { error.value = 'Evidence je pouze pro čtení, dokud nebude obnovena.'; return }
   evidence.value = evidence.value.filter((item) => item.id !== id)
   persist()
   message.value = 'Záznam byl odebrán.'
@@ -110,10 +129,12 @@ function printReport() { window.print() }
       <strong>Důležité:</strong> samotné přečtení UID, rozpoznání technologie ani požadavek na autentizaci nedokazují, že proběhla kryptografická autentizace. Tato obrazovka vyhodnocuje pouze zadané důkazy; zatím neprovádí živý RF pentest.
     </div>
 
+    <div v-if="loadBlocked" class="notice notice--error" role="alert">Evidence autentizace nebyla bezpečně načtena. Přidávání, odebírání a export jsou zablokovány, aby se nepřepsala původní data. {{ error }}</div>
+
     <section class="panel auth-assessment__result">
       <header class="panel-head">
         <strong class="panel-title"><ShieldAlert :size="16" /> Jak čtečka ověřuje kartu</strong>
-        <span class="badge" :class="assessment.mode === 'uid-only' || assessment.mode === 'mixed' || assessment.confidence === 'conflicting' ? 'badge--warning' : assessment.mode === 'cryptographic' ? 'badge--success' : 'badge--neutral'">{{ modeLabel }}</span>
+        <span class="badge" :class="assessment.mode === 'uid-only' || assessment.mode === 'mixed' || assessment.mode === 'weak-path-observed' || assessment.confidence === 'conflicting' ? 'badge--warning' : assessment.mode === 'cryptographic' ? 'badge--success' : 'badge--neutral'">{{ modeLabel }}</span>
       </header>
       <div class="panel-body auth-assessment__stack">
         <div class="auth-assessment__result-title">{{ assessment.title }}</div>
@@ -124,7 +145,7 @@ function printReport() { window.print() }
           <strong>Co zůstává ověřit:</strong>
           <ul><li v-for="item in assessment.limitations" :key="item">{{ item }}</li></ul>
         </div>
-        <p class="muted">Počet evidovaných podkladů: {{ evidence.length }} / 100. Závěr se týká pouze zaznamenaných komponent a profilů.</p>
+        <p class="muted">Počet evidovaných podkladů: {{ evidence.length }}. Závěr se týká pouze zaznamenaných komponent a profilů.</p>
       </div>
     </section>
 
@@ -132,6 +153,12 @@ function printReport() { window.print() }
       <header class="panel-head"><strong class="panel-title"><Plus :size="15" /> Přidat důkaz</strong></header>
       <div class="panel-body auth-assessment__stack">
         <div class="auth-assessment__grid">
+          <label class="field"><span class="field-label">Propojit s čtečkou v zakázkové evidenci (doporučeno)</span>
+            <select v-model="selectedReaderId" class="input">
+              <option value="">Bez propojení – samostatný / starší záznam</option>
+              <option v-for="reader in availableReaders" :key="reader.id" :value="reader.id">{{ reader.manufacturer }} {{ reader.model }} · {{ workOrders?.doors.find((door) => door.id === reader.doorId)?.name || 'Dveře' }}</option>
+            </select>
+          </label>
           <label class="field"><span class="field-label">Zdroj důkazu</span>
             <select v-model="source" class="input">
               <option value="reader-config">Konfigurace čtečky</option>
@@ -168,10 +195,10 @@ function printReport() { window.print() }
         <label class="check-row"><input v-model="explicitUidOnly" type="checkbox"><span>Podklad výslovně potvrzuje režim pouze podle statického identifikátoru (UID/serial)</span></label>
         <label class="check-row"><input v-model="controllerCorrelated" type="checkbox"><span>Výsledek je korelován s konfigurací nebo auditním záznamem řídicí jednotky</span></label>
         <label class="check-row"><input v-model="fallbackObserved" type="checkbox"><span>Byla doložena záložní / slabší cesta ověřování (fallback)</span></label>
-        <label class="field"><span class="field-label">Poznámka k důkazu (bez UID, klíčů, hesel a surových dumpů)</span><textarea v-model="note" class="input" rows="3" maxlength="600" placeholder="Popiš, co přesně bylo ověřeno, odkud podklad pochází a pro jaký profil platí."></textarea></label>
+        <label class="field"><span class="field-label">Poznámka / úplný technický důkaz</span><textarea v-model="note" class="input" rows="3" maxlength="100000" placeholder="Popiš úplné podklady, UID, klíče, výstupy a technická metadata."></textarea></label>
         <div class="auth-assessment__actions">
-          <button class="btn btn--primary" :disabled="!component.trim() || !credentialProfile.trim()" @click="addEvidence"><Plus :size="14" /> Uložit důkaz a vyhodnotit</button>
-          <button class="btn btn--outline" :disabled="!evidence.length" @click="exportJson"><Download :size="14" /> Export JSON</button>
+          <button class="btn btn--primary" :disabled="loadBlocked || !component.trim() || !credentialProfile.trim()" @click="addEvidence"><Plus :size="14" /> Uložit důkaz a vyhodnotit</button>
+          <button class="btn btn--outline" :disabled="loadBlocked || !evidence.length" @click="exportJson"><Download :size="14" /> Export JSON</button>
           <button class="btn btn--outline" @click="printReport"><Printer :size="14" /> Tisk / PDF</button>
         </div>
         <p v-if="message" class="notice" role="status">{{ message }}</p>
@@ -186,9 +213,10 @@ function printReport() { window.print() }
         <article v-for="item in evidence" :key="item.id" class="auth-assessment__evidence">
           <div class="auth-assessment__evidence-head">
             <strong>{{ sourceLabels[item.source] }} · {{ phaseLabels[item.phase] }}</strong>
-            <button class="btn btn--icon btn--outline no-print" :aria-label="'Odebrat důkaz ' + item.id" @click="removeEvidence(item.id)"><Trash2 :size="14" /></button>
+            <button class="btn btn--icon btn--outline no-print" :aria-label="'Odebrat důkaz ' + item.id" :disabled="loadBlocked" @click="removeEvidence(item.id)"><Trash2 :size="14" /></button>
           </div>
           <div class="muted">{{ item.component }} · {{ item.firmware || 'Firmware neuveden' }} · {{ item.credentialProfile }}</div>
+          <div v-if="item.readerId" class="muted">Propojeno se čtečkou: {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.manufacturer }} {{ workOrders?.readers.find((reader) => reader.id === item.readerId)?.model }} · {{ workOrders?.doors.find((door) => door.id === item.doorId)?.name }}</div>
           <div class="auth-assessment__tags"><span>{{ qualityLabels[item.quality] }}</span><span v-if="item.explicitUidOnly">UID-only doloženo</span><span v-if="item.controllerCorrelated">Korelace s řídicí jednotkou</span><span v-if="item.fallbackObserved">Fallback doložen</span></div>
           <p v-if="item.note">{{ item.note }}</p>
           <small>{{ new Date(item.createdAt).toLocaleString() }}</small>

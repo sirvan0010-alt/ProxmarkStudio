@@ -2,21 +2,23 @@
 import { computed, ref, type Component } from 'vue'
 import {
   Activity, Antenna, BookOpen, Bug, Copy, Cpu, Database, Download, FileSearch,
-  Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap,
+  Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap, BrainCircuit, Power,
 } from 'lucide-vue-next'
 import { executeStream } from '@/services/pm3'
-import { executeCommandWithPolicy } from '@/services/commandCenter/commandExecution'
-import { redactSensitiveOutput } from '@/services/commandCenter/redaction'
 import { useConnectionStore } from '@/stores/connection'
-import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
 import { errorMessage } from '@/utils/format'
+import { useMacrosStore } from '@/stores/macros'
+import { useMacroHistoryStore } from '@/stores/macroHistory'
+import { executeMacro } from '@/services/commandCenter/macroEngine'
+import { beginAutomation } from '@/services/commandQueue'
 
 const connection = useConnectionStore()
-const commandCatalog = useCommandCatalogStore()
 const store = useQuickActionsStore()
+const macroStore = useMacrosStore()
+const macroHistory = useMacroHistoryStore()
 const toast = useToastStore()
 const settings = useSettingsStore()
 
@@ -42,7 +44,7 @@ const colorOptions: { value: QuickActionColor; label: string }[] = [
   { value: 'red', label: 'Červená' }, { value: 'cyan', label: 'Tyrkysová' }, { value: 'gray', label: 'Šedá' },
 ]
 const blank = (): Omit<QuickAction, 'id'> => ({
-  name: '', command: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: true,
+  name: '', command: '', actionType: 'command', macroId: '', category: 'Obecné', icon: 'terminal', color: 'blue', confirm: false,
 })
 
 const editorOpen = ref(false)
@@ -53,11 +55,12 @@ const runningId = ref<string | null>(null)
 const output = ref('')
 const outputTitle = ref('')
 const outputStatus = ref<'idle' | 'running' | 'success' | 'error'>('idle')
+const macroActionController = ref<AbortController | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 const categories = computed(() => [...new Set(store.actions.map((item) => item.category))].sort())
 const filteredActions = computed(() => {
   const term = filter.value.trim().toLowerCase()
-  return store.actions.filter((item) => !term || [item.name, item.command, item.category].some((value) => value.toLowerCase().includes(term)))
+  return store.actions.filter((item) => !term || [item.name, item.command, item.category, macroStore.macros.find((macro) => macro.id === item.macroId)?.name ?? ''].some((value) => value.toLowerCase().includes(term)))
 })
 const groupedActions = computed(() => {
   const groups = new Map<string, QuickAction[]>()
@@ -82,17 +85,18 @@ function openEdit(action: QuickAction) {
 }
 function saveDraft() {
   const name = draft.value.name.trim()
-  const command = draft.value.command.trim()
-  if (!name || !command) {
+  if (!name || (draft.value.actionType === 'command' && !draft.value.command.trim()) || (draft.value.actionType === 'macro' && !draft.value.macroId)) {
     toast.warning(settings.t('qa.missingTitle'), settings.t('qa.missingBody'))
     return
   }
-  if (/[\r\n]/.test(command)) {
+  if (draft.value.actionType === 'command' && /[\r\n]/.test(draft.value.command)) {
     toast.warning(settings.t('qa.singleOnlyTitle'), settings.t('qa.singleOnlyBody'))
     return
   }
   try {
     draft.value.category = draft.value.category.trim() || 'Obecné'
+    if (draft.value.actionType === 'disconnect') { draft.value.command = ''; draft.value.macroId = '' }
+    const command = draft.value.command
     if (editingId.value) store.update({ ...draft.value, name, command, id: editingId.value })
     else store.add({ ...draft.value, name, command })
     editorOpen.value = false
@@ -116,37 +120,83 @@ function duplicateAction(action: QuickAction) {
 }
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
+  if (action.confirm && !window.confirm(`Spustit akci „${action.name}“?\n\n${actionSummary(action)}`)) return
+  if (action.actionType === 'disconnect') {
+    runningId.value = action.id
+    outputTitle.value = action.name
+    output.value = 'Ukončuji klientskou relaci a transport…\n'
+    outputStatus.value = 'running'
+    try {
+      const disconnected = await connection.disconnect()
+      if (!disconnected) throw new Error(connection.lastError || 'Nepodařilo se potvrdit čisté ukončení klientské relace nebo transportu.')
+      output.value += '\nRelace byla ukončena. Pro fyzické vypnutí PM5 stiskni a drž oranžové hardwarové tlačítko; jakmile LED začnou postupně běhat, tlačítko uvolni. Zařízení se tímto tlačítkem v aplikaci samo nevypíná.'
+      outputStatus.value = 'success'
+    } catch (error) {
+      output.value += '\n[!] ' + errorMessage(error)
+      outputStatus.value = 'error'
+    } finally {
+      runningId.value = null
+    }
+    return
+  }
+  if (action.actionType === 'macro') {
+    await runMacroAction(action)
+    return
+  }
   runningId.value = action.id
   outputTitle.value = action.name
-  output.value = `> ${redactSensitiveOutput(action.command)}\n\n`
+  output.value = `> ${action.command}\n\n`
   outputStatus.value = 'running'
   try {
-    const result = await executeCommandWithPolicy(
-      action.command,
-      (command) => { const verdict = commandCatalog.classify(command, connection.clientVersion, connection.device?.firmware ?? ''); return { ...verdict, requiresConfirmation: verdict.requiresConfirmation || action.confirm } },
-      async (command, verdict) => window.confirm(
-        settings.t('qa.runConfirm') + '\n\nRiziko: ' + (verdict.entry?.risk ?? 'unknown') +
-        '\n' + (verdict.reason ?? 'Příkaz není schválen pro automatické spuštění.') +
-        '\n\n' + redactSensitiveOutput(command) +
-        '\n\nPoužívejte pouze na zařízeních a tagech, které vlastníte nebo máte oprávnění testovat.',
-      ),
-      (command) => executeStream(command, (chunk) => {
-        output.value = (output.value + redactSensitiveOutput(chunk)).slice(-100000)
-      }),
-    )
+    // Match the upstream ProxmarkStudio terminal: pass the operator's command
+    // directly to the native client. No local catalogue gate or app confirmation.
+    const result = await executeStream(action.command, () => undefined)
+    output.value = `> ${action.command}\n\n${result.output}`
     outputStatus.value = result.status === 0 ? 'success' : 'error'
-    if (!output.value.trimEnd().endsWith(redactSensitiveOutput(result.output).trimEnd())) {
-      if (output.value === `> ${redactSensitiveOutput(action.command)}\n\n` && result.output) output.value += redactSensitiveOutput(result.output)
-    }
   } catch (error) {
     outputStatus.value = 'error'
-    output.value += `\n[!] ${redactSensitiveOutput(errorMessage(error))}`
+    output.value += `\n[!] ${errorMessage(error)}`
     if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
     runningId.value = null
   }
 }
 
+async function runMacroAction(action: QuickAction) {
+  if (macroHistory.loadError) { toast.error('Historie běhů není dostupná', macroHistory.loadError); return }
+  const macro = macroStore.macros.find((item) => item.id === action.macroId)
+  if (!macro) { toast.error('Makro nenalezeno', 'Uprav tlačítko a vyber existující makro.'); return }
+  // The operator starts this macro explicitly; command support is delegated to the native client.
+  const controller = new AbortController()
+  macroActionController.value = controller
+  runningId.value = action.id
+  outputTitle.value = action.name
+  output.value = '> Makro · ' + macro.name + '\n\n'
+  outputStatus.value = 'running'
+  const startedAt = new Date().toISOString()
+  const releaseAutomation = beginAutomation()
+  try {
+    const result = await executeMacro(macro, {
+      signal: controller.signal,
+      executeCommand: (command, onChunk) => executeStream(command, onChunk),
+      onCommandChunk: (_stepId, chunk) => { output.value = output.value + chunk },
+    })
+    try {
+      macroHistory.add({ macroId: macro.id, macroName: macro.name, clientVersion: connection.clientVersion, startedAt, result })
+    } catch (historyError) {
+      output.value += '\n[!] Běh proběhl, ale historii se nepodařilo uložit: ' + (errorMessage(historyError))
+    }
+    if (result.status !== 'success') output.value += '\n[!] ' + (result.error ?? result.status)
+    outputStatus.value = result.status === 'success' ? 'success' : 'error'
+  } catch (error) {
+    outputStatus.value = 'error'
+    output.value += '\n[!] ' + (errorMessage(error))
+  } finally {
+    releaseAutomation()
+    macroActionController.value = null
+    runningId.value = null
+  }
+}
 function exportJson() {
   const payload = JSON.stringify({ schemaVersion: QUICK_ACTIONS_SCHEMA_VERSION, exportedAt: new Date().toISOString(), actions: store.actions }, null, 2)
   const blob = new Blob([payload], { type: 'application/json' })
@@ -186,6 +236,14 @@ async function onImportFile(event: Event) {
     toast.error(settings.t('qa.importFailed'), errorMessage(error))
   }
 }
+function actionSummary(action: QuickAction) {
+  if (action.actionType === 'disconnect') return 'Bezpečně ukončí klientskou relaci; fyzické vypnutí se provádí tlačítkem na PM5.'
+  if (action.actionType === 'macro') return 'Makro · ' + (macroStore.macros.find((item) => item.id === action.macroId)?.name ?? 'Chybějící makro')
+  return action.command
+}
+function actionRunnable(action: QuickAction) {
+  return action.actionType !== 'macro' || macroStore.macros.some((item) => item.id === action.macroId)
+}
 function categoryLabel(category: string) {
   return category === 'General' ? 'Obecné' : category
 }
@@ -199,15 +257,16 @@ function iconFor(icon: QuickActionIcon) {
 
 <template>
   <div class="page quick-actions">
+    <div v-if="store.loadError" class="notice notice--error" role="alert">Knihovna vlastních tlačítek nebyla bezpečně načtena. Import, úpravy a mazání jsou zablokovány. {{ store.loadError }}</div>
     <header class="page-head">
       <div>
         <h1 class="page-title">{{ settings.t('qa.title') }}</h1>
         <p class="page-subtitle">{{ settings.t('qa.subtitle') }}</p>
       </div>
       <div class="head-actions quick-actions__head">
-        <button class="btn btn--outline" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
-        <button class="btn btn--outline" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
-        <button class="btn btn--primary" :disabled="store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
+        <button class="btn btn--outline" :disabled="!!store.loadError" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
+        <button class="btn btn--outline" :disabled="!!store.loadError" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
+        <button class="btn btn--primary" :disabled="!!store.loadError || store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
         <input ref="fileInput" class="quick-actions__file" type="file" accept=".json,application/json" @change="onImportFile">
       </div>
     </header>
@@ -220,6 +279,11 @@ function iconFor(icon: QuickActionIcon) {
       <span class="muted">{{ settings.t('qa.buttonCount', { count: store.actions.length }) }}</span>
     </section>
 
+    <section class="quick-actions__ai panel">
+      <div><strong><BrainCircuit :size="16" /> AI poradce</strong><p class="muted">AI najdeš v samostatné sekci. Umí navrhnout diagnostický postup a uložit jej jako makro; před spuštěním jej můžeš zkontrolovat.</p></div>
+      <RouterLink class="btn btn--outline" to="/command-center">Otevřít AI poradce</RouterLink>
+    </section>
+
     <div class="quick-actions__toolbar">
       <input v-model="filter" class="input quick-actions__filter" type="search"  :placeholder="settings.t('qa.filter')">
       <span v-if="categories.length" class="muted quick-actions__categories">{{ settings.t('qa.categories', { count: categories.length }) }}</span>
@@ -229,7 +293,7 @@ function iconFor(icon: QuickActionIcon) {
       <div class="empty-icon"><Zap :size="20" /></div>
       <div class="empty-title">{{ settings.t('qa.noButtonsTitle') }}</div>
       <p class="empty-body">{{ settings.t('qa.noButtonsBody') }}</p>
-      <button class="btn btn--primary empty-action" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.createFirst') }}</button>
+      <button class="btn btn--primary empty-action" :disabled="!!store.loadError" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.createFirst') }}</button>
     </div>
     <div v-else-if="!filteredActions.length" class="panel empty-state">
       <div class="empty-title">{{ settings.t('qa.noMatch') }}</div>
@@ -243,16 +307,16 @@ function iconFor(icon: QuickActionIcon) {
             <div class="quick-card__top">
               <div class="quick-card__icon"><component :is="iconFor(action.icon)" :size="18" /></div>
               <div class="quick-card__tools">
-                <button class="icon-btn" :title="settings.t('qa.duplicate')" :aria-label="settings.t('qa.duplicate')" @click="duplicateAction(action)"><Copy :size="14" /></button>
-                <button class="icon-btn" :title="settings.t('qa.edit')" :aria-label="settings.t('qa.edit')" @click="openEdit(action)"><Pencil :size="14" /></button>
-                <button class="icon-btn icon-btn--danger" :title="settings.t('qa.delete')" :aria-label="settings.t('qa.delete')" @click="deleteAction(action)"><Trash2 :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.duplicate')" :aria-label="settings.t('qa.duplicate')" :disabled="!!store.loadError" @click="duplicateAction(action)"><Copy :size="14" /></button>
+                <button class="icon-btn" :title="settings.t('qa.edit')" :aria-label="settings.t('qa.edit')" :disabled="!!store.loadError" @click="openEdit(action)"><Pencil :size="14" /></button>
+                <button class="icon-btn icon-btn--danger" :title="settings.t('qa.delete')" :aria-label="settings.t('qa.delete')" :disabled="!!store.loadError" @click="deleteAction(action)"><Trash2 :size="14" /></button>
               </div>
             </div>
             <h3 class="quick-card__name">{{ action.name }}</h3>
-            <code class="quick-card__command">{{ action.command }}</code>
+            <code class="quick-card__command">{{ actionSummary(action) }}</code>
             <div class="quick-card__bottom">
               <span class="quick-card__category">{{ categoryLabel(action.category) }}</span>
-              <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null" @click="runAction(action)">
+              <button class="btn btn--primary quick-card__run" :disabled="!connection.isConnected || runningId !== null || !actionRunnable(action)" @click="runAction(action)">
                 <span v-if="runningId === action.id" class="spinner spinner--sm" />
                 <Zap v-else :size="13" />
                 {{ runningId === action.id ? settings.t('qa.running') : settings.t('qa.run') }}
@@ -268,6 +332,7 @@ function iconFor(icon: QuickActionIcon) {
         <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatusLabel(outputStatus) }}</span></div>
         <button class="icon-btn" :title="settings.t('qa.clearOutput')" :aria-label="settings.t('qa.clearOutput')" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
       </header>
+      <button v-if="macroActionController" class="btn btn--outline btn--sm" @click="macroActionController?.abort()">Zastavit po aktuálním příkazu</button>
       <pre class="quick-output__body">{{ output }}</pre>
     </section>
 
@@ -283,17 +348,27 @@ function iconFor(icon: QuickActionIcon) {
         <form class="modal__body quick-editor__form" @submit.prevent="saveDraft">
           <label class="field">
             <span class="field-label">{{ settings.t('qa.buttonName') }}</span>
-            <input v-model="draft.name" class="input" maxlength="60" required placeholder="např. Stav zařízení">
+            <input v-model="draft.name" class="input" required placeholder="např. Stav zařízení">
           </label>
           <label class="field">
+            <span class="field-label">Typ tlačítka</span>
+            <select v-model="draft.actionType" class="input"><option value="command">Jeden příkaz</option><option value="macro">Celá automatizace / makro</option><option value="disconnect">Bezpečně ukončit relaci</option></select>
+          </label>
+          <label v-if="draft.actionType === 'command'" class="field">
             <span class="field-label">{{ settings.t('qa.command') }}</span>
-            <input v-model="draft.command" class="input input--mono" maxlength="2000" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
+            <input v-model="draft.command" class="input input--mono" required autocomplete="off" spellcheck="false" placeholder="např. hw status">
             <span class="muted">{{ settings.t('qa.singleLine') }}</span>
+          </label>
+          <label v-if="draft.actionType === 'disconnect'" class="field"><span class="field-label">Co tato akce udělá</span><span class="notice notice--warning">Ukončí klientskou relaci a přenosové spojení. Pro skutečné vypnutí PM5 použij následně fyzické tlačítko na zařízení.</span></label>
+          <label v-if="draft.actionType === 'macro'" class="field">
+            <span class="field-label">Přiřazené makro</span>
+            <select v-model="draft.macroId" class="input" required><option value="">Vyber uložené makro</option><option v-for="macro in macroStore.macros" :key="macro.id" :value="macro.id">{{ macro.name }}</option></select>
+            <span class="muted" v-if="!macroStore.macros.length">Nejprve vytvoř makro v sekci Makra.</span>
           </label>
           <div class="quick-editor__row">
             <label class="field">
               <span class="field-label">{{ settings.t('qa.category') }}</span>
-              <input v-model="draft.category" class="input" maxlength="32" placeholder="Obecné">
+              <input v-model="draft.category" class="input" placeholder="Obecné">
             </label>
             <label class="field">
               <span class="field-label">{{ settings.t('qa.icon') }}</span>
@@ -302,21 +377,18 @@ function iconFor(icon: QuickActionIcon) {
               </select>
             </label>
           </div>
+          <label class="field quick-editor__confirm"><input v-model="draft.confirm" type="checkbox"><span><strong>{{ settings.t('qa.askBefore') }}</strong><small class="muted">{{ settings.t('qa.askBeforeHint') }}</small></span></label>
           <label class="field">
             <span class="field-label">{{ settings.t('qa.color') }}</span>
             <div class="quick-editor__colors">
               <button v-for="item in colorOptions" :key="item.value" type="button" class="quick-editor__color" :class="[`quick-editor__color--${item.value}`, { 'quick-editor__color--selected': draft.color === item.value }]" :aria-label="item.label" :aria-pressed="draft.color === item.value" @click="draft.color = item.value" />
             </div>
           </label>
-          <label class="quick-editor__confirm">
-            <input v-model="draft.confirm" type="checkbox">
-            <span><strong>{{ settings.t('qa.askBefore') }}</strong><small>{{ settings.t('qa.askBeforeHint') }}</small></span>
-          </label>
+          <footer class="modal__foot">
+            <button type="button" class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
+            <button type="submit" class="btn btn--primary" :disabled="!!store.loadError"> {{ settings.t('qa.save') }}</button>
+          </footer>
         </form>
-        <footer class="modal__foot">
-          <button class="btn btn--outline" @click="editorOpen = false"> {{ settings.t('qa.cancel') }}</button>
-          <button class="btn btn--primary" @click="saveDraft"> {{ settings.t('qa.save') }}</button>
-        </footer>
       </section>
     </div>
   </div>
@@ -326,6 +398,9 @@ function iconFor(icon: QuickActionIcon) {
 .quick-actions__head { flex-wrap: wrap; }
 .quick-actions__file { display: none; }
 .quick-actions__status { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 14px; }
+.quick-actions__ai { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:12px 14px; }
+.quick-actions__ai strong { display:flex; align-items:center; gap:7px; }
+.quick-actions__ai p { margin:5px 0 0; font-size:12px; }
 .quick-actions__connection { display: flex; align-items: center; gap: 8px; color: var(--text-soft); }
 .quick-actions__toolbar { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; }
 .quick-actions__filter { max-width: 420px; }
@@ -352,6 +427,10 @@ function iconFor(icon: QuickActionIcon) {
 .quick-output__body { max-height: 360px; overflow: auto; padding: 14px 16px; color: var(--text-soft); background: var(--bg-deep); font: 12px/1.6 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quick-editor { max-height: min(90vh, 760px); }
 .quick-editor__form { display: flex; flex-direction: column; gap: 14px; }
+.quick-editor__form .modal__foot { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px -16px; padding: 12px 16px; background: var(--panel-solid); border-top: 1px solid var(--border); }
+.quick-editor__confirm { display:flex; align-items:flex-start; flex-direction:row; gap:9px; }
+.quick-editor__confirm input { margin-top:3px; }
+.quick-editor__confirm small { display:block; margin-top:3px; }
 .quick-editor__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .quick-editor__colors { display: flex; flex-wrap: wrap; gap: 10px; }
 .quick-editor__color { width: 26px; height: 26px; border: 2px solid transparent; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
@@ -363,16 +442,13 @@ function iconFor(icon: QuickActionIcon) {
 .quick-editor__color--red { background: #e06c75; }
 .quick-editor__color--cyan { background: #55b9c7; }
 .quick-editor__color--gray { background: #89919d; }
-.quick-editor__confirm { display: flex; align-items: flex-start; gap: 10px; color: var(--text-soft); font-size: 12px; }
-.quick-editor__confirm input { margin-top: 3px; accent-color: var(--accent); }
-.quick-editor__confirm span { display: flex; flex-direction: column; gap: 3px; }
-.quick-editor__confirm small { color: var(--muted); line-height: 1.45; }
 @media (max-width: 860px) {
   .quick-actions { padding: 20px 16px calc(var(--tabbar-height) + 30px); }
   .quick-actions__head { width: 100%; }
   .quick-actions__head .btn { flex: 1; }
   .quick-actions__toolbar { align-items: stretch; flex-direction: column; }
   .quick-actions__filter { max-width: none; }
+  .quick-actions__ai { align-items:stretch; flex-direction:column; }
   .quick-editor__row { grid-template-columns: 1fr; }
   .modal-backdrop { padding: 12px; }
   .quick-editor { max-height: 92dvh; }

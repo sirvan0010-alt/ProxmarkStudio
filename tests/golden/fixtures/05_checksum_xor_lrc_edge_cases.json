@@ -1,0 +1,40 @@
+{
+  "fixtureId": "05_checksum_xor_lrc_edge_cases",
+  "description": "XOR-LRC and additive two's-complement LRC are separate calculations.",
+  "vectors": [
+    {
+      "data": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "expectedXor": 4,
+      "expectedAdditiveLrc": 246
+    },
+    {
+      "data": [
+        170,
+        85,
+        255,
+        0
+      ],
+      "expectedXor": 0,
+      "expectedAdditiveLrc": 2
+    },
+    {
+      "data": [
+        0
+      ],
+      "expectedXor": 0,
+      "expectedAdditiveLrc": 0
+    },
+    {
+      "data": [
+        255
+      ],
+      "expectedXor": 255,
+      "expectedAdditiveLrc": 1
+    }
+  ]
+}

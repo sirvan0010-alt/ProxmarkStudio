@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TEMP="$ROOT/_temp"
 VERSION="0.2.9"
 ARCHIVE="$TEMP/tauri-plugin-proxmark3-$VERSION.crate"
@@ -10,15 +10,12 @@ PLUGIN="$EXTRACT/tauri-plugin-proxmark3-$VERSION"
 URL="https://github.com/xianglin1998/tauri-plugin-proxmark3/releases/download/v$VERSION/tauri-plugin-proxmark3-$VERSION.crate"
 SHA256="458d3a9fa93b87a35ddaedbdafce75af26f271963dce542bfcfe1ee9fbad50d8"
 
-mkdir -p "$TEMP" "$EXTRACT"
-
-if [ -f "$PLUGIN/Cargo.toml" ]; then
-  echo "Proxmark3 plugin already present: $PLUGIN"
-  exit 0
+mkdir -p "$TEMP"
+if [ ! -f "$ARCHIVE" ]; then
+  echo "Downloading tauri-plugin-proxmark3 $VERSION..."
+  curl -fL "$URL" -o "$ARCHIVE"
 fi
 
-echo "Downloading tauri-plugin-proxmark3 $VERSION..."
-curl -fL "$URL" -o "$ARCHIVE"
 if command -v sha256sum >/dev/null 2>&1; then
   ACTUAL="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
 else
@@ -30,10 +27,15 @@ if [ "$ACTUAL" != "$SHA256" ]; then
   exit 1
 fi
 
-rm -rf "$PLUGIN"
+# Always start from the checksum-verified crate archive. Never reuse a
+# previously patched or partially extracted directory.
+rm -rf "$EXTRACT"
+mkdir -p "$EXTRACT"
 tar -xzf "$ARCHIVE" -C "$EXTRACT"
 if [ ! -f "$PLUGIN/Cargo.toml" ]; then
   echo "Extraction failed; expected $PLUGIN/Cargo.toml" >&2
   exit 1
 fi
-echo "Proxmark3 plugin ready: $PLUGIN"
+
+node "$ROOT/scripts/patch-proxmark-plugin.mjs" "$PLUGIN"
+echo "Proxmark3 plugin $VERSION ready with the pinned Phase 6 P0 overlay."

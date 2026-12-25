@@ -5,6 +5,18 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'src/**'
+      - 'src-tauri/**'
+      - 'plugins/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/**'
+      - '.github/CODEOWNERS'
+      - 'docs/UPSTREAM_PARITY_BASELINE.json'
+      - 'docs/AI_CHANGE_GUARDRAILS.md'
     tags:
       - 'v*'
   pull_request:
@@ -36,91 +48,50 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      - name: Test pinned Proxmark3 patch overlay
+        run: node --test scripts/patch-proxmark-plugin.test.mjs
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+      - name: Test Phase 6 Android transport invariants
+        run: pnpm test:transport-phase6
       - name: Test macro engine
         run: pnpm test:command-center
+      - name: Test native Proxmark trace import/export
+        run: pnpm test:proxmark-trace
+      - name: Test RFID protocol primitives
+        run: pnpm test:protocol-primitives
+      - name: Test RFID run manifest JSON Schema
+        run: pnpm test:run-manifest-schema
+      - name: Test RFID run manifest P0
+        run: pnpm test:run-manifest-p0
+      - name: Test RFID golden fixtures
+        run: pnpm test:rfid-golden
+      - name: Test RFID protocol profile registry
+        run: pnpm test:protocol-profiles
+      - name: Test upstream source registry
+        run: pnpm test:source-registry
+
+  prepare_desktop_matrix:
+    name: Prepare desktop build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+      - name: Test release-aware desktop matrix
+        run: node --test scripts/desktop-build-matrix.test.mjs
+      - name: Select targets for this ref
+        id: matrix
+        run: echo "matrix=$(node scripts/desktop-build-matrix.mjs)" >> "$GITHUB_OUTPUT"
 
   desktop:
     name: Desktop / ${{ matrix.name }}
+    needs: prepare_desktop_matrix
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: windows-x64
-            os: windows-latest
-            target: x86_64-pc-windows-gnu
-            toolchain: stable-x86_64-pc-windows-gnu
-            msystem: UCRT64
-            host_bin: ucrt64\bin
-            target_bin: ucrt64\bin
-            plugin_bin: ucrt64\bin
-            msys_packages: >-
-              mingw-w64-ucrt-x86_64-bzip2
-              mingw-w64-ucrt-x86_64-cmake
-              mingw-w64-ucrt-x86_64-gcc
-              mingw-w64-ucrt-x86_64-lz4
-              mingw-w64-ucrt-x86_64-ninja
-              mingw-w64-ucrt-x86_64-pkgconf
-              mingw-w64-ucrt-x86_64-zlib
-              make
-              tar
-            bundles: nsis
-            artifact: ProxmarkStudio-windows-x64
-            paths: |
-              src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis/*.exe
-              src-tauri/target/x86_64-pc-windows-gnu/release/ProxmarkStudio-windows-x64-portable.zip
-          - name: windows-x86
-            os: windows-latest
-            target: i686-pc-windows-gnu
-            toolchain: stable-x86_64-pc-windows-gnu
-            msystem: UCRT64
-            host_bin: ucrt64\bin
-            target_bin: mingw32\bin
-            plugin_bin: mingw32\bin
-            msys_packages: >-
-              mingw-w64-ucrt-x86_64-cmake
-              mingw-w64-ucrt-x86_64-gcc
-              mingw-w64-ucrt-x86_64-ninja
-              mingw-w64-ucrt-x86_64-pkgconf
-              mingw-w64-i686-bzip2
-              mingw-w64-i686-gcc
-              mingw-w64-i686-zlib
-              make
-              tar
-            bundles: nsis
-            artifact: ProxmarkStudio-windows-x86
-            paths: |
-              src-tauri/target/i686-pc-windows-gnu/release/bundle/nsis/*.exe
-              src-tauri/target/i686-pc-windows-gnu/release/ProxmarkStudio-windows-x86-portable.zip
-          - name: macos-x64
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            toolchain: stable
-            bundles: app
-            artifact: ProxmarkStudio-macos-x64
-            paths: src-tauri/target/x86_64-apple-darwin/release/ProxmarkStudio-macos-x64.dmg
-          - name: macos-arm64
-            # The macOS 14 Arm64 image was retired on 2026-11-02, so this job
-            # failed with "configuration ... is not supported". macos-15 is its
-            # arm64 successor and keeps both macOS desktop jobs on one Xcode line.
-            os: macos-15
-            target: aarch64-apple-darwin
-            toolchain: stable
-            bundles: app
-            artifact: ProxmarkStudio-macos-arm64
-            paths: src-tauri/target/aarch64-apple-darwin/release/ProxmarkStudio-macos-arm64.dmg
-          - name: linux-x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            toolchain: stable
-            bundles: appimage,deb
-            artifact: ProxmarkStudio-linux-x64
-            paths: |
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
-
+      matrix: ${{ fromJSON(needs.prepare_desktop_matrix.outputs.matrix) }}
     steps:
       - name: Check out
         uses: actions/checkout@v5
@@ -187,14 +158,6 @@ jobs:
           "${{ steps.msys2.outputs['msys2-location'] }}\${{ matrix.host_bin }}" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
           "${{ steps.msys2.outputs['msys2-location'] }}\usr\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
-      # MSYS2's mingw32 repository no longer ships mingw-w64-i686-lz4. Build
-      # the pinned upstream release with the i686 gcc we just installed so the
-      # Proxmark3 client still links against a native static LZ4 library.
-      - name: Build lz4 for Windows x86
-        if: matrix.name == 'windows-x86'
-        shell: pwsh
-        run: ./scripts/build-windows-x86-lz4.ps1 -Msys2Root "${{ steps.msys2.outputs['msys2-location'] }}"
-
       - name: Set up Proxmark3 plugin (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -206,6 +169,11 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: bash scripts/setup-plugin.sh
+
+      - name: Test pinned client commit resolver
+        if: matrix.name == 'linux-x64'
+        shell: bash
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests
 
       - name: Build
         shell: bash
@@ -665,9 +633,7 @@ jobs:
             base="$(basename "$file")"
             case "$base" in
               *x64*setup*.exe) out="ProxmarkStudio-${VERSION}-windows-x64-setup.exe" ;;
-              *x86*setup*.exe) out="ProxmarkStudio-${VERSION}-windows-x86-setup.exe" ;;
               *windows*x64*portable*.zip) out="ProxmarkStudio-${VERSION}-windows-x64-portable.zip" ;;
-              *windows*x86*portable*.zip) out="ProxmarkStudio-${VERSION}-windows-x86-portable.zip" ;;
               *macos*x64*.dmg) out="ProxmarkStudio-${VERSION}-macos-x64.dmg" ;;
               *macos*arm64*.dmg) out="ProxmarkStudio-${VERSION}-macos-arm64.dmg" ;;
               *.AppImage) out="ProxmarkStudio-${VERSION}-linux-x64.AppImage" ;;

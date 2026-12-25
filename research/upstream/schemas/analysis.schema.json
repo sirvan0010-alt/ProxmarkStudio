@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:proxmarkstudio:upstream:analysis:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "analysisId",
+    "sourceIds",
+    "protocol",
+    "feature",
+    "status",
+    "comparisonTargets",
+    "findings",
+    "evidence",
+    "normativeConformanceClaim",
+    "createdAtIso",
+    "updatedAtIso"
+  ],
+  "properties": {
+    "analysisId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,95}$"
+    },
+    "sourceIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96
+      }
+    },
+    "protocol": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "feature": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "preliminary",
+        "validated",
+        "rejected",
+        "superseded"
+      ]
+    },
+    "comparisonTargets": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/ComparisonTarget"
+      }
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/Finding"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "$ref": "#/$defs/Evidence"
+      }
+    },
+    "normativeConformanceClaim": {
+      "type": "boolean"
+    },
+    "createdAtIso": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updatedAtIso": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "ComparisonTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "role"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "role": {
+          "enum": [
+            "implementation-counterpart",
+            "test-suite",
+            "documentation",
+            "other"
+          ]
+        }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "findingId",
+        "title",
+        "details",
+        "status",
+        "recommendation"
+      ],
+      "properties": {
+        "findingId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{2,95}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "details": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "status": {
+          "enum": [
+            "candidate",
+            "verified",
+            "not-a-defect",
+            "needs-evidence",
+            "resolved"
+          ]
+        },
+        "recommendation": {
+          "enum": [
+            "adopt",
+            "improve",
+            "keep-our-implementation",
+            "new-feature",
+            "reject",
+            "pending-evidence"
+          ]
+        }
+      }
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "evidenceId",
+        "class",
+        "reference",
+        "description"
+      ],
+      "properties": {
+        "evidenceId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{2,95}$"
+        },
+        "class": {
+          "enum": [
+            "normative",
+            "manufacturer",
+            "upstream",
+            "independent",
+            "synthetic"
+          ]
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      }
+    }
+  }
+}

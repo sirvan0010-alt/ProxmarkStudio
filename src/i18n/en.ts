@@ -43,6 +43,10 @@ export const en = {
   'common.seconds': 'sec',
 
   'nav.home': 'Home',
+  'nav.wirelessWorkbench': 'Wireless Workbench',
+  'nav.traceAnalysis': 'Trace Analysis',
+  'nav.traceAnalysisShort': 'Trace',
+  'nav.wirelessWorkbenchShort': 'Wireless',
   'nav.files': 'Files',
   'nav.quickActions': 'My buttons',
   'nav.settings': 'Settings',

@@ -1,0 +1,18 @@
+{
+  "fixtureId": "06_manifest_import_tamper_and_redact",
+  "description": "Manifest tampering is rejected; sensitive export removes candidate-level records, results and telemetry.",
+  "tamper": {
+    "path": "candidates[0].baseScore",
+    "value": 0.9,
+    "expectedIssue": "INTEGRITY_MISMATCH"
+  },
+  "sensitiveExport": {
+    "remove": [
+      "candidates",
+      "validationResults",
+      "telemetry"
+    ],
+    "redactDevice": true
+  },
+  "expectedCanExecuteHardwareActions": false
+}

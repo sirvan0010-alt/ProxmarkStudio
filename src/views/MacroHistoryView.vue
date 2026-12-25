@@ -13,7 +13,6 @@ function sendToPlanner(entry: typeof history.entries[number]) {
     .filter((event) => Boolean(event.output))
     .map((event) => '[' + event.title + '] ' + (event.detail ?? '') + '\n' + event.output)
     .join('\n\n')
-    .slice(-12000)
   if (!outputs) return
   const goal = 'Navazující diagnostika po makru „' + entry.macroName + '“. Vyhodnoť skutečné odpovědi zařízení a navrhni další ověřený diagnostický krok.'
   plannerObservation.setObservation(goal, 'Makro: ' + entry.macroName, outputs)
@@ -32,8 +31,10 @@ function statusLabel(status: string) {
         <h1 class="page-title">Historie běhů</h1>
         <p class="page-subtitle">Lokální záznamy spuštěných a simulovaných maker.</p>
       </div>
-      <button class="btn btn--outline" :disabled="!history.entries.length" @click="history.clear()">Vymazat historii</button>
+      <button class="btn btn--outline" :disabled="!history.entries.length || !!history.loadError" @click="history.clear()">Vymazat historii</button>
     </header>
+
+    <div v-if="history.loadError" class="notice notice--error" role="alert">Historie běhů nebyla bezpečně načtena. Je pouze pro čtení; mazání je zablokováno. {{ history.loadError }}</div>
 
     <section v-if="!history.entries.length" class="panel history-page__empty">
       <h2>Zatím žádné záznamy</h2>
@@ -50,7 +51,7 @@ function statusLabel(status: string) {
         <span class="badge" :class="entry.result.status === 'success' ? 'badge--accent' : 'badge--neutral'">{{ statusLabel(entry.result.status) }}</span>
       </header>
       <div class="panel-body">
-        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v lokální AI</button>
+        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v AI</button>
         <p v-if="entry.result.error" class="history-page__error">{{ entry.result.error }}</p>
         <details>
           <summary>Průběh · {{ entry.result.events.length }} událostí</summary>

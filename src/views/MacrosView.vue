@@ -2,18 +2,29 @@
 import { computed, ref } from 'vue'
 import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
-import { useCommandCatalogStore } from '@/stores/commandCatalog'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream } from '@/services/pm3'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
-import { validateMacro } from '@/services/commandCenter/macroValidation'
+import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
+import { beginAutomation } from '@/services/commandQueue'
+import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
+import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
-const catalog = useCommandCatalogStore()
 const store = useMacrosStore()
 const history = useMacroHistoryStore()
+const workOrders = ref<WorkOrderWorkspace>(createWorkOrderWorkspace())
+const workOrderLoadError = ref('')
+try { workOrders.value = loadWorkOrderWorkspace() }
+catch (cause) { workOrderLoadError.value = cause instanceof Error ? cause.message : String(cause) }
+const captureWorkOrderId = ref('')
+const captureReaderId = ref('')
+const captureOrder = computed(() => workOrders.value.workOrders.find((item) => item.id === captureWorkOrderId.value) ?? null)
+const captureReaders = computed(() => workOrders.value.readers.filter((reader) => workOrders.value.doors.some((door) => door.id === reader.doorId && door.siteId === captureOrder.value?.siteId)))
+const captureDoorId = computed(() => captureReaders.value.find((item) => item.id === captureReaderId.value)?.doorId ?? '')
+const availableCaptureOrders = computed(() => workOrders.value.workOrders.filter((item) => item.status !== 'archived'))
 
 const selectedId = ref('')
 const draft = ref<MacroDefinition | null>(null)
@@ -72,6 +83,8 @@ function addStep(type: MacroStep['type']) {
     ...base, type, title: 'Podmínka', source: 'last-output', operator: 'contains', value: '',
     whenTrue: [], whenFalse: [],
   }
+  else if (type === 'ask') step = { ...base, type, title: 'Dotaz technikovi', question: 'Jaký je výsledek testu?', variable: 'operator_result' }
+  else if (type === 'capture') step = { ...base, type, title: 'Zachytit pozorování', observationTitle: 'Pozorování protokolu' }
   else if (type === 'set-variable') step = { ...base, type, title: 'Uložit výsledek', name: 'result', value: '', source: 'last-output' }
   else step = { ...base, type: 'output', title: 'Výsledek', message: 'Diagnostika dokončena.' }
   draft.value.steps.push(step)
@@ -168,47 +181,65 @@ function saveMacro() {
 async function run(dryRun: boolean) {
   const macro = selectedMacro.value
   if (!macro || running.value || (!dryRun && !connection.isConnected)) return
+  if (history.loadError) {
+    runStatus.value = 'Nelze spustit: historie běhů není bezpečně načtena.'
+    return
+  }
+  if (!dryRun && workOrderLoadError.value && macroContainsStep(macro.steps, 'capture')) {
+    runStatus.value = 'Nelze spustit: zakázková evidence není bezpečně načtena.'
+    return
+  }
   running.value = true
   runEvents.value = []
   runOutputByStep.value = {}
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
   controller = new AbortController()
   const startedAt = new Date().toISOString()
+  const releaseAutomation = dryRun ? () => undefined : beginAutomation()
   try {
     const result = await executeMacro(macro, {
       dryRun,
       signal: controller.signal,
-      classifyCommand: (command) => {
-        const verdict = catalog.classify(command, connection.clientVersion, connection.device?.firmware ?? '')
-        return {
-          allowed: verdict.automationAllowed,
-          automationAllowed: verdict.automationAllowed,
-          risk: verdict.entry?.risk ?? 'unknown',
-          reason: verdict.reason,
-          requiresConfirmation: verdict.requiresConfirmation,
-        }
-      },
-      confirmCommand: async (command, decision) => window.confirm(
-        `Povolit příkaz s rizikem ${decision.risk}?\n${decision.reason ?? ''}\n\n${command}\n\nSpouštějte pouze na zařízení a tagu, které vlastníte nebo máte oprávnění testovat.`,
-      ),
       executeCommand: async (command, onChunk) => executeStream(command, onChunk),
+      askOperator: async (question) => {
+        const answer = window.prompt(question + '\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
+        return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
+      },
+      onCapture: async (observation: CapturedObservation) => {
+        if (workOrderLoadError.value) throw new Error('Zápis pozorování je zablokován, protože zakázková evidence nebyla bezpečně načtena. ' + workOrderLoadError.value)
+        if (!captureWorkOrderId.value || !captureOrder.value) throw new Error('Před spuštěním kroku capture vyberte platnou pracovní zakázku.')
+        if (captureReaderId.value && !captureDoorId.value) throw new Error('Vybraná čtečka nepatří k lokalitě zvolené zakázky.')
+        const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
+          'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
+          'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
+          'Kompletní nativní výstup:', observation.rawOutput
+        ].join('\n'), source: 'ProxmarkStudio macro capture' })
+        const nextWorkspace = structuredClone(workOrders.value)
+        nextWorkspace.evidence.push(evidence)
+        workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
+      },
       onCommandChunk: (stepId, chunk) => {
         runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
-        runOutputByStep.value[stepId] = runOutputByStep.value[stepId].slice(-20000)
+        
       },
       onEvent: (event) => { runEvents.value.push(event) },
     })
     runStatus.value = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
-    history.add({
-      macroId: macro.id,
-      macroName: macro.name,
-      clientVersion: connection.clientVersion,
-      startedAt,
-      result,
-    })
+    try {
+      history.add({
+        macroId: macro.id,
+        macroName: macro.name,
+        clientVersion: connection.clientVersion,
+        startedAt,
+        result,
+      })
+    } catch (historyError) {
+      runStatus.value += ' · Výsledek běhu se nepodařilo uložit do historie: ' + (historyError instanceof Error ? historyError.message : String(historyError))
+    }
   } catch (error) {
     runStatus.value = error instanceof Error ? error.message : String(error)
   } finally {
+    releaseAutomation()
     controller = null
     running.value = false
   }
@@ -230,13 +261,16 @@ function stop() {
 
 <template>
   <div class="page macros-page">
+    <div v-if="history.loadError" class="notice notice--error" role="alert">Historie běhů není bezpečně načtena. Spouštění maker je do obnovení historie zablokováno. {{ history.loadError }}</div>
+    <div v-if="store.loadError" class="notice notice--error" role="alert">Knihovna maker nebyla bezpečně načtena. Je pouze pro čtení; import, úpravy a mazání jsou zablokovány. {{ store.loadError }}</div>
+    <div v-if="workOrderLoadError" class="notice notice--error" role="alert">Zakázková evidence nebyla bezpečně načtena. Krok „Zachytit pozorování“ nemůže zapisovat a je zablokován. {{ workOrderLoadError }}</div>
     <header class="page-head">
       <div>
         <h1 class="page-title">Makra</h1>
         <p class="page-subtitle">Skládejte a upravujte vícekrokové postupy. Každý příkaz se před spuštěním kontroluje podle katalogu a verze klienta.</p>
       </div>
       <div class="head-actions">
-        <button class="btn btn--outline" :disabled="!store.macros.length" @click="exportMacros"><Download :size="14"/> Export</button>
+        <button class="btn btn--outline" :disabled="!store.macros.length || !!store.loadError" @click="exportMacros"><Download :size="14"/> Export</button>
         <button class="btn btn--outline" @click="importMacros"><Upload :size="14"/> Import</button>
         <button class="btn btn--primary" @click="newMacro">+ Nové makro</button>
         <input ref="fileInput" type="file" accept=".json,application/json" hidden @change="onImportFile">
@@ -264,11 +298,11 @@ function stop() {
         <div class="panel-body">
           <label class="field">
             <span class="field-label">Název makra</span>
-            <input v-model="draft.name" class="input" maxlength="100">
+            <input v-model="draft.name" class="input" >
           </label>
           <label class="field">
             <span class="field-label">Popis</span>
-            <input v-model="draft.description" class="input" maxlength="300">
+            <input v-model="draft.description" class="input" >
           </label>
 
           <div class="macros-page__add">
@@ -277,6 +311,8 @@ function stop() {
               <button class="btn btn--outline btn--sm" @click="addStep('command')">+ Příkaz</button>
               <button class="btn btn--outline btn--sm" @click="addStep('condition')">+ Podmínka</button>
               <button class="btn btn--outline btn--sm" @click="addStep('delay')">+ Čekání</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('ask')">+ Dotaz technikovi</button>
+              <button class="btn btn--outline btn--sm" @click="addStep('capture')">+ Zachytit pozorování</button>
               <button class="btn btn--outline btn--sm" @click="addStep('set-variable')">+ Proměnná</button>
               <button class="btn btn--outline btn--sm" @click="addStep('output')">+ Výstup</button>
             </div>
@@ -293,11 +329,17 @@ function stop() {
               </div>
               <label v-if="step.type === 'command'" class="field">
                 <span class="field-label">Příkaz klienta</span>
-                <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz musí být v ověřeném katalogu">
+                <input v-model="step.command" class="input input--mono" autocomplete="off" spellcheck="false" placeholder="Příkaz bude předán nativnímu Proxmark klientovi">
               </label>
+              <div v-else-if="step.type === 'ask'" class="macros-page__condition">
+                <label class="field"><span class="field-label">Otázka pro technika</span><input v-model="step.question" class="input" ></label>
+                <label class="field"><span class="field-label">Název proměnné pro výsledek</span><input v-model="step.variable" class="input" ></label>
+                <small class="muted">Technik zadá allowed, denied nebo inconclusive. Jde o ručně zaznamenaný výsledek, ne automatické ověření čtečky.</small>
+              </div>
+              <label v-else-if="step.type === 'capture'" class="field"><span class="field-label">Název pozorování</span><input v-model="step.observationTitle" class="input" ></label>
               <label v-else-if="step.type === 'delay'" class="field">
                 <span class="field-label">Délka čekání (ms)</span>
-                <input v-model.number="step.durationMs" class="input" type="number" min="0" max="60000">
+                <input v-model.number="step.durationMs" class="input" type="number" min="0" max="86400000">
               </label>
               <div v-else-if="step.type === 'condition'" class="macros-page__condition">
                 <span class="muted">Podmínka nad výstupem posledního příkazu</span>

@@ -1,0 +1,262 @@
+[
+  {
+    "sourceId": "iceman-iso14443b-firmware",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "armsrc/iso14443b.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/iso14443b.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "8039c786fd99bfd8aa8ddffb66fea4914bce3a1be8e188320780c24b7114a178",
+    "sizeBytes": 123351,
+    "lineCount": 3539,
+    "protocols": [
+      "ISO14443-B"
+    ],
+    "codeLayer": "firmware-rf",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [
+      {
+        "symbol": "iso14443b_select_card",
+        "startLine": 2346,
+        "endLine": 2450
+      },
+      {
+        "symbol": "WTX handling",
+        "startLine": 1804,
+        "endLine": 1878
+      },
+      {
+        "symbol": "simulator FSDI",
+        "startLine": 1185,
+        "endLine": 1205
+      }
+    ],
+    "analysisStatus": "preliminary",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-cmdhf14b-client",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "client/src/cmdhf14b.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/client/src/cmdhf14b.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "26f1b0857754723508a7bb6e1c371e9403e23987b58f5203f828d04a368189a4",
+    "sizeBytes": 131473,
+    "lineCount": 3735,
+    "protocols": [
+      "ISO14443-B"
+    ],
+    "codeLayer": "client-command",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-iso14443a-firmware",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "armsrc/iso14443a.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/iso14443a.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "a23bc9f5d3d85adb8a2f7cf1461e553373e6873a55932b6426f69da63faa314e",
+    "sizeBytes": 262718,
+    "lineCount": 6355,
+    "protocols": [
+      "ISO14443-A"
+    ],
+    "codeLayer": "firmware-rf",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-cmdhf14a-client",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "client/src/cmdhf14a.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/client/src/cmdhf14a.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "2cacfd3a49b7eca18f15ca92c821919a0d138a82d6fb765078a4425f61a1618e",
+    "sizeBytes": 190893,
+    "lineCount": 4906,
+    "protocols": [
+      "ISO14443-A"
+    ],
+    "codeLayer": "client-command",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-iso15693-firmware",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "armsrc/iso15693.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/iso15693.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "3a46d8e7b3216de086497b9b3953427c9b371ce5bc5c2a8a66fcb74b9b2a95ec",
+    "sizeBytes": 156567,
+    "lineCount": 4152,
+    "protocols": [
+      "ISO15693"
+    ],
+    "codeLayer": "firmware-rf",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-cmdhf15-client",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "client/src/cmdhf15.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/client/src/cmdhf15.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "7cb9ddbe676604d0d1923f8006e6d79a993628f96b53cf9347d761a06f13e9a1",
+    "sizeBytes": 200227,
+    "lineCount": 5618,
+    "protocols": [
+      "ISO15693"
+    ],
+    "codeLayer": "client-command",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-felica-firmware",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "armsrc/felica.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/armsrc/felica.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "16be7593ca8812a031cb7cd15832f7bdeaa07de47913158a4d529bb31d0d811d",
+    "sizeBytes": 35740,
+    "lineCount": 1011,
+    "protocols": [
+      "FeliCa"
+    ],
+    "codeLayer": "firmware-rf",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-cmdhffelica-client",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "client/src/cmdhffelica.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/client/src/cmdhffelica.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "f846dce1ad25f95a9dd5f4bb456017fe717b8105137ff930d02f351175522947",
+    "sizeBytes": 430891,
+    "lineCount": 10848,
+    "protocols": [
+      "FeliCa"
+    ],
+    "codeLayer": "client-command",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-crc-common",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "common/crc.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/common/crc.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "087178a54d0a3cc4c95c5f7be559231a32a9a6761bddfd5a911a94cd57bd1f84",
+    "sizeBytes": 6176,
+    "lineCount": 190,
+    "protocols": [
+      "CRC",
+      "shared"
+    ],
+    "codeLayer": "common-library",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-crc16-common",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "common/crc16.c",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/common/crc16.c",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "3fd48d9e0130aefd64c3aed509590322a03d85ac8b593a7d05671873de8fda1d",
+    "sizeBytes": 10556,
+    "lineCount": 379,
+    "protocols": [
+      "CRC16",
+      "shared"
+    ],
+    "codeLayer": "common-library",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  },
+  {
+    "sourceId": "iceman-protocol-headers",
+    "repositoryId": "iceman-proxmark3",
+    "upstreamPath": "include/protocols.h",
+    "upstreamUrl": "https://github.com/RfidResearchGroup/proxmark3/blob/27c2551e011d62f3060a9f1fec1384ffde35aaae/include/protocols.h",
+    "pinnedCommit": "27c2551e011d62f3060a9f1fec1384ffde35aaae",
+    "contentSha256": "5536d73c1a0a4427cc778af4e7cc1c656acdbc94491d50806beb20c441c17057",
+    "sizeBytes": 61358,
+    "lineCount": 1356,
+    "protocols": [
+      "shared-protocol-definitions"
+    ],
+    "codeLayer": "protocol-definitions",
+    "licenseDetected": "GPL-3.0-or-later",
+    "licenseDetectionScope": "repository-metadata-only",
+    "licenseReviewStatus": "pending-file-review",
+    "copyrightReviewStatus": "pending-file-header-review",
+    "dependencies": [],
+    "lineReferences": [],
+    "analysisStatus": "analysis-pending",
+    "lastVerifiedAtIso": "2026-12-21T00:00:00Z"
+  }
+]

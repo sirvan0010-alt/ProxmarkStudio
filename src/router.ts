@@ -6,6 +6,7 @@ import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
 import IdentityLabView from '@/views/IdentityLabView.vue'
 import SecurityAssessmentView from '@/views/SecurityAssessmentView.vue'
 import InstallationAssessmentView from '@/views/InstallationAssessmentView.vue'
+import WirelessWorkbenchView from '@/views/WirelessWorkbenchView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -43,6 +44,18 @@ export const router = createRouter({
       name: 'command-center',
       component: CommandCenterView,
       meta: { title: 'nav.commandCenter' },
+    },
+    {
+      path: '/wireless-workbench',
+      name: 'wireless-workbench',
+      component: WirelessWorkbenchView,
+      meta: { title: 'nav.wirelessWorkbench' },
+    },
+    {
+      path: '/trace-analysis',
+      name: 'trace-analysis',
+      component: () => import('@/views/TraceAnalysisView.vue'),
+      meta: { title: 'nav.traceAnalysis' },
     },
     {
       path: '/reader-analyzer',
@@ -190,6 +203,7 @@ const viewPreloaders = [
   () => import('@/views/SecurityAssessmentView.vue'),
   () => import('@/views/InstallationAssessmentView.vue'),
   () => import('@/views/WorkOrdersView.vue'),
+  () => import('@/views/WirelessWorkbenchView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]

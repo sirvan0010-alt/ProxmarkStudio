@@ -1,0 +1,17 @@
+{
+  "fixtureId": "04_unknown_profile_unverified",
+  "description": "An unknown profile remains explicitly unknown and imported data is always unverified and non-executable.",
+  "unknownProfile": {
+    "profileId": "unknown",
+    "version": "1",
+    "band": "UNKNOWN",
+    "technology": "unknown",
+    "expectedByteLengths": [],
+    "bitOrder": "unknown",
+    "byteOrder": "unknown",
+    "confidence": "unknown",
+    "validationRules": []
+  },
+  "expectedImportedTrustLevel": "unverified",
+  "expectedCanExecuteHardwareActions": false
+}

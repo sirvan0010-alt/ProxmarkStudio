@@ -1,0 +1,10 @@
+{
+  "fixtureId": "02_bloom_false_positive_guard",
+  "description": "A simulated Bloom-positive for an absent key must not suppress insertion.",
+  "canonicalKey": "rfid-key:v1:fixture-false-positive",
+  "bloomMayContain": true,
+  "exactSetInitiallyContains": false,
+  "expectedInserted": true,
+  "expectedDuplicate": false,
+  "expectedBloomHintFalsePositive": true
+}

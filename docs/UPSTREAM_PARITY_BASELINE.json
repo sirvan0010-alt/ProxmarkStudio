@@ -1,0 +1,1805 @@
+{
+  "schemaVersion": 1,
+  "upstreamRepository": "RfidResearchGroup/ProxmarkStudio",
+  "upstreamBranch": "main",
+  "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
+  "createdAt": "2026-12-21",
+  "upstreamFileCount": 299,
+  "changedOriginalFileCount": 31,
+  "files": [
+    {
+      "path": ".cargo/config.toml",
+      "upstreamBlobSha": "547d7e7374180c385d3a61b3f1cb62b566a8f2fd",
+      "currentBlobSha": "547d7e7374180c385d3a61b3f1cb62b566a8f2fd",
+      "changeReason": null
+    },
+    {
+      "path": ".editorconfig",
+      "upstreamBlobSha": "4dae50829aa381ac2f2847a6676a81509defbe7a",
+      "currentBlobSha": "4dae50829aa381ac2f2847a6676a81509defbe7a",
+      "changeReason": null
+    },
+    {
+      "path": ".gitattributes",
+      "upstreamBlobSha": "6cbdb248561f11a3aaaafeb35afcc76320dd82ec",
+      "currentBlobSha": "6cbdb248561f11a3aaaafeb35afcc76320dd82ec",
+      "changeReason": null
+    },
+    {
+      "path": ".github/workflows/build.yml",
+      "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
+      "currentBlobSha": "7552f8373fe89bce04d3bba50b7cbd9f78783230",
+      "changeReason": "Phase 6: run Android transport lifecycle invariant tests before the command-center tests so transport coverage still executes when later parity checks fail. Added a dedicated test for the pinned Proxmark3 patch overlay before engine tests; platform setup scripts now re-extract the checksum-verified plugin crate and apply source-hash-guarded P0 patches."
+    },
+    {
+      "path": ".github/workflows/sign-request.yml",
+      "upstreamBlobSha": "366187f8949ec667f55c703f265ad0443196cc15",
+      "currentBlobSha": "366187f8949ec667f55c703f265ad0443196cc15",
+      "changeReason": null
+    },
+    {
+      "path": ".gitignore",
+      "upstreamBlobSha": "8aed1c67f008fae1b87580cbbf1c35aec0e402f8",
+      "currentBlobSha": "8aed1c67f008fae1b87580cbbf1c35aec0e402f8",
+      "changeReason": null
+    },
+    {
+      "path": "LICENSE",
+      "upstreamBlobSha": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+      "currentBlobSha": "94a9ed024d3859793618152ea559a168bbcbb5e2",
+      "changeReason": null
+    },
+    {
+      "path": "README.md",
+      "upstreamBlobSha": "37605a67138ea2142b3c37b31e6f578e294aefb3",
+      "currentBlobSha": "37605a67138ea2142b3c37b31e6f578e294aefb3",
+      "changeReason": null
+    },
+    {
+      "path": "assets/app-icon-android.png",
+      "upstreamBlobSha": "3a1743f5cae902c015458faff353a75516bf349b",
+      "currentBlobSha": "3a1743f5cae902c015458faff353a75516bf349b",
+      "changeReason": null
+    },
+    {
+      "path": "assets/app-icon-bg.png",
+      "upstreamBlobSha": "4ad482c6bf1862bb8dc0e7fbc8babef9ff67add4",
+      "currentBlobSha": "4ad482c6bf1862bb8dc0e7fbc8babef9ff67add4",
+      "changeReason": null
+    },
+    {
+      "path": "assets/app-icon.json",
+      "upstreamBlobSha": "ab296b0ad657d9e340a382efdf8959b56145a96c",
+      "currentBlobSha": "ab296b0ad657d9e340a382efdf8959b56145a96c",
+      "changeReason": null
+    },
+    {
+      "path": "assets/app-icon.png",
+      "upstreamBlobSha": "00b446e4da8c1754bd464ff0514a43d942dcd2d7",
+      "currentBlobSha": "00b446e4da8c1754bd464ff0514a43d942dcd2d7",
+      "changeReason": null
+    },
+    {
+      "path": "docs/DEVELOPMENT.md",
+      "upstreamBlobSha": "8d70fab3f96635ff6f4d9b0d4773918ff7721fd1",
+      "currentBlobSha": "8d70fab3f96635ff6f4d9b0d4773918ff7721fd1",
+      "changeReason": null
+    },
+    {
+      "path": "docs/RELEASE_SIGNING.md",
+      "upstreamBlobSha": "5052f8fdb48a82f220e12f87b303f44bd6228051",
+      "currentBlobSha": "5052f8fdb48a82f220e12f87b303f44bd6228051",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/01-devices.png",
+      "upstreamBlobSha": "dc0f96b96b110634bf94ac9c089312b60d2e2a98",
+      "currentBlobSha": "dc0f96b96b110634bf94ac9c089312b60d2e2a98",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/02-terminal.png",
+      "upstreamBlobSha": "259055b738078b0e28d84ae4c5676eb3c0d1c7d8",
+      "currentBlobSha": "259055b738078b0e28d84ae4c5676eb3c0d1c7d8",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/03-files.png",
+      "upstreamBlobSha": "12b98813ef0837d69c003dc68c67fde0195c73ef",
+      "currentBlobSha": "12b98813ef0837d69c003dc68c67fde0195c73ef",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/04-settings.png",
+      "upstreamBlobSha": "2f37fcfdcc1f5f3869c7f17841eba107891303a2",
+      "currentBlobSha": "2f37fcfdcc1f5f3869c7f17841eba107891303a2",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/README.md",
+      "upstreamBlobSha": "661ef4aa574bd09c500807f48922a024e151ee56",
+      "currentBlobSha": "661ef4aa574bd09c500807f48922a024e151ee56",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/zh-Hans/01-devices.png",
+      "upstreamBlobSha": "be745ff4546e68d44c4e4afb1702aa7a14df8c15",
+      "currentBlobSha": "be745ff4546e68d44c4e4afb1702aa7a14df8c15",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/zh-Hans/02-terminal.png",
+      "upstreamBlobSha": "80cc65791775dd1856f7a98ada07974169d7b4c7",
+      "currentBlobSha": "80cc65791775dd1856f7a98ada07974169d7b4c7",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/zh-Hans/03-files.png",
+      "upstreamBlobSha": "659321b7dbb65fd63c6a1c99f959487859683c43",
+      "currentBlobSha": "659321b7dbb65fd63c6a1c99f959487859683c43",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/android/zh-Hans/04-settings.png",
+      "upstreamBlobSha": "d18e4cd11bfb3e617c784bd6d7357e1b100641eb",
+      "currentBlobSha": "d18e4cd11bfb3e617c784bd6d7357e1b100641eb",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/files.png",
+      "upstreamBlobSha": "106c1d1bf1668504773e7e8231dd1a2fc6c22fcb",
+      "currentBlobSha": "106c1d1bf1668504773e7e8231dd1a2fc6c22fcb",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/home.png",
+      "upstreamBlobSha": "d4719b5b8f25f1a993654f716f4dfa91c1cfe15d",
+      "currentBlobSha": "d4719b5b8f25f1a993654f716f4dfa91c1cfe15d",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/01-devices.png",
+      "upstreamBlobSha": "075a646f738c861530536d66e473757153a68eed",
+      "currentBlobSha": "075a646f738c861530536d66e473757153a68eed",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/02-files.png",
+      "upstreamBlobSha": "d567d6e18bafe08b912114a500026f930f0c662a",
+      "currentBlobSha": "d567d6e18bafe08b912114a500026f930f0c662a",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/03-file-preview.png",
+      "upstreamBlobSha": "4584672c81d2bbe98437ce0b63ddb67f3c1714b7",
+      "currentBlobSha": "4584672c81d2bbe98437ce0b63ddb67f3c1714b7",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/04-settings.png",
+      "upstreamBlobSha": "c6b316bb40be641b0b07e52d5901f29344e70361",
+      "currentBlobSha": "c6b316bb40be641b0b07e52d5901f29344e70361",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/05-client-resources.png",
+      "upstreamBlobSha": "a5ec07ab9365b84f2f49e5b4740a8e6afdb7c989",
+      "currentBlobSha": "a5ec07ab9365b84f2f49e5b4740a8e6afdb7c989",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/06-tcp-connect.png",
+      "upstreamBlobSha": "d5622bad3093ba0aef4e108d8fcf6285f533ee2d",
+      "currentBlobSha": "d5622bad3093ba0aef4e108d8fcf6285f533ee2d",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/README.md",
+      "upstreamBlobSha": "5bf46635a6cad35c094fb91e691158f312c1de95",
+      "currentBlobSha": "5bf46635a6cad35c094fb91e691158f312c1de95",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/01-devices.png",
+      "upstreamBlobSha": "ed4051cbb2b30e03132e50327710de2c184ecde5",
+      "currentBlobSha": "ed4051cbb2b30e03132e50327710de2c184ecde5",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/02-files.png",
+      "upstreamBlobSha": "9477be749990d3e57f0e6f24e94476baa6934782",
+      "currentBlobSha": "9477be749990d3e57f0e6f24e94476baa6934782",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/03-file-preview.png",
+      "upstreamBlobSha": "3f3e85f53271171943ce22cd3c2120b639820e6d",
+      "currentBlobSha": "3f3e85f53271171943ce22cd3c2120b639820e6d",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/04-settings.png",
+      "upstreamBlobSha": "b6f4523ae376e0065f0bd5c9542ec5b42b7ce208",
+      "currentBlobSha": "b6f4523ae376e0065f0bd5c9542ec5b42b7ce208",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/05-client-resources.png",
+      "upstreamBlobSha": "873644f27c35609b4ace66d890ee10dff0a945aa",
+      "currentBlobSha": "873644f27c35609b4ace66d890ee10dff0a945aa",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios/zh-Hans/06-tcp-connect.png",
+      "upstreamBlobSha": "dd4d9d922a20bee8dbcbce1f34be15c0f484ebe3",
+      "currentBlobSha": "dd4d9d922a20bee8dbcbce1f34be15c0f484ebe3",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/01-devices.png",
+      "upstreamBlobSha": "9bec15853b09661194dabc0f4f6fdbdfbfca0d58",
+      "currentBlobSha": "9bec15853b09661194dabc0f4f6fdbdfbfca0d58",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/02-files.png",
+      "upstreamBlobSha": "c0f9490991f4484e66c636acc4d601cfd737fd31",
+      "currentBlobSha": "c0f9490991f4484e66c636acc4d601cfd737fd31",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/03-file-preview.png",
+      "upstreamBlobSha": "93e811671229b34a2aab83a7a200d675718ab5b0",
+      "currentBlobSha": "93e811671229b34a2aab83a7a200d675718ab5b0",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/04-settings.png",
+      "upstreamBlobSha": "c5537879aea12107bf09d98e134d489fffdeee39",
+      "currentBlobSha": "c5537879aea12107bf09d98e134d489fffdeee39",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/05-tcp-connect.png",
+      "upstreamBlobSha": "37c5f47d56fd22a02abe1be323b37d8e19cd0440",
+      "currentBlobSha": "37c5f47d56fd22a02abe1be323b37d8e19cd0440",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/README.md",
+      "upstreamBlobSha": "9f441ba60c485817e2c727ff659323dc3f2852fa",
+      "currentBlobSha": "9f441ba60c485817e2c727ff659323dc3f2852fa",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/zh-Hans/01-devices.png",
+      "upstreamBlobSha": "eb3fb95a7f2b592a26ac5387a7a3a9e748583f82",
+      "currentBlobSha": "eb3fb95a7f2b592a26ac5387a7a3a9e748583f82",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/zh-Hans/02-files.png",
+      "upstreamBlobSha": "1f79a10c27d0956141918edc0e8a3dd0b471156a",
+      "currentBlobSha": "1f79a10c27d0956141918edc0e8a3dd0b471156a",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/zh-Hans/03-file-preview.png",
+      "upstreamBlobSha": "47198e93632e81da6040da2270ab5c75198fe436",
+      "currentBlobSha": "47198e93632e81da6040da2270ab5c75198fe436",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/zh-Hans/04-settings.png",
+      "upstreamBlobSha": "aaace5ff5c05e4df1b55c2e81e340359014534f8",
+      "currentBlobSha": "aaace5ff5c05e4df1b55c2e81e340359014534f8",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/ios_pad/zh-Hans/05-tcp-connect.png",
+      "upstreamBlobSha": "a34579040f9076adab8eb06215496dd64202c859",
+      "currentBlobSha": "a34579040f9076adab8eb06215496dd64202c859",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/resources.png",
+      "upstreamBlobSha": "0b1c705d4984ff7063a4fa8f0fad17894d6644bf",
+      "currentBlobSha": "0b1c705d4984ff7063a4fa8f0fad17894d6644bf",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/settings.png",
+      "upstreamBlobSha": "068a4109f93c4de9b99455a34818c6af27a6af2f",
+      "currentBlobSha": "068a4109f93c4de9b99455a34818c6af27a6af2f",
+      "changeReason": null
+    },
+    {
+      "path": "docs/screenshots/terminal.png",
+      "upstreamBlobSha": "4fbc46bd8e4810389b9b399458ed674a50a94a90",
+      "currentBlobSha": "4fbc46bd8e4810389b9b399458ed674a50a94a90",
+      "changeReason": null
+    },
+    {
+      "path": "index.html",
+      "upstreamBlobSha": "30f0d1c3a24817344221716af5aa98ca0ac1371e",
+      "currentBlobSha": "30f0d1c3a24817344221716af5aa98ca0ac1371e",
+      "changeReason": null
+    },
+    {
+      "path": "package.json",
+      "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
+      "currentBlobSha": "ffc3ec2f48802b3142e701c2bb15c2a357b08242",
+      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added. Added the Phase 6 Android transport lifecycle invariant test command; no runtime dependency added."
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.gitignore",
+      "upstreamBlobSha": "3e1b3e1f4866ee3492a15dcf5106eb5ea15fc497",
+      "currentBlobSha": "3e1b3e1f4866ee3492a15dcf5106eb5ea15fc497",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/.gitignore",
+      "upstreamBlobSha": "5922fdaa56386b3c16fa5ecb2167f07481af7ff5",
+      "currentBlobSha": "5922fdaa56386b3c16fa5ecb2167f07481af7ff5",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Package.swift",
+      "upstreamBlobSha": "43417f18cdd41311861284aa1d11f60672a8bd22",
+      "currentBlobSha": "43417f18cdd41311861284aa1d11f60672a8bd22",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/README.md",
+      "upstreamBlobSha": "52c3f1c7fa45c37bec0140c26aa85f4d5009a874",
+      "currentBlobSha": "52c3f1c7fa45c37bec0140c26aa85f4d5009a874",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/Channel.swift",
+      "upstreamBlobSha": "add065c742c7823b959e80e7386a068cf25589ca",
+      "currentBlobSha": "add065c742c7823b959e80e7386a068cf25589ca",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/Invoke.swift",
+      "upstreamBlobSha": "6f810868fdf5c979ee705d62afee70a5708aa2d4",
+      "currentBlobSha": "6f810868fdf5c979ee705d62afee70a5708aa2d4",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/JSTypes.swift",
+      "upstreamBlobSha": "0ac9f2c79f327c542afacaf5080afd6b74b0ec14",
+      "currentBlobSha": "0ac9f2c79f327c542afacaf5080afd6b74b0ec14",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/JsonValue.swift",
+      "upstreamBlobSha": "ae6d96f774ef12b33bf068e9b08dd55dc54bed60",
+      "currentBlobSha": "ae6d96f774ef12b33bf068e9b08dd55dc54bed60",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/Logger.swift",
+      "upstreamBlobSha": "d055090dccf36cb742bc54ce52fa2fd88c60e1f4",
+      "currentBlobSha": "d055090dccf36cb742bc54ce52fa2fd88c60e1f4",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/Plugin/Plugin.swift",
+      "upstreamBlobSha": "673e09dcd63d2e2f1996617ae607c04d43bbd536",
+      "currentBlobSha": "673e09dcd63d2e2f1996617ae607c04d43bbd536",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/Tauri.swift",
+      "upstreamBlobSha": "3404dacfaa6ef38119d3ef1ad7be3a33b3fa0d22",
+      "currentBlobSha": "3404dacfaa6ef38119d3ef1ad7be3a33b3fa0d22",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/.tauri/tauri-api/Sources/Tauri/UiUtils.swift",
+      "upstreamBlobSha": "4097596e208fca0a80c2801721355c409e082922",
+      "currentBlobSha": "4097596e208fca0a80c2801721355c409e082922",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/Cargo.toml",
+      "upstreamBlobSha": "86193881021cc9e451c1778c614acf4ec2c413b9",
+      "currentBlobSha": "86193881021cc9e451c1778c614acf4ec2c413b9",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/Cargo.toml.orig",
+      "upstreamBlobSha": "1a392094e0e187d2c39be4fcbcd00eeefa2be55e",
+      "currentBlobSha": "1a392094e0e187d2c39be4fcbcd00eeefa2be55e",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/LICENSE",
+      "upstreamBlobSha": "91619290c6b682946a5a79186840c420dae9195f",
+      "currentBlobSha": "91619290c6b682946a5a79186840c420dae9195f",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/PATCH.md",
+      "upstreamBlobSha": "6c43eeafd6c36468785c72949ce068ae63173dbb",
+      "currentBlobSha": "6c43eeafd6c36468785c72949ce068ae63173dbb",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/README.md",
+      "upstreamBlobSha": "aabb102d4326a3c8978de18f40ace8ece5c5add8",
+      "currentBlobSha": "aabb102d4326a3c8978de18f40ace8ece5c5add8",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/build.gradle.kts",
+      "upstreamBlobSha": "4c5e1f23549ed735b5aa0dc9d9a61297f655a035",
+      "currentBlobSha": "4c5e1f23549ed735b5aa0dc9d9a61297f655a035",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/proguard-rules.pro",
+      "upstreamBlobSha": "481bb434814107eb79d7a30b676d344b0df2f8ce",
+      "currentBlobSha": "481bb434814107eb79d7a30b676d344b0df2f8ce",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/settings.gradle",
+      "upstreamBlobSha": "d7782a40dd6cd824d7664c922f360963ddfdeb9d",
+      "currentBlobSha": "d7782a40dd6cd824d7664c922f360963ddfdeb9d",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/src/androidTest/java/ExampleInstrumentedTest.kt",
+      "upstreamBlobSha": "4adf710e9d6941165cdbb4bd828817060529af1c",
+      "currentBlobSha": "4adf710e9d6941165cdbb4bd828817060529af1c",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/src/main/AndroidManifest.xml",
+      "upstreamBlobSha": "e87d7a2b5420764866eed715d57ffac1cae5cd69",
+      "currentBlobSha": "e87d7a2b5420764866eed715d57ffac1cae5cd69",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/src/main/java/SharePlugin.kt",
+      "upstreamBlobSha": "826cb220e376e343b65abaa9d2dbcb640fe8b50b",
+      "currentBlobSha": "826cb220e376e343b65abaa9d2dbcb640fe8b50b",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/android/src/test/java/ExampleUnitTest.kt",
+      "upstreamBlobSha": "095db0791b5b6ed29292d1534f3fdb5a46159735",
+      "currentBlobSha": "095db0791b5b6ed29292d1534f3fdb5a46159735",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/api-iife.js",
+      "upstreamBlobSha": "ac304fbb5a64d8f25fa4bf87d2afc03ed0746cf6",
+      "currentBlobSha": "ac304fbb5a64d8f25fa4bf87d2afc03ed0746cf6",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/build.rs",
+      "upstreamBlobSha": "e0622a5d229d769ffc575d68a1a9878f77663ac4",
+      "currentBlobSha": "e0622a5d229d769ffc575d68a1a9878f77663ac4",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/guest-js/index.ts",
+      "upstreamBlobSha": "3edfdee400d9f4872b44098f9580ce0e4d09bff8",
+      "currentBlobSha": "3edfdee400d9f4872b44098f9580ce0e4d09bff8",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/ios/Package.resolved",
+      "upstreamBlobSha": "7b82ebddbd590905a4616392f6a5cf2d923424d5",
+      "currentBlobSha": "7b82ebddbd590905a4616392f6a5cf2d923424d5",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/ios/Package.swift",
+      "upstreamBlobSha": "45f3772ec53b5e221cc8b700a2d8ddaafde7c96b",
+      "currentBlobSha": "45f3772ec53b5e221cc8b700a2d8ddaafde7c96b",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/ios/README.md",
+      "upstreamBlobSha": "4d5d9c0580fccf060ab321ae0b2b3d18c6f21295",
+      "currentBlobSha": "4d5d9c0580fccf060ab321ae0b2b3d18c6f21295",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/ios/Sources/SharePlugin.swift",
+      "upstreamBlobSha": "c2bdb349e8ab04989ba42b4e93331c8456ce0b2e",
+      "currentBlobSha": "c2bdb349e8ab04989ba42b4e93331c8456ce0b2e",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/ios/Tests/PluginTests/PluginTests.swift",
+      "upstreamBlobSha": "9e10d1c0573686369e788fa8bc39c7da2e65f536",
+      "currentBlobSha": "9e10d1c0573686369e788fa8bc39c7da2e65f536",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/package.json",
+      "upstreamBlobSha": "79180f92a52f7b682e33447e4bdfa0fc013e1a4c",
+      "currentBlobSha": "79180f92a52f7b682e33447e4bdfa0fc013e1a4c",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/autogenerated/commands/get_shared_files.toml",
+      "upstreamBlobSha": "7b60122501b5f80c0954db38dc692e164383ecea",
+      "currentBlobSha": "7b60122501b5f80c0954db38dc692e164383ecea",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/autogenerated/commands/get_shared_files_path.toml",
+      "upstreamBlobSha": "d56e2a343a4b6c3f2d9d19834a59d6e71a21adf8",
+      "currentBlobSha": "d56e2a343a4b6c3f2d9d19834a59d6e71a21adf8",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/autogenerated/commands/share_file.toml",
+      "upstreamBlobSha": "984e2e40732c7bec445a37e671219221aadd9ed7",
+      "currentBlobSha": "984e2e40732c7bec445a37e671219221aadd9ed7",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/autogenerated/reference.md",
+      "upstreamBlobSha": "5b38a6d33bd6d63b7746bed20f5a1a6db566c6d9",
+      "currentBlobSha": "5b38a6d33bd6d63b7746bed20f5a1a6db566c6d9",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/default.toml",
+      "upstreamBlobSha": "d011bd0de11f03a546f317658e76ea3db3a034dd",
+      "currentBlobSha": "d011bd0de11f03a546f317658e76ea3db3a034dd",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/permissions/schemas/schema.json",
+      "upstreamBlobSha": "9f53fc4fccb93f5e840050d0e50f4c32cf7fb0b0",
+      "currentBlobSha": "9f53fc4fccb93f5e840050d0e50f4c32cf7fb0b0",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/rollup.config.js",
+      "upstreamBlobSha": "1cadf2e10c05119b99af28b2c2e83a0732214e7f",
+      "currentBlobSha": "1cadf2e10c05119b99af28b2c2e83a0732214e7f",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/src/desktop.rs",
+      "upstreamBlobSha": "3acd8c40a9f7e1f01f8df042cd143f5aef69dadb",
+      "currentBlobSha": "3acd8c40a9f7e1f01f8df042cd143f5aef69dadb",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/src/error.rs",
+      "upstreamBlobSha": "895220da77a47ee19de0e7e516317d40839b3057",
+      "currentBlobSha": "895220da77a47ee19de0e7e516317d40839b3057",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/src/lib.rs",
+      "upstreamBlobSha": "f5c489089edae36a32eb8367b5f1d6330adaf072",
+      "currentBlobSha": "f5c489089edae36a32eb8367b5f1d6330adaf072",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/src/mobile.rs",
+      "upstreamBlobSha": "aa34800c068552a6635b49f4509ef3dace0615c8",
+      "currentBlobSha": "aa34800c068552a6635b49f4509ef3dace0615c8",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/src/models.rs",
+      "upstreamBlobSha": "e8ad37df90f8ec6070b452ab2730a8837311343a",
+      "currentBlobSha": "e8ad37df90f8ec6070b452ab2730a8837311343a",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-share/tsconfig.json",
+      "upstreamBlobSha": "0591122701b9589032fb9ac80f003bf91274746d",
+      "currentBlobSha": "0591122701b9589032fb9ac80f003bf91274746d",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/Cargo.toml",
+      "upstreamBlobSha": "4b576dab23b9b72b196e7f42ebdf449dedc69d83",
+      "currentBlobSha": "4b576dab23b9b72b196e7f42ebdf449dedc69d83",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/android/.gitignore",
+      "upstreamBlobSha": "06a642a8b399b0850607277b8b93dc4a9f13acf1",
+      "currentBlobSha": "06a642a8b399b0850607277b8b93dc4a9f13acf1",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/android/build.gradle",
+      "upstreamBlobSha": "b5560350766106755f3a70442658962f32928f4c",
+      "currentBlobSha": "b5560350766106755f3a70442658962f32928f4c",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/android/consumer-rules.pro",
+      "upstreamBlobSha": "78b0c416f2824bf457f9a51f87c82a4e99ac8af8",
+      "currentBlobSha": "78b0c416f2824bf457f9a51f87c82a4e99ac8af8",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/android/src/main/AndroidManifest.xml",
+      "upstreamBlobSha": "1efcdb35969b764ac8c4c68afae775db086d6398",
+      "currentBlobSha": "3e3eb7f1d239a671a255b562e79ff9cd896d5371",
+      "changeReason": "Intentional Android transport plugin integration."
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt",
+      "upstreamBlobSha": "221ef6ffd084bb88a88ebd0f4375de2625ef931d",
+      "currentBlobSha": "6078f9eaba3398274766760e71cffcaa48804dce",
+      "changeReason": "Phase 6: make USB/SPP reader generation validation atomic with event emission; keep USB permission requests single-flight through activation and reject pending invokes on close."
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/build.rs",
+      "upstreamBlobSha": "0a163aa7ba8011bffa7cf55ef5a522d383873679",
+      "currentBlobSha": "ed3929a8d65491d54f4303a232d2d73759660f77",
+      "changeReason": "Register Android foreground-service start/stop commands in the generated Tauri plugin command list."
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/close.toml",
+      "upstreamBlobSha": "fad12d151f6d785a2291b342356a54d65f143bc0",
+      "currentBlobSha": "fad12d151f6d785a2291b342356a54d65f143bc0",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/list_spp.toml",
+      "upstreamBlobSha": "a04233f91db6003356d356c9b3ce2b2735be6a78",
+      "currentBlobSha": "a04233f91db6003356d356c9b3ce2b2735be6a78",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/list_usb.toml",
+      "upstreamBlobSha": "265789441ce88154f9ce45f117a2b77df5a4fa07",
+      "currentBlobSha": "265789441ce88154f9ce45f117a2b77df5a4fa07",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/open_spp.toml",
+      "upstreamBlobSha": "735f8c3cc08a7b57af75eab563f564872d264624",
+      "currentBlobSha": "735f8c3cc08a7b57af75eab563f564872d264624",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/open_usb.toml",
+      "upstreamBlobSha": "963fb2e9f892ccf1d84a6cea78f978dbe4b9c640",
+      "currentBlobSha": "963fb2e9f892ccf1d84a6cea78f978dbe4b9c640",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/register_listener.toml",
+      "upstreamBlobSha": "48363c0d5f429c4a2e3b719352a9f3c25c4a61e9",
+      "currentBlobSha": "48363c0d5f429c4a2e3b719352a9f3c25c4a61e9",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/remove_listener.toml",
+      "upstreamBlobSha": "9f315e51e01981991a39910d61b834514e9533b7",
+      "currentBlobSha": "9f315e51e01981991a39910d61b834514e9533b7",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/scan_spp.toml",
+      "upstreamBlobSha": "60c61945f7ec06ca657546c23e2f58afded2d25b",
+      "currentBlobSha": "60c61945f7ec06ca657546c23e2f58afded2d25b",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/share_file.toml",
+      "upstreamBlobSha": "984e2e40732c7bec445a37e671219221aadd9ed7",
+      "currentBlobSha": "984e2e40732c7bec445a37e671219221aadd9ed7",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/commands/write.toml",
+      "upstreamBlobSha": "73d1d38782955a445bca18acd860fc17f0a67edb",
+      "currentBlobSha": "73d1d38782955a445bca18acd860fc17f0a67edb",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/autogenerated/reference.md",
+      "upstreamBlobSha": "56cea9c901516040bf39ce48f292c741f436c6cf",
+      "currentBlobSha": "56cea9c901516040bf39ce48f292c741f436c6cf",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/default.toml",
+      "upstreamBlobSha": "03a042c5e74b65912b7bf3b820afa264a68fb71a",
+      "currentBlobSha": "24effb198e998738497513ac3c8e87c154b6a0f1",
+      "changeReason": "Grant the Android foreground-service start/stop commands through the plugin's default ACL permissions."
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/permissions/schemas/schema.json",
+      "upstreamBlobSha": "0d891eb7e5a1159a4760525e1d3e546fbe66995a",
+      "currentBlobSha": "0d891eb7e5a1159a4760525e1d3e546fbe66995a",
+      "changeReason": null
+    },
+    {
+      "path": "plugins/tauri-plugin-transport/src/lib.rs",
+      "upstreamBlobSha": "433f3bbb61324a540b70fe692d5cb6b53675cac4",
+      "currentBlobSha": "433f3bbb61324a540b70fe692d5cb6b53675cac4",
+      "changeReason": null
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "upstreamBlobSha": "83469e1d7de7bfed81e389a6da6e94fb0653aa06",
+      "currentBlobSha": "83469e1d7de7bfed81e389a6da6e94fb0653aa06",
+      "changeReason": null
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "upstreamBlobSha": "13a95bf9e67e030f5ee4e489b7a87b59f9181cbb",
+      "currentBlobSha": "13a95bf9e67e030f5ee4e489b7a87b59f9181cbb",
+      "changeReason": null
+    },
+    {
+      "path": "public/brand-icon.png",
+      "upstreamBlobSha": "14e5ccdd5dd49ebce9b711146197fec0fbf6a1a9",
+      "currentBlobSha": "14e5ccdd5dd49ebce9b711146197fec0fbf6a1a9",
+      "changeReason": null
+    },
+    {
+      "path": "public/favicon.png",
+      "upstreamBlobSha": "318dac231e1faaf128264ec123379c39fa92d1ba",
+      "currentBlobSha": "318dac231e1faaf128264ec123379c39fa92d1ba",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/build-windows-x86-lz4.ps1",
+      "upstreamBlobSha": "a5b4a3ad1a101e5703e0115096a387c968b8c69f",
+      "currentBlobSha": "a5b4a3ad1a101e5703e0115096a387c968b8c69f",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/check-prohibited-links.mjs",
+      "upstreamBlobSha": "cde96687f36b34e9a46def57fabde81d0d99de8b",
+      "currentBlobSha": "cde96687f36b34e9a46def57fabde81d0d99de8b",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/check-prohibited-links.test.mjs",
+      "upstreamBlobSha": "ab710282e28cde39ae0bd5426b140356ee1c70d2",
+      "currentBlobSha": "ab710282e28cde39ae0bd5426b140356ee1c70d2",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/frontend.mjs",
+      "upstreamBlobSha": "65f546e5ccd5d7c06c5cf48239da62f11fe1b235",
+      "currentBlobSha": "65f546e5ccd5d7c06c5cf48239da62f11fe1b235",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/request-signing.mjs",
+      "upstreamBlobSha": "03d8e1b58efdcdace02c75eeaf40299934af5125",
+      "currentBlobSha": "03d8e1b58efdcdace02c75eeaf40299934af5125",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/request-signing.test.mjs",
+      "upstreamBlobSha": "86fb0258278fcc4e7a4a9fdc4fe0753fc709bc02",
+      "currentBlobSha": "86fb0258278fcc4e7a4a9fdc4fe0753fc709bc02",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/setup-plugin.ps1",
+      "upstreamBlobSha": "5ce2f1fa5f04da4671dc098dd17d5b549f571772",
+      "currentBlobSha": "3feb56d906f74a9f610878db24571992ad551b7a",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
+    },
+    {
+      "path": "scripts/setup-plugin.sh",
+      "upstreamBlobSha": "d448b3158c0559d38b699726cfbf599956d84834",
+      "currentBlobSha": "d3d5024b92de34088606d9b0683953c15bf0bfaa",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
+    },
+    {
+      "path": "scripts/sync-ios-app-icon.sh",
+      "upstreamBlobSha": "c5f798c36ed834ee841d1a0414310bac83656f2d",
+      "currentBlobSha": "c5f798c36ed834ee841d1a0414310bac83656f2d",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/tauri-android.ps1",
+      "upstreamBlobSha": "61dfd6ef8f8f8d8d37564965f4b9f7175023e0f7",
+      "currentBlobSha": "61dfd6ef8f8f8d8d37564965f4b9f7175023e0f7",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/tauri-windows.ps1",
+      "upstreamBlobSha": "3af7a77c931e39c515909efaaa507fc70093c326",
+      "currentBlobSha": "3af7a77c931e39c515909efaaa507fc70093c326",
+      "changeReason": null
+    },
+    {
+      "path": "scripts/version.mjs",
+      "upstreamBlobSha": "365eb83284e96547edcfedb4c3487654c19f46dd",
+      "currentBlobSha": "49c1da88a5a9db3b91f80b62314586f78215742a",
+      "changeReason": "Fork release/version metadata."
+    },
+    {
+      "path": "src-tauri/Cargo.lock",
+      "upstreamBlobSha": "be96a0ca5b1623264b67dfa667f3d5aa710e59e0",
+      "currentBlobSha": "fa578a59db67617d1a83e447e3b3fb22279c0129",
+      "changeReason": "Fork-specific Tauri/native dependency resolution."
+    },
+    {
+      "path": "src-tauri/Cargo.toml",
+      "upstreamBlobSha": "0c9162041d2df6102fe011e3f706af815a775c72",
+      "currentBlobSha": "da04dac4269edc9fe011cb272b24eb0922f693ba",
+      "changeReason": "Fork-specific Tauri plugin integration."
+    },
+    {
+      "path": "src-tauri/Info.plist",
+      "upstreamBlobSha": "6ab0461a082c113a957999e91903d548a0e20f3e",
+      "currentBlobSha": "6ab0461a082c113a957999e91903d548a0e20f3e",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/build.rs",
+      "upstreamBlobSha": "e96e7b91dcb306f5bb914aae2f5971bfe0acc310",
+      "currentBlobSha": "99c139f32882587d7ebcb9932f61d0ed45170c74",
+      "changeReason": "INT-008: align the embedded Proxmark client fallback commit pin with the client actually bundled by tauri-plugin-proxmark3 v0.2.9 (Iceman commit 86a854f88975fe39fcbea6e852518edbb53e2d74); retain explicit environment override."
+    },
+    {
+      "path": "src-tauri/capabilities/default.json",
+      "upstreamBlobSha": "915fa3d14f14d3445c0edb72592fb8511eb3e51c",
+      "currentBlobSha": "915fa3d14f14d3445c0edb72592fb8511eb3e51c",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/.editorconfig",
+      "upstreamBlobSha": "ebe51d3bfa4701e67ca2c77b074ab814a7d506e3",
+      "currentBlobSha": "ebe51d3bfa4701e67ca2c77b074ab814a7d506e3",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/.gitignore",
+      "upstreamBlobSha": "0def8aa94caa845a4ea0ce16dcfae662f3e68bc7",
+      "currentBlobSha": "0def8aa94caa845a4ea0ce16dcfae662f3e68bc7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/.gitignore",
+      "upstreamBlobSha": "6c4d56b4a28784fdb17ba7cefa4ba2126bd03f71",
+      "currentBlobSha": "6c4d56b4a28784fdb17ba7cefa4ba2126bd03f71",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/build.gradle.kts",
+      "upstreamBlobSha": "911e7d8dc5423c05ac38109f95b45a6c6827979c",
+      "currentBlobSha": "73feb6cd9f29903ed6df530917f754a13b1d88ce",
+      "changeReason": "Fork-specific Android applicationId uses com.rfidresearchgroup.proxmarkstudio.custom so the fork can be installed alongside the upstream application; namespace remains com.rfidresearchgroup.proxmarkstudio."
+    },
+    {
+      "path": "src-tauri/gen/android/app/proguard-rules.pro",
+      "upstreamBlobSha": "481bb434814107eb79d7a30b676d344b0df2f8ce",
+      "currentBlobSha": "481bb434814107eb79d7a30b676d344b0df2f8ce",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/AndroidManifest.xml",
+      "upstreamBlobSha": "64c02bf2067934ea1f6f6f826dad71afd3e052fb",
+      "currentBlobSha": "64c02bf2067934ea1f6f6f826dad71afd3e052fb",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/java/com/rfidresearchgroup/proxmarkstudio/MainActivity.kt",
+      "upstreamBlobSha": "1540ef0c0418e80ada4fd2a7da153e71c935277f",
+      "currentBlobSha": "add00a290b8ec20f1bff138e33f756126fadd14c",
+      "changeReason": "Fork-specific Android activity integration."
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml",
+      "upstreamBlobSha": "2b068d11462a4b96669193de13a711a3a36220a0",
+      "currentBlobSha": "2b068d11462a4b96669193de13a711a3a36220a0",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/drawable/ic_launcher_background.xml",
+      "upstreamBlobSha": "07d5da9cbf141911847041df5d7b87f0dd5ef9d4",
+      "currentBlobSha": "07d5da9cbf141911847041df5d7b87f0dd5ef9d4",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/layout/activity_main.xml",
+      "upstreamBlobSha": "4fc244418b5fe524789352d1b1b52d1b22045f3a",
+      "currentBlobSha": "4fc244418b5fe524789352d1b1b52d1b22045f3a",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "upstreamBlobSha": "b8b5e35eae6dcb62a0e2038653c93ee42f33ca55",
+      "currentBlobSha": "b8b5e35eae6dcb62a0e2038653c93ee42f33ca55",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "upstreamBlobSha": "401ad25b70ea390cce469cad69fb27b0f1c9a8d7",
+      "currentBlobSha": "401ad25b70ea390cce469cad69fb27b0f1c9a8d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "5751fb947b8492a80957e1f7e7022ffaabd8de88",
+      "currentBlobSha": "5751fb947b8492a80957e1f7e7022ffaabd8de88",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "85065716c8a6c0a7168b5a0c6696d6278f9d3211",
+      "currentBlobSha": "85065716c8a6c0a7168b5a0c6696d6278f9d3211",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-hdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "b050acd3519484b8991e30ea4c0eda65fb2ba82e",
+      "currentBlobSha": "b050acd3519484b8991e30ea4c0eda65fb2ba82e",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "upstreamBlobSha": "aeec271dd375f062d10d747c35fc278e98e8aa8b",
+      "currentBlobSha": "aeec271dd375f062d10d747c35fc278e98e8aa8b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "3e1b23406f90bfab0f054f57129ba6ecaf0fa6d7",
+      "currentBlobSha": "3e1b23406f90bfab0f054f57129ba6ecaf0fa6d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "36d964d6cf0b852d78cf4c5f20d8dcc8a879b5d7",
+      "currentBlobSha": "36d964d6cf0b852d78cf4c5f20d8dcc8a879b5d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-mdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "55881badabf98d4f486c3cc56a2ad1cb62393228",
+      "currentBlobSha": "55881badabf98d4f486c3cc56a2ad1cb62393228",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "upstreamBlobSha": "89b924883aaececb4e64f67746937221f860f24e",
+      "currentBlobSha": "89b924883aaececb4e64f67746937221f860f24e",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "ad37b48db1006e3531e24f42e49b475fc5021f12",
+      "currentBlobSha": "ad37b48db1006e3531e24f42e49b475fc5021f12",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "82c0062bda0259f3f721959a497a73e97e3453c0",
+      "currentBlobSha": "82c0062bda0259f3f721959a497a73e97e3453c0",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "eac237a390c58d4561b1c0a5f3b2951552a3d2ae",
+      "currentBlobSha": "eac237a390c58d4561b1c0a5f3b2951552a3d2ae",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "upstreamBlobSha": "2db74d9e8f2c5d5fe0a316316c4e9980817f6764",
+      "currentBlobSha": "2db74d9e8f2c5d5fe0a316316c4e9980817f6764",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "5a318945518ec294bb5f06f75beb34b3c4d4f1fc",
+      "currentBlobSha": "5a318945518ec294bb5f06f75beb34b3c4d4f1fc",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "bbd01ba85eba536e9223ce29b4c4be5ed58d511f",
+      "currentBlobSha": "bbd01ba85eba536e9223ce29b4c4be5ed58d511f",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "6c98f787acde19b05e5e5d8afc0cd62b43f6e721",
+      "currentBlobSha": "6c98f787acde19b05e5e5d8afc0cd62b43f6e721",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "upstreamBlobSha": "bc23060b472a2f7b42916279d4607086e1c43dd6",
+      "currentBlobSha": "bc23060b472a2f7b42916279d4607086e1c43dd6",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "e8e43b3aeaf9851121537832d07f487660412d79",
+      "currentBlobSha": "e8e43b3aeaf9851121537832d07f487660412d79",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "8f5227269d26583442bb54bee94e1a79d46371cf",
+      "currentBlobSha": "8f5227269d26583442bb54bee94e1a79d46371cf",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "680c26c149f9c2a3ce825f0c47ac2be885f9d895",
+      "currentBlobSha": "680c26c149f9c2a3ce825f0c47ac2be885f9d895",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/values-night/themes.xml",
+      "upstreamBlobSha": "9593f4fb8f9cacdb1b183772802df9a1c2248bb0",
+      "currentBlobSha": "9593f4fb8f9cacdb1b183772802df9a1c2248bb0",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/values/colors.xml",
+      "upstreamBlobSha": "f8c6127d327620c93d2b2d00342a68e97b98a48d",
+      "currentBlobSha": "f8c6127d327620c93d2b2d00342a68e97b98a48d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/values/strings.xml",
+      "upstreamBlobSha": "a9180dc1174d871a69c665ef2dfd791065a52214",
+      "currentBlobSha": "a9180dc1174d871a69c665ef2dfd791065a52214",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/values/themes.xml",
+      "upstreamBlobSha": "9593f4fb8f9cacdb1b183772802df9a1c2248bb0",
+      "currentBlobSha": "9593f4fb8f9cacdb1b183772802df9a1c2248bb0",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/app/src/main/res/xml/file_paths.xml",
+      "upstreamBlobSha": "093c8ab10decf05529f3d1fe96e0095936e1af1c",
+      "currentBlobSha": "093c8ab10decf05529f3d1fe96e0095936e1af1c",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/build.gradle.kts",
+      "upstreamBlobSha": "cdc71a49133968d1d8aa46bb06b39b85158e72a1",
+      "currentBlobSha": "cdc71a49133968d1d8aa46bb06b39b85158e72a1",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/buildSrc/build.gradle.kts",
+      "upstreamBlobSha": "79cfbad1a4359ef5cf3e2d93a079662861e4e4b4",
+      "currentBlobSha": "79cfbad1a4359ef5cf3e2d93a079662861e4e4b4",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/buildSrc/settings.gradle.kts",
+      "upstreamBlobSha": "66799d7a10294007036b978c4421b90deb78d170",
+      "currentBlobSha": "66799d7a10294007036b978c4421b90deb78d170",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/buildSrc/src/main/java/cn/forestweave/proxmarkstudio/BuildTask.kt",
+      "upstreamBlobSha": "af8779ca10d6c31ead09736f443f73c1bd8e02b4",
+      "currentBlobSha": "af8779ca10d6c31ead09736f443f73c1bd8e02b4",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/buildSrc/src/main/java/cn/forestweave/proxmarkstudio/RustPlugin.kt",
+      "upstreamBlobSha": "3309f1cc4b4435998e33df8d0be8e223108fb6cc",
+      "currentBlobSha": "3309f1cc4b4435998e33df8d0be8e223108fb6cc",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/gradle.properties",
+      "upstreamBlobSha": "9e6e7b95e80eba8a6b5e1367cbea39b8f14c9aee",
+      "currentBlobSha": "9e6e7b95e80eba8a6b5e1367cbea39b8f14c9aee",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.jar",
+      "upstreamBlobSha": "b1b8ef56b44f16b14dc800fa8103a6d89abb526f",
+      "currentBlobSha": "b1b8ef56b44f16b14dc800fa8103a6d89abb526f",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties",
+      "upstreamBlobSha": "b2ee479e23661bf76d92f0a909924fad29c26c51",
+      "currentBlobSha": "b2ee479e23661bf76d92f0a909924fad29c26c51",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/gradlew",
+      "upstreamBlobSha": "249efbb032ce46a80c687c0723eb172e85f6a136",
+      "currentBlobSha": "249efbb032ce46a80c687c0723eb172e85f6a136",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/gradlew.bat",
+      "upstreamBlobSha": "a51ec4f5886d3bb106b26724ee4507addbbe3fa8",
+      "currentBlobSha": "a51ec4f5886d3bb106b26724ee4507addbbe3fa8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/gen/android/settings.gradle",
+      "upstreamBlobSha": "194f382f63a067e8204b1ca72c0fcb833a5f1bc8",
+      "currentBlobSha": "194f382f63a067e8204b1ca72c0fcb833a5f1bc8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/128x128.png",
+      "upstreamBlobSha": "0ba844077bda2c429e018829394e9fee83f6157d",
+      "currentBlobSha": "0ba844077bda2c429e018829394e9fee83f6157d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/128x128@2x.png",
+      "upstreamBlobSha": "5465eab118905e31b9b8a76ed04944e7abf8363b",
+      "currentBlobSha": "5465eab118905e31b9b8a76ed04944e7abf8363b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/32x32.png",
+      "upstreamBlobSha": "55fe8e56befb8a07cce0aa9a6c1f555480b4d0d8",
+      "currentBlobSha": "55fe8e56befb8a07cce0aa9a6c1f555480b4d0d8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/64x64.png",
+      "upstreamBlobSha": "cd44d8aca4e075d1e1709a8d114be26c03346bd1",
+      "currentBlobSha": "cd44d8aca4e075d1e1709a8d114be26c03346bd1",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square107x107Logo.png",
+      "upstreamBlobSha": "1479677d9d8d46eb2d8f2097de204b6cf77d12c9",
+      "currentBlobSha": "1479677d9d8d46eb2d8f2097de204b6cf77d12c9",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square142x142Logo.png",
+      "upstreamBlobSha": "713ee4c97111c2fd5a26348f09042209c697bddb",
+      "currentBlobSha": "713ee4c97111c2fd5a26348f09042209c697bddb",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square150x150Logo.png",
+      "upstreamBlobSha": "dbb0298e4f0446732e5d2720c949a3cb2fd2316d",
+      "currentBlobSha": "dbb0298e4f0446732e5d2720c949a3cb2fd2316d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square284x284Logo.png",
+      "upstreamBlobSha": "6bdafd6880bf222b85dc0b55c1afc717e981de63",
+      "currentBlobSha": "6bdafd6880bf222b85dc0b55c1afc717e981de63",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square30x30Logo.png",
+      "upstreamBlobSha": "39da9d32426787f550220ef80dc0b407f2410b06",
+      "currentBlobSha": "39da9d32426787f550220ef80dc0b407f2410b06",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square310x310Logo.png",
+      "upstreamBlobSha": "e21946fb08f00d5226b66b7a1bbf447f3728e05f",
+      "currentBlobSha": "e21946fb08f00d5226b66b7a1bbf447f3728e05f",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square44x44Logo.png",
+      "upstreamBlobSha": "c177747f193337b403fde237a30de246e49bb947",
+      "currentBlobSha": "c177747f193337b403fde237a30de246e49bb947",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square71x71Logo.png",
+      "upstreamBlobSha": "38154403890e4bb54b88056c99d1a863dec2b25b",
+      "currentBlobSha": "38154403890e4bb54b88056c99d1a863dec2b25b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/Square89x89Logo.png",
+      "upstreamBlobSha": "eb8ca603e95dacab27aa60eac893c17c6e526a89",
+      "currentBlobSha": "eb8ca603e95dacab27aa60eac893c17c6e526a89",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/StoreLogo.png",
+      "upstreamBlobSha": "3132efd48a4447ca6bd99d90d642a7c5ef25647d",
+      "currentBlobSha": "3132efd48a4447ca6bd99d90d642a7c5ef25647d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-anydpi-v26/ic_launcher.xml",
+      "upstreamBlobSha": "b8b5e35eae6dcb62a0e2038653c93ee42f33ca55",
+      "currentBlobSha": "b8b5e35eae6dcb62a0e2038653c93ee42f33ca55",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-hdpi/ic_launcher.png",
+      "upstreamBlobSha": "401ad25b70ea390cce469cad69fb27b0f1c9a8d7",
+      "currentBlobSha": "401ad25b70ea390cce469cad69fb27b0f1c9a8d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-hdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "5751fb947b8492a80957e1f7e7022ffaabd8de88",
+      "currentBlobSha": "5751fb947b8492a80957e1f7e7022ffaabd8de88",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-hdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "85065716c8a6c0a7168b5a0c6696d6278f9d3211",
+      "currentBlobSha": "85065716c8a6c0a7168b5a0c6696d6278f9d3211",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-hdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "b050acd3519484b8991e30ea4c0eda65fb2ba82e",
+      "currentBlobSha": "b050acd3519484b8991e30ea4c0eda65fb2ba82e",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-mdpi/ic_launcher.png",
+      "upstreamBlobSha": "aeec271dd375f062d10d747c35fc278e98e8aa8b",
+      "currentBlobSha": "aeec271dd375f062d10d747c35fc278e98e8aa8b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-mdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "3e1b23406f90bfab0f054f57129ba6ecaf0fa6d7",
+      "currentBlobSha": "3e1b23406f90bfab0f054f57129ba6ecaf0fa6d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "36d964d6cf0b852d78cf4c5f20d8dcc8a879b5d7",
+      "currentBlobSha": "36d964d6cf0b852d78cf4c5f20d8dcc8a879b5d7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-mdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "55881badabf98d4f486c3cc56a2ad1cb62393228",
+      "currentBlobSha": "55881badabf98d4f486c3cc56a2ad1cb62393228",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xhdpi/ic_launcher.png",
+      "upstreamBlobSha": "89b924883aaececb4e64f67746937221f860f24e",
+      "currentBlobSha": "89b924883aaececb4e64f67746937221f860f24e",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "ad37b48db1006e3531e24f42e49b475fc5021f12",
+      "currentBlobSha": "ad37b48db1006e3531e24f42e49b475fc5021f12",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "82c0062bda0259f3f721959a497a73e97e3453c0",
+      "currentBlobSha": "82c0062bda0259f3f721959a497a73e97e3453c0",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "eac237a390c58d4561b1c0a5f3b2951552a3d2ae",
+      "currentBlobSha": "eac237a390c58d4561b1c0a5f3b2951552a3d2ae",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher.png",
+      "upstreamBlobSha": "2db74d9e8f2c5d5fe0a316316c4e9980817f6764",
+      "currentBlobSha": "2db74d9e8f2c5d5fe0a316316c4e9980817f6764",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "5a318945518ec294bb5f06f75beb34b3c4d4f1fc",
+      "currentBlobSha": "5a318945518ec294bb5f06f75beb34b3c4d4f1fc",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "bbd01ba85eba536e9223ce29b4c4be5ed58d511f",
+      "currentBlobSha": "bbd01ba85eba536e9223ce29b4c4be5ed58d511f",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "6c98f787acde19b05e5e5d8afc0cd62b43f6e721",
+      "currentBlobSha": "6c98f787acde19b05e5e5d8afc0cd62b43f6e721",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png",
+      "upstreamBlobSha": "bc23060b472a2f7b42916279d4607086e1c43dd6",
+      "currentBlobSha": "bc23060b472a2f7b42916279d4607086e1c43dd6",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_background.png",
+      "upstreamBlobSha": "e8e43b3aeaf9851121537832d07f487660412d79",
+      "currentBlobSha": "e8e43b3aeaf9851121537832d07f487660412d79",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_foreground.png",
+      "upstreamBlobSha": "8f5227269d26583442bb54bee94e1a79d46371cf",
+      "currentBlobSha": "8f5227269d26583442bb54bee94e1a79d46371cf",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_round.png",
+      "upstreamBlobSha": "680c26c149f9c2a3ce825f0c47ac2be885f9d895",
+      "currentBlobSha": "680c26c149f9c2a3ce825f0c47ac2be885f9d895",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/icon.icns",
+      "upstreamBlobSha": "ebaf6dceb081168650879ced28dfc614bd23c80f",
+      "currentBlobSha": "ebaf6dceb081168650879ced28dfc614bd23c80f",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/icon.ico",
+      "upstreamBlobSha": "ff14219039f3f433b1e17e20b78eee56a9015f44",
+      "currentBlobSha": "ff14219039f3f433b1e17e20b78eee56a9015f44",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/icon.png",
+      "upstreamBlobSha": "d7628b672d5cdb7054d2666f7803208e0d532cd8",
+      "currentBlobSha": "d7628b672d5cdb7054d2666f7803208e0d532cd8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-20x20@1x.png",
+      "upstreamBlobSha": "9ef061ceb5e188ca488ce6d112e5de2cd432357b",
+      "currentBlobSha": "9ef061ceb5e188ca488ce6d112e5de2cd432357b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-20x20@2x-1.png",
+      "upstreamBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "currentBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-20x20@2x.png",
+      "upstreamBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "currentBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-20x20@3x.png",
+      "upstreamBlobSha": "de5737b3e7be15fe8af339ddba5ebe1cdb580e75",
+      "currentBlobSha": "de5737b3e7be15fe8af339ddba5ebe1cdb580e75",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-29x29@1x.png",
+      "upstreamBlobSha": "44c57ad1edee6023a687f424e2377e429373c7f3",
+      "currentBlobSha": "44c57ad1edee6023a687f424e2377e429373c7f3",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-29x29@2x-1.png",
+      "upstreamBlobSha": "6ea2516cffe4a51b44fc7fe94ccd58d58702c57d",
+      "currentBlobSha": "6ea2516cffe4a51b44fc7fe94ccd58d58702c57d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-29x29@2x.png",
+      "upstreamBlobSha": "6ea2516cffe4a51b44fc7fe94ccd58d58702c57d",
+      "currentBlobSha": "6ea2516cffe4a51b44fc7fe94ccd58d58702c57d",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-29x29@3x.png",
+      "upstreamBlobSha": "50163cda2f2c17b1c757b0c97a598c47bebb71b7",
+      "currentBlobSha": "50163cda2f2c17b1c757b0c97a598c47bebb71b7",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-40x40@1x.png",
+      "upstreamBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "currentBlobSha": "8b728eb338218e9c57bde6adfe0060f90119b08a",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-40x40@2x-1.png",
+      "upstreamBlobSha": "abf703f9dd30b31c563889eb5a40e91400284a0c",
+      "currentBlobSha": "abf703f9dd30b31c563889eb5a40e91400284a0c",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-40x40@2x.png",
+      "upstreamBlobSha": "abf703f9dd30b31c563889eb5a40e91400284a0c",
+      "currentBlobSha": "abf703f9dd30b31c563889eb5a40e91400284a0c",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-40x40@3x.png",
+      "upstreamBlobSha": "b72cf5aa89509867fed4dc340f5d7442456d2342",
+      "currentBlobSha": "b72cf5aa89509867fed4dc340f5d7442456d2342",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-512@2x.png",
+      "upstreamBlobSha": "55c14badeb663388c05889d80a06fc530a9af741",
+      "currentBlobSha": "55c14badeb663388c05889d80a06fc530a9af741",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-60x60@2x.png",
+      "upstreamBlobSha": "b72cf5aa89509867fed4dc340f5d7442456d2342",
+      "currentBlobSha": "b72cf5aa89509867fed4dc340f5d7442456d2342",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-60x60@3x.png",
+      "upstreamBlobSha": "2c9a3ae21750ffbae798037a6e5ff8b94b18bdd8",
+      "currentBlobSha": "2c9a3ae21750ffbae798037a6e5ff8b94b18bdd8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-76x76@1x.png",
+      "upstreamBlobSha": "57bc6bd70a0c37e89bc0438a6632e9a95cb802b8",
+      "currentBlobSha": "57bc6bd70a0c37e89bc0438a6632e9a95cb802b8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-76x76@2x.png",
+      "upstreamBlobSha": "855681dd743fbdcbe927dd4ab8ab095b000f2c2a",
+      "currentBlobSha": "855681dd743fbdcbe927dd4ab8ab095b000f2c2a",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/icons/ios/AppIcon-83.5x83.5@2x.png",
+      "upstreamBlobSha": "24c7ab5a3556cd7db090ea807552d45cefbcd880",
+      "currentBlobSha": "24c7ab5a3556cd7db090ea807552d45cefbcd880",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/bridge.rs",
+      "upstreamBlobSha": "f834d6601795bd0a07f5e0fc297911033efd9fa4",
+      "currentBlobSha": "379fa82417939c5166ab7a01847618083f0153d9",
+      "changeReason": "Bound the BLE TCP bridge to 64 queued messages and 64 KiB per message, using non-blocking send to surface backpressure."
+    },
+    {
+      "path": "src-tauri/src/files.rs",
+      "upstreamBlobSha": "531264ae32dbe6595461a36fe21761a8eb34e456",
+      "currentBlobSha": "531264ae32dbe6595461a36fe21761a8eb34e456",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/firmware.rs",
+      "upstreamBlobSha": "6a38e01dcd1597f3e65b7081b4da1826378411f2",
+      "currentBlobSha": "6a38e01dcd1597f3e65b7081b4da1826378411f2",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/flash_capture.c",
+      "upstreamBlobSha": "2ff781c42ea6f85a04ea6be2e08c024b79490a81",
+      "currentBlobSha": "2ff781c42ea6f85a04ea6be2e08c024b79490a81",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/http_files.html",
+      "upstreamBlobSha": "0f647aec98a01451320102f8a2b86e81898ebe60",
+      "currentBlobSha": "48b293712e5e0d6bcd4ba7bbb28bc94357f68440",
+      "changeReason": "Fork-specific local HTTP file service integration."
+    },
+    {
+      "path": "src-tauri/src/http_server.rs",
+      "upstreamBlobSha": "8f245a73e49eb3d5d1a8822c2ef872e83dde5cae",
+      "currentBlobSha": "9173d1441ba2a08f3375120c61ee8749de12c19a",
+      "changeReason": "Fork-specific local HTTP file service integration."
+    },
+    {
+      "path": "src-tauri/src/lib.rs",
+      "upstreamBlobSha": "22c9764178a02125484df618bab766393093f358",
+      "currentBlobSha": "22c9764178a02125484df618bab766393093f358",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/main.rs",
+      "upstreamBlobSha": "2b16108a9bf865089e63190af70bcef74ac86c1b",
+      "currentBlobSha": "2b16108a9bf865089e63190af70bcef74ac86c1b",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/resources.rs",
+      "upstreamBlobSha": "ac3194e3b9bba285df44a0db04725f17ea763c83",
+      "currentBlobSha": "630fa72ec7acfaa661c62d314d4c1486d4d54299",
+      "changeReason": "INT-008: resolve the embedded client version and firmware resource commit through one shared pinned-commit resolver; add regression tests for no-git release metadata and matching/unrelated hashes."
+    },
+    {
+      "path": "src-tauri/src/state.rs",
+      "upstreamBlobSha": "12bf6f64bcf4cb653f6d28aa0fc0054c71d05cd8",
+      "currentBlobSha": "12bf6f64bcf4cb653f6d28aa0fc0054c71d05cd8",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/src/system.rs",
+      "upstreamBlobSha": "8ffb5f29f8e5dfe48234f84ef16ba3c3722b5348",
+      "currentBlobSha": "8ffb5f29f8e5dfe48234f84ef16ba3c3722b5348",
+      "changeReason": null
+    },
+    {
+      "path": "src-tauri/tauri.conf.json",
+      "upstreamBlobSha": "7ed131d33bba1975432004823dca80560a0b7cb7",
+      "currentBlobSha": "3a40861b09a9c6076032dd0d57c25ea07f3818b7",
+      "changeReason": "Fork-specific build and platform configuration."
+    },
+    {
+      "path": "src/App.vue",
+      "upstreamBlobSha": "667a4af6fa2650b6d0877d5abd4c962470b1e8b5",
+      "currentBlobSha": "607804ecff6c119e8c94202ff71b9d0a55416368",
+      "changeReason": "Fork UI integration."
+    },
+    {
+      "path": "src/components/AppShell.vue",
+      "upstreamBlobSha": "10e78e4c060d433c7f7e92fdf556655cfa8660e2",
+      "currentBlobSha": "10e78e4c060d433c7f7e92fdf556655cfa8660e2",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/BrandMark.vue",
+      "upstreamBlobSha": "75b4e73ab94d7a9672585b754c1fc6a0e2629b6b",
+      "currentBlobSha": "75b4e73ab94d7a9672585b754c1fc6a0e2629b6b",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/DesktopTitlebar.vue",
+      "upstreamBlobSha": "b6f4fbad5ad8ed47bde5cb4ca8da5ac9c83c7d55",
+      "currentBlobSha": "b6f4fbad5ad8ed47bde5cb4ca8da5ac9c83c7d55",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/MobileHeader.vue",
+      "upstreamBlobSha": "a209e55e267275321492e22ac5245558671c0017",
+      "currentBlobSha": "a209e55e267275321492e22ac5245558671c0017",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/Modal.vue",
+      "upstreamBlobSha": "137b9b2e668e15a2cfcc522b9fd05786e716357b",
+      "currentBlobSha": "137b9b2e668e15a2cfcc522b9fd05786e716357b",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/ResizeHandles.vue",
+      "upstreamBlobSha": "61ee500478aaa6cade5bb43fb945bcb3c610d8c1",
+      "currentBlobSha": "61ee500478aaa6cade5bb43fb945bcb3c610d8c1",
+      "changeReason": null
+    },
+    {
+      "path": "src/components/Sidebar.vue",
+      "upstreamBlobSha": "8a3387ce8ad2d69686ed98d8eb5031a2e066cb94",
+      "currentBlobSha": "9a8a5035e2c09502db3d5c16ae1faa94f4e7099f",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+    },
+    {
+      "path": "src/components/TabBar.vue",
+      "upstreamBlobSha": "fe76029ffd6f1fd3790c45f030857aaf8ff473ec",
+      "currentBlobSha": "0f54f59ebb6a062d7c0484da8c516d65bc133dc1",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+    },
+    {
+      "path": "src/components/ToastHost.vue",
+      "upstreamBlobSha": "51d64a7e326e1741e94ee84407536532c3b0fc32",
+      "currentBlobSha": "51d64a7e326e1741e94ee84407536532c3b0fc32",
+      "changeReason": null
+    },
+    {
+      "path": "src/config/links.ts",
+      "upstreamBlobSha": "ad171492debb027ad86fa749782497c438aff80c",
+      "currentBlobSha": "ad171492debb027ad86fa749782497c438aff80c",
+      "changeReason": null
+    },
+    {
+      "path": "src/i18n/en.ts",
+      "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
+      "currentBlobSha": "eba444d1e51ee3e55a01cdd5f527027791613846",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+    },
+    {
+      "path": "src/i18n/index.ts",
+      "upstreamBlobSha": "7c1c112f60cc79791df76a14fd5ce846d69d6bec",
+      "currentBlobSha": "7c1c112f60cc79791df76a14fd5ce846d69d6bec",
+      "changeReason": null
+    },
+    {
+      "path": "src/i18n/zh.ts",
+      "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
+      "currentBlobSha": "bd98ddcd1b2542722b84e48547d7da82c8cb9fa1",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+    },
+    {
+      "path": "src/main.ts",
+      "upstreamBlobSha": "6f2e52d509216ee41c0ce092f24c8d70d47fd96c",
+      "currentBlobSha": "6f2e52d509216ee41c0ce092f24c8d70d47fd96c",
+      "changeReason": null
+    },
+    {
+      "path": "src/router.ts",
+      "upstreamBlobSha": "a82e57bdc48faca0e35a7b7e75575fd9e45841bf",
+      "currentBlobSha": "71c1d5e2f9d7167e0407fbf4f8e92b612a8ecff6",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+    },
+    {
+      "path": "src/services/androidTransport.ts",
+      "upstreamBlobSha": "034acb457cf688505e00020b9e6eb3344bbb28c3",
+      "currentBlobSha": "9e144ec61dc86b78028c1254aa380fa5565161c2",
+      "changeReason": "Propagate Android transport and BLE bridge write failures into transport cleanup, and react to native bridge disconnect state."
+    },
+    {
+      "path": "src/services/backend.ts",
+      "upstreamBlobSha": "d6a98887f906a111aa3d5b6146ba984e1f9b2a94",
+      "currentBlobSha": "d6a98887f906a111aa3d5b6146ba984e1f9b2a94",
+      "changeReason": null
+    },
+    {
+      "path": "src/services/ble.ts",
+      "upstreamBlobSha": "ccad83b363d51b618dcb0eab7ea4fd5351ac0cb5",
+      "currentBlobSha": "d644e3779da0e03904dfeaa171708087aea07909",
+      "changeReason": "BLE transport hardening: fail-closed permission checks, GATT characteristic capability validation, bounded serialized writes, close/drain handling, transport-error propagation, disconnect signaling, and explicit GATT link-state reporting. This supersedes the earlier queue-only reason."
+    },
+    {
+      "path": "src/services/deviceInfo.ts",
+      "upstreamBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
+      "currentBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
+      "changeReason": null
+    },
+    {
+      "path": "src/services/mockBackend.ts",
+      "upstreamBlobSha": "966bdd0dd95d3439b72db4f21ed4f00cad273b62",
+      "currentBlobSha": "966bdd0dd95d3439b72db4f21ed4f00cad273b62",
+      "changeReason": null
+    },
+    {
+      "path": "src/services/pm3.ts",
+      "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
+      "currentBlobSha": "dc59f5fa7570d820d1c008cbbd777d7dbcb5a80a",
+      "changeReason": "Fork native client transport and streaming integration."
+    },
+    {
+      "path": "src/stores/connection.ts",
+      "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
+      "currentBlobSha": "f467eb40b6595effa3d98c02d10b6e2efeffb3ca",
+      "changeReason": "Wireless connection-store integration: BLE/TCP session supervision, Android foreground/background lifecycle handling, generation guards, command-queue coordination, separate BLE GATT state, and bounded app-layer auto-reconnect without command replay. This is not a repair of the native Proxmark reconnect-worker lifecycle, which remains deferred pending an upstream Iceman fix."
+    },
+    {
+      "path": "src/stores/files.ts",
+      "upstreamBlobSha": "37d36ec36ad0006f901239d3563c6c474e12530c",
+      "currentBlobSha": "37d36ec36ad0006f901239d3563c6c474e12530c",
+      "changeReason": null
+    },
+    {
+      "path": "src/stores/firmware.ts",
+      "upstreamBlobSha": "f8305050f9efb408ff8dd6820daa11b0de8c51b9",
+      "currentBlobSha": "f8305050f9efb408ff8dd6820daa11b0de8c51b9",
+      "changeReason": null
+    },
+    {
+      "path": "src/stores/platform.ts",
+      "upstreamBlobSha": "2022f01d2d91ad84ac0fa4927e9d2ff60d58ba1d",
+      "currentBlobSha": "2022f01d2d91ad84ac0fa4927e9d2ff60d58ba1d",
+      "changeReason": null
+    },
+    {
+      "path": "src/stores/resources.ts",
+      "upstreamBlobSha": "ecbdb1af34106008591ca113915f1206492f2d09",
+      "currentBlobSha": "ecbdb1af34106008591ca113915f1206492f2d09",
+      "changeReason": null
+    },
+    {
+      "path": "src/stores/settings.ts",
+      "upstreamBlobSha": "239b8c30eb1682ee9865470e643102e44875ed96",
+      "currentBlobSha": "a672c5d298e7a8ca8b9f3fc2b5cf9413f26a1c1e",
+      "changeReason": "Fork settings integration."
+    },
+    {
+      "path": "src/stores/toast.ts",
+      "upstreamBlobSha": "231977c9e56af25b1fdd868571bbb737e75de672",
+      "currentBlobSha": "231977c9e56af25b1fdd868571bbb737e75de672",
+      "changeReason": null
+    },
+    {
+      "path": "src/styles/base.css",
+      "upstreamBlobSha": "f83719d9b35e6d9e9a1211d88160642818b74511",
+      "currentBlobSha": "f83719d9b35e6d9e9a1211d88160642818b74511",
+      "changeReason": null
+    },
+    {
+      "path": "src/styles/tokens.css",
+      "upstreamBlobSha": "02289086e094397150643e75f5ca8ddbb3c37674",
+      "currentBlobSha": "02289086e094397150643e75f5ca8ddbb3c37674",
+      "changeReason": null
+    },
+    {
+      "path": "src/utils/ansi.ts",
+      "upstreamBlobSha": "440156438734c558395596fbde34c8bd7795561e",
+      "currentBlobSha": "440156438734c558395596fbde34c8bd7795561e",
+      "changeReason": null
+    },
+    {
+      "path": "src/utils/format.ts",
+      "upstreamBlobSha": "05fe2f9aaff8ecab22efa66cd5973f90d12cb6da",
+      "currentBlobSha": "05fe2f9aaff8ecab22efa66cd5973f90d12cb6da",
+      "changeReason": null
+    },
+    {
+      "path": "src/utils/tcp.ts",
+      "upstreamBlobSha": "5f075a96a500c984f9312b67c874dfaac10bae80",
+      "currentBlobSha": "5f075a96a500c984f9312b67c874dfaac10bae80",
+      "changeReason": null
+    },
+    {
+      "path": "src/views/FilesView.vue",
+      "upstreamBlobSha": "2569b7cf5a92a5f2478bfb109716fb5dbe0a1ebd",
+      "currentBlobSha": "2569b7cf5a92a5f2478bfb109716fb5dbe0a1ebd",
+      "changeReason": null
+    },
+    {
+      "path": "src/views/FlashView.vue",
+      "upstreamBlobSha": "22b951f9120073a9bfc0125a23d6e3aa51e0f321",
+      "currentBlobSha": "22b951f9120073a9bfc0125a23d6e3aa51e0f321",
+      "changeReason": null
+    },
+    {
+      "path": "src/views/HomeView.vue",
+      "upstreamBlobSha": "0cf85ed5841face9e6a11b6851ebb4f0ed2a6926",
+      "currentBlobSha": "0cf85ed5841face9e6a11b6851ebb4f0ed2a6926",
+      "changeReason": null
+    },
+    {
+      "path": "src/views/SettingsView.vue",
+      "upstreamBlobSha": "e998d4847082481c7fc59ecefe8f7e8a24fd4037",
+      "currentBlobSha": "9e8a961a6b7af0a30ca571033c7d1a8f122cec04",
+      "changeReason": "Fork settings UI integration."
+    },
+    {
+      "path": "src/views/TerminalView.vue",
+      "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
+      "currentBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
+      "changeReason": null
+    },
+    {
+      "path": "tsconfig.json",
+      "upstreamBlobSha": "a6ee5550c5df3fe07bba700cb6074db2e92e66de",
+      "currentBlobSha": "a6ee5550c5df3fe07bba700cb6074db2e92e66de",
+      "changeReason": null
+    },
+    {
+      "path": "tsconfig.node.json",
+      "upstreamBlobSha": "97ede7ee6f2d37bd2d76e60c0b6a447bee718b05",
+      "currentBlobSha": "97ede7ee6f2d37bd2d76e60c0b6a447bee718b05",
+      "changeReason": null
+    },
+    {
+      "path": "vite.config.ts",
+      "upstreamBlobSha": "89873c10abd1bba59248f8942531c1a731358ed6",
+      "currentBlobSha": "89873c10abd1bba59248f8942531c1a731358ed6",
+      "changeReason": null
+    }
+  ]
+}

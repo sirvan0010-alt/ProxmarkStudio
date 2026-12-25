@@ -9,6 +9,8 @@ const COMMANDS: &[&str] = &[
     "close",
     "register_listener",
     "remove_listener",
+    "start_connection_foreground",
+    "stop_connection_foreground",
 ];
 
 fn main() {

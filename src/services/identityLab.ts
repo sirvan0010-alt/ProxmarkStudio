@@ -1,3 +1,5 @@
+import { backupStorageSnapshot } from './storageMigration'
+
 export type LabIdentityKind = 'synthetic' | 'customer-test'
 export type ExpectedAccess = 'allow' | 'deny' | 'unknown'
 export type SimulatedAccess = 'simulated-allow' | 'simulated-deny' | 'simulated-unknown'
@@ -44,16 +46,16 @@ export interface LabSequenceRun {
 }
 
 export const IDENTITY_LAB_STORAGE_KEY = 'pm3-studio.identity-lab.v1'
-export const IDENTITY_LAB_LIMITS = { identities: 100, sequences: 50, repeatEach: 10 } as const
+export const IDENTITY_LAB_LIMITS = { identities: Number.MAX_SAFE_INTEGER, sequences: Number.MAX_SAFE_INTEGER, repeatEach: Number.MAX_SAFE_INTEGER } as const
 
 export function validateLabIdentity(input: Partial<LabIdentity>): string[] {
   const errors: string[] = []
-  if (!input.label?.trim() || input.label.trim().length > 80) errors.push('Název identity musí mít 1 až 80 znaků.')
-  if (!input.technology?.trim() || input.technology.trim().length > 60) errors.push('Technologie musí mít 1 až 60 znaků.')
+  if (!input.label?.trim() || input.label.trim().length > 512) errors.push('Název identity nesmí být prázdný.')
+  if (!input.technology?.trim() || input.technology.trim().length > 256) errors.push('Technologie nesmí být prázdná.')
   if (input.kind !== 'synthetic' && input.kind !== 'customer-test') errors.push('Neplatný zdroj identity.')
   if (!['allow', 'deny', 'unknown'].includes(input.expectedAccess ?? '')) errors.push('Neplatné očekávané chování.')
   if (!['simulated-allow', 'simulated-deny', 'simulated-unknown'].includes(input.simulatedAccess ?? '')) errors.push('Neplatná simulovaná odpověď.')
-  if ((input.notes ?? '').length > 500) errors.push('Poznámka může mít nejvýše 500 znaků.')
+  
   return errors
 }
 
@@ -65,10 +67,10 @@ export function createLabIdentity(input: Omit<LabIdentity, 'id' | 'createdAt'>, 
 
 export function validateLabSequence(input: Partial<LabSequence>, identities: LabIdentity[]): string[] {
   const errors: string[] = []
-  if (!input.name?.trim() || input.name.trim().length > 80) errors.push('Název scénáře musí mít 1 až 80 znaků.')
+  if (!input.name?.trim() || input.name.trim().length > 512) errors.push('Název scénáře nesmí být prázdný.')
   if (!Array.isArray(input.identityIds) || input.identityIds.length < 1 || input.identityIds.length > IDENTITY_LAB_LIMITS.identities) errors.push('Vyber alespoň jednu testovací identitu.')
   else if (input.identityIds.some((id) => !identities.some((identity) => identity.id === id))) errors.push('Scénář obsahuje neexistující identitu.')
-  if (!Number.isInteger(input.repeatEach) || (input.repeatEach ?? 0) < 1 || (input.repeatEach ?? 0) > IDENTITY_LAB_LIMITS.repeatEach) errors.push('Počet opakování musí být 1 až 10.')
+  if (!Number.isInteger(input.repeatEach) || (input.repeatEach ?? 0) < 1 || (input.repeatEach ?? 0) > IDENTITY_LAB_LIMITS.repeatEach) errors.push('Počet opakování musí být kladné celé číslo.')
   if (typeof input.stopOnMismatch !== 'boolean') errors.push('Chybí pravidlo zastavení.')
   return errors
 }
@@ -86,7 +88,8 @@ export function runLabSequence(
 ): LabSequenceRun {
   const startedAt = (options.now?.() ?? new Date()).toISOString()
   const byId = new Map(identities.map((identity) => [identity.id, identity]))
-  const maxResults = Math.min(Math.max(options.maxResults ?? 100, 1), 100)
+  const maxResults = options.maxResults ?? Number.MAX_SAFE_INTEGER
+  if (!Number.isSafeInteger(maxResults) || maxResults < 1) throw new Error('Limit výsledků musí být kladné bezpečné celé číslo.')
   const results: LabSequenceResult[] = []
   let status: LabSequenceStatus = 'completed'
 
@@ -111,26 +114,67 @@ export function runLabSequence(
   }
 }
 
-export function loadIdentityLab(storage: Pick<Storage, 'getItem'> = localStorage): { identities: LabIdentity[]; sequences: LabSequence[] } {
-  try {
-    const parsed = JSON.parse(storage.getItem(IDENTITY_LAB_STORAGE_KEY) ?? '{}')
-    return {
-      identities: Array.isArray(parsed.identities) ? parsed.identities.slice(0, IDENTITY_LAB_LIMITS.identities) : [],
-      sequences: Array.isArray(parsed.sequences) ? parsed.sequences.slice(0, IDENTITY_LAB_LIMITS.sequences) : [],
-    }
-  } catch {
-    return { identities: [], sequences: [] }
+export type IdentityLabData = { identities: LabIdentity[]; sequences: LabSequence[] }
+
+function validateIdentityLabData(value: unknown): string[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return ['Neplatná struktura Identity Lab.']
+  const data = value as Partial<IdentityLabData>
+  if (!Array.isArray(data.identities) || !Array.isArray(data.sequences)) return ['Evidence Identity Lab je neúplná.']
+  if (data.identities.length > IDENTITY_LAB_LIMITS.identities || data.sequences.length > IDENTITY_LAB_LIMITS.sequences) return ['Byl překročen limit lokální evidence.']
+  const identityIds = new Set<string>()
+  for (const identity of data.identities) {
+    if (!identity || typeof identity.id !== 'string' || !identity.id || identity.id.length > 120 || identityIds.has(identity.id) ||
+        !Number.isFinite(Date.parse(identity.createdAt)) || validateLabIdentity(identity).length) return ['Evidence obsahuje neplatnou nebo duplicitní identitu.']
+    identityIds.add(identity.id)
+  }
+  const sequenceIds = new Set<string>()
+  for (const sequence of data.sequences) {
+    if (!sequence || typeof sequence.id !== 'string' || !sequence.id || sequence.id.length > 120 || sequenceIds.has(sequence.id) ||
+        !Number.isFinite(Date.parse(sequence.createdAt)) || validateLabSequence(sequence, data.identities).length) return ['Evidence obsahuje neplatný nebo duplicitní scénář.']
+    sequenceIds.add(sequence.id)
+  }
+  return []
+}
+
+function cloneIdentityLabData(data: IdentityLabData): IdentityLabData {
+  return {
+    identities: data.identities.map((item) => ({ ...item })),
+    sequences: data.sequences.map((item) => ({ ...item })),
   }
 }
 
-export function saveIdentityLab(
-  data: { identities: LabIdentity[]; sequences: LabSequence[] },
-  storage: Pick<Storage, 'setItem'> = localStorage,
-): void {
-  if (data.identities.length > IDENTITY_LAB_LIMITS.identities || data.sequences.length > IDENTITY_LAB_LIMITS.sequences) {
-    throw new Error('Byl překročen limit lokální evidence.')
+export function loadIdentityLab(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): IdentityLabData {
+  const raw = storage.getItem(IDENTITY_LAB_STORAGE_KEY)
+  if (raw === null) return { identities: [], sequences: [] }
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) }
+  catch (error) {
+    const backup = backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    throw new Error('Evidence Identity Lab je poškozená. Obnovitelná záloha byla vytvořena jako ' + backup + '. ' + (error instanceof Error ? error.message : String(error)))
   }
-  storage.setItem(IDENTITY_LAB_STORAGE_KEY, JSON.stringify(data))
+  const errors = validateIdentityLabData(parsed)
+  if (errors.length) {
+    const backup = backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    throw new Error(errors.join(' ') + ' Záloha původních dat: ' + backup + '.')
+  }
+  const sanitized = cloneIdentityLabData(parsed as IdentityLabData)
+  const serialized = JSON.stringify(sanitized)
+  if (serialized !== raw) {
+    backupStorageSnapshot(storage, IDENTITY_LAB_STORAGE_KEY, raw)
+    storage.setItem(IDENTITY_LAB_STORAGE_KEY, serialized)
+  }
+  return sanitized
+}
+
+export function saveIdentityLab(
+  data: IdentityLabData,
+  storage: Pick<Storage, 'setItem'> = localStorage,
+): IdentityLabData {
+  const errors = validateIdentityLabData(data)
+  if (errors.length) throw new Error(errors.join(' '))
+  const sanitized = cloneIdentityLabData(data)
+  storage.setItem(IDENTITY_LAB_STORAGE_KEY, JSON.stringify(sanitized))
+  return sanitized
 }
 
 function createId(): string {

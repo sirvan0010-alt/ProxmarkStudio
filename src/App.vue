@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, watchEffect } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watchEffect } from 'vue'
 import AppShell from '@/components/AppShell.vue'
 import DesktopTitlebar from '@/components/DesktopTitlebar.vue'
 import ResizeHandles from '@/components/ResizeHandles.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { usePlatformStore } from '@/stores/platform'
 import { useConnectionStore } from '@/stores/connection'
-import { isTauri } from '@/services/backend'
+import { isAndroid, isTauri } from '@/services/backend'
 import { preloadViews } from '@/router'
+import { setAppForeground } from '@/services/appLifecycle'
 
 const platform = usePlatformStore()
 const connection = useConnectionStore()
@@ -23,6 +24,35 @@ const frameless = computed(
 watchEffect(() => {
   if (typeof document === 'undefined') return
   document.documentElement.classList.toggle('frameless', frameless.value)
+})
+
+function syncAndroidForeground() {
+  if (!isAndroid || typeof document === 'undefined') return
+  const foreground = document.visibilityState === 'visible'
+  setAppForeground(foreground)
+  connection.handleAppVisibility(foreground)
+}
+
+function onNativeLifecycle(event: Event) {
+  if (!isAndroid) return
+  const state = (event as CustomEvent<{ state?: string }>).detail?.state
+  if (state !== 'foreground' && state !== 'background') return
+  const foreground = state === 'foreground'
+  setAppForeground(foreground)
+  connection.handleAppVisibility(foreground)
+}
+
+onMounted(() => {
+  if (isAndroid) {
+    document.addEventListener('visibilitychange', syncAndroidForeground)
+    window.addEventListener('pm3-android-lifecycle', onNativeLifecycle)
+    syncAndroidForeground()
+  }
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('visibilitychange', syncAndroidForeground)
+  window.removeEventListener('pm3-android-lifecycle', onNativeLifecycle)
 })
 
 onMounted(async () => {
