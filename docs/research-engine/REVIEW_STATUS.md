@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-25  
 **Branch:** `feature/wireless-workbench`  
-**Current branch HEAD:** `66e3a5f98e4a79352788cb2f469352c1247d2366`  
+**Current branch HEAD:** `88c5cbd24d096ef0757b83fd908ae0402cc11e7a`  
 **Implementation/CI baseline used for the earlier platform results:** `fdede4632674ee74d990548a0ab0d0e8453fd44b`
 
 ## Documents
