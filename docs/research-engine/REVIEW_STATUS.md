@@ -54,3 +54,12 @@ The overall Build workflow must not be reported as fully green. The cancelled pl
 ## Documentation archive commit
 
 The documentation archive commits are documentation-only. GitHub returned no push workflow runs, pull-request workflow runs or combined commit statuses for the inspected archive commit at the time of review. This is recorded as **no CI evidence available**, not as a passing build. Check the live branch page for the current HEAD.
+
+
+## Full-chat AI audit archive — 2026-12-26
+
+- Added `AI_CODE_AUDITS_AND_PLAN_2026-12-26.md` with the complete inspected audit/plan material and selected data-integrity, analysis, evidence and synthetic-test code drafts.
+- The archive distinguishes Gemini and Qwen provenance, preserves review corrections, and lists source sections not mirrored as executable code.
+- No C# build, xUnit tests, benchmarks or hardware tests were run for the archived drafts.
+- Pre-archive HEAD `9577e64266d7dda1d8bc4a85393dac1f556df62f`: RFID protocol primitives passed; Build failed; no push runs were returned. Do not treat the branch as fully green.
+- The archive commits are documentation-only; absence of CI is not a pass.
