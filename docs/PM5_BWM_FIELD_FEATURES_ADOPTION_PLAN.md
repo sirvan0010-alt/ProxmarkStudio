@@ -27,6 +27,8 @@ Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android whi
 
 **Upstream audit result (26. 12. 2026, pinned Iceman commit `86a854f8`):** the firmware already emits its BWM battery section as part of `hw status` (`armsrc/bwm_charger.c::bwm_print_battery_status`). It includes SoC, voltage, temperature, signed charge/discharge current, remaining/full capacity and charge state. The same source defines `bwm_battery_info_t` as a packed 19-byte structure and `CMD_PM5_BWM_GET_BATTERY` as opcode `0x0184`; the third-party Android decoder's 18-byte comment is inconsistent with the actual struct. Studio currently exposes the native command runner, not a typed 0x0184 call, so the first implementation reuses the already-issued `hw status` output. No second transport, polling service or binary decoder is added. UI refresh remains tied to the existing device probe. Source-verified; physical PM5+BWM verification is still pending.
 
+**Studio first slice:** the existing device probe now parses SoC, voltage, temperature, signed current, charge state and remaining/full capacity from `hw status` and renders them inside the existing device panel. The UI does not start a timer or new polling loop. Health is parsed but intentionally not displayed yet because upstream documents that it is not meaningful until the gauge learning cycle and design capacity are correct; charger fault details remain a later small extension. Values are source-reported, not hardware-verified.
+
 ### Display model
 - State of charge (%)
 - Battery voltage (mV and V)
@@ -49,17 +51,9 @@ Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android whi
 
 Unknown values are null, never zero-filled or inferred. A missing sample is not a 0% battery.
 
-### Critical protocol issue found in reference model
+### Source layout resolved against pinned upstream
 
-The reference `Pm5BatteryModels.kt` documents the battery struct as **18 bytes packed**, but its decoder rejects payloads shorter than **19 bytes** and reads fields totalling 19 bytes (2 flags + seven 16-bit values + three trailing bytes). This discrepancy must be resolved against the actual firmware struct and command framing before adopting the layout. Do not copy the 18-byte comment or blindly assume 19 bytes is the complete transport payload.
-
-The decoder must:
-- require the exact verified payload size (or explicitly versioned sizes);
-- decode little-endian fields and signed 16-bit current;
-- validate SoC and health ranges before presenting percentages;
-- validate charge status enum and temperature/capacity plausibility;
-- preserve unknown future enum values as unknown/raw values;
-- reject truncated and malformed payloads atomically.
+The upstream `bwm_battery_info_t` is a packed 19-byte structure (two 1-byte flags, seven 16-bit fields and three trailing 1-byte fields). The reference Android model's 18-byte comment is wrong; its 19-byte parser length matches the field total. The first Studio implementation does not decode opcode `0x0184`: it reuses `hw status`, which already prints the same gauge values. If a typed opcode path is ever needed, verify the full command response framing and exact payload length independently rather than inferring it from a comment. BWM output is compiled only when the PM5 firmware includes BWM status support (the upstream sample platform configuration uses `PLATFORM_EXTRAS=BWM`).
 
 ## 3. P0 — Antenna diagnostics (reuse native commands)
 
@@ -70,6 +64,8 @@ Read-only first:
 - Resonance snapshot for LF 125 kHz, LF 134 kHz and HF, with peak and divisor where the verified protocol provides them
 - On-demand graph with timestamp and sample source
 
+**Upstream audit:** `hw tune` already measures LF/HF antenna response and reports voltage/peak values; its help explicitly says it does not actively tune the antenna. Its graph is a desktop-client graph window, so Studio must not claim to render that graph unless a compatible data path is proven. `lf tune` is an existing continuous measurement command; `lf tune --rgb` mirrors the tuning level to the PM5 antenna RGB LED and exits on Enter or the hardware button. No separate Smart Antenna service or RF measurement engine is justified.
+
 Do not write antenna registers in the first delivery. Configuration, LEDs and RGB are a later opt-in feature with read-before-write, explicit confirmation, result verification and audit event.
 
 ## 4. P1 — Fast field readers (thin shortcuts to native commands)
@@ -79,17 +75,17 @@ Do not write antenna registers in the first delivery. Configuration, LEDs and RG
 - Each action uses the existing native client and command queue. No hidden polling or auto-run after connect.
 - Distinguish no tag, timeout, noise, unsupported command and transport failure.
 
+**Upstream audit:** the pinned client already implements `hf 14a reader` (one-shot or continuous with `-@`), `lf em 410x watch`, `lf hid watch`, `lf io watch` and `lf awid watch`. The LF watch functions use the native simulation wait path; Enter or the PM3 button aborts them. The app only needs presets, streamed output and a Stop (Enter) affordance for these documented loops.
+
 Do not add clone, credential generation, password guessing or write actions as part of this field-reader milestone.
 
-## 5. P1 — Evidence history (only if existing workspace is insufficient)
+## 5. P1 — Evidence history (reuse current stores)
 
-- Local encrypted storage for operator-selected tag/evidence records.
-- Search/filter by technology, date, label and reader.
-- Export with explicit redaction option; raw local evidence remains unchanged.
-- Encryption key lifecycle and recovery behavior must be documented. Do not claim AES strength or secure deletion without tests.
-- Reuse the existing workspace/evidence storage patterns where possible; avoid a second competing history store.
+The audit found existing evidence surfaces: Files workspace supports import/export (including ZIP export), Trace Analysis imports native `.trace` files and exports a full evidence JSON, and Work Orders already stores evidence records linked to readers, doors and work orders. Work-order persistence is localStorage with a conservative 4 MiB budget; it is not encrypted. Do not create a second Vault store or claim encryption. If a unified Vault view is still needed, make it an index over these existing sources and preserve original files/records.
 
 ## 6. P1 — Adaptive Android layout
+
+The existing Home, Files and Quick Actions views already have responsive CSS breakpoints. Do not add a generic adaptive-layout framework; only adjust measured phone/tablet/foldable gaps after testing the current layouts on those form factors.
 
 - Phone: one-column, thumb-reachable primary actions and compact telemetry.
 - Tablet/foldable: two-column dashboard and navigation rail at measured breakpoints.
@@ -97,6 +93,8 @@ Do not add clone, credential generation, password guessing or write actions as p
 - No iOS/macOS implementation or CI target.
 
 ## 7. P2 — Supporting features
+
+The existing `hw ping` quick action already checks transport responsiveness. The pinned BWM client also has no-argument read-only status forms of `pm5 bwm idle`, `pm5 bwm unplug`, `pm5 bwm powersave` and `pm5 bwm wifi status`; changing settings requires explicit options and remains outside this read-only preset set. RGB measurement can use native `lf tune --rgb` rather than a new LED-control service.
 
 - Transport ping/latency and last-successful-command time.
 - Optional RGB device feedback, only after the hardware write contract is verified.
@@ -111,13 +109,16 @@ Do not add clone, credential generation, password guessing or write actions as p
 4. Only if the required command genuinely does not exist upstream, determine whether the capability belongs upstream. Prefer contributing it upstream or maintaining a small, clearly isolated patch against the pinned upstream source.
 5. A direct binary opcode path is a last resort and must be implemented by the existing transport owner, not a second BLE stack in the UI.
 
-The reference Android client has a separate binary transaction engine. That is useful evidence of available hardware functions, but is not an architecture to transplant. Before implementing BWM telemetry, verify whether the upstream firmware/client already exposes the values through a command or debug output. If it does, reuse that. If not, establish the smallest possible native-client extension and keep it isolated.
+The reference Android client has a separate binary transaction engine. That is useful evidence of available hardware functions, but is not an architecture to transplant. The upstream firmware already exposes the BWM gauge values through the `hw status` debug output, so the first Studio implementation reuses that output. Do not add a direct 0x0184 bridge or polling service unless a demonstrated gap remains.
 
 Avoid introducing a dedicated telemetry store, generic hardware adapter, polling framework or evidence framework unless the current application demonstrably lacks an equivalent. Use the existing command lifecycle and existing UI state patterns.
 
 No unverified write controls. Original terminal/client behavior must remain accessible.
 
 ## 9. Milestones — reordered for minimum maintenance
+
+**Progress at 26. 12. 2026:** PM5-BAT-001 source audit complete; PM5-BAT-002/004 first on-demand device-panel implementation added; parser tests are wired into the existing protocol test run. Antenna and reader command audits are complete; native Quick Action presets and Enter-stop support are being added. Evidence and responsive-layout audits found existing reusable facilities, so no duplicate store or layout framework is planned. Physical PM5+BWM verification remains pending.
+
 
 | ID | Deliverable | Priority | Exit criteria |
 |---|---|---:|---|

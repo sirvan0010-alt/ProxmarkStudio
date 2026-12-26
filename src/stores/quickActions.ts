@@ -25,6 +25,20 @@ export const QUICK_ACTION_COMMAND_LIMIT = Number.MAX_SAFE_INTEGER
 const icons: QuickActionIcon[] = ['activity', 'antenna', 'book-open', 'bug', 'cpu', 'database', 'download', 'file-search', 'fingerprint', 'radio', 'scan', 'shield', 'terminal', 'zap']
 const colors: QuickActionColor[] = ['blue', 'green', 'amber', 'violet', 'red', 'cyan', 'gray']
 
+export const FIELD_QUICK_ACTIONS: Omit<QuickAction, 'id'>[] = [
+  { name: 'Změřit anténu', command: 'hw tune', actionType: 'command', category: 'Anténa', icon: 'antenna', color: 'cyan', confirm: false },
+  { name: 'LF anténa + RGB', command: 'lf tune --rgb', actionType: 'command', category: 'Anténa', icon: 'antenna', color: 'amber', confirm: true },
+  { name: 'HF ISO14443-A – průběžná čtečka', command: 'hf 14a reader -@', actionType: 'command', category: 'HF / NFC', icon: 'scan', color: 'violet', confirm: true },
+  { name: 'LF EM410x – sledovat', command: 'lf em 410x watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'blue', confirm: true },
+  { name: 'LF HID – sledovat', command: 'lf hid watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'cyan', confirm: true },
+  { name: 'LF IO Prox – sledovat', command: 'lf io watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'amber', confirm: true },
+  { name: 'LF AWID – sledovat', command: 'lf awid watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'violet', confirm: true },
+  { name: 'BWM – stav automatického vypnutí', command: 'pm5 bwm idle', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
+  { name: 'BWM – chování při odpojení USB', command: 'pm5 bwm unplug', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
+  { name: 'BWM – stav úsporného režimu', command: 'pm5 bwm powersave', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
+  { name: 'BWM – stav Wi-Fi', command: 'pm5 bwm wifi status', actionType: 'command', category: 'BWM / napájení', icon: 'activity', color: 'blue', confirm: false },
+]
+
 // Installed only for a brand-new library. Existing user libraries are never overwritten.
 const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
   { id: 'default-hw-status', name: 'Stav zařízení', command: 'hw status', actionType: 'command', category: 'Diagnostika', icon: 'cpu', color: 'blue', confirm: false },
@@ -33,6 +47,7 @@ const DEFAULT_QUICK_ACTIONS: QuickAction[] = [
   { id: 'default-hf-search', name: 'Vyhledat HF / NFC čip', command: 'hf search', actionType: 'command', category: 'Čtení UID', icon: 'scan', color: 'violet', confirm: true },
   { id: 'default-lf-search', name: 'Vyhledat LF 125 kHz čip', command: 'lf search', actionType: 'command', category: 'Čtení UID', icon: 'fingerprint', color: 'amber', confirm: true },
   { id: 'default-auto-search', name: 'Automaticky rozpoznat čip', command: 'auto', actionType: 'command', category: 'Čtení UID', icon: 'radio', color: 'blue', confirm: true },
+  ...FIELD_QUICK_ACTIONS.map((item, index) => ({ ...item, id: `default-field-${index + 1}` })),
   { id: 'default-disconnect', name: 'Bezpečně ukončit relaci', command: '', actionType: 'disconnect', category: 'Zařízení', icon: 'zap', color: 'red', confirm: true },
 ]
 
@@ -140,6 +155,13 @@ export const useQuickActionsStore = defineStore('quickActions', () => {
     persist([...actions.value, { ...action, id: makeId() }])
   }
 
+  function addMany(items: Omit<QuickAction, 'id'>[]) {
+    assertWritable()
+    if (actions.value.length + items.length > QUICK_ACTION_LIMIT) throw new Error(`You can save up to ${QUICK_ACTION_LIMIT} buttons.`)
+    const next = [...actions.value, ...items.map((item) => ({ ...item, id: makeId() }))]
+    persist(validateQuickActions(next))
+  }
+
   function update(action: QuickAction) {
     assertWritable()
     const index = actions.value.findIndex((item) => item.id === action.id)
@@ -168,5 +190,5 @@ export const useQuickActionsStore = defineStore('quickActions', () => {
     persist(validateQuickActions(next))
   }
 
-  return { actions, loadError, add, update, remove, duplicate, replace }
+  return { actions, loadError, add, addMany, update, remove, duplicate, replace }
 })

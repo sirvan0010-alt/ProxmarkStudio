@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 31,
+  "changedOriginalFileCount": 33,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "ffc3ec2f48802b3142e701c2bb15c2a357b08242",
-      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added. Added the Phase 6 Android transport lifecycle invariant test command; no runtime dependency added."
+      "currentBlobSha": "d3d2a3868dcfa2558825456b61aa0963a0a1f2e7",
+      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added. Added the Phase 6 Android transport lifecycle invariant test command; no runtime dependency added. Added BWM device-info and field-action preset tests to the existing protocol test suite; no runtime dependency added."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "eba444d1e51ee3e55a01cdd5f527027791613846",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+      "currentBlobSha": "a620c2fdcbee56f7f71bf0dd86ad6a37e4bdb670",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels."
     },
     {
       "path": "src/i18n/index.ts",
@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "bd98ddcd1b2542722b84e48547d7da82c8cb9fa1",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+      "currentBlobSha": "50fda144e6a28d9b6148cfabad4e25589f3749e8",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels."
     },
     {
       "path": "src/main.ts",
@@ -1666,8 +1666,8 @@
     {
       "path": "src/services/deviceInfo.ts",
       "upstreamBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
-      "currentBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
-      "changeReason": null
+      "currentBlobSha": "41886e984aec682d4bdec2410d00a176526f7e84",
+      "changeReason": "Added parsing of the native `hw status` BWM section. Missing telemetry remains null; no second transport or binary decoder is introduced. Battery data is source-reported until physical hardware verification."
     },
     {
       "path": "src/services/mockBackend.ts",
@@ -1768,8 +1768,8 @@
     {
       "path": "src/views/HomeView.vue",
       "upstreamBlobSha": "0cf85ed5841face9e6a11b6851ebb4f0ed2a6926",
-      "currentBlobSha": "0cf85ed5841face9e6a11b6851ebb4f0ed2a6926",
-      "changeReason": null
+      "currentBlobSha": "1eea67f6dbc1424f9caffdbdf0d33c3bc831f790",
+      "changeReason": "Adds BWM battery values to the existing device information panel, reusing the existing device-probe lifecycle; no new dashboard route or polling service."
     },
     {
       "path": "src/views/SettingsView.vue",

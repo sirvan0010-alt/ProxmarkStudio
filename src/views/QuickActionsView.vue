@@ -4,9 +4,9 @@ import {
   Activity, Antenna, BookOpen, Bug, Copy, Cpu, Database, Download, FileSearch,
   Fingerprint, Pencil, Plus, Radio, Scan, Shield, Terminal, Trash2, Upload, X, Zap, BrainCircuit, Power,
 } from 'lucide-vue-next'
-import { executeStream } from '@/services/pm3'
+import { executeStream, sendInput } from '@/services/pm3'
 import { useConnectionStore } from '@/stores/connection'
-import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
+import { useQuickActionsStore, validateQuickActions, QUICK_ACTIONS_SCHEMA_VERSION, FIELD_QUICK_ACTIONS, type QuickAction, type QuickActionColor, type QuickActionIcon } from '@/stores/quickActions'
 import { useToastStore } from '@/stores/toast'
 import { useSettingsStore } from '@/stores/settings'
 import { errorMessage } from '@/utils/format'
@@ -52,6 +52,7 @@ const editingId = ref<string | null>(null)
 const draft = ref<Omit<QuickAction, 'id'>>(blank())
 const filter = ref('')
 const runningId = ref<string | null>(null)
+const runningCommand = ref('')
 const output = ref('')
 const outputTitle = ref('')
 const outputStatus = ref<'idle' | 'running' | 'success' | 'error'>('idle')
@@ -61,6 +62,16 @@ const categories = computed(() => [...new Set(store.actions.map((item) => item.c
 const filteredActions = computed(() => {
   const term = filter.value.trim().toLowerCase()
   return store.actions.filter((item) => !term || [item.name, item.command, item.category, macroStore.macros.find((macro) => macro.id === item.macroId)?.name ?? ''].some((value) => value.toLowerCase().includes(term)))
+})
+const missingFieldActions = computed(() => {
+  const existing = new Set(store.actions.filter((item) => item.actionType === 'command').map((item) => item.command.trim().toLowerCase()))
+  return FIELD_QUICK_ACTIONS.filter((item) => !existing.has(item.command.trim().toLowerCase()))
+})
+const canStopWithEnter = computed(() => {
+  const command = runningCommand.value.trim().toLowerCase()
+  return command === 'lf tune' || command.startsWith('lf tune ') ||
+    ['lf em 410x watch', 'lf hid watch', 'lf io watch', 'lf awid watch'].includes(command) ||
+    (command.startsWith('hf 14a reader ') && /(?:^|\s)-@(?:\s|$)/.test(command))
 })
 const groupedActions = computed(() => {
   const groups = new Map<string, QuickAction[]>()
@@ -118,6 +129,28 @@ function duplicateAction(action: QuickAction) {
     toast.error(settings.t('qa.duplicateFailed'), errorMessage(error))
   }
 }
+function addFieldActions() {
+  const additions = missingFieldActions.value
+  if (!additions.length) return
+  try {
+    store.addMany(additions)
+    toast.success('Polní tlačítka přidána', `Přidáno ${additions.length} nativních příkazů. Stávající tlačítka zůstala zachována.`)
+  } catch (error) {
+    toast.error('Polní tlačítka se nepodařilo přidat', errorMessage(error))
+  }
+}
+
+async function stopWithEnter() {
+  if (!canStopWithEnter.value) return
+  try {
+    await sendInput('\n')
+    output.value += '\n[Enter odeslán do nativního klienta – čekám na ukončení příkazu.]'
+  } catch (error) {
+    output.value += `\n[!] ${errorMessage(error)}`
+    toast.error('Příkaz se nepodařilo zastavit', errorMessage(error))
+  }
+}
+
 async function runAction(action: QuickAction) {
   if (!connection.isConnected || runningId.value) return
   if (action.confirm && !window.confirm(`Spustit akci „${action.name}“?\n\n${actionSummary(action)}`)) return
@@ -144,20 +177,28 @@ async function runAction(action: QuickAction) {
     return
   }
   runningId.value = action.id
+  runningCommand.value = action.command
   outputTitle.value = action.name
-  output.value = `> ${action.command}\n\n`
+  const outputPrefix = `> ${action.command}\n\n`
+  output.value = outputPrefix
   outputStatus.value = 'running'
   try {
-    // Match the upstream ProxmarkStudio terminal: pass the operator's command
-    // directly to the native client. No local catalogue gate or app confirmation.
-    const result = await executeStream(action.command, () => undefined)
-    output.value = `> ${action.command}\n\n${result.output}`
+    // Keep native command behavior; stream its output and send Enter only for
+    // upstream commands whose documented loop is interruptible from stdin.
+    let streamed = ''
+    const result = await executeStream(action.command, (chunk) => {
+      streamed += chunk.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
+      output.value = outputPrefix + streamed
+    })
+    const finalOutput = result.output || streamed
+    output.value = outputPrefix + finalOutput.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '')
     outputStatus.value = result.status === 0 ? 'success' : 'error'
   } catch (error) {
     outputStatus.value = 'error'
     output.value += `\n[!] ${errorMessage(error)}`
     if (/not open|no proxmark|session/i.test(errorMessage(error))) await connection.refreshSession()
   } finally {
+    runningCommand.value = ''
     runningId.value = null
   }
 }
@@ -266,6 +307,7 @@ function iconFor(icon: QuickActionIcon) {
       <div class="head-actions quick-actions__head">
         <button class="btn btn--outline" :disabled="!!store.loadError" @click="exportJson"><Download :size="14" /> {{ settings.t('qa.export') }}</button>
         <button class="btn btn--outline" :disabled="!!store.loadError" @click="importJson"><Upload :size="14" /> {{ settings.t('qa.import') }}</button>
+        <button v-if="missingFieldActions.length" class="btn btn--outline" :disabled="!!store.loadError" @click="addFieldActions"><Radio :size="14" /> Přidat polní tlačítka ({{ missingFieldActions.length }})</button>
         <button class="btn btn--primary" :disabled="!!store.loadError || store.actions.length >= 100" @click="openNew"><Plus :size="14" /> {{ settings.t('qa.addButton') }}</button>
         <input ref="fileInput" class="quick-actions__file" type="file" accept=".json,application/json" @change="onImportFile">
       </div>
@@ -330,6 +372,7 @@ function iconFor(icon: QuickActionIcon) {
     <section v-if="output" class="panel quick-output">
       <header class="panel-head">
         <div class="panel-title"><Terminal :size="15" /> {{ outputTitle }} <span class="badge" :class="`badge--${outputStatus === 'error' ? 'danger' : outputStatus === 'success' ? 'accent' : 'neutral'}`">{{ outputStatusLabel(outputStatus) }}</span></div>
+        <button v-if="canStopWithEnter" class="btn btn--outline btn--sm" @click="stopWithEnter">Zastavit (Enter)</button>
         <button class="icon-btn" :title="settings.t('qa.clearOutput')" :aria-label="settings.t('qa.clearOutput')" @click="output = ''; outputTitle = ''; outputStatus = 'idle'"><X :size="15" /></button>
       </header>
       <button v-if="macroActionController" class="btn btn--outline btn--sm" @click="macroActionController?.abort()">Zastavit po aktuálním příkazu</button>

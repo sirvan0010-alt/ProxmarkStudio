@@ -126,25 +126,27 @@ Požadovaný tok:
 
 ## 6. Fáze 6F — integrace a uzavření
 
-**Stav: PLANNED.**
+**Stav: IN PROGRESS.**
 
 ### 6F-002 — PM5/BWM Field Dashboard a parity rozšíření Androidu
+
+**Průběžný výsledek:** upstream-first audit potvrdil, že většina požadovaných funkcí již existuje jako nativní příkazy. První bateriový panel a testy jsou v kódu; další práce se soustředí na tenké Quick Actions a bezpečné zastavení nativních smyček.
 
 **Stav: IN PROGRESS — adopční plán schválen 26. 12. 2026; zdrojová implementace zahájena auditem rozhraní.**
 
 Cíl: rozšířit ProxmarkStudio o Android-first provozní funkce při maximálním zachování chování a kódu původního Proxmark/Iceman klienta. Platí zásada upstream-first / thin-UI: nejprve zpřístupnit existující nativní příkazy a jejich výstup; nový kód pouze pro prokázanou mezeru. Žádné duplicitní protokolové implementace, obecné frameworky ani paralelní transporty. Detailní pravidla jsou v `PM5_BWM_FIELD_FEATURES_ADOPTION_PLAN.md`.
 
 Rozsah a pořadí:
-1. **P0 — Battery & Power telemetry:** SoC, napětí, proud se znaménkem, teplota, remaining/full/design capacity, health, charging state a charger fault. Živé obnovování pouze při podporovaném PM5+BWM a aktivní relaci; neznámé/nezjištěné hodnoty zůstávají Unknown/Unavailable, nikdy se neodhadují.
-2. **P0 — Antenna diagnostics:** read-only stav Smart Antenna a LF/HF resonance snapshot/graf. Konfigurační zápisy a LED/RGB změny jsou samostatná pozdější etapa.
-3. **P1 — Field readers:** rychlé HF ISO14443-A čtení a LF watch loops s čistým ukončením, strukturovaným výstupem a kopírováním.
-4. **P1 — Evidence Vault:** lokální šifrovaná historie, export a filtrování; nesmí přepisovat existující evidence/workspace ani tiše redigovat původní data.
-5. **P1 — Adaptive Android layout:** lepší jednoruční ovládání, tablet/foldable více-sloupcové rozvržení.
-6. **P2 — Link diagnostics and device feedback:** ping/latency, RGB feedback a inactivity/auto-off; zápisy vždy až po read-only základně a samostatném potvrzovacím toku.
+1. **P0 — Battery & Power telemetry:** První implementace čte SoC, napětí, proud se znaménkem, teplotu, charging state a remaining/full capacity z již existujícího výstupu `hw status`; zobrazuje je v existujícím panelu zařízení při běžném probe. Bez periodického polling frameworku. Health/fault zůstávají další dílčí krok; neznámé hodnoty jsou null, nikdy se neodhadují.
+2. **P0 — Antenna diagnostics:** použít nativní `hw tune` (měření, nikoli aktivní ladění) a `lf tune --rgb` (průběžné LF měření s PM5 RGB indikací). Nepřidávat vlastní RF engine ani Smart Antenna framework. Konfigurační zápisy zůstávají mimo první etapu.
+3. **P1 — Field readers:** nativní `hf 14a reader -@` a LF `em 410x`, `hid`, `io`, `awid` watch příkazy. Přidat je do stávajícího My Buttons; Stop posílá Enter pouze pro příkazy, které ho upstream podporují.
+4. **P1 — Evidence Vault:** audit prokázal existující Files workspace, Trace Analysis export a Work Orders evidence records. Nevytvářet druhé úložiště ani tvrdit šifrování localStorage; případný Vault bude pouze index nad existujícími zdroji.
+5. **P1 — Adaptive Android layout:** využít již existující responsive CSS; doplnit jen konkrétní mezery zjištěné na telefonu/tabletu/foldable.
+6. **P2 — Link diagnostics and device feedback:** využít existující `hw ping`, `lf tune --rgb` a no-argument BWM status příkazy `pm5 bwm idle`, `unplug`, `powersave`, `wifi status`. Změnové volby zůstávají explicitně mimo read-only tlačítka.
 
 Architektonická brána:
 - Veškeré příkazy a telemetrie musí jít přes existující embedded Proxmark klient / jeho oficiální command transport. Nesmí vzniknout druhý BLE GATT klient ani paralelní raw transport v UI. Před novým adaptérem, parserem, store nebo frameworkem se musí prokázat, že existující nativní příkaz a stav aplikace nestačí. Preferovat tenkou UI vrstvu nad původním klientem.
-- Aktuální Studio wrapper `src/services/pm3.ts` zpřístupňuje textové `execute/executeStream`; připnutý Iceman `client/src/cmdhw.c` neobsahuje BWM battery telemetry příkaz. Proto nelze bezpečně tvrdit, že lze opcode 0x0184/0x0185 poslat přes současné veřejné textové API. Nejdříve je nutné doplnit a otestovat úzké nativní rozhraní v klientském/plugin boundary nebo prokázat existující upstream command API.
+- Upstream audit pinned `86a854f8`: `armsrc/bwm_charger.c::bwm_print_battery_status` is called from `SendStatus()` and prints BWM gauge data as part of `hw status`; `client/src/cmdbwm.c` contains native BWM status/configuration commands; `include/pm3_cmd.h` defines `CMD_PM5_BWM_GET_BATTERY` (0x0184) and the packed 19-byte `bwm_battery_info_t`. The current text wrapper can already execute `hw status`, so no typed opcode bridge is required for the first UI readout.
 - Neimplementovat raw BLE v Kotlin/Compose ani v TypeScriptu. Neobcházet command queue, transportní lifecycle ani oddělení BLE GATT / client session / TCP bridge.
 - BWM telemetry parser musí ověřovat přesný payload layout, délku, rozsahy a signed current. Výsledek parseru je PROTOCOL evidence; HARDWARE VERIFIED až po testu na reálném PM5+BWM.
 - U každého panelu odlišit: not supported, unavailable, stale, malformed, reported, protocol verified a hardware verified.
@@ -159,7 +161,7 @@ Akceptace:
 
 ### CI a platformní cíle
 
-Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS nejsou cílové platformy a nemají blokovat přijetí Android/Windows/Linux změn. Poslední workflow na HEAD `8b24cfcd` má Android universal, Windows x64, Linux x64 a engine/parity testy úspěšné; macOS arm64 a iOS arm64 byly zrušené, což způsobilo souhrnný Build failure. Při další úpravě workflow je nutné tyto nepodporované joby odstranit z matrix, ne je prezentovat jako aplikační regresi.
+Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS nejsou cílové platformy. Aktuální workflow však stále obsahuje legacy macOS/iOS joby; tyto joby je nutné odstranit z matrix a release dependencies v samostatné CI úpravě. Nemají být required ani blokovat podporované cíle.
 
 
 

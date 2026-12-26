@@ -158,7 +158,7 @@ export const zh: Record<TranslationKey, string> = {
   'home.batteryCurrent': '电流',
   'home.batteryTemperature': '温度',
   'home.batteryCapacity': '容量',
-  'home.batteryGaugeUnavailable': '电量计无响应',
+  'home.batteryGaugeUnavailable': '电池遥测不可用',
   'home.batteryCharging': '正在充电',
   'home.batteryPrecharge': '预充电',
   'home.batteryDischarging': '正在放电',

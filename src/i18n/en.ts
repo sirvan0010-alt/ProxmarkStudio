@@ -156,7 +156,7 @@ export const en = {
   'home.batteryCurrent': 'Current',
   'home.batteryTemperature': 'Temperature',
   'home.batteryCapacity': 'Capacity',
-  'home.batteryGaugeUnavailable': 'Fuel gauge not responding',
+  'home.batteryGaugeUnavailable': 'Battery telemetry unavailable',
   'home.batteryCharging': 'Charging',
   'home.batteryPrecharge': 'Pre-charge',
   'home.batteryDischarging': 'Discharging',

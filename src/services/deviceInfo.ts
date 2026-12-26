@@ -74,7 +74,7 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const lines = statusOutput.split('\n').map(cleanLine).filter(Boolean)
   const chargeLine = lines.find((line) => /^Charge\.{2,}/i.test(line))
   const capacityLine = lines.find((line) => /^Capacity\.{2,}/i.test(line))
-  const gaugeUnavailable = lines.some((line) => /^Fuel gauge\.{2,}not responding/i.test(line))
+  const gaugeUnavailable = lines.some((line) => /^Fuel gauge\.{2,}\s*not responding/i.test(line))
   const present = lines.some((line) => /^Battery$/i.test(line)) || Boolean(chargeLine || capacityLine || gaugeUnavailable)
   if (!present) return null
 
@@ -176,6 +176,6 @@ export function parseDeviceInfo(versionOutput: string, statusOutput: string): De
 export function hasDeviceDetails(info: DeviceInfo | null): boolean {
   if (!info) return false
   return Boolean(
-    info.firmware || info.bootrom || info.target || info.hardware || info.protocol || info.mcu,
+    info.firmware || info.bootrom || info.target || info.hardware || info.protocol || info.mcu || info.battery,
   )
 }

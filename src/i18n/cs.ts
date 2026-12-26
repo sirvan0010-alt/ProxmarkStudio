@@ -87,7 +87,7 @@ export const cs: Record<TranslationKey, string> = {
   'home.batteryCurrent': 'Proud',
   'home.batteryTemperature': 'Teplota',
   'home.batteryCapacity': 'Kapacita',
-  'home.batteryGaugeUnavailable': 'Palivoměr neodpovídá',
+  'home.batteryGaugeUnavailable': 'Bateriová telemetrie není dostupná',
   'home.batteryCharging': 'Nabíjení',
   'home.batteryPrecharge': 'Přednabíjení',
   'home.batteryDischarging': 'Vybíjení',
