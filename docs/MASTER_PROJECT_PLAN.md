@@ -128,6 +128,41 @@ Požadovaný tok:
 
 **Stav: PLANNED.**
 
+### 6F-002 — PM5/BWM Field Dashboard a parity rozšíření Androidu
+
+**Stav: IN PROGRESS — adopční plán schválen 26. 12. 2026; zdrojová implementace zahájena auditem rozhraní.**
+
+Cíl: rozšířit ProxmarkStudio o Android-first provozní funkce inspirované existujícími field nástroji, při zachování původního Proxmark klienta, jediné transportní vrstvy a našeho evidence modelu. Detailní specifikace a pořadí adopce jsou v `PM5_BWM_FIELD_FEATURES_ADOPTION_PLAN.md`.
+
+Rozsah a pořadí:
+1. **P0 — Battery & Power telemetry:** SoC, napětí, proud se znaménkem, teplota, remaining/full/design capacity, health, charging state a charger fault. Živé obnovování pouze při podporovaném PM5+BWM a aktivní relaci; neznámé/nezjištěné hodnoty zůstávají Unknown/Unavailable, nikdy se neodhadují.
+2. **P0 — Antenna diagnostics:** read-only stav Smart Antenna a LF/HF resonance snapshot/graf. Konfigurační zápisy a LED/RGB změny jsou samostatná pozdější etapa.
+3. **P1 — Field readers:** rychlé HF ISO14443-A čtení a LF watch loops s čistým ukončením, strukturovaným výstupem a kopírováním.
+4. **P1 — Evidence Vault:** lokální šifrovaná historie, export a filtrování; nesmí přepisovat existující evidence/workspace ani tiše redigovat původní data.
+5. **P1 — Adaptive Android layout:** lepší jednoruční ovládání, tablet/foldable více-sloupcové rozvržení.
+6. **P2 — Link diagnostics and device feedback:** ping/latency, RGB feedback a inactivity/auto-off; zápisy vždy až po read-only základně a samostatném potvrzovacím toku.
+
+Architektonická brána:
+- Veškeré příkazy a telemetrie musí jít přes existující embedded Proxmark klient / jeho oficiální command transport. Nesmí vzniknout druhý BLE GATT klient ani paralelní raw transport v UI.
+- Aktuální Studio wrapper `src/services/pm3.ts` zpřístupňuje textové `execute/executeStream`; připnutý Iceman `client/src/cmdhw.c` neobsahuje BWM battery telemetry příkaz. Proto nelze bezpečně tvrdit, že lze opcode 0x0184/0x0185 poslat přes současné veřejné textové API. Nejdříve je nutné doplnit a otestovat úzké nativní rozhraní v klientském/plugin boundary nebo prokázat existující upstream command API.
+- Neimplementovat raw BLE v Kotlin/Compose ani v TypeScriptu. Neobcházet command queue, transportní lifecycle ani oddělení BLE GATT / client session / TCP bridge.
+- BWM telemetry parser musí ověřovat přesný payload layout, délku, rozsahy a signed current. Výsledek parseru je PROTOCOL evidence; HARDWARE VERIFIED až po testu na reálném PM5+BWM.
+- U každého panelu odlišit: not supported, unavailable, stale, malformed, reported, protocol verified a hardware verified.
+- Žádné automatické RF příkazy po připojení. LF/HF čtečky se spouštějí vědomě operátorem a běží přes command queue; po výpadku se příkazy nereplayují.
+
+Akceptace:
+- Unit/golden testy payload decoderu a textových parserů včetně malformed/truncated/unknown hodnot.
+- Testy command queue, timeoutů, odpojení, stale dat a nekompatibilního firmware.
+- Android build + UI testy/snapshoty.
+- USB a BLE/BWM manuální smoke testy na fyzickém PM5; TCP/SPP podle dostupnosti.
+- CI úspěch a hardware evidence jsou dvě samostatné brány.
+
+### CI a platformní cíle
+
+Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS nejsou cílové platformy a nemají blokovat přijetí Android/Windows/Linux změn. Poslední workflow na HEAD `8b24cfcd` má Android universal, Windows x64, Linux x64 a engine/parity testy úspěšné; macOS arm64 a iOS arm64 byly zrušené, což způsobilo souhrnný Build failure. Při další úpravě workflow je nutné tyto nepodporované joby odstranit z matrix, ne je prezentovat jako aplikační regresi.
+
+
+
 Fáze 6F uzavře:
 - integrační testy frontend ↔ Tauri ↔ nativní klient ↔ transport;
 - upstream parity baseline a zdokumentování každé záměrné odchylky;
