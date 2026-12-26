@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 33,
+  "changedOriginalFileCount": 34,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -28,14 +28,14 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "7552f8373fe89bce04d3bba50b7cbd9f78783230",
-      "changeReason": "Phase 6: run Android transport lifecycle invariant tests before the command-center tests so transport coverage still executes when later parity checks fail. Added a dedicated test for the pinned Proxmark3 patch overlay before engine tests; platform setup scripts now re-extract the checksum-verified plugin crate and apply source-hash-guarded P0 patches."
+      "currentBlobSha": "637b8217794201a2b03be644931ef9eb80afabc0",
+      "changeReason": "CI is limited to Android, Windows and Linux. Removed unsupported iOS/macOS build and packaging jobs; release dependencies and artifact normalization include only supported platforms. Android transport and engine test gates retained."
     },
     {
       "path": ".github/workflows/sign-request.yml",
       "upstreamBlobSha": "366187f8949ec667f55c703f265ad0443196cc15",
-      "currentBlobSha": "366187f8949ec667f55c703f265ad0443196cc15",
-      "changeReason": null
+      "currentBlobSha": "3371da62cf079da33a098dccff4a3dbcb4f703da",
+      "changeReason": "Signing workflow label clarified as Android-only after dropping iOS/macOS targets."
     },
     {
       "path": ".gitignore",
@@ -329,7 +329,7 @@
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
       "currentBlobSha": "d3d2a3868dcfa2558825456b61aa0963a0a1f2e7",
-      "changeReason": "Added focused test commands for operator parity, protocol profiles, manifests, native trace evidence, read-only trace annotations, reproducible RFID benchmark, P0 JSON Schema and upstream source registry validation; no runtime dependency added. Added the Phase 6 Android transport lifecycle invariant test command; no runtime dependency added. Added BWM device-info and field-action preset tests to the existing protocol test suite; no runtime dependency added."
+      "changeReason": "Added focused test commands; BWM parser and isolated native field preset tests are included without runtime dependencies."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
@@ -1546,8 +1546,8 @@
     {
       "path": "src-tauri/tauri.conf.json",
       "upstreamBlobSha": "7ed131d33bba1975432004823dca80560a0b7cb7",
-      "currentBlobSha": "3a40861b09a9c6076032dd0d57c25ea07f3818b7",
-      "changeReason": "Fork-specific build and platform configuration."
+      "currentBlobSha": "81d62fc92cab4c261ff43b5f7fdfbd1cb23b174e",
+      "changeReason": "Fork-specific build configuration; unsupported iOS bundle configuration removed. Supported targets are Android, Windows and Linux."
     },
     {
       "path": "src/App.vue",

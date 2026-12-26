@@ -29,6 +29,8 @@ Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android whi
 
 **Studio first slice:** the existing device probe now parses SoC, voltage, temperature, signed current, charge state and remaining/full capacity from `hw status` and renders them inside the existing device panel. The UI does not start a timer or new polling loop. Health is parsed but intentionally not displayed yet because upstream documents that it is not meaningful until the gauge learning cycle and design capacity are correct; charger fault details remain a later small extension. Values are source-reported, not hardware-verified.
 
+**Implementation checkpoint — 50% scope (26. 12. 2026):** the first vertical slice is in the branch. Battery telemetry is parsed from the existing `hw status` output and shown in the existing device panel. Native antenna, HF ISO14443-A, LF watch and read-only BWM status presets are available through the existing My Buttons store; continuous readers/tuning require explicit confirmation and expose Stop (Enter) only for commands whose upstream implementation documents Enter cancellation. The preset catalogue is a dependency-free data module with Node tests. The Build workflow now targets Android, Windows and Linux only; Android APK, Windows x64 and Linux x64 builds passed on commit `94ca6297`. The command-center suite's only failure was the parity baseline not yet updated for the intentional CI/config changes; the baseline update is part of the next commit. Physical PM5+BWM validation remains outstanding.
+
 ### Display model
 - State of charge (%)
 - Battery voltage (mV and V)

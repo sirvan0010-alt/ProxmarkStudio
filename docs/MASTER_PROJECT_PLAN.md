@@ -130,7 +130,7 @@ Požadovaný tok:
 
 ### 6F-002 — PM5/BWM Field Dashboard a parity rozšíření Androidu
 
-**Průběžný výsledek:** upstream-first audit potvrdil, že většina požadovaných funkcí již existuje jako nativní příkazy. První bateriový panel a testy jsou v kódu; další práce se soustředí na tenké Quick Actions a bezpečné zastavení nativních smyček.
+**Průběžný výsledek — kontrolní bod 50 %:** dokončen upstream-first audit a první implementační řez: bateriová telemetrie v existujícím panelu zařízení, nativní anténní/HF/LF/BWM tlačítka v My Buttons, průběžný výstup a Stop (Enter) pro ověřené smyčky. Přidány přímé testy datového katalogu tlačítek a bateriového parseru. CI cíle jsou zúženy na Android, Windows a Linux. Android, Windows a Linux buildy na tomto commitu prošly; jediná neúspěšná kontrola byla upstream parity baseline, jehož záznam právě doplňujeme. Fyzické PM5+BWM ověření stále čeká.
 
 **Stav: IN PROGRESS — adopční plán schválen 26. 12. 2026; zdrojová implementace zahájena auditem rozhraní.**
 
@@ -161,7 +161,7 @@ Akceptace:
 
 ### CI a platformní cíle
 
-Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS nejsou cílové platformy. Aktuální workflow však stále obsahuje legacy macOS/iOS joby; tyto joby je nutné odstranit z matrix a release dependencies v samostatné CI úpravě. Nemají být required ani blokovat podporované cíle.
+Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS jsou vyřazené z produktových i CI cílů. Aktuální Build workflow již spouští pouze Android a desktopovou matici Windows/Linux; release závisí pouze na těchto podporovaných jobech. Test matice ověřuje stejné cíle pro branch i version tag.
 
 
 
@@ -169,7 +169,7 @@ Fáze 6F uzavře:
 - integrační testy frontend ↔ Tauri ↔ nativní klient ↔ transport;
 - upstream parity baseline a zdokumentování každé záměrné odchylky;
 - regresní testy evidence, úložiště, historie, migrací a BLE stavů;
-- platformní CI pro podporované cíle projektu: Android, Windows a Linux. Legacy iOS/macOS joby se mohou ve workflow stále zobrazovat jako queued nebo cancelled; tyto platformy jsou vyřazené, jejich joby nejsou required a neblokují projekt;
+- platformní CI pro podporované cíle projektu: Android, Windows a Linux. iOS/macOS joby nejsou ve workflow plánovány a nejsou součástí release; historické běhy mohou zůstat v historii GitHub Actions;
 - dokumentaci a odkazy na reprodukovatelné důkazy;
 - fyzické testy PM5/BWM, pokud vyžadují skutečné zařízení;
 - TERM-001 — terminál: kopírování celého výstupu i označené části, export diagnostického protokolu a zachování formátování i časových údajů;

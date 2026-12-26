@@ -40,6 +40,5 @@ const targets = [
   },
 ];
 
-const isVersionTag = /^refs\/tags\/v/.test(process.env.GITHUB_REF ?? '');
-const include = targets.filter((target) => target.name !== 'macos-x64' || isVersionTag);
+const include = targets;
 process.stdout.write(JSON.stringify({ include }));
