@@ -159,6 +159,12 @@ Akceptace:
 - USB a BLE/BWM manuální smoke testy na fyzickém PM5; TCP/SPP podle dostupnosti.
 - CI úspěch a hardware evidence jsou dvě samostatné brány.
 
+### PM5/BWM battery charger diagnostics — první implementační rozšíření
+
+**Stav: IMPLEMENTED IN SOFTWARE / HARDWARE NOT VERIFIED.** Parser `hw status` nyní zachycuje explicitně vypsaný řádek `Charger`, pojmenované AW32001E fault flags a rozlišuje explicitní „no fault“, konkrétní poruchy a diagnostiku, která nebyla vypsána. UI zobrazí pouze skutečně přítomný report. Chybějící řádek se nesmí vydávat za potvrzení bezporuchového stavu. Základní kontrola rozsahů napětí a teploty odmítá fyzikálně nepravděpodobné hodnoty.
+
+Upstream `armsrc/bwm_charger.c` čte AW32001E REG09 dvakrát, protože první čtení vrací latched history a druhé live state; `hw status` tedy není bez vedlejšího účinku na historii poruch. Proto se nepřidává polling ani automatické opakování. Fyzické ověření skutečného BWM a chování read-on-clear zůstává otevřené.
+
 ### CI a platformní cíle
 
 Pro tento projekt jsou podporované cíle Android, Windows a Linux. iOS/macOS jsou vyřazené z produktových i CI cílů. Aktuální Build workflow již spouští pouze Android a desktopovou matici Windows/Linux; release závisí pouze na těchto podporovaných jobech. Test matice ověřuje stejné cíle pro branch i version tag.

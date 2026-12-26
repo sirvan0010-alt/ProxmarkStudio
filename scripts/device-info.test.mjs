@@ -31,10 +31,27 @@ test('marks a detected BWM with an unavailable fuel gauge without zero-filling',
   assert.deepEqual(info.battery, {
     gaugeAvailable: false, socPct: null, voltageMv: null, currentMa: null,
     tempC10: null, remainingMah: null, fullChargeMah: null, healthPct: null,
-    chargeState: 'unknown',
+    chargeState: 'unknown', chargerReport: null, chargerFaults: null,
   })
 })
 
 test('does not show BWM telemetry when hw status has no BWM section', () => {
   assert.equal(parseDeviceInfo('', '[=] Hardware status: OK').battery, null)
+})
+
+ 
+test('does not classify expected VIN_FAULT on battery power as a charger fault', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charger............. not charging, power fail, fault 0x20 VIN_FAULT',
+  ].join('\n'))
+  assert.deepEqual(info.battery?.chargerFaults, [])
+})
+
+test('preserves an unrecognised non-zero fault code as unknown', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charger............. status ?, fault 0x02',
+  ].join('\n'))
+  assert.deepEqual(info.battery?.chargerFaults, ['UNKNOWN_FAULT'])
 })

@@ -263,28 +263,38 @@ const deviceRows = computed(() => {
 const batteryRows = computed(() => {
   const battery = connection.device?.battery
   if (!battery) return []
+
+  const result: Array<{ label: string; value: string }> = []
   if (!battery.gaugeAvailable) {
-    return [{ label: settings.t('home.batteryState'), value: settings.t('home.batteryGaugeUnavailable') }]
+    result.push({ label: settings.t('home.batteryState'), value: settings.t('home.batteryGaugeUnavailable') })
+  } else {
+    const stateLabels: Record<BatteryChargeState, string> = {
+      charging: settings.t('home.batteryCharging'),
+      'pre-charge': settings.t('home.batteryPrecharge'),
+      discharging: settings.t('home.batteryDischarging'),
+      complete: settings.t('home.batteryComplete'),
+      idle: settings.t('home.batteryIdle'),
+      unknown: settings.t('home.batteryUnknown'),
+    }
+    result.push({ label: settings.t('home.batteryState'), value: stateLabels[battery.chargeState] })
+    if (battery.socPct !== null) result.push({ label: settings.t('home.batterySoc'), value: `${battery.socPct} %` })
+    if (battery.voltageMv !== null) result.push({ label: settings.t('home.batteryVoltage'), value: `${(battery.voltageMv / 1000).toFixed(2)} V` })
+    if (battery.currentMa !== null) result.push({ label: settings.t('home.batteryCurrent'), value: `${battery.currentMa > 0 ? '+' : ''}${battery.currentMa} mA` })
+    if (battery.tempC10 !== null) result.push({ label: settings.t('home.batteryTemperature'), value: `${(battery.tempC10 / 10).toFixed(1)} °C` })
+    if (battery.remainingMah !== null) {
+      const capacity = battery.fullChargeMah !== null ? `${battery.remainingMah} / ${battery.fullChargeMah} mAh` : `${battery.remainingMah} mAh`
+      result.push({ label: settings.t('home.batteryCapacity'), value: capacity })
+    }
   }
 
-  const stateLabels: Record<BatteryChargeState, string> = {
-    charging: settings.t('home.batteryCharging'),
-    'pre-charge': settings.t('home.batteryPrecharge'),
-    discharging: settings.t('home.batteryDischarging'),
-    complete: settings.t('home.batteryComplete'),
-    idle: settings.t('home.batteryIdle'),
-    unknown: settings.t('home.batteryUnknown'),
+  if (battery.chargerReport !== null) {
+    result.push({ label: settings.t('home.batteryCharger'), value: battery.chargerReport })
   }
-  const result: Array<{ label: string; value: string }> = [
-    { label: settings.t('home.batteryState'), value: stateLabels[battery.chargeState] },
-  ]
-  if (battery.socPct !== null) result.push({ label: settings.t('home.batterySoc'), value: `${battery.socPct} %` })
-  if (battery.voltageMv !== null) result.push({ label: settings.t('home.batteryVoltage'), value: `${(battery.voltageMv / 1000).toFixed(2)} V` })
-  if (battery.currentMa !== null) result.push({ label: settings.t('home.batteryCurrent'), value: `${battery.currentMa > 0 ? '+' : ''}${battery.currentMa} mA` })
-  if (battery.tempC10 !== null) result.push({ label: settings.t('home.batteryTemperature'), value: `${(battery.tempC10 / 10).toFixed(1)} °C` })
-  if (battery.remainingMah !== null) {
-    const capacity = battery.fullChargeMah !== null ? `${battery.remainingMah} / ${battery.fullChargeMah} mAh` : `${battery.remainingMah} mAh`
-    result.push({ label: settings.t('home.batteryCapacity'), value: capacity })
+  if (battery.chargerFaults !== null) {
+    result.push({
+      label: settings.t('home.batteryFaults'),
+      value: battery.chargerFaults.length ? battery.chargerFaults.join(', ') : settings.t('home.batteryNoFaults'),
+    })
   }
   return result
 })

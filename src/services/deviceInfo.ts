@@ -10,6 +10,10 @@ export interface BatteryInfo {
   fullChargeMah: number | null
   healthPct: number | null
   chargeState: BatteryChargeState
+  /** Present only when upstream `hw status` printed charger diagnostics. */
+  chargerReport: string | null
+  /** null = not reported; [] = explicit no-fault report. */
+  chargerFaults: string[] | null
 }
 
 export interface DeviceInfo {
@@ -75,11 +79,27 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const chargeLine = lines.find((line) => /^Charge\.{2,}/i.test(line))
   const capacityLine = lines.find((line) => /^Capacity\.{2,}/i.test(line))
   const gaugeUnavailable = lines.some((line) => /^Fuel gauge\.{2,}\s*not responding/i.test(line))
-  const present = lines.some((line) => /^Battery$/i.test(line)) || Boolean(chargeLine || capacityLine || gaugeUnavailable)
+  const chargerLine = lines.find((line) => /^Charger\.{2,}/i.test(line))
+  const present = lines.some((line) => /^Battery$/i.test(line)) || Boolean(chargeLine || capacityLine || gaugeUnavailable || chargerLine)
   if (!present) return null
 
   const charge = chargeLine?.replace(/^Charge\.{2,}\s*/i, '') ?? ''
   const capacity = capacityLine?.replace(/^Capacity\.{2,}\s*/i, '') ?? ''
+  const chargerReport = chargerLine?.replace(/^Charger\.{2,}\s*/i, '').trim() ?? null
+  const faultNames = ['VIN_FAULT', 'THERM_SD', 'BAT_OVP', 'SAFETY_TMR', 'NTC_HOT', 'NTC_COLD']
+  const faultCodeMatch = chargerReport?.match(/\\bfault\\s+0x([0-9a-f]+)/i)
+  const chargerFaults = chargerReport === null
+    ? null
+    : /\\bno fault\\b/i.test(chargerReport)
+      ? []
+      : faultCodeMatch
+        ? (Number.parseInt(faultCodeMatch[1], 16) === 0
+          ? []
+          : faultNames.filter((name) => chargerReport.includes(name) && !(name === 'VIN_FAULT' && /power fail/i.test(chargerReport))))
+        : null
+  const normalizedFaults = faultCodeMatch && Number.parseInt(faultCodeMatch[1], 16) > 0 && chargerFaults?.length === 0
+    ? ['UNKNOWN_FAULT']
+    : chargerFaults
   const soc = charge.match(/(?:^|\s)(\d{1,3})\s*%/)
   const voltage = charge.match(/(\d+(?:\.\d+)?)\s*V\b/i)
   const temperature = charge.match(/(-?\d+(?:\.\d+)?)\s*C\b/i)
@@ -107,6 +127,8 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
     fullChargeMah: cap?.[2] ? Number(cap[2]) : null,
     healthPct: healthPct !== null && healthPct <= 100 ? healthPct : null,
     chargeState,
+    chargerReport,
+    chargerFaults: normalizedFaults,
   }
 }
 
