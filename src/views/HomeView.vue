@@ -38,6 +38,7 @@ import {
 import { errorMessage, formatDuration } from '@/utils/format'
 import { formatTcpEndpoint, parseTcpEndpointInput } from '@/utils/tcp'
 import { APP_DOCUMENTATION } from '@/config/links'
+import type { BatteryChargeState } from '@/services/deviceInfo'
 
 type DeviceKind = 'usb' | 'spp' | 'ble'
 
@@ -257,6 +258,35 @@ const deviceRows = computed(() => {
     { label: 'MCU', value: device.mcu },
     { label: settings.t('home.protocol'), value: device.protocol },
   ].filter((row) => Boolean(row.value))
+})
+
+const batteryRows = computed(() => {
+  const battery = connection.device?.battery
+  if (!battery) return []
+  if (!battery.gaugeAvailable) {
+    return [{ label: settings.t('home.batteryState'), value: settings.t('home.batteryGaugeUnavailable') }]
+  }
+
+  const stateLabels: Record<BatteryChargeState, string> = {
+    charging: settings.t('home.batteryCharging'),
+    'pre-charge': settings.t('home.batteryPrecharge'),
+    discharging: settings.t('home.batteryDischarging'),
+    complete: settings.t('home.batteryComplete'),
+    idle: settings.t('home.batteryIdle'),
+    unknown: settings.t('home.batteryUnknown'),
+  }
+  const result: Array<{ label: string; value: string }> = [
+    { label: settings.t('home.batteryState'), value: stateLabels[battery.chargeState] },
+  ]
+  if (battery.socPct !== null) result.push({ label: settings.t('home.batterySoc'), value: `${battery.socPct} %` })
+  if (battery.voltageMv !== null) result.push({ label: settings.t('home.batteryVoltage'), value: `${(battery.voltageMv / 1000).toFixed(2)} V` })
+  if (battery.currentMa !== null) result.push({ label: settings.t('home.batteryCurrent'), value: `${battery.currentMa > 0 ? '+' : ''}${battery.currentMa} mA` })
+  if (battery.tempC10 !== null) result.push({ label: settings.t('home.batteryTemperature'), value: `${(battery.tempC10 / 10).toFixed(1)} °C` })
+  if (battery.remainingMah !== null) {
+    const capacity = battery.fullChargeMah !== null ? `${battery.remainingMah} / ${battery.fullChargeMah} mAh` : `${battery.remainingMah} mAh`
+    result.push({ label: settings.t('home.batteryCapacity'), value: capacity })
+  }
+  return result
 })
 
 const clientVersion = computed(
@@ -782,6 +812,15 @@ onUnmounted(() => {
           <div v-else class="detail-empty">
             <span>{{ settings.t('home.noDeviceInfo') }}</span>
             <span v-if="connection.lastError" class="mono">{{ connection.lastError }}</span>
+          </div>
+          <div v-if="batteryRows.length" class="battery-detail">
+            <span class="detail-kicker">{{ settings.t('home.battery') }}</span>
+            <div class="info-table">
+              <div v-for="row in batteryRows" :key="row.label" class="info-row">
+                <span>{{ row.label }}</span>
+                <strong>{{ row.value }}</strong>
+              </div>
+            </div>
           </div>
         </div>
 

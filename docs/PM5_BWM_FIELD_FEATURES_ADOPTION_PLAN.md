@@ -25,6 +25,8 @@ Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android whi
 
 ## 2. P0 — Battery & Power visibility (native-command-first)
 
+**Upstream audit result (26. 12. 2026, pinned Iceman commit `86a854f8`):** the firmware already emits its BWM battery section as part of `hw status` (`armsrc/bwm_charger.c::bwm_print_battery_status`). It includes SoC, voltage, temperature, signed charge/discharge current, remaining/full capacity and charge state. The same source defines `bwm_battery_info_t` as a packed 19-byte structure and `CMD_PM5_BWM_GET_BATTERY` as opcode `0x0184`; the third-party Android decoder's 18-byte comment is inconsistent with the actual struct. Studio currently exposes the native command runner, not a typed 0x0184 call, so the first implementation reuses the already-issued `hw status` output. No second transport, polling service or binary decoder is added. UI refresh remains tied to the existing device probe. Source-verified; physical PM5+BWM verification is still pending.
+
 ### Display model
 - State of charge (%)
 - Battery voltage (mV and V)

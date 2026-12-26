@@ -1,3 +1,17 @@
+export type BatteryChargeState = 'charging' | 'pre-charge' | 'discharging' | 'complete' | 'idle' | 'unknown'
+
+export interface BatteryInfo {
+  gaugeAvailable: boolean
+  socPct: number | null
+  voltageMv: number | null
+  currentMa: number | null
+  tempC10: number | null
+  remainingMah: number | null
+  fullChargeMah: number | null
+  healthPct: number | null
+  chargeState: BatteryChargeState
+}
+
 export interface DeviceInfo {
   firmware: string
   bootrom: string
@@ -8,6 +22,7 @@ export interface DeviceInfo {
   fpga: string
   bluetooth: string
   client: string
+  battery: BatteryInfo | null
   raw: string
 }
 
@@ -21,10 +36,11 @@ const EMPTY: DeviceInfo = {
   fpga: '',
   bluetooth: '',
   client: '',
+  battery: null,
   raw: '',
 }
 
-function classify(label: string): keyof Omit<DeviceInfo, 'raw'> | null {
+function classify(label: string): keyof Omit<DeviceInfo, 'raw' | 'battery'> | null {
   const normalized = label.toLowerCase()
   if (normalized === 'device' || normalized.includes('hardware')) return 'hardware'
   if (normalized.includes('firmware') || normalized === 'os') return 'firmware'
@@ -38,8 +54,11 @@ function classify(label: string): keyof Omit<DeviceInfo, 'raw'> | null {
   return null
 }
 
+const ANSI_ESCAPE = /\u001B\[[0-?]*[ -/]*[@-~]/g
+
 function cleanLine(line: string): string {
   return line
+    .replace(ANSI_ESCAPE, '')
     .replace(/^[\s\u2502\u251c\u2514\u2500]+/u, '')
     .replace(/^\[[=+!*]\]\s*/, '')
     .trim()
@@ -48,11 +67,55 @@ function cleanLine(line: string): string {
 const MODEL_CODE = /^(?:PM3\s+)?(?:RDV4|GENERIC|ULTIMATE|ICOPYX|PM5(?:_BWM)?|PROXSPACE)[A-Z0-9_ -]*$/i
 
 /**
+ * Parse only the BWM fields already printed by the upstream `hw status`
+ * command. Missing values remain null; the UI never fabricates zero telemetry.
+ */
+function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
+  const lines = statusOutput.split('\n').map(cleanLine).filter(Boolean)
+  const chargeLine = lines.find((line) => /^Charge\.{2,}/i.test(line))
+  const capacityLine = lines.find((line) => /^Capacity\.{2,}/i.test(line))
+  const gaugeUnavailable = lines.some((line) => /^Fuel gauge\.{2,}not responding/i.test(line))
+  const present = lines.some((line) => /^Battery$/i.test(line)) || Boolean(chargeLine || capacityLine || gaugeUnavailable)
+  if (!present) return null
+
+  const charge = chargeLine?.replace(/^Charge\.{2,}\s*/i, '') ?? ''
+  const capacity = capacityLine?.replace(/^Capacity\.{2,}\s*/i, '') ?? ''
+  const soc = charge.match(/(?:^|\s)(\d{1,3})\s*%/)
+  const voltage = charge.match(/(\d+(?:\.\d+)?)\s*V\b/i)
+  const temperature = charge.match(/(-?\d+(?:\.\d+)?)\s*C\b/i)
+  const state = charge.match(/\b(pre-charge|charging|discharging|charge done|idle)\b/i)?.[1]?.toLowerCase()
+  const current = charge.match(/\b(pre-charge|charging|discharging)\s+(\d+(?:\.\d+)?)\s*mA\b/i)
+  const cap = capacity.match(/(\d+)(?:\s*\/\s*(\d+))?\s*mAh(?:,\s*health\s*(\d+)\s*%)?/i)
+
+  const chargeState: BatteryChargeState =
+    state === 'pre-charge' || state === 'charging' || state === 'discharging'
+      ? state
+      : state === 'charge done' ? 'complete' : state === 'idle' ? 'idle' : 'unknown'
+  const magnitude = current ? Math.round(Number(current[2])) : null
+  const socPct = soc ? Number(soc[1]) : null
+  const voltageMv = voltage ? Math.round(Number(voltage[1]) * 1000) : null
+  const tempC10 = temperature ? Math.round(Number(temperature[1]) * 10) : null
+  const healthPct = cap?.[3] ? Number(cap[3]) : null
+
+  return {
+    gaugeAvailable: !gaugeUnavailable && Boolean(chargeLine || capacityLine),
+    socPct: socPct !== null && socPct <= 100 ? socPct : null,
+    voltageMv: voltageMv !== null && voltageMv > 0 ? voltageMv : null,
+    currentMa: magnitude === null ? null : current?.[1].toLowerCase() === 'discharging' ? -magnitude : magnitude,
+    tempC10,
+    remainingMah: cap ? Number(cap[1]) : null,
+    fullChargeMah: cap?.[2] ? Number(cap[2]) : null,
+    healthPct: healthPct !== null && healthPct <= 100 ? healthPct : null,
+    chargeState,
+  }
+}
+
+/**
  * The client prints human-oriented identification output. Rather than pinning
  * one firmware format, scan for labelled values and keep the first useful hit.
  */
 export function parseDeviceInfo(versionOutput: string, statusOutput: string): DeviceInfo {
-  const info: DeviceInfo = { ...EMPTY, raw: [versionOutput, statusOutput].filter(Boolean).join('\n\n') }
+  const info: DeviceInfo = { ...EMPTY, battery: parseBatteryInfo(statusOutput), raw: [versionOutput, statusOutput].filter(Boolean).join('\n\n') }
   const lines = info.raw.split('\n')
   let section = ''
 

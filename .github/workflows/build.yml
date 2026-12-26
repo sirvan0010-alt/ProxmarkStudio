@@ -58,6 +58,8 @@ jobs:
         run: pnpm test:command-center
       - name: Test native Proxmark trace import/export
         run: pnpm test:proxmark-trace
+      - name: Test device information and BWM telemetry parsing
+        run: pnpm test:device-info
       - name: Test RFID protocol primitives
         run: pnpm test:protocol-primitives
       - name: Test RFID run manifest JSON Schema
