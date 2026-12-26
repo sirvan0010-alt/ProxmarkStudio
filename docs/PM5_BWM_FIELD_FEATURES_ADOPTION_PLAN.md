@@ -1,17 +1,29 @@
 # PM5/BWM Field Features — Android Adoption and Implementation Plan
 
-**Status:** Approved for implementation  
+**Status:** Approved for implementation — upstream-first / thin-UI policy  
 **Created:** 2026-12-26  
 **Repository:** `sirvan0010-alt/ProxmarkStudio`  
 **Branch:** `feature/wireless-workbench`  
 **Tracking:** Master plan §6F-002  
 **Reference implementation:** `MrBoogus/Proxmark5_Android_Client` (functional inspiration only; no third-party names or code in product UI)
 
-## 1. Product objective
+## 1. Product objective and governing principle
 
-Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android. Preserve all original ProxmarkStudio screens and native client behavior. Rebuild the UX in the existing graphite/dark visual language; do not copy layouts or introduce a second hardware transport.
+Bring the most useful PM5/BWM field capabilities into ProxmarkStudio Android while keeping the application as close as practical to the original Proxmark/Iceman client.
 
-## 2. P0 — Battery & Power dashboard
+**Upstream-first, thin-UI policy (overrides any conflicting wording below):**
+- The upstream Proxmark/Iceman client is the source of truth for command behavior, protocol parsing and hardware operations.
+- Prefer exposing existing native commands and their existing output over implementing a second parser, service, protocol stack or hardware abstraction.
+- Add a UI control only when it invokes a real existing command and presents its actual result. Do not invent a dashboard data model where a simple native command output is sufficient.
+- New code is justified only for a demonstrable gap: a missing upstream command, an unavailable native API boundary, or a UI capability the current application cannot expose.
+- If a native command already returns the needed data, call it through the existing command runner and parse only the minimum fields needed for presentation. Do not duplicate the firmware protocol.
+- Keep local changes small and isolated from upstream-owned files. Prefer small UI components, command catalog metadata and narrowly scoped bridge additions. Document every unavoidable upstream patch and its rebase strategy.
+- Do not add a generic adapter/framework/store/registry solely to support one screen. Reuse existing app state, command execution and component patterns.
+- Never create a second BLE GATT or raw USB/TCP transport in UI code.
+- Keep original terminal/client access available; quick actions are shortcuts, not replacements.
+- Preserve upstream command names, arguments, output and semantics. No silent command rewriting or hidden restrictions.
+
+## 2. P0 — Battery & Power visibility (native-command-first)
 
 ### Display model
 - State of charge (%)
@@ -47,7 +59,7 @@ The decoder must:
 - preserve unknown future enum values as unknown/raw values;
 - reject truncated and malformed payloads atomically.
 
-## 3. P0 — Antenna diagnostics
+## 3. P0 — Antenna diagnostics (reuse native commands)
 
 Read-only first:
 - Smart Antenna presence/availability
@@ -58,7 +70,7 @@ Read-only first:
 
 Do not write antenna registers in the first delivery. Configuration, LEDs and RGB are a later opt-in feature with read-before-write, explicit confirmation, result verification and audit event.
 
-## 4. P1 — Fast field readers
+## 4. P1 — Fast field readers (thin shortcuts to native commands)
 
 - HF ISO14443-A quick read: UID, ATQA, SAK, ATS, protocol/type classification and copyable raw output.
 - LF watch loops: EM410x, HID, IO Prox and AWID, with explicit start/stop, clean cancellation and decoded/raw output.
@@ -67,7 +79,7 @@ Do not write antenna registers in the first delivery. Configuration, LEDs and RG
 
 Do not add clone, credential generation, password guessing or write actions as part of this field-reader milestone.
 
-## 5. P1 — Evidence Vault
+## 5. P1 — Evidence history (only if existing workspace is insufficient)
 
 - Local encrypted storage for operator-selected tag/evidence records.
 - Search/filter by technology, date, label and reader.
@@ -89,32 +101,38 @@ Do not add clone, credential generation, password guessing or write actions as p
 - Auto-off/inactivity settings: read-only state first; any write requires explicit confirmation and a verified response.
 - Do not equate transport latency with RF performance.
 
-## 8. Required architecture
+## 8. Required architecture — minimal-diff decision tree
 
-The current `src/services/pm3.ts` wrapper exposes text commands through the embedded client. The pinned Iceman `client/src/cmdhw.c` inspected for this plan does not expose a BWM battery telemetry command. The reference Android app sends binary PM5 command frames directly through its own BLE stack, but duplicating that transport inside ProxmarkStudio would violate our architecture.
+1. Search the pinned upstream client for an existing command that already exposes the requested information (e.g. `hw status`, `hw tune`, LF/HF search/read commands).
+2. If present, expose it through the existing `src/services/pm3.ts` command execution path and render its native output. This is the preferred implementation.
+3. If the native command exists but the current bridge cannot call it, add the smallest possible bridge method to the existing native/plugin command runner. Do not create a new service layer.
+4. Only if the required command genuinely does not exist upstream, determine whether the capability belongs upstream. Prefer contributing it upstream or maintaining a small, clearly isolated patch against the pinned upstream source.
+5. A direct binary opcode path is a last resort and must be implemented by the existing transport owner, not a second BLE stack in the UI.
 
-Therefore the first engineering task is a narrow, typed native-client/plugin boundary for BWM telemetry, backed by the existing transport owner and command/session lifecycle. Before coding it, inspect the pinned firmware command definitions and native plugin framing, and prove that the binary response can be routed without bypassing the serialized command queue. If the current plugin cannot support it cleanly, implement the extension in the native plugin/embedded client layer—not as a second BLE client in the UI.
+The reference Android client has a separate binary transaction engine. That is useful evidence of available hardware functions, but is not an architecture to transplant. Before implementing BWM telemetry, verify whether the upstream firmware/client already exposes the values through a command or debug output. If it does, reuse that. If not, establish the smallest possible native-client extension and keep it isolated.
 
-No write opcode is in scope for P0. Read operations only.
+Avoid introducing a dedicated telemetry store, generic hardware adapter, polling framework or evidence framework unless the current application demonstrably lacks an equivalent. Use the existing command lifecycle and existing UI state patterns.
 
-## 9. Milestones
+No unverified write controls. Original terminal/client behavior must remain accessible.
+
+## 9. Milestones — reordered for minimum maintenance
 
 | ID | Deliverable | Priority | Exit criteria |
 |---|---|---:|---|
-| PM5-BAT-001 | Verify 0x0184/0x0185 request/response contract and payload layout against pinned firmware + independent vectors | P0 | Source references, exact lengths, endian/signedness, malformed tests |
-| PM5-BAT-002 | Add typed native adapter API through existing transport owner | P0 | Queue-safe, transport-independent API; USB/BLE tests |
-| PM5-BAT-003 | Add battery telemetry model/store and freshness handling | P0 | No fabricated defaults; stale/error states tested |
-| PM5-BAT-004 | Add Android battery dashboard UI | P0 | Responsive card, live refresh, evidence state, localization |
-| PM5-ANT-001 | Read-only antenna status and resonance adapter | P0 | Verified command contracts and fixtures |
-| PM5-ANT-002 | Antenna diagnostics panel and graph | P0 | On-demand sampling, no config writes |
+| PM5-BAT-001 | Check existing upstream `hw status` / BWM output for battery values; document command and output fields | P0 | Existing native command reused if sufficient; only investigate binary frame if values are absent |
+| PM5-BAT-002 | Expose existing native output in a small Android UI panel; extend existing bridge only if strictly required | P0 | No parallel transport, no duplicate protocol parser |
+| PM5-BAT-003 | Add minimal formatting/availability handling using existing app state | P0 | Unknown remains unknown; no new generic store/framework |
+| PM5-BAT-004 | Add compact battery readout to existing device/status UI | P0 | Reuses existing visual components and refresh lifecycle |
+| PM5-ANT-001 | Reuse existing `hw tune` / antenna commands and output | P0 | No duplicate RF measurement implementation |
+| PM5-ANT-002 | Add small on-demand view for existing tune output; graph only if existing data is sufficient | P0 | No continuous polling unless native command supports it safely |
 | PM5-RDR-001 | HF ISO14443-A quick-read card | P1 | Native client integration, typed output, stop/error tests |
 | PM5-RDR-002 | LF watch loops | P1 | Start/stop/cancel, clean queue recovery |
-| PM5-VAULT-001 | Encrypted evidence vault | P1 | Threat model, key handling, persistence and export tests |
+| PM5-VAULT-001 | Audit existing workspace/history before considering any storage additions | P1 | Do not create a second vault if existing workspace is sufficient |
 | PM5-UX-001 | Adaptive phone/tablet/foldable layout | P1 | Breakpoint UI tests; desktop unchanged |
 | PM5-DIAG-001 | Ping/latency and link diagnostics | P2 | Measures transport only, labels clearly |
 | PM5-PWR-001 | Optional RGB/auto-off controls | P2 | Read-before-write, confirmation, audit and verified response |
 
-## 10. Verification matrix
+## 10. Verification matrix — test only added glue, not reimplement upstream
 
 - Static/unit: payload decoding, enum handling, signed current, overflow, malformed/truncated frames, parser fixtures.
 - Service: serialization, command IDs, timeout, cancellation, stale sample, disconnect during read, reconnect without replay.
@@ -132,3 +150,14 @@ No write opcode is in scope for P0. Read operations only.
 - No claims of physical validation from unit tests.
 - No iOS/macOS support.
 - No third-party branding, repo names or copied UI in product strings.
+
+
+## 12. Maintenance and upstream update policy
+
+- Every change must identify whether it is (A) UI-only, (B) bridge-only, or (C) unavoidable native-client/upstream patch.
+- Category A is preferred; B requires a demonstrated missing bridge capability; C requires a written rationale and a pinned upstream base commit.
+- Never fork or copy a whole upstream command implementation into the app when invoking the existing command is possible.
+- Keep custom patches in the smallest possible files/commits. Avoid broad refactors during upstream sync.
+- On upstream update, rebase/merge the thin UI/bridge changes and rerun the native client's own tests; do not maintain a second protocol implementation that must be manually kept in parity.
+- Feature acceptance includes an upstream-diff review: list changed upstream-owned files and justify each one. The target is zero upstream-owned file changes unless strictly unavoidable.
+- The full terminal remains the fallback and diagnostic truth. Quick-action UI must never hide or change the native command's actual behavior.
