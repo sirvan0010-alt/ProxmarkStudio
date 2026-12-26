@@ -17,12 +17,10 @@ function matrixFor(ref) {
   return JSON.parse(result.stdout).include.map((target) => target.name)
 }
 
-test('regular refs omit Intel macOS and Windows x86', () => {
-  const names = matrixFor('refs/heads/feature/wireless-workbench')
-  assert.deepEqual(names, ['windows-x64', 'macos-arm64', 'linux-x64'])
-})
-
-test('version tags include Intel macOS but never Windows x86', () => {
-  const names = matrixFor('refs/tags/v0.0.30')
-  assert.deepEqual(names, ['windows-x64', 'macos-x64', 'macos-arm64', 'linux-x64'])
+test('all refs build only the supported Windows and Linux desktop targets', () => {
+  for (const ref of ['refs/heads/feature/wireless-workbench', 'refs/tags/v0.0.30']) {
+    const names = matrixFor(ref)
+    assert.deepEqual(names, ['windows-x64', 'linux-x64'])
+    assert.ok(names.every((name) => !name.startsWith('macos-')))
+  }
 })

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
 import { backupStorageSnapshot } from '@/services/storageMigration'
+import { FIELD_QUICK_ACTIONS } from '@/services/fieldQuickActions'
 
 export type QuickActionIcon = 'activity' | 'antenna' | 'book-open' | 'bug' | 'cpu' | 'database' | 'download' | 'file-search' | 'fingerprint' | 'radio' | 'scan' | 'shield' | 'terminal' | 'zap'
 export type QuickActionColor = 'blue' | 'green' | 'amber' | 'violet' | 'red' | 'cyan' | 'gray'
@@ -24,20 +25,6 @@ export const QUICK_ACTION_COMMAND_LIMIT = Number.MAX_SAFE_INTEGER
 
 const icons: QuickActionIcon[] = ['activity', 'antenna', 'book-open', 'bug', 'cpu', 'database', 'download', 'file-search', 'fingerprint', 'radio', 'scan', 'shield', 'terminal', 'zap']
 const colors: QuickActionColor[] = ['blue', 'green', 'amber', 'violet', 'red', 'cyan', 'gray']
-
-export const FIELD_QUICK_ACTIONS: Omit<QuickAction, 'id'>[] = [
-  { name: 'Změřit anténu', command: 'hw tune', actionType: 'command', category: 'Anténa', icon: 'antenna', color: 'cyan', confirm: false },
-  { name: 'LF anténa + RGB', command: 'lf tune --rgb', actionType: 'command', category: 'Anténa', icon: 'antenna', color: 'amber', confirm: true },
-  { name: 'HF ISO14443-A – průběžná čtečka', command: 'hf 14a reader -@', actionType: 'command', category: 'HF / NFC', icon: 'scan', color: 'violet', confirm: true },
-  { name: 'LF EM410x – sledovat', command: 'lf em 410x watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'blue', confirm: true },
-  { name: 'LF HID – sledovat', command: 'lf hid watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'cyan', confirm: true },
-  { name: 'LF IO Prox – sledovat', command: 'lf io watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'amber', confirm: true },
-  { name: 'LF AWID – sledovat', command: 'lf awid watch', actionType: 'command', category: 'LF watch', icon: 'radio', color: 'violet', confirm: true },
-  { name: 'BWM – stav automatického vypnutí', command: 'pm5 bwm idle', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
-  { name: 'BWM – chování při odpojení USB', command: 'pm5 bwm unplug', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
-  { name: 'BWM – stav úsporného režimu', command: 'pm5 bwm powersave', actionType: 'command', category: 'BWM / napájení', icon: 'cpu', color: 'gray', confirm: false },
-  { name: 'BWM – stav Wi-Fi', command: 'pm5 bwm wifi status', actionType: 'command', category: 'BWM / napájení', icon: 'activity', color: 'blue', confirm: false },
-]
 
 // Installed only for a brand-new library. Existing user libraries are never overwritten.
 const DEFAULT_QUICK_ACTIONS: QuickAction[] = [

@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   request:
-    name: Request signed mobile assets
+    name: Request signed Android assets
     if: github.repository == 'RfidResearchGroup/ProxmarkStudio'
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -48,11 +48,6 @@
     "copyright": "GPL-3.0-or-later. Proxmark3 client (c) Proxmark3 contributors.",
     "android": {
       "minSdkVersion": 26
-    },
-    "iOS": {
-      "minimumSystemVersion": "15.0",
-      "infoPlist": "Info.plist",
-      "frameworks": ["CoreBluetooth"]
     }
   },
   "plugins": {}
