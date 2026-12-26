@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "637b8217794201a2b03be644931ef9eb80afabc0",
-      "changeReason": "CI is limited to Android, Windows and Linux. Removed unsupported iOS/macOS build and packaging jobs; release dependencies and artifact normalization include only supported platforms. Android transport and engine test gates retained."
+      "currentBlobSha": "7fcd5ec0c401c5285305b123dcc83c41e79ebfd8",
+      "changeReason": "CI is limited to Android, Windows and Linux. Removed unsupported iOS/macOS build and packaging jobs; release dependencies and artifact normalization include only supported platforms. Android transport and engine test gates retained. Android signing request label updated to explicitly identify Android assets."
     },
     {
       "path": ".github/workflows/sign-request.yml",
