@@ -132,7 +132,7 @@ Požadovaný tok:
 
 **Stav: IN PROGRESS — adopční plán schválen 26. 12. 2026; zdrojová implementace zahájena auditem rozhraní.**
 
-Cíl: rozšířit ProxmarkStudio o Android-first provozní funkce inspirované existujícími field nástroji, při zachování původního Proxmark klienta, jediné transportní vrstvy a našeho evidence modelu. Detailní specifikace a pořadí adopce jsou v `PM5_BWM_FIELD_FEATURES_ADOPTION_PLAN.md`.
+Cíl: rozšířit ProxmarkStudio o Android-first provozní funkce při maximálním zachování chování a kódu původního Proxmark/Iceman klienta. Platí zásada upstream-first / thin-UI: nejprve zpřístupnit existující nativní příkazy a jejich výstup; nový kód pouze pro prokázanou mezeru. Žádné duplicitní protokolové implementace, obecné frameworky ani paralelní transporty. Detailní pravidla jsou v `PM5_BWM_FIELD_FEATURES_ADOPTION_PLAN.md`.
 
 Rozsah a pořadí:
 1. **P0 — Battery & Power telemetry:** SoC, napětí, proud se znaménkem, teplota, remaining/full/design capacity, health, charging state a charger fault. Živé obnovování pouze při podporovaném PM5+BWM a aktivní relaci; neznámé/nezjištěné hodnoty zůstávají Unknown/Unavailable, nikdy se neodhadují.
@@ -143,7 +143,7 @@ Rozsah a pořadí:
 6. **P2 — Link diagnostics and device feedback:** ping/latency, RGB feedback a inactivity/auto-off; zápisy vždy až po read-only základně a samostatném potvrzovacím toku.
 
 Architektonická brána:
-- Veškeré příkazy a telemetrie musí jít přes existující embedded Proxmark klient / jeho oficiální command transport. Nesmí vzniknout druhý BLE GATT klient ani paralelní raw transport v UI.
+- Veškeré příkazy a telemetrie musí jít přes existující embedded Proxmark klient / jeho oficiální command transport. Nesmí vzniknout druhý BLE GATT klient ani paralelní raw transport v UI. Před novým adaptérem, parserem, store nebo frameworkem se musí prokázat, že existující nativní příkaz a stav aplikace nestačí. Preferovat tenkou UI vrstvu nad původním klientem.
 - Aktuální Studio wrapper `src/services/pm3.ts` zpřístupňuje textové `execute/executeStream`; připnutý Iceman `client/src/cmdhw.c` neobsahuje BWM battery telemetry příkaz. Proto nelze bezpečně tvrdit, že lze opcode 0x0184/0x0185 poslat přes současné veřejné textové API. Nejdříve je nutné doplnit a otestovat úzké nativní rozhraní v klientském/plugin boundary nebo prokázat existující upstream command API.
 - Neimplementovat raw BLE v Kotlin/Compose ani v TypeScriptu. Neobcházet command queue, transportní lifecycle ani oddělení BLE GATT / client session / TCP bridge.
 - BWM telemetry parser musí ověřovat přesný payload layout, délku, rozsahy a signed current. Výsledek parseru je PROTOCOL evidence; HARDWARE VERIFIED až po testu na reálném PM5+BWM.
