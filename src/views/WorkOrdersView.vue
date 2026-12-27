@@ -129,7 +129,7 @@ async function onImportWorkspaceFile(event: Event) {
       ? (parsed as { workspace: unknown }).workspace
       : parsed
     const imported = migrateWorkOrderWorkspace(candidate)
-    if (!window.confirm(\`Importovat \${imported.workOrders.length} zakázek a \${imported.evidence.length} důkazů? Stávající evidence bude nahrazena.\`)) return
+    if (!window.confirm('Importovat ' + imported.workOrders.length + ' zakázek a ' + imported.evidence.length + ' důkazů? Stávající evidence bude nahrazena.')) return
     workspace.value = saveWorkOrderWorkspace(imported)
     loadError.value = ''
     statusMessage.value = 'Evidence byla importována včetně úplných technických dat a metadat polohy.'
