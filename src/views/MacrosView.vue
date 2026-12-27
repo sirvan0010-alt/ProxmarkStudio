@@ -139,7 +139,7 @@ async function stopReaderSimulation(reason: 'manual' | 'timeout' = 'manual') {
   }
   readerStopRequestInFlight = true
   rfidScenarioStatus.value = reason === 'timeout'
-    ? 'Vypršel 15sekundový limit; odesílám požadavek na zastavení emulace…'
+    ? 'Uplynulo 15 sekund; odesílám požadavek na zastavení emulace…'
     : 'Odesílám ruční požadavek na zastavení emulace…'
   const stopPromise = requestReaderSimulationStop(
     () => sendInput('\n'),
@@ -202,7 +202,7 @@ async function runReaderScenario() {
         onStarted: () => {
           readerSimulationStarted = true
           rfidScenarioStatus.value = mode === 'apdu'
-            ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení.'
+            ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení; skutečné ukončení závisí na reakci nativního klienta.'
             : 'Běží základní syntetická ISO14443-4 emulace. Tento režim neposkytuje spolehlivý přehled APDU výměn. Po 15 sekundách se odešle požadavek na zastavení.'
           readerSimulationTimer = setTimeout(() => { void stopReaderSimulation('timeout') }, 15000)
         },
@@ -215,7 +215,7 @@ async function runReaderScenario() {
       ? 'Emulace skončila bez požadavku na zastavení.'
       : readerStopRequestFailed
         ? (readerStopReason === 'timeout' ? 'Časový limit vypršel, ale požadavek na zastavení se nepodařilo odeslat.' : 'Ruční požadavek na zastavení se nepodařilo odeslat.')
-        : (readerStopReason === 'timeout' ? 'Emulace skončila po vypršení 15sekundového limitu a odeslání požadavku na zastavení.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
+        : (readerStopReason === 'timeout' ? 'Emulace skončila po uplynutí 15 sekund a odeslání požadavku na zastavení.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
     if (mode === 'apdu') {
       const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
       const apduSummary = apduCount > 0
@@ -502,7 +502,7 @@ function stop() {
       <header class="panel-head"><strong class="panel-title">RFID diagnostika</strong><span class="muted">Nativní Proxmark klient</span></header>
       <div class="panel-body">
         <div class="macros-page__add-buttons">
-          <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">Prověřit možnost kopie mého čipu</button>
+          <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">Identifikovat HF/LF čip (read-only)</button>
           <label class="field">
             <span class="field-label">Režim testu čtečky</span>
             <select v-model="readerSimulationMode" class="select" :disabled="!connection.isConnected || running || rfidScenarioBusy">
@@ -513,7 +513,7 @@ function stop() {
           <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">Otestovat čtečku syntetickým HF tagem</button>
           <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="() => stopReaderSimulation()">Zastavit test čtečky</button>
         </div>
-        <p class="muted">První nástroj provádí LF/HF identifikaci čipu. Druhý emuluje syntetický ISO14443-4 Type A tag. Základní režim používá nativní hf 14a sim; rozšířený režim simapdu vypisuje APDU požadavky a syntetické odpovědi a vyžaduje platné klientské resources. Ani jeden režim neověřuje skutečné oprávnění nebo úspěšné otevření dveří.</p>
+        <p class="muted">První nástroj provádí pouze LF/HF identifikaci a základní read-only informace; neověřuje možnost vytvoření kopie. Druhý emuluje syntetický ISO14443-4 Type A tag. Základní režim používá nativní hf 14a sim; rozšířený režim simapdu vypisuje APDU požadavky a syntetické odpovědi a vyžaduje platné klientské resources. Ani jeden režim neověřuje skutečné oprávnění nebo úspěšné otevření dveří.</p>
         <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
         <p v-if="rfidScenarioError" class="notice notice--error" role="alert">{{ rfidScenarioError }}</p>
         <pre v-if="rfidScenarioOutput" class="macros-page__scenario-output">{{ rfidScenarioOutput }}</pre>
