@@ -511,7 +511,7 @@ function stop() {
             </select>
           </label>
           <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">Otestovat čtečku syntetickým HF tagem</button>
-          <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="stopReaderSimulation">Zastavit test čtečky</button>
+          <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="() => stopReaderSimulation()">Zastavit test čtečky</button>
         </div>
         <p class="muted">První nástroj provádí LF/HF identifikaci čipu. Druhý emuluje syntetický ISO14443-4 Type A tag. Základní režim používá nativní hf 14a sim; rozšířený režim simapdu vypisuje APDU požadavky a syntetické odpovědi a vyžaduje platné klientské resources. Ani jeden režim neověřuje skutečné oprávnění nebo úspěšné otevření dveří.</p>
         <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
