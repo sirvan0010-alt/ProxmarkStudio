@@ -87,7 +87,7 @@ test('APDU parser counts only explicit request/response lines from the pinned si
     '>> 00A4040000   << 9000',
     '>> 80CA9F7F00   << 6D00',
     'Simulation ended, status 0',
-  ].join('\\n')), 2)
+  ].join('\n')), 2)
   assert.equal(countSyntheticReaderApduExchanges('Simulation ended, status 0'), 0)
 })
 

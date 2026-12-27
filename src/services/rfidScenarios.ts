@@ -41,7 +41,7 @@ export function createReaderSimulationCommand(uid: string): string {
 }
 
 export function countSyntheticReaderApduExchanges(output: string): number {
-  return output.match(/>>\\s*[0-9A-F]+\\s+<<\\s*[0-9A-F]+/gi)?.length ?? 0
+  return output.match(/>>\s*[0-9A-F]+\s+<<\s*[0-9A-F]+/gi)?.length ?? 0
 }
 
 export function containsIso14443ABasicInfo(output: string): boolean {
