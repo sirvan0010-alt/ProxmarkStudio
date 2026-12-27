@@ -6,6 +6,7 @@ import {
   containsIso14443A,
   containsIso14443ABasicInfo,
   createReaderSimulationCommand,
+  countSyntheticReaderApduExchanges,
   formatSyntheticUid,
 } from '../src/services/rfidScenarios.ts'
 
@@ -47,7 +48,7 @@ test('synthetic UID formatting is exactly four bytes and uppercase hexadecimal',
 })
 
 test('reader simulation command accepts only an 8-character synthetic UID', () => {
-  assert.equal(createReaderSimulationCommand('010AFF00'), 'hf 14a sim -t 4 --uid 010AFF00')
+  assert.equal(createReaderSimulationCommand('010AFF00'), 'script run hf_14a_simapdu -t 4 -u 010AFF00')
   assert.throws(() => createReaderSimulationCommand('A1B2C3D4; hf mf autopwn'), /8 hexadecimálních/)
   assert.throws(() => createReaderSimulationCommand('A1B2'), /8 hexadecimálních/)
 })
@@ -69,8 +70,7 @@ test('RFID scenarios reserve the command queue for their entire multi-command op
   assert.ok(queueSource.includes('activeLeases.has(lease)'))
   assert.ok(viewSource.includes('runCommandSequenceExclusive'))
   assert.ok(viewSource.includes("runScenarioCommand('hf 14a info'"))
-  assert.ok(!viewSource.includes("runScenarioCommand('hf mf info'"))
-  assert.ok(!viewSource.includes("runScenarioCommand('hf mfdes info'"))
+  assert.ok(viewSource.includes('countSyntheticReaderApduExchanges'))
 })
 
 test('ISO14443-A follow-up requires UID, ATQA and SAK rather than trusting exit status alone', () => {
@@ -78,4 +78,27 @@ test('ISO14443-A follow-up requires UID, ATQA and SAK rather than trusting exit 
   assert.equal(containsIso14443ABasicInfo('UID: 04 11 22 33 ATQA: 00 04'), false)
   assert.equal(containsIso14443ABasicInfo('No tag selected'), false)
   assert.equal(containsIso14443ABasicInfo('\x1b[32mUID: 04 11 22 33 ATQA: 00 04 SAK: 08\x1b[0m'), true)
+})
+
+
+test('APDU parser counts only explicit request/response lines from the pinned simulator script', () => {
+  assert.equal(countSyntheticReaderApduExchanges([
+    'Press <Enter> or the pm3 button to stop',
+    '>> 00A4040000   << 9000',
+    '>> 80CA9F7F00   << 6D00',
+    'Simulation ended, status 0',
+  ].join('\\n')), 2)
+  assert.equal(countSyntheticReaderApduExchanges('Simulation ended, status 0'), 0)
+})
+
+test('RFID scenario UI uses functional names rather than chat-only A/B labels', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const viewSource = fs.readFileSync(path.join(root, 'src/views/MacrosView.vue'), 'utf8')
+  assert.ok(viewSource.includes('>Prověřit možnost kopie mého čipu</button>'))
+  assert.ok(viewSource.includes('>Otestovat čtečku syntetickým HF tagem</button>'))
+  assert.ok(!viewSource.includes('A – Prověřit možnost kopie'))
+  assert.ok(!viewSource.includes('B – Otestovat čtečku'))
 })

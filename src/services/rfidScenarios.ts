@@ -35,7 +35,13 @@ export function createSyntheticUid(): string {
 
 export function createReaderSimulationCommand(uid: string): string {
   if (!/^[0-9A-F]{8}$/.test(uid)) throw new Error('UID pro syntetický test musí být přesně 8 hexadecimálních znaků.')
-  return `hf 14a sim -t 4 --uid ${uid}`
+  // The pinned Iceman resources include hf_14a_simapdu.lua. Unlike plain `hf 14a sim`,
+  // it forwards ISO14443-4 I-block APDUs to the client and prints each request/response.
+  return `script run hf_14a_simapdu -t 4 -u ${uid}`
+}
+
+export function countSyntheticReaderApduExchanges(output: string): number {
+  return output.match(/>>\\s*[0-9A-F]+\\s+<<\\s*[0-9A-F]+/gi)?.length ?? 0
 }
 
 export function containsIso14443ABasicInfo(output: string): boolean {

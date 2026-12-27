@@ -9,7 +9,7 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
-import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, createReaderSimulationCommand, createSyntheticUid } from '@/services/rfidScenarios'
+import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
@@ -71,7 +71,7 @@ function requireScenarioCommandSuccess(command: string, result: Awaited<ReturnTy
 async function runOwnChipScenario() {
   if (!connection.isConnected || rfidScenarioBusy.value || running.value) return
   const approved = window.confirm(
-    'Scénář A provede pouze RF vyhledání a read-only identifikaci čipu, který vlastníte nebo máte oprávnění testovat. Nebude zapisovat, kopírovat UID, získávat klíče ani obcházet autentizaci. Pokračovat?'
+    'Test provede RF vyhledání a identifikaci čipu, který vlastníte nebo máte oprávnění testovat. U některých typů může spustit doplňující čtecí diagnostiku; nebude zapisovat ani vytvářet kopii. Pokračovat?'
   )
   if (!approved) return
   const abortController = new AbortController()
@@ -149,7 +149,7 @@ async function stopReaderSimulation() {
 async function runReaderScenario() {
   if (!connection.isConnected || rfidScenarioBusy.value || running.value) return
   const approved = window.confirm(
-    'Scénář B vyšle RF a bude emulovat syntetický ISO14443-A testovací tag s náhodným UID. Použijte pouze vlastní čtečku nebo čtečku, jejíž testování máte výslovně povoleno. Neprovádí autentizaci ani nepoužívá cizí identitu. Pokračovat?'
+    'Test vyšle RF a bude emulovat syntetický ISO14443-4 Type A tag s náhodným UID. Zaznamená APDU příkazy, které čtečka předá simulátoru. Použijte pouze vlastní čtečku nebo čtečku, jejíž testování máte výslovně povoleno. Simulátor neobsahuje skutečnou aplikaci ani přístupové údaje. Pokračovat?'
   )
   if (!approved) return
   let uid: string
@@ -178,16 +178,19 @@ async function runReaderScenario() {
         signal: abortController.signal,
         onStarted: () => {
           readerSimulationStarted = true
-          rfidScenarioStatus.value = 'Syntetická HF emulace běží; po 15 sekundách se odešle požadavek na zastavení.'
+          rfidScenarioStatus.value = 'Běží syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení.'
           readerSimulationTimer = setTimeout(() => { void stopReaderSimulation() }, 15000)
         },
       },
     ), abortController.signal)
     rfidScenarioOutput.value += `\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\n`
     if (result.status !== 0) throw new Error(`Emulační příkaz skončil s návratovým kódem ${result.status}.`)
-    rfidScenarioStatus.value = readerStopRequested
-      ? 'Nativní příkaz se ukončil po požadavku na zastavení. Plugin neposkytuje dekódované RF/APDU rámce, takže nelze potvrdit přijetí ani vyhodnotit transakci čtečky.'
-      : 'Emulace skončila. Pinned plugin neposkytuje dekódované RF/APDU rámce; samotné spuštění simulace není důkazem, že čtečka tag přijala.'
+    const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
+    const apduSummary = apduCount > 0
+      ? `Čtečka předala simulátoru ${apduCount} APDU požadavků; jejich příkazy a syntetické odpovědi jsou ve výpisu.`
+      : 'Nebyl zaznamenán žádný APDU požadavek. Čtečka mohla skončit už při RF aktivaci, antikolizi nebo RATS, případně tag vůbec nezachytila.'
+    const stopSummary = readerStopRequested ? 'Test byl zastaven.' : 'Emulace skončila.'
+    rfidScenarioStatus.value = `${stopSummary} ${apduSummary} Simulátor odpovídá 9000 na SELECT a 6D00 na ostatní APDU; nejde o skutečnou aplikaci ani důkaz úspěšného přístupu.`
   } catch (cause) {
     if (abortController.signal.aborted && !readerSimulationStarted) {
       rfidScenarioStatus.value = 'Test byl zrušen před spuštěním emulace.'
@@ -461,14 +464,14 @@ function stop() {
     </header>
 
     <section class="panel macros-page__rfid">
-      <header class="panel-head"><strong class="panel-title">RFID scénáře A / B</strong><span class="muted">Nativní Proxmark klient</span></header>
+      <header class="panel-head"><strong class="panel-title">RFID diagnostika</strong><span class="muted">Nativní Proxmark klient</span></header>
       <div class="panel-body">
         <div class="macros-page__add-buttons">
-          <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">A – Prověřit možnost kopie mého čipu</button>
-          <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">B – Otestovat čtečku syntetickým HF tagem</button>
-          <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="stopReaderSimulation">Zastavit emulaci</button>
+          <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">Prověřit možnost kopie mého čipu</button>
+          <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">Otestovat čtečku syntetickým HF tagem</button>
+          <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="stopReaderSimulation">Zastavit test čtečky</button>
         </div>
-        <p class="muted">A provádí LF/HF vyhledání a read-only identifikaci; nevytváří přístupovou kopii. B spouští časově omezenou ISO14443-A emulaci se syntetickým UID. Aktuální plugin neposkytuje dekódované RF/APDU rámce, proto nelze z pouhého běhu potvrdit reakci ani autorizaci čtečky.</p>
+        <p class="muted">První nástroj provádí LF/HF identifikaci čipu. Druhý spouští časově omezenou emulaci syntetického ISO14443-4 Type A tagu a vypisuje APDU požadavky i odpovědi. Simulátor odpovídá pouze testovacími hodnotami; nezastupuje skutečný čip ani neověřuje autorizaci.</p>
         <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
         <p v-if="rfidScenarioError" class="notice notice--error" role="alert">{{ rfidScenarioError }}</p>
         <pre v-if="rfidScenarioOutput" class="macros-page__scenario-output">{{ rfidScenarioOutput }}</pre>
