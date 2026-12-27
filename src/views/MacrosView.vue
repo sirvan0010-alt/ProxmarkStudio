@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
-import { executeStream } from '@/services/pm3'
+import { executeStream, sendInput } from '@/services/pm3'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
@@ -37,14 +37,117 @@ const running = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
 
+// Two guided RFID scenarios. Raw credential cloning is intentionally not implemented.
+const rfidScenarioBusy = ref(false)
+const rfidScenarioOutput = ref('')
+const rfidScenarioStatus = ref('')
+const rfidScenarioError = ref('')
+const rfidScenarioKind = ref<'A' | 'B' | null>(null)
+let readerSimulationActive = false
+let readerStopRequested = false
+let readerSimulationTimer: ReturnType<typeof setTimeout> | null = null
+
+function createSyntheticUid(): string {
+  const bytes = new Uint8Array(4)
+  if (!globalThis.crypto?.getRandomValues) throw new Error('Bezpečný generátor syntetického UID není dostupný.')
+  globalThis.crypto.getRandomValues(bytes)
+  return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('').toUpperCase()
+}
+
+async function runScenarioCommand(command: string): Promise<string> {
+  const result = await executeStream(command, (chunk) => { rfidScenarioOutput.value += chunk })
+  rfidScenarioOutput.value += `\\n[Scenario] ${command} · exit ${result.status}\\n`
+  return result.output || ''
+}
+
+async function runOwnChipScenario() {
+  if (!connection.isConnected || rfidScenarioBusy.value || running.value) return
+  const approved = window.confirm(
+    'Scénář A provede pouze RF vyhledání a read-only identifikaci čipu, který vlastníte nebo máte oprávnění testovat. Nebude zapisovat, kopírovat UID, získávat klíče ani obcházet autentizaci. Pokračovat?'
+  )
+  if (!approved) return
+  rfidScenarioBusy.value = true
+  rfidScenarioKind.value = 'A'
+  rfidScenarioOutput.value = ''
+  rfidScenarioError.value = ''
+  rfidScenarioStatus.value = 'Probíhá read-only průzkum LF/HF…'
+  try {
+    const hf = await runScenarioCommand('hf search')
+    if (/(ISO\\s*14443-A|ISO14443-A|Valid ISO 14443-A tag found)/i.test(hf)) {
+      const info = await runScenarioCommand('hf 14a info')
+      const combined = hf + '\\n' + info
+      if (/DESFire/i.test(combined)) await runScenarioCommand('hf mfdes info')
+      else if (/MIFARE Classic|MIFARE 1K|MIFARE 4K/i.test(combined)) await runScenarioCommand('hf mf info')
+    }
+    await runScenarioCommand('lf search')
+    rfidScenarioStatus.value = 'Průzkum dokončen. Jde o identifikační profil, nikoli o vytvořenou kopii čipu.'
+  } catch (cause) {
+    rfidScenarioError.value = cause instanceof Error ? cause.message : String(cause)
+    rfidScenarioStatus.value = 'Průzkum nedokončen.'
+  } finally {
+    rfidScenarioBusy.value = false
+    rfidScenarioKind.value = null
+  }
+}
+
+async function stopReaderSimulation() {
+  if (!readerSimulationActive) return
+  readerStopRequested = true
+  try {
+    await sendInput('\\n')
+    rfidScenarioStatus.value = 'Požadavek na ukončení emulace byl odeslán.'
+  } catch (cause) {
+    rfidScenarioError.value = 'Nepodařilo se odeslat Enter pro zastavení emulace: ' + (cause instanceof Error ? cause.message : String(cause))
+  }
+}
+
+async function runReaderScenario() {
+  if (!connection.isConnected || rfidScenarioBusy.value || running.value) return
+  const approved = window.confirm(
+    'Scénář B vyšle RF a po omezenou dobu bude emulovat syntetický ISO14443-A testovací tag s náhodným UID. Použijte pouze vlastní čtečku nebo čtečku, jejíž testování máte výslovně povoleno. Neprovádí autentizaci ani nepoužívá cizí identitu. Pokračovat?'
+  )
+  if (!approved) return
+  let uid: string
+  try { uid = createSyntheticUid() }
+  catch (cause) { rfidScenarioError.value = cause instanceof Error ? cause.message : String(cause); return }
+  rfidScenarioBusy.value = true
+  rfidScenarioKind.value = 'B'
+  rfidScenarioOutput.value = ''
+  rfidScenarioError.value = ''
+  rfidScenarioStatus.value = 'Spouštím syntetickou HF emulaci na maximálně 15 sekund…'
+  readerSimulationActive = true
+  readerStopRequested = false
+  readerSimulationTimer = setTimeout(() => { void stopReaderSimulation() }, 15000)
+  try {
+    const result = await executeStream(`hf 14a sim -t 4 --uid ${uid}`, (chunk) => { rfidScenarioOutput.value += chunk })
+    rfidScenarioOutput.value += `\\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\\n`
+    rfidScenarioStatus.value = readerStopRequested
+      ? 'Emulace zastavena. Pinned plugin poskytuje pouze textový výstup; nemáme z něj dekódované RF/APDU rámce, takže nelze potvrdit přijetí ani vyhodnotit transakci čtečky.'
+      : 'Emulace skončila. Pinned plugin neposkytuje dekódované RF/APDU rámce; samotné spuštění simulace není důkazem, že čtečka tag přijala.'
+  } catch (cause) {
+    rfidScenarioError.value = cause instanceof Error ? cause.message : String(cause)
+    rfidScenarioStatus.value = 'Emulaci se nepodařilo dokončit.'
+  } finally {
+    readerSimulationActive = false
+    if (readerSimulationTimer) clearTimeout(readerSimulationTimer)
+    readerSimulationTimer = null
+    rfidScenarioBusy.value = false
+    rfidScenarioKind.value = null
+  }
+}
+
+onBeforeUnmount(() => {
+  if (readerSimulationActive) void sendInput('\\n')
+})
+
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
 const hasUnsavedChanges = computed(() => {
   if (!draft.value) return false
   if (isNew.value) return true
   return JSON.stringify(draft.value) !== JSON.stringify(selectedMacro.value)
 })
-const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value && !hasUnsavedChanges.value))
-const canSimulate = computed(() => Boolean(selectedMacro.value && !running.value && !hasUnsavedChanges.value))
+const canRun = computed(() => Boolean(selectedMacro.value && connection.isConnected && !running.value && !rfidScenarioBusy.value && !hasUnsavedChanges.value))
+const canSimulate = computed(() => Boolean(selectedMacro.value && !running.value && !rfidScenarioBusy.value && !hasUnsavedChanges.value))
 
 function id() {
   return globalThis.crypto?.randomUUID?.() ?? `step-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -277,6 +380,21 @@ function stop() {
       </div>
     </header>
 
+    <section class="panel macros-page__rfid">
+      <header class="panel-head"><strong class="panel-title">RFID scénáře A / B</strong><span class="muted">Nativní Proxmark klient</span></header>
+      <div class="panel-body">
+        <div class="macros-page__add-buttons">
+          <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">A – Prověřit možnost kopie mého čipu</button>
+          <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">B – Otestovat čtečku syntetickým HF tagem</button>
+          <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="stopReaderSimulation">Zastavit emulaci</button>
+        </div>
+        <p class="muted">A provádí LF/HF vyhledání a read-only identifikaci; nevytváří přístupovou kopii. B spouští časově omezenou ISO14443-A emulaci se syntetickým UID. Aktuální plugin neposkytuje dekódované RF/APDU rámce, proto nelze z pouhého běhu potvrdit reakci ani autorizaci čtečky.</p>
+        <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
+        <p v-if="rfidScenarioError" class="notice notice--error" role="alert">{{ rfidScenarioError }}</p>
+        <pre v-if="rfidScenarioOutput" class="macros-page__scenario-output">{{ rfidScenarioOutput }}</pre>
+      </div>
+    </section>
+
     <div class="macros-page__layout">
       <aside class="panel macros-page__list">
         <header class="panel-head"><strong class="panel-title">Uložená makra · {{ store.macros.length }}</strong></header>
@@ -431,7 +549,7 @@ function stop() {
 
 <style scoped>
 .macros-page { display: flex; flex-direction: column; gap: 16px; }
-.macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.macros-page__scenario-output { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; }\n.macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .macros-page__list { overflow: hidden; }
 .macros-page__item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 11px 14px; text-align: left; border-top: 1px solid var(--border); color: var(--text-soft); }
 .macros-page__item small { color: var(--muted); font-size: 11px; }

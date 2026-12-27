@@ -109,3 +109,27 @@ Reviewed `tauri-plugin-proxmark3` tag `v0.2.9` source file `src/commands.rs`. Th
 - Added JSON report export containing only the selected test metadata and simulation results.
 - The current implementation is a workflow prototype and simulator, not a live reader test tool. The simulated response is manually selected in the UI and is not measured from RF hardware.
 - Live reader testing must be implemented only after the client/plugin exposes a verified, protocol-specific observation API and the customer supplies approved test identities and a written scope. The software must not generate or enumerate additional valid access credentials.
+
+
+## Macro Engine scenarios A / B — 2026-12-27
+
+### A — Prověřit možnost kopie mého čipu
+
+The Macro Engine exposes a guided, operator-confirmed LF/HF discovery workflow:
+- Run pinned, catalogue-reviewed hf search and lf search.
+- When HF ISO14443-A is reported, run hf 14a info; run hf mfdes info or hf mf info only when the observed output supports that branch.
+- Keep output local to the current screen unless the operator explicitly exports it.
+- This is a read-only identification and feasibility profile. It does not create a credential clone, copy a live access identity, recover secret keys, bypass authentication, or write to a tag.
+- The UI must never report "copied" from UID or protocol identification alone.
+
+### B — Otestovat čtečku syntetickým HF tagem
+
+The first hardware-backed slice uses the pinned native command hf 14a sim -t 4 --uid <synthetic-uid>:
+- Generate a fresh synthetic UID for the bounded test session; never reuse a captured/customer UID.
+- Require explicit operator confirmation that the reader is owned or explicitly authorised for testing.
+- Run only ISO14443-A type-4 tag emulation; do not enable reader-attack flags, authentication, replay, key recovery or UID enumeration.
+- Stop on operator request or a hard 15-second timeout by sending Enter through the existing native plugin input path.
+- The pinned tauri-plugin-proxmark3 v0.2.9 exposes client stdout but no decoded RF/APDU frame event. Therefore this slice can confirm only that the native simulator command ran; it cannot claim that the reader accepted the tag or provide a transaction-level analysis.
+- Full live reader analysis remains BLOCKED until a verified frame-observation/correlation interface exists in the pinned client/plugin and is covered by tests.
+
+Both scenarios use the existing execute_stream/input transport and command queue. No second BLE/USB transport is permitted. The two buttons have independent execution state and output.
