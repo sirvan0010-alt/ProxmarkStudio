@@ -56,6 +56,8 @@ jobs:
         run: pnpm test:transport-phase6
       - name: Test macro engine
         run: pnpm test:command-center
+      - name: Test guided RFID scenarios A/B
+        run: pnpm test:rfid-scenarios
       - name: Test native Proxmark trace import/export
         run: pnpm test:proxmark-trace
       - name: Test RFID protocol primitives

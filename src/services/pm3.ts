@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
 import { mockSetConnected } from './mockBackend'
 import { stripAnsi } from '@/utils/ansi'
-import { runCommandExclusive, runAfterCommandQueueIdle } from './commandQueue'
+import { runCommandExclusive, runAfterCommandQueueIdle, type CommandQueueLease } from './commandQueue'
 
 export interface SessionInfo {
   open: boolean
@@ -20,6 +20,12 @@ export interface CommandOutput {
 
 interface OutputChunk {
   chunk: string
+}
+
+export interface ExecuteStreamOptions {
+  onStarted?: () => void
+  signal?: AbortSignal
+  lease?: CommandQueueLease
 }
 
 export const MOCK_CLIENT_VERSION = 'Iceman/HEAD/v4.23346-227-gd596fe6b0'
@@ -166,10 +172,13 @@ export async function execute(command: string): Promise<CommandOutput> {
 export async function executeStream(
   command: string,
   onChunk: (chunk: string) => void,
+  options: ExecuteStreamOptions = {},
 ): Promise<CommandOutput> {
   return runCommandExclusive(async () => {
+  if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
   if (!isTauri) {
     if (!mockSession.open) throw new Error('No Proxmark3 session is open')
+    options.onStarted?.()
     const started = performance.now()
     const raw = mockOutput(command)
     let collected = ''
@@ -190,11 +199,13 @@ export async function executeStream(
     onChunk(event.payload.chunk)
   })
   try {
+    if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
+    options.onStarted?.()
     return await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command })
   } finally {
     unlisten()
   }
-  })
+  }, options.lease)
 }
 
 export async function status(): Promise<SessionInfo> {

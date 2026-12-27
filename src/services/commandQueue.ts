@@ -10,6 +10,8 @@ let pending = 0
 let activeAutomations = 0
 let acceptingCommands = true
 let idleWaiters: Array<() => void> = []
+const activeLeases = new WeakSet<object>()
+export type CommandQueueLease = object
 
 export function isCommandQueueBusy(): boolean {
   return pending > 0 || activeAutomations > 0
@@ -31,7 +33,11 @@ export function beginAutomation(): () => void {
   }
 }
 
-export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
+export function runCommandExclusive<T>(task: () => Promise<T>, lease?: CommandQueueLease): Promise<T> {
+  if (lease && activeLeases.has(lease)) {
+    if (!isAppForeground()) return Promise.reject(new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.'))
+    return Promise.resolve().then(task)
+  }
   if (!isAppForeground()) return Promise.reject(new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.'))
   if (!acceptingCommands) return Promise.reject(new Error('Příkazový kanál se bezpečně odpojuje.'))
   pending += 1
@@ -40,6 +46,40 @@ export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
       throw new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.')
     }
     return task()
+  })
+  tail = run.then(() => undefined, () => undefined).finally(() => {
+    pending = Math.max(0, pending - 1)
+    if (pending === 0 && activeAutomations === 0) {
+      const waiters = idleWaiters
+      idleWaiters = []
+      waiters.forEach((resolve) => resolve())
+    }
+  })
+  return run
+}
+
+/**
+ * Reserves the native command stream for a complete multi-command workflow.
+ * Commands carrying the returned lease execute inside that reservation;
+ * unrelated commands remain queued until the workflow finishes.
+ */
+export function runCommandSequenceExclusive<T>(
+  task: (lease: CommandQueueLease) => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  if (!isAppForeground()) return Promise.reject(new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.'))
+  if (!acceptingCommands) return Promise.reject(new Error('Příkazový kanál se bezpečně odpojuje.'))
+  pending += 1
+  const lease: CommandQueueLease = Object.freeze({})
+  const run = tail.then(async () => {
+    if (!isAppForeground()) throw new Error('Aplikace je na pozadí. Nový hardwarový příkaz byl bezpečně zablokován.')
+    if (signal?.aborted) throw new Error('RFID scénář byl zrušen před spuštěním.')
+    activeLeases.add(lease)
+    try {
+      return await task(lease)
+    } finally {
+      activeLeases.delete(lease)
+    }
   })
   tail = run.then(() => undefined, () => undefined).finally(() => {
     pending = Math.max(0, pending - 1)
