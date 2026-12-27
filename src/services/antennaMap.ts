@@ -40,6 +40,19 @@ export function parseAntennaMapOutput(output: string): AntennaMapConfig {
   return decodeAntennaMap(Number.parseInt(match[1], 16))
 }
 
+/**
+ * Rejects a PM5 antenna map that would enable High-Q outside its documented
+ * safe LF frequencies. Keep this check at the service boundary so no caller
+ * can bypass it by skipping the Smart Antenna view.
+ */
+export function assertSafeAntennaMapForWrite(config: AntennaMapConfig): void {
+  const hasUnsupportedFrequency = config.freq250k || config.freq375k || config.freq500k
+  const hasSupportedHighQFrequency = config.freq125k || config.freq134k
+  if (config.highQ && (hasUnsupportedFrequency || !hasSupportedHighQFrequency)) {
+    throw new Error('High-Q is only allowed at 125 kHz or 134 kHz. Select Low-Q before writing this antenna configuration.')
+  }
+}
+
 export function formatAntennaMap(raw: number): string {
   return `0x${raw.toString(16).padStart(2, '0').toUpperCase()}`
 }

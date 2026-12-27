@@ -87,7 +87,7 @@ The map register bit layout is:
 6. Serialize pre-read, write and read-back as one command-queue sequence so unrelated commands cannot interleave.
 7. Keep the terminal and original native command available.
 
-**Current Studio checkpoint — 27. 12. 2026:** a dedicated Smart Antenna view, register codec, native command adapter and 8-bit exhaustive round-trip tests have been added to the working tree. The implementation is not yet CI-validated or physically verified. It is intentionally not marked DONE until those gates pass.
+**Current Studio checkpoint — 27. 12. 2026:** a dedicated Smart Antenna view, register codec, native command adapter and 8-bit exhaustive round-trip tests have been added. A service-boundary safety guard now rejects High-Q unless the selected LF map contains only 125 kHz and/or 134 kHz; this follows the pinned upstream warning that High-Q at other frequencies can create excessive resonant voltage. Regression tests cover the permitted and rejected combinations. CI validation is pending for this change and physical PM5 antenna verification remains pending; software implementation is not equivalent to hardware verification.
 
 ### PM5-ANT-002 — Live Antenna Resonance
 

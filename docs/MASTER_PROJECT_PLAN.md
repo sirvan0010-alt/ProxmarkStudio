@@ -25,7 +25,7 @@ Tento seznam je závazné pořadí další práce; nižší priorita se nezačí
 
 | Pořadí | Priorita | Úkol | Stav | Podmínka dokončení |
 |---:|---|---|---|---|
-| 1 | P0 | **Smart Antenna** — čtení mapovacího registru, volba LF frekvence, HF/LF LED, Low-Q/High-Q, bezpečný zápis a nezávislé ověření read-back | IN PROGRESS — implementace přidána, čeká na CI a hardware | Nativní příkaz `pm5 ant`, potvrzení zápisu, read-before-write a read-after-write; testy všech 256 hodnot registru |
+| 1 | P0 | **Smart Antenna** — čtení mapovacího registru, volba LF frekvence, HF/LF LED, Low-Q/High-Q, bezpečný zápis a nezávislé ověření read-back | SOFTWARE IMPLEMENTED — doplněn guard High-Q; CI čeká, hardware NOT VERIFIED | Nativní příkaz `pm5 ant`, potvrzení zápisu, read-before-write/read-after-write, testy všech 256 hodnot registru a zákaz High-Q mimo 125/134 kHz |
 | 2 | P0 | **Live Antenna Resonance** — měření LF 125/134 kHz a HF, skutečné hodnoty, čas měření a graf | PLANNED | Převzít měřicí chování reference, nejprve ověřit nativní datovou cestu; žádné falešné vzorky ani graf bez zdrojových dat |
 | 3 | P0 | **Battery & Power** — dokončený software a fyzické ověření PM5+BWM | SOFTWARE IMPLEMENTED / HARDWARE NOT VERIFIED | USB a případně BLE smoke test na identifikovaném zařízení a firmware |
 | 4 | P0 | **CI a upstream parity** — oprava baseline a ověření každého nového HEAD | BLOCKING GATE | Všechny relevantní testy a Android/Windows/Linux buildy úspěšné před dalším commitem |

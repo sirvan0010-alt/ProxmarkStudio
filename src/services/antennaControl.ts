@@ -1,6 +1,6 @@
 import { executeWithLease } from '@/services/pm3'
 import { runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
-import { encodeAntennaMap, parseAntennaMapOutput, type AntennaMapConfig } from './antennaMap'
+import { assertSafeAntennaMapForWrite, encodeAntennaMap, parseAntennaMapOutput, type AntennaMapConfig } from './antennaMap'
 
 function assertCommandSucceeded(result: { status: number; output: string }, operation: string): void {
   if (result.status !== 0) throw new Error(result.output.trim() || `${operation} failed (status ${result.status}).`)
@@ -23,6 +23,8 @@ export interface AntennaWriteResult {
 }
 
 export function writeAntennaConfiguration(next: AntennaMapConfig): Promise<AntennaWriteResult> {
+  // Validate before acquiring the command queue or sending any native command.
+  assertSafeAntennaMapForWrite(next)
   return runCommandSequenceExclusive(async (lease) => {
     const before = await readWithLease(lease)
     const expectedRaw = encodeAntennaMap(next)
