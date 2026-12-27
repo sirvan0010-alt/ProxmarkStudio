@@ -13,7 +13,6 @@ import { macroContainsStep, validateMacro } from '@/services/commandCenter/macro
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
 import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid, requestReaderSimulationStop } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
-import { redactSensitiveCommand, redactSensitiveRfidEvidence } from '@/services/commandCenter/redaction'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
@@ -25,6 +24,7 @@ try { workOrders.value = loadWorkOrderWorkspace() }
 catch (cause) { workOrderLoadError.value = cause instanceof Error ? cause.message : String(cause) }
 const captureWorkOrderId = ref('')
 const captureReaderId = ref('')
+const captureLocation = ref('')
 const captureOrder = computed(() => workOrders.value.workOrders.find((item) => item.id === captureWorkOrderId.value) ?? null)
 const captureReaders = computed(() => workOrders.value.readers.filter((reader) => workOrders.value.doors.some((door) => door.id === reader.doorId && door.siteId === captureOrder.value?.siteId)))
 const captureDoorId = computed(() => captureReaders.value.find((item) => item.id === captureReaderId.value)?.doorId ?? '')
@@ -414,6 +414,10 @@ async function run(dryRun: boolean) {
     runStatus.value = 'Nelze spustit: zakázková evidence není bezpečně načtena.'
     return
   }
+  if (!dryRun && macroContainsStep(macro.steps, 'capture') && (!captureWorkOrderId.value || !captureOrder.value)) {
+    runStatus.value = 'Nelze spustit: nejdříve vyberte pracovní zakázku pro zachycená pozorování.'
+    return
+  }
   running.value = true
   macroStopDeliveryError = ''
   macroNativeCommandActive = false
@@ -443,11 +447,19 @@ async function run(dryRun: boolean) {
         if (workOrderLoadError.value) throw new Error('Zápis pozorování je zablokován, protože zakázková evidence nebyla bezpečně načtena. ' + workOrderLoadError.value)
         if (!captureWorkOrderId.value || !captureOrder.value) throw new Error('Před spuštěním kroku capture vyberte platnou pracovní zakázku.')
         if (captureReaderId.value && !captureDoorId.value) throw new Error('Vybraná čtečka nepatří k lokalitě zvolené zakázky.')
-        const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
-          'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
-          'Zdrojový příkaz: ' + redactSensitiveCommand(observation.sourceCommand), 'Čas: ' + observation.capturedAt,
-          'Nativní výstup (UID/klíče redigovány):', redactSensitiveRfidEvidence(observation.rawOutput)
-        ].join('\n'), source: 'ProxmarkStudio macro capture' })
+        const evidence = createEvidenceRecord({
+          workOrderId: captureWorkOrderId.value,
+          readerId: captureReaderId.value,
+          doorId: captureDoorId.value,
+          kind: 'protocol-observation',
+          title: observation.title,
+          description: ['Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome, 'Čas: ' + observation.capturedAt].join('\n'),
+          source: 'ProxmarkStudio macro capture',
+          sourceCommand: observation.sourceCommand,
+          rawOutput: observation.rawOutput,
+          location: captureLocation.value.trim() || undefined,
+          containsSensitiveRfidData: true,
+        })
         const nextWorkspace = structuredClone(workOrders.value)
         nextWorkspace.evidence.push(evidence)
         workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
@@ -549,6 +561,25 @@ async function stop() {
           </label>
           <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">Otestovat čtečku syntetickým HF tagem</button>
           <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="() => stopReaderSimulation()">Zastavit test čtečky</button>
+        </div>
+        <div class="macros-page__capture-settings">
+          <strong>Zakázkový protokol pro zachycená pozorování</strong>
+          <label class="field"><span class="field-label">Pracovní zakázka</span>
+            <select v-model="captureWorkOrderId" class="select" :disabled="!!workOrderLoadError || running || rfidScenarioBusy">
+              <option value="">Vyberte zakázku</option>
+              <option v-for="item in availableCaptureOrders" :key="item.id" :value="item.id">{{ item.number }} — {{ item.title }}</option>
+            </select>
+          </label>
+          <label class="field"><span class="field-label">Čtečka (volitelné)</span>
+            <select v-model="captureReaderId" class="select" :disabled="!captureWorkOrderId || running || rfidScenarioBusy">
+              <option value="">Bez vazby na čtečku</option>
+              <option v-for="item in captureReaders" :key="item.id" :value="item.id">{{ item.manufacturer }} {{ item.model }}</option>
+            </select>
+          </label>
+          <label class="field"><span class="field-label">Poloha (volitelná, ruční text)</span>
+            <input v-model="captureLocation" class="input" maxlength="1000000" placeholder="Adresa, místnost, stanoviště nebo GPS souřadnice">
+          </label>
+          <p class="muted">Zakázkový protokol zachovává úplný zdrojový příkaz, UID, klíče a nativní výstup. Údaje mohou umožnit obnovu nebo emulaci čipu; sdílejte export uvážlivě. Poloha se ukládá odděleně a lze ji později upravit nebo smazat.</p>
         </div>
         <p class="muted">První nástroj provádí pouze LF/HF identifikaci a základní read-only informace; neověřuje možnost vytvoření kopie. Druhý emuluje syntetický ISO14443-4 Type A tag. Základní režim používá nativní hf 14a sim; rozšířený režim simapdu vypisuje APDU požadavky a syntetické odpovědi a vyžaduje platné klientské resources. Ani jeden režim neověřuje skutečné oprávnění nebo úspěšné otevření dveří.</p>
         <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
@@ -711,6 +742,7 @@ async function stop() {
 
 <style scoped>
 .macros-page { display: flex; flex-direction: column; gap: 16px; }
+ .macros-page__capture-settings { display: grid; gap: 9px; margin: 14px 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .macros-page__scenario-output { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; }
 .macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .macros-page__list { overflow: hidden; }

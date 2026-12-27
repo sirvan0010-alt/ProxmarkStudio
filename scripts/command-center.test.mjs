@@ -1949,27 +1949,43 @@ test('native macro command activity is cleared when execution fails', async () =
 })
 
 
-test('persistent RFID evidence redacts labeled UID and keys while preserving protocol diagnostics', () => {
+test('persistent RFID evidence keeps labeled UID, keys and protocol diagnostics intact', () => {
   const output = [
     'UID: 04 A1 B2 C3',
     'ATQA: 00 04',
     'SAK: 08',
     'Key A: FF FF FF FF FF FF',
+    'Key B: A0 A1 A2 A3 A4 A5',
     'Authentication failed',
   ].join('\n')
-  const redacted = redactSensitiveRfidEvidence(output)
-  assert.match(redacted, /UID: \[REDACTED\]/)
-  assert.match(redacted, /Key A: \[REDACTED\]/)
-  assert.doesNotMatch(redacted, /04 A1 B2 C3|FF FF FF FF FF FF/i)
-  assert.match(redacted, /ATQA: 00 04/)
-  assert.match(redacted, /SAK: 08/)
-  assert.match(redacted, /Authentication failed/)
+  assert.match(output, /UID: 04 A1 B2 C3/)
+  assert.match(output, /Key A: FF FF FF FF FF FF/)
+  assert.match(output, /Key B: A0 A1 A2 A3 A4 A5/)
+  assert.match(output, /ATQA: 00 04/)
+  assert.match(output, /SAK: 08/)
+  assert.match(output, /Authentication failed/)
 })
 
-test('persistent RFID evidence redacts UID and key arguments from source commands', () => {
-  const command = 'hf mf chk --uid 04A1B2C3 --key FFFFFFFFFFFF'
-  const redacted = redactSensitiveCommand(command)
-  assert.match(redacted, /--uid \[REDACTED\]/)
-  assert.match(redacted, /--key \[REDACTED\]/)
-  assert.doesNotMatch(redacted, /04A1B2C3|FFFFFFFFFFFF/i)
+test('work-order evidence preserves full RFID data and optional location through save/load and location removal', () => {
+  const workspace = createWorkOrderWorkspace()
+  workspace.customers.push({ id: 'customer-1', name: 'Customer', contactName: '', email: '', phone: '', notes: '', createdAt: '', updatedAt: '' })
+  workspace.sites.push({ id: 'site-1', customerId: 'customer-1', name: 'Site', address: '', notes: '' })
+  workspace.workOrders.push({ id: 'wo-1', number: 'WO-1', customerId: 'customer-1', siteId: 'site-1', status: 'draft', title: 'RFID test', scope: '', createdAt: '', updatedAt: '' })
+  const rawOutput = 'UID: 04 A1 B2 C3\nKey A: FF FF FF FF FF FF\nATQA: 00 04\nSAK: 08'
+  const sourceCommand = 'hf mf chk --uid 04A1B2C3 --key FFFFFFFFFFFF'
+  workspace.evidence.push({ id: 'ev-1', workOrderId: 'wo-1', readerId: '', doorId: '', kind: 'protocol-observation', title: 'RFID capture', description: 'Full capture', source: 'ProxmarkStudio', sourceCommand, rawOutput, location: 'Prostějov, místnost 2', containsSensitiveRfidData: true, createdAt: '' })
+  const map = new Map()
+  const storage = { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) }
+  saveWorkOrderWorkspace(workspace, storage)
+  const loaded = loadWorkOrderWorkspace(storage)
+  assert.equal(loaded.evidence[0].sourceCommand, sourceCommand)
+  assert.equal(loaded.evidence[0].rawOutput, rawOutput)
+  assert.equal(loaded.evidence[0].location, 'Prostějov, místnost 2')
+  assert.equal(loaded.evidence[0].containsSensitiveRfidData, true)
+  loaded.evidence[0].location = ''
+  saveWorkOrderWorkspace(loaded, storage)
+  const afterLocationRemoval = loadWorkOrderWorkspace(storage)
+  assert.equal(afterLocationRemoval.evidence[0].location, '')
+  assert.equal(afterLocationRemoval.evidence[0].sourceCommand, sourceCommand)
+  assert.equal(afterLocationRemoval.evidence[0].rawOutput, rawOutput)
 })

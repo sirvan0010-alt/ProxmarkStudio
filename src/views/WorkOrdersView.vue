@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import {
   createCustomer, createSiteRecord, createDoorRecord, createReaderRecord,
   createWorkOrder, createEvidenceRecord, createWorkOrderWorkspace,
-  loadWorkOrderWorkspace, saveWorkOrderWorkspace,
+  loadWorkOrderWorkspace, saveWorkOrderWorkspace, migrateWorkOrderWorkspace,
   type EvidenceKind, type WorkOrderStatus,
 } from '@/services/workOrders'
 
@@ -35,6 +35,8 @@ const workOrderScope = ref('')
 const evidenceTitle = ref('')
 const evidenceDescription = ref('')
 const evidenceSource = ref('')
+const evidenceLocation = ref('')
+const importFile = ref<HTMLInputElement | null>(null)
 const evidenceKind = ref<EvidenceKind>('note')
 const evidenceReaderId = ref('')
 const evidenceDoorId = ref('')
@@ -93,8 +95,47 @@ function addWorkOrder() {
 function addEvidence() {
   if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedWorkOrderId.value || !evidenceTitle.value.trim()) return
-  workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim() }))
-  evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; persist()
+  workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim(), location: evidenceLocation.value.trim() || undefined }))
+  evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; evidenceLocation.value = ''; persist()
+}
+function clearEvidenceLocation(evidenceId: string) {
+  const item = workspace.value.evidence.find((entry) => entry.id === evidenceId)
+  if (!item) return
+  item.location = ''
+  persist()
+}
+function exportWorkspace() {
+  const payload = JSON.stringify({ schemaVersion: 1, exportedAt: new Date().toISOString(), workspace: workspace.value }, null, 2)
+  const blob = new Blob([payload], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'proxmarkstudio-work-orders.json'
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+function importWorkspace() { importFile.value?.click() }
+async function onImportWorkspaceFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  if (file.size > 5 * 1024 * 1024) { statusMessage.value = 'Soubor je větší než 5 MB.'; return }
+  try {
+    const parsed: unknown = JSON.parse(await file.text())
+    const candidate = typeof parsed === 'object' && parsed !== null && 'workspace' in parsed
+      ? (parsed as { workspace: unknown }).workspace
+      : parsed
+    const imported = migrateWorkOrderWorkspace(candidate)
+    if (!window.confirm(\`Importovat \${imported.workOrders.length} zakázek a \${imported.evidence.length} důkazů? Stávající evidence bude nahrazena.\`)) return
+    workspace.value = saveWorkOrderWorkspace(imported)
+    loadError.value = ''
+    statusMessage.value = 'Evidence byla importována včetně úplných technických dat a metadat polohy.'
+  } catch (error) {
+    statusMessage.value = 'Import se nezdařil; stávající evidence zůstala zachována. ' + (error instanceof Error ? error.message : String(error))
+  }
 }
 function customerNameOf(id: string) { return workspace.value.customers.find((item) => item.id === id)?.name ?? 'Neznámý zákazník' }
 function siteNameOf(id: string) { return workspace.value.sites.find((item) => item.id === id)?.name ?? 'Neznámá lokalita' }
@@ -108,11 +149,16 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <h1>Zakázky a evidence instalací</h1>
         <p>Oddělené záznamy zákazníků, lokalit, dveří, čteček, zakázek a důkazů.</p>
       </div>
-      <span class="local-badge">Pouze lokální úložiště</span>
+      <div class="page-actions">
+        <button type="button" class="secondary" :disabled="!!loadError || (!workspace.workOrders.length && !workspace.evidence.length)" @click="exportWorkspace">Export protokolu</button>
+        <button type="button" class="secondary" @click="importWorkspace">Import protokolu</button>
+        <input ref="importFile" type="file" accept=".json,application/json" hidden @change="onImportWorkspaceFile">
+        <span class="local-badge">Pouze lokální úložiště</span>
+      </div>
     </header>
 
     <div v-if="loadError" class="notice warning">{{ loadError }}</div>
-    <div class="notice">Každá čtečka patří ke konkrétním dveřím a lokalitě. Důkaz je navázán na zakázku a volitelně na dveře nebo čtečku. Záznamy zatím neobsahují binární přílohy; ukládají metadata a popis důkazu.</div>
+    <div class="notice">Každá čtečka patří ke konkrétním dveřím a lokalitě. Důkaz je navázán na zakázku a volitelně na dveře nebo čtečku. RFID protokoly mohou obsahovat UID, klíče a další údaje umožňující obnovu nebo emulaci čipu; export proto chraňte jako citlivý soubor. Poloha je samostatné volitelné textové metadata a lze ji kdykoliv upravit nebo smazat. Starší protokoly, které již byly redigovány, nelze zpětně obnovit.</div>
 
     <section class="panel">
       <h2>1. Zákazníci</h2>
@@ -179,10 +225,21 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Dveře (volitelné)<select v-model="evidenceDoorId"><option value="">Bez vazby na dveře</option><option v-for="item in workspace.doors" :key="item.id" :value="item.id">{{ item.name }}</option></select></label>
         <label>Název důkazu<input v-model="evidenceTitle" required maxlength="200" /></label>
         <label>Popis<textarea v-model="evidenceDescription" rows="5" maxlength="1000000" /></label>
+        <label>Poloha (volitelné)<input v-model="evidenceLocation" maxlength="1000000" placeholder="Adresa, místnost, stanoviště nebo GPS souřadnice" /></label>
         <label>Zdroj / původ<input v-model="evidenceSource" maxlength="300" /></label>
         <button type="submit" :disabled="!!loadError || !selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
       </form>
-      <ul><li v-for="item in workspace.evidence" :key="item.id"><strong>{{ item.title }}</strong><span>{{ item.kind }} · {{ item.source }} · {{ item.description }}</span></li></ul>
+      <ul><li v-for="item in workspace.evidence" :key="item.id" class="evidence-item">
+        <strong>{{ item.title }}</strong><span>{{ item.kind }} · {{ item.source }}</span>
+        <label>Poloha (samostatná metadata)<input v-model="item.location" maxlength="1000000" placeholder="Poloha neuvedena" @change="persist" /></label>
+        <button v-if="item.location" type="button" class="secondary" @click="clearEvidenceLocation(item.id)">Smazat polohu</button>
+        <small v-if="item.containsSensitiveRfidData" class="sensitive-note">Obsahuje citlivé RFID údaje (UID / klíče).</small>
+        <details v-if="item.sourceCommand !== undefined || item.rawOutput !== undefined"><summary>Úplný nativní záznam</summary>
+          <strong>Zdrojový příkaz</strong><pre>{{ item.sourceCommand ?? '' }}</pre>
+          <strong>Nativní výstup</strong><pre>{{ item.rawOutput ?? '' }}</pre>
+        </details>
+        <span>{{ item.description }}</span>
+      </li></ul>
     </section>
     <footer><span role="status">{{ statusMessage }}</span><button type="button" class="secondary" :disabled="!!loadError" @click="persist">Uložit vše</button></footer>
   </main>
@@ -191,6 +248,10 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
 <style scoped>
 .work-orders{display:grid;gap:16px;max-width:1100px;margin:0 auto;padding:20px;color:var(--text-primary)}
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.page-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.evidence-item{gap:8px}
+.evidence-item pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--bg-secondary);padding:8px;border-radius:6px}
+.sensitive-note{color:var(--status-warning,#b7791f)}
 h1{font-size:1.45rem;margin:0 0 6px}h2{font-size:1.05rem;margin:0 0 14px}
 p{margin:0;color:var(--text-secondary)}
 .local-badge{font-size:.78rem;border:1px solid var(--border-color);border-radius:20px;padding:5px 10px}

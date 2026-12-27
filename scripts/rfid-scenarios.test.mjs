@@ -132,7 +132,7 @@ test('reader stop request is marked synchronously before native stdin delivery r
 })
 
 
-test('RFID A/B workflows use the shared native stream and redact persistent diagnostic captures', async () => {
+test('RFID A/B workflows use the shared native stream and preserve complete diagnostic captures', async () => {
   const fs = await import('node:fs')
   const path = await import('node:path')
   const { fileURLToPath } = await import('node:url')
@@ -142,8 +142,16 @@ test('RFID A/B workflows use the shared native stream and redact persistent diag
   assert.match(viewSource, /runScenarioCommand\('hf 14a info'/)
   assert.match(viewSource, /runScenarioCommand\('lf search'/)
   assert.match(viewSource, /executeStream\(command,[\s\S]*?lease,[\s\S]*?signal/)
-  assert.match(viewSource, /redactSensitiveCommand\(observation\.sourceCommand\)/)
-  assert.match(viewSource, /redactSensitiveRfidEvidence\(observation\.rawOutput\)/)
+  assert.match(viewSource, /sourceCommand: observation\.sourceCommand/)
+  assert.match(viewSource, /rawOutput: observation\.rawOutput/)
+  assert.match(viewSource, /location: captureLocation\.value\.trim\(\)/)
+  assert.match(viewSource, /containsSensitiveRfidData: true/)
+  assert.doesNotMatch(viewSource, /redactSensitiveCommand/)
+  assert.doesNotMatch(viewSource, /redactSensitiveRfidEvidence/)
   assert.match(viewSource, /requestReaderSimulationStop/)
   assert.match(viewSource, /sendInput\('\\n'\)/)
+  const workOrdersView = fs.readFileSync(path.join(root, 'src/views/WorkOrdersView.vue'), 'utf8')
+  assert.match(workOrdersView, /Export protokolu/)
+  assert.match(workOrdersView, /Import protokolu/)
+  assert.match(workOrdersView, /Smazat polohu/)
 })
