@@ -176,7 +176,7 @@ async function runReaderScenario() {
   rfidScenarioKind.value = 'B'
   rfidScenarioOutput.value = ''
   rfidScenarioError.value = ''
-  rfidScenarioStatus.value = 'Čekám na příkazový kanál; 15sekundový limit začne až při skutečném spuštění emulace.'
+  rfidScenarioStatus.value = 'Čekám na příkazový kanál. Po spuštění začne běžet 15sekundová lhůta, po níž aplikace odešle požadavek na zastavení; nejde o zaručený čas ukončení.'
   readerSimulationActive = true
   readerSimulationStarted = false
   readerStopRequested = false
@@ -202,8 +202,8 @@ async function runReaderScenario() {
         onStarted: () => {
           readerSimulationStarted = true
           rfidScenarioStatus.value = mode === 'apdu'
-            ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení; skutečné ukončení závisí na reakci nativního klienta.'
-            : 'Běží základní syntetická ISO14443-4 emulace. Tento režim neposkytuje spolehlivý přehled APDU výměn. Po 15 sekundách se odešle požadavek na zastavení.'
+            ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách aplikace odešle požadavek na zastavení; skutečné ukončení závisí na reakci nativního klienta.'
+            : 'Běží základní syntetická ISO14443-4 emulace. Tento režim neposkytuje spolehlivý přehled APDU výměn. Po 15 sekundách aplikace odešle požadavek na zastavení; skutečné ukončení závisí na reakci nativního klienta.'
           readerSimulationTimer = setTimeout(() => { void stopReaderSimulation('timeout') }, 15000)
         },
       },
@@ -214,8 +214,8 @@ async function runReaderScenario() {
     const stopSummary = !readerStopRequested
       ? 'Emulace skončila bez požadavku na zastavení.'
       : readerStopRequestFailed
-        ? (readerStopReason === 'timeout' ? 'Časový limit vypršel, ale požadavek na zastavení se nepodařilo odeslat.' : 'Ruční požadavek na zastavení se nepodařilo odeslat.')
-        : (readerStopReason === 'timeout' ? 'Emulace skončila po uplynutí 15 sekund a odeslání požadavku na zastavení.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
+        ? (readerStopReason === 'timeout' ? 'Po uplynutí 15 sekund se nepodařilo odeslat požadavek na zastavení; nativní příkaz následně skončil.' : 'Ruční požadavek na zastavení se nepodařilo odeslat.')
+        : (readerStopReason === 'timeout' ? 'Po uplynutí 15 sekund byl odeslán požadavek na zastavení; nativní příkaz následně skončil.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
     if (mode === 'apdu') {
       const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
       const apduSummary = apduCount > 0
