@@ -23,6 +23,32 @@ export function redactSensitiveOutputForExport(value: string): string {
     .replace(DUMP_LINE, '[REDACTED SENSITIVE OUTPUT]')
 }
 
+
+/**
+ * Redacts labeled identifiers and key material before writing persistent
+ * work-order evidence. Unlike export redaction, it preserves unrelated
+ * protocol bytes such as ATQA and SAK.
+ */
+export function redactSensitiveRfidEvidence(value: string): string {
+  if (typeof value !== 'string' || !value) return ''
+  const plain = value
+    .replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g, '')
+    .replace(/\x1b\[[0-9;?]*[@-~]/g, '')
+    .replace(/\r(?!\n)/g, '\n')
+  return plain
+    .replace(SECRET_LABEL, (match) => match.replace(/([:=])\s*.*/, '$1 [REDACTED]'))
+    .replace(ID_LABEL, (match) => match.replace(/([:=])\s*.*/, '$1 [REDACTED]'))
+}
+
+/** Redacts credential-like arguments embedded in a persisted source command. */
+export function redactSensitiveCommand(value: string): string {
+  if (typeof value !== 'string' || !value) return ''
+  return redactSensitiveRfidEvidence(value).replace(
+    /(^|\s)(--?(?:uid|key(?:-[ab])?|password|pass|secret|pin|token)|-u)(?:=|\s+)(?:"[^"]*"|'[^']*'|[^\s]+)/gi,
+    (_match, prefix: string, option: string) => prefix + option + ' [REDACTED]',
+  )
+}
+
 /** Preserve native command results verbatim in local operator history. */
 export function preserveMacroRunResult<T>(result: T): T {
   const clone = (value: unknown): unknown => {

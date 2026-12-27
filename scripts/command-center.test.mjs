@@ -59,7 +59,7 @@ const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValid
 const { isMacroHistoryEntry } = require(path.join(temp, 'commandCenter/macroHistoryValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
 const { executeCommandWithPolicy } = require(path.join(temp, 'commandExecution.js'))
-const { redactSensitiveOutput } = require(path.join(temp, 'redaction.js'))
+const { redactSensitiveOutput, redactSensitiveRfidEvidence, redactSensitiveCommand } = require(path.join(temp, 'redaction.js'))
 const { backupStorageSnapshot } = require(path.join(temp, 'storageMigration.js'))
 const { estimateLocalStorageBytes, assertLocalStorageBudget } = require(path.join(temp, 'storageBudget.js'))
 const { transitionBleLinkStatus } = require(path.join(temp, 'bleLinkState.js'))
@@ -1946,4 +1946,30 @@ test('native macro command activity is cleared when execution fails', async () =
     throw new Error('native execution failed')
   }, (value) => { states.push(value) }), /native execution failed/)
   assert.deepEqual(states, [true, false])
+})
+
+
+test('persistent RFID evidence redacts labeled UID and keys while preserving protocol diagnostics', () => {
+  const output = [
+    'UID: 04 A1 B2 C3',
+    'ATQA: 00 04',
+    'SAK: 08',
+    'Key A: FF FF FF FF FF FF',
+    'Authentication failed',
+  ].join('\n')
+  const redacted = redactSensitiveRfidEvidence(output)
+  assert.match(redacted, /UID: \[REDACTED\]/)
+  assert.match(redacted, /Key A: \[REDACTED\]/)
+  assert.doesNotMatch(redacted, /04 A1 B2 C3|FF FF FF FF FF FF/i)
+  assert.match(redacted, /ATQA: 00 04/)
+  assert.match(redacted, /SAK: 08/)
+  assert.match(redacted, /Authentication failed/)
+})
+
+test('persistent RFID evidence redacts UID and key arguments from source commands', () => {
+  const command = 'hf mf chk --uid 04A1B2C3 --key FFFFFFFFFFFF'
+  const redacted = redactSensitiveCommand(command)
+  assert.match(redacted, /--uid \[REDACTED\]/)
+  assert.match(redacted, /--key \[REDACTED\]/)
+  assert.doesNotMatch(redacted, /04A1B2C3|FFFFFFFFFFFF/i)
 })

@@ -13,6 +13,7 @@ import { macroContainsStep, validateMacro } from '@/services/commandCenter/macro
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
 import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid, requestReaderSimulationStop } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
+import { redactSensitiveCommand, redactSensitiveRfidEvidence } from '@/services/commandCenter/redaction'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
 const connection = useConnectionStore()
@@ -444,8 +445,8 @@ async function run(dryRun: boolean) {
         if (captureReaderId.value && !captureDoorId.value) throw new Error('Vybraná čtečka nepatří k lokalitě zvolené zakázky.')
         const evidence = createEvidenceRecord({ workOrderId: captureWorkOrderId.value, readerId: captureReaderId.value, doorId: captureDoorId.value, kind: 'protocol-observation', title: observation.title, description: [
           'Protokol: ' + observation.protocol, 'Výsledek: ' + observation.outcome,
-          'Zdrojový příkaz: ' + observation.sourceCommand, 'Čas: ' + observation.capturedAt,
-          'Kompletní nativní výstup:', observation.rawOutput
+          'Zdrojový příkaz: ' + redactSensitiveCommand(observation.sourceCommand), 'Čas: ' + observation.capturedAt,
+          'Nativní výstup (UID/klíče redigovány):', redactSensitiveRfidEvidence(observation.rawOutput)
         ].join('\n'), source: 'ProxmarkStudio macro capture' })
         const nextWorkspace = structuredClone(workOrders.value)
         nextWorkspace.evidence.push(evidence)

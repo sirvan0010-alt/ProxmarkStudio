@@ -130,3 +130,20 @@ test('reader stop request is marked synchronously before native stdin delivery r
   releaseSend()
   await stop
 })
+
+
+test('RFID A/B workflows use the shared native stream and redact persistent diagnostic captures', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const viewSource = fs.readFileSync(path.join(root, 'src/views/MacrosView.vue'), 'utf8')
+  assert.match(viewSource, /runScenarioCommand\('hf search'/)
+  assert.match(viewSource, /runScenarioCommand\('hf 14a info'/)
+  assert.match(viewSource, /runScenarioCommand\('lf search'/)
+  assert.match(viewSource, /executeStream\(command,[\s\S]*?lease,[\s\S]*?signal/)
+  assert.match(viewSource, /redactSensitiveCommand\(observation\.sourceCommand\)/)
+  assert.match(viewSource, /redactSensitiveRfidEvidence\(observation\.rawOutput\)/)
+  assert.match(viewSource, /requestReaderSimulationStop/)
+  assert.match(viewSource, /sendInput\('\\n'\)/)
+})
