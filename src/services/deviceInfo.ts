@@ -92,6 +92,7 @@ function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo 
   const capacityLine = lines.find((line) => /^Capacity\.{2,}/i.test(line))
   const gaugeUnavailable = lines.some((line) => /^Fuel gauge\.{2,}\s*not responding/i.test(line))
   const chargerLine = lines.find((line) => /^Charger\.{2,}/i.test(line))
+  const gaugeDebugLine = lines.find((line) => /^Gauge\.{2,}/i.test(line))
   const present = lines.some((line) => /^Battery$/i.test(line)) || Boolean(chargeLine || capacityLine || gaugeUnavailable || chargerLine)
   if (!present) return null
 
@@ -136,6 +137,9 @@ function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo 
   const healthPct = cap?.[3] ? Number(cap[3]) : null
   const remainingMah = cap ? Number(cap[1]) : null
   const fullChargeMah = cap?.[2] ? Number(cap[2]) : null
+  const designCapMatch = gaugeDebugLine?.match(/\bdesign\s+(\d+)\s*mAh\b/i)
+  const designCapacityMah = designCapMatch ? Number(designCapMatch[1]) : null
+  const hasFullCharge = fullChargeMah !== null && fullChargeMah > 0 && fullChargeMah <= 65535
 
   return {
     bwmPresent: true,
@@ -147,9 +151,9 @@ function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo 
       : null,
     tempC10: tempC10 !== null && tempC10 >= -400 && tempC10 <= 1250 ? tempC10 : null,
     remainingMah: remainingMah !== null && remainingMah <= 65535 ? remainingMah : null,
-    fullChargeMah: fullChargeMah !== null && fullChargeMah > 0 && fullChargeMah <= 65535 ? fullChargeMah : null,
-    designCapacityMah: null,
-    healthPct: healthPct !== null && healthPct > 0 && healthPct <= 100 ? healthPct : null,
+    fullChargeMah: hasFullCharge ? fullChargeMah : null,
+    designCapacityMah: designCapacityMah !== null && designCapacityMah > 0 && designCapacityMah <= 65535 ? designCapacityMah : null,
+    healthPct: hasFullCharge && healthPct !== null && healthPct <= 100 ? healthPct : null,
     chargerFaultCode: faultCode,
     chargerStatus,
     chargeState,

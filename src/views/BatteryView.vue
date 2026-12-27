@@ -115,7 +115,8 @@ onUnmounted(() => {
       <section class="battery-details">
         <article class="battery-card">
           <h2>{{ settings.t('battery.charger') }}</h2>
-          <div class="battery-detail-row"><span>{{ settings.t('battery.state') }}</span><strong>{{ battery.chargerStatus || stateLabel }}</strong></div>
+          <div class="battery-detail-row"><span>{{ settings.t('battery.state') }}</span><strong>{{ stateLabel }}</strong></div>
+          <div class="battery-detail-row"><span>{{ settings.t('battery.charger') }}</span><strong>{{ battery.chargerStatus || settings.t('battery.chargerStatusNotReported') }}</strong></div>
           <div class="battery-detail-row"><span>{{ settings.t('battery.faults') }}</span><strong>{{ faultLabel }}</strong></div>
           <div v-if="battery.chargerFaultCode !== null" class="battery-detail-row"><span>AW32001E REG09</span><strong class="mono">0x{{ battery.chargerFaultCode.toString(16).padStart(2, '0').toUpperCase() }}</strong></div>
           <p v-if="battery.chargerReport" class="battery-raw">{{ battery.chargerReport }}</p>
@@ -127,6 +128,8 @@ onUnmounted(() => {
           <p>{{ settings.t('battery.sourceDetail') }}</p>
           <div class="battery-evidence-row"><span>{{ settings.t('battery.protocol') }}</span><strong>{{ battery.protocolVerified ? settings.t('battery.protocolVerified') : settings.t('battery.protocolUnverified') }} · {{ battery.protocolOpcode }} · {{ battery.protocolPayloadBytes }} B</strong></div>
           <p>{{ settings.t('battery.protocolDetail') }}</p>
+          <div class="battery-evidence-row"><span>{{ settings.t('battery.deviceFirmware') }}</span><strong>{{ connection.device?.firmware || '—' }}</strong></div>
+          <p>{{ settings.t('battery.deviceFirmwareNote') }}</p>
           <div class="battery-evidence-row"><span>{{ settings.t('battery.hardware') }}</span><strong>{{ battery.hardwareVerified ? settings.t('battery.hardwareVerified') : settings.t('battery.hardwarePending') }}</strong></div>
           <p>{{ settings.t('battery.designCapacity') }}: {{ battery.designCapacityMah === null ? settings.t('battery.designCapacityNotReported') : battery.designCapacityMah + ' mAh' }}</p>
           <p v-if="battery.healthPct !== null" class="battery-caution">{{ settings.t('battery.healthCaution') }}</p>

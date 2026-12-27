@@ -1618,7 +1618,7 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "8df9d51dac877a3257097163f3c91428fd88391c",
+      "currentBlobSha": "6cacb6c7d1310e33f3c8d549b41cc31395a7e38b",
       "changeReason": "Adds the Battery & Power page, live telemetry, source/protocol/hardware evidence and diagnostic labels."
     },
     {
@@ -1630,7 +1630,7 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "c244f6f9fcc6bc9586e43101f6d8f6f08392c4a9",
+      "currentBlobSha": "fa54ce4d2bb42e64b6b7ad643e1baf7628ed9735",
       "changeReason": "Adds the translated Battery & Power page, live telemetry and source/protocol/hardware evidence labels."
     },
     {
@@ -1666,7 +1666,7 @@
     {
       "path": "src/services/deviceInfo.ts",
       "upstreamBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
-      "currentBlobSha": "9e150a1e5771870316db448f6f1f9f1766b95bdc",
+      "currentBlobSha": "c0a5eb055945061bb0c211380e7d3efe8ff763b0",
       "changeReason": "Parses the native hw status BWM report into a typed sample with source/protocol evidence, strict bounds and unknown Design Capacity; physical hardware verification remains false."
     },
     {
@@ -1684,7 +1684,7 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "58dca42003f1f42630c5321c035fd465ef4b1a07",
+      "currentBlobSha": "9876750915feaae6b99f99b62052b0fee32bc453",
       "changeReason": "Adds foreground Battery-page telemetry refresh through the existing native client and an atomic command-queue-idle reservation; no new transport or command replay."
     },
     {

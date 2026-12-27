@@ -149,3 +149,15 @@ test('treats zero full-charge capacity and zero health as unavailable estimates'
   assert.equal(info.battery?.fullChargeMah, null)
   assert.equal(info.battery?.healthPct, null)
 })
+
+test('parses Design Capacity only when native hw status already includes the debug line', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 8 %  3.40 V  24.0 C  discharging 120 mA',
+    '  Capacity............ 10 / 473 mAh, health 0 %',
+    '  Gauge............... 3400 mV, -120 mA, design 473 mAh, empty at 3000 mV, chem 1234',
+  ].join(String.fromCharCode(10)))
+  assert.equal(info.battery?.designCapacityMah, 473)
+  assert.equal(info.battery?.fullChargeMah, 473)
+  assert.equal(info.battery?.healthPct, 0)
+})

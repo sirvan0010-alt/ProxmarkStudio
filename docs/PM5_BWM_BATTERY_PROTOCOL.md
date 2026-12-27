@@ -3,7 +3,7 @@
 **Application repository:** sirvan0010-alt/ProxmarkStudio  
 **Application branch:** feature/wireless-workbench  
 **Upstream firmware:** RfidResearchGroup/proxmark3  
-**Pinned source revision:** 86a854f88975fe39fcbea6e852518edbb53e2d74  
+**Pinned source revision:** 4a49d1d1cbbb48f2131ee94add03f95e98eb76a2  
 **Last source audit:** 2026-12-27
 
 ## 1. Hardware path
@@ -16,7 +16,7 @@ The upstream firmware detects the charger at boot in bwm_detect_and_init(), reco
 
 The firmware defines CMD_PM5_BWM_GET_BATTERY = 0x0184 in include/pm3_cmd.h. The handler in armsrc/appmain.c calls bwm_read_battery_info() and replies with the packed bwm_battery_info_t structure.
 
-The structure is 19 bytes, packed, with these offsets:
+The structure is 19 bytes, packed, with these offsets. The 16-bit members are serialized little-endian on the PM5 ARM target; signed fields use the native signed 16-bit representation:
 
 | Offset | Size | Field | Meaning |
 |---:|---:|---|---|
@@ -54,10 +54,11 @@ A valid protocol definition does not prove that a particular physical device, ba
 ## 5. Measurement caveats
 
 1. The firmware sets gauge_ok when the SoC and voltage reads succeed. It does not independently check the return value of every subsequent remaining-capacity, temperature and current read before assigning those fields. Those values must therefore remain firmware-reported, not hardware-verified.
-2. Health is calculated as learned Full Charge Capacity divided by Design Capacity. Upstream explicitly warns that this estimate is not meaningful until the gauge has completed an Impedance Track learning cycle and the fitted-cell Design Capacity is correctly provisioned. The normal hw status output does not expose Design Capacity; ProxmarkStudio does not infer it.
-3. AW32001E REG09 is read-on-clear. Upstream reads it twice consecutively: first for latched history, then for live state. The UI does not issue a separate charger-register read.
+2. Health is calculated as learned Full Charge Capacity divided by Design Capacity. Upstream explicitly warns that this estimate is not meaningful until the gauge has completed an Impedance Track learning cycle and the fitted-cell Design Capacity is correctly provisioned. The standard hw status output does not expose Design Capacity; an optional Gauge debug line can include it if the client's debug level was already enabled. ProxmarkStudio parses that line if present but never changes the debug level. A zero FCC is treated as unavailable; a reported 0% health remains valid when FCC is positive.
+3. AW32001E REG09 is read-on-clear. Upstream reads it twice consecutively: first for latched history, then for live state. The UI does not issue a separate charger-register read. The charger detail line is emitted only at debug level or when a fault/FET condition is present; absence of that line is not evidence of no faults, so the UI says "not reported".
 4. The Battery page refreshes by issuing hw status every 15 seconds only while the page is mounted and the app is visible. It uses the existing native command channel and skips refresh while the command queue is busy. It does not poll in the background.
-5. The feature is read-only from the application: it does not run pm5 bwm charge, setcap, vchg, or any charger/PM5 configuration write.
+5. The native status formatter omits a current value when absolute current is within its idle threshold; the parser leaves current null rather than fabricating 0 mA.
+6. The feature is read-only from the application: it does not run pm5 bwm charge, setcap, vchg, or any charger/PM5 configuration write.
 
 ## 6. Physical validation checklist
 

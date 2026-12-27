@@ -444,8 +444,8 @@ export const useConnectionStore = defineStore('connection', () => {
       const parsed = parseDeviceInfo('', result.output)
       if (device.value) device.value = { ...device.value, battery: parsed.battery }
       else device.value = parsed
-      if (!battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section.'
-      return battery !== null
+      if (!parsed.battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section.'
+      return parsed.battery !== null
     } catch (error) {
       if (generation === connectionGeneration) batteryRefreshError.value = errorMessage(error)
       return false
