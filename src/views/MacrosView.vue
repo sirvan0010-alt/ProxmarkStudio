@@ -56,7 +56,8 @@ function createSyntheticUid(): string {
 
 async function runScenarioCommand(command: string): Promise<string> {
   const result = await executeStream(command, (chunk) => { rfidScenarioOutput.value += chunk })
-  rfidScenarioOutput.value += `\\n[Scenario] ${command} · exit ${result.status}\\n`
+  rfidScenarioOutput.value += `\n[Scenario] ${command} · exit ${result.status}\n`
+  if (result.status !== 0) throw new Error(`Příkaz ${command} skončil s návratovým kódem ${result.status}.`)
   return result.output || ''
 }
 
@@ -73,9 +74,9 @@ async function runOwnChipScenario() {
   rfidScenarioStatus.value = 'Probíhá read-only průzkum LF/HF…'
   try {
     const hf = await runScenarioCommand('hf search')
-    if (/(ISO\\s*14443-A|ISO14443-A|Valid ISO 14443-A tag found)/i.test(hf)) {
+    if (/(ISO\s*14443-A|ISO14443-A|Valid ISO 14443-A tag found)/i.test(hf)) {
       const info = await runScenarioCommand('hf 14a info')
-      const combined = hf + '\\n' + info
+      const combined = hf + '\n' + info
       if (/DESFire/i.test(combined)) await runScenarioCommand('hf mfdes info')
       else if (/MIFARE Classic|MIFARE 1K|MIFARE 4K/i.test(combined)) await runScenarioCommand('hf mf info')
     }
@@ -91,12 +92,13 @@ async function runOwnChipScenario() {
 }
 
 async function stopReaderSimulation() {
-  if (!readerSimulationActive) return
+  if (!readerSimulationActive || readerStopRequested) return
   readerStopRequested = true
   try {
-    await sendInput('\\n')
+    await sendInput('\n')
     rfidScenarioStatus.value = 'Požadavek na ukončení emulace byl odeslán.'
   } catch (cause) {
+    readerStopRequested = false
     rfidScenarioError.value = 'Nepodařilo se odeslat Enter pro zastavení emulace: ' + (cause instanceof Error ? cause.message : String(cause))
   }
 }
@@ -114,13 +116,14 @@ async function runReaderScenario() {
   rfidScenarioKind.value = 'B'
   rfidScenarioOutput.value = ''
   rfidScenarioError.value = ''
-  rfidScenarioStatus.value = 'Spouštím syntetickou HF emulaci na maximálně 15 sekund…'
+  rfidScenarioStatus.value = 'Spouštím syntetickou HF emulaci; po 15 sekundách se odešle požadavek na zastavení…'
   readerSimulationActive = true
   readerStopRequested = false
   readerSimulationTimer = setTimeout(() => { void stopReaderSimulation() }, 15000)
   try {
     const result = await executeStream(`hf 14a sim -t 4 --uid ${uid}`, (chunk) => { rfidScenarioOutput.value += chunk })
-    rfidScenarioOutput.value += `\\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\\n`
+    rfidScenarioOutput.value += `\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\n`
+    if (result.status !== 0) throw new Error(`Emulační příkaz skončil s návratovým kódem ${result.status}.`)
     rfidScenarioStatus.value = readerStopRequested
       ? 'Emulace zastavena. Pinned plugin poskytuje pouze textový výstup; nemáme z něj dekódované RF/APDU rámce, takže nelze potvrdit přijetí ani vyhodnotit transakci čtečky.'
       : 'Emulace skončila. Pinned plugin neposkytuje dekódované RF/APDU rámce; samotné spuštění simulace není důkazem, že čtečka tag přijala.'
@@ -137,7 +140,12 @@ async function runReaderScenario() {
 }
 
 onBeforeUnmount(() => {
-  if (readerSimulationActive) void sendInput('\\n')
+  if (readerSimulationActive) {
+    if (readerSimulationTimer) clearTimeout(readerSimulationTimer)
+    readerSimulationTimer = null
+    readerStopRequested = true
+    void sendInput('\n').catch(() => undefined)
+  }
 })
 
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
@@ -549,7 +557,8 @@ function stop() {
 
 <style scoped>
 .macros-page { display: flex; flex-direction: column; gap: 16px; }
-.macros-page__scenario-output { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; }\n.macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
+.macros-page__scenario-output { max-height: 360px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); font-size: 11px; }
+.macros-page__layout { display: grid; grid-template-columns: minmax(190px, 250px) minmax(0, 1fr); gap: 14px; align-items: start; }
 .macros-page__list { overflow: hidden; }
 .macros-page__item { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 11px 14px; text-align: left; border-top: 1px solid var(--border); color: var(--text-soft); }
 .macros-page__item small { color: var(--muted); font-size: 11px; }

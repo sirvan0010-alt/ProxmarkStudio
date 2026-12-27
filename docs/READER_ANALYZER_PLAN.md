@@ -128,7 +128,7 @@ The first hardware-backed slice uses the pinned native command hf 14a sim -t 4 -
 - Generate a fresh synthetic UID for the bounded test session; never reuse a captured/customer UID.
 - Require explicit operator confirmation that the reader is owned or explicitly authorised for testing.
 - Run only ISO14443-A type-4 tag emulation; do not enable reader-attack flags, authentication, replay, key recovery or UID enumeration.
-- Stop on operator request or a hard 15-second timeout by sending Enter through the existing native plugin input path.
+- On operator request or after 15 seconds, attempt to stop by sending Enter through the existing native plugin input path. This is a stop request, not a guaranteed hard timeout: the pinned plugin exposes no verified cancellation primitive, so completion still depends on the native client accepting stdin.
 - The pinned tauri-plugin-proxmark3 v0.2.9 exposes client stdout but no decoded RF/APDU frame event. Therefore this slice can confirm only that the native simulator command ran; it cannot claim that the reader accepted the tag or provide a transaction-level analysis.
 - Full live reader analysis remains BLOCKED until a verified frame-observation/correlation interface exists in the pinned client/plugin and is covered by tests.
 

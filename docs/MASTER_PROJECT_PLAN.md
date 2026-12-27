@@ -131,11 +131,11 @@ Požadovaný tok:
 Two separate operator actions are required:
 
 - **A — Prověřit možnost kopie mého čipu:** operator-confirmed hf search + lf search, followed by read-only protocol-specific identification (hf 14a info, and hf mfdes info / hf mf info only when supported by observed output). This is an identification/feasibility report, not credential duplication. No copying of access identities, secret-key recovery, authentication bypass, replay or writes.
-- **B — Otestovat čtečku syntetickým HF tagem:** bounded ISO14443-A type-4 emulation using the pinned native hf 14a sim command and a fresh synthetic UID. Require explicit owned/authorised-reader confirmation, no attack flags/authentication/replay, and stop on Enter or a 15-second ceiling.
+- **B — Otestovat čtečku syntetickým HF tagem:** bounded ISO14443-A type-4 emulation using the pinned native hf 14a sim command and a fresh synthetic UID. Require explicit owned/authorised-reader confirmation, no attack flags/authentication/replay, and request stop on Enter or after 15 seconds; the pinned plugin does not yet prove a hard cancellation guarantee.
 
 **Known limitation:** the pinned plugin v0.2.9 streams client stdout and supports stdin input, but does not expose decoded RF/APDU frame events. B may report that a simulator session ran; it must not claim tag acceptance, authentication outcome or transaction analysis until a verified observation/correlation API is available. Hardware-facing results remain NOT VERIFIED until a physical PM5 test.
 
-**Acceptance:** separate A/B controls; RF confirmation; bounded execution; safe stop; no concurrent macro/RF scenario; synthetic UID only for B; read-only command list for A; clear distinction between identification, emulation execution, reader recognition and authorisation; tests for cancellation, timeout, errors and unsupported frame telemetry.
+**Acceptance:** separate A/B controls; RF confirmation; stop request and explicit timeout limitation; no concurrent macro/RF scenario; synthetic UID only for B; read-only command list for A; clear distinction between identification, emulation execution, reader recognition and authorisation; tests for cancellation, timeout, errors and unsupported frame telemetry.
 
 ## 6. Fáze 6F — integrace a uzavření
 
