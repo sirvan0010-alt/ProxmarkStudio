@@ -5,8 +5,9 @@ import { Antenna, ArrowLeft, Check, RefreshCw, RotateCcw, Save, ShieldCheck } fr
 import { useConnectionStore } from '@/stores/connection'
 import { useSettingsStore } from '@/stores/settings'
 import { readAntennaConfiguration, writeAntennaConfiguration } from '@/services/antennaControl'
-import { ANTENNA_FREQUENCIES, encodeAntennaMap, formatAntennaMap, type AntennaMapConfig } from '@/services/antennaMap'
+import { ANTENNA_FREQUENCIES, encodeAntennaMap, formatAntennaMap, normalizeAntennaMapForWrite, type AntennaMapConfig } from '@/services/antennaMap'
 import { errorMessage } from '@/utils/format'
+import AntennaHardwarePanel from '@/components/AntennaHardwarePanel.vue'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -20,11 +21,15 @@ const lastReadAt = ref<number | null>(null)
 
 const dirty = computed(() => current.value !== null && draft.value !== null && encodeAntennaMap(current.value) !== encodeAntennaMap(draft.value))
 const currentRaw = computed(() => current.value ? formatAntennaMap(encodeAntennaMap(current.value)) : '—')
-const draftRaw = computed(() => draft.value ? formatAntennaMap(encodeAntennaMap(draft.value)) : '—')
+const draftRaw = computed(() => {
+  if (!draft.value) return '—'
+  try { return formatAntennaMap(encodeAntennaMap(normalizeAntennaMapForWrite(draft.value))) }
+  catch { return 'Neplatná kombinace' }
+})
 const activeFrequency = computed(() => {
   if (!draft.value) return ''
   const active = ANTENNA_FREQUENCIES.filter((item) => draft.value?.[item.key])
-  return active.length === 1 ? active[0].label : active.length === 0 ? 'None' : 'Multiple'
+  return active.length === 1 ? active[0].label : active.length === 0 ? '125 kHz (výchozí)' : 'Neplatná kombinace'
 })
 const lastReadLabel = computed(() => lastReadAt.value ? new Date(lastReadAt.value).toLocaleTimeString() : '—')
 
@@ -213,6 +218,8 @@ onMounted(() => {
         </footer>
       </template>
     </template>
+
+    <AntennaHardwarePanel />
 
     <p v-if="notice" class="antenna-success">{{ notice }}</p>
     <p v-if="error" class="antenna-error">{{ settings.t('antenna.error') }}: {{ error }}</p>

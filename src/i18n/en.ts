@@ -44,6 +44,15 @@ export const en = {
 
   'nav.home': 'Home',
   'antenna.title': 'Smart Antenna',
+  'antenna.hardware.title': 'Physical antenna and swappable modules',
+  'antenna.hardware.standard': 'PM5 standard dual-band antenna',
+  'antenna.hardware.custom': 'Swappable / external antenna',
+  'antenna.hardware.model': 'Model or custom label',
+  'antenna.hardware.notes': 'Connector, coil and compatibility notes',
+  'antenna.hardware.save': 'Save antenna profile',
+  'antenna.hardware.saved': 'Physical antenna profile saved in this app only.',
+  'antenna.hardware.warning': 'Firmware does not detect the attached coil type. This is a manual record, not a measurement or compatibility confirmation.',
+  'antenna.hardware.connector': 'The standard PM5 antenna uses a swappable ICX301 interface. Matching the connector alone does not guarantee electrical or RF compatibility of an external antenna.'
   'antenna.shortTitle': 'Antenna',
   'antenna.subtitle': 'Read and configure the PM5 swappable antenna controller through the native Proxmark client.',
   'antenna.notConnected': 'Connect a Proxmark5 to inspect its antenna controller.',

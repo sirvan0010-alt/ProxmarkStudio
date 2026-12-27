@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { assertSafeAntennaMapForWrite, decodeAntennaMap, encodeAntennaMap, formatAntennaMap, parseAntennaMapOutput } from '../src/services/antennaMap.ts'
+import { assertSafeAntennaMapForWrite, decodeAntennaMap, encodeAntennaMap, formatAntennaMap, normalizeAntennaMapForWrite, parseAntennaMapOutput } from '../src/services/antennaMap.ts'
 
 test('all 256 antenna map bytes round-trip without losing any bit', () => {
   for (let raw = 0; raw <= 0xff; raw += 1) assert.equal(encodeAntennaMap(decodeAntennaMap(raw)), raw)
@@ -29,25 +29,39 @@ test('register formatting is stable uppercase two-digit hexadecimal', () => {
   assert.equal(formatAntennaMap(0xff), '0xFF')
 })
 
-test('High-Q is allowed only with 125 kHz and/or 134 kHz and no other LF frequency', () => {
-  const assertSafe = assertSafeAntennaMapForWrite
-  const base = decodeAntennaMap(0)
-  assert.doesNotThrow(() => assertSafe({ ...base, freq125k: true, highQ: true }))
-  assert.doesNotThrow(() => assertSafeAntennaMapForWrite({ ...base, freq134k: true, highQ: true }))
-  assert.doesNotThrow(() => assertSafeAntennaMapForWrite({ ...base, freq125k: true, freq134k: true, highQ: true }))
-  assert.throws(() => assertSafeAntennaMapForWrite({ ...base, highQ: true }), /High-Q is only allowed/)
-  for (const key of ['freq250k', 'freq375k', 'freq500k']) {
-    assert.throws(() => assertSafeAntennaMapForWrite({ ...base, [key]: true, highQ: true }), /High-Q is only allowed/)
-  }
-  assert.throws(() => assertSafeAntennaMapForWrite({ ...base, freq125k: true, freq250k: true, highQ: true }), /High-Q is only allowed/)
-  assert.throws(() => assertSafeAntennaMapForWrite({ ...base, freq134k: true, freq500k: true, highQ: true }), /High-Q is only allowed/)
+const base = decodeAntennaMap(0)
+const frequencyKeys = ['freq125k', 'freq134k', 'freq250k', 'freq375k', 'freq500k']
+
+test('zero selected LF bits normalize to the documented 125 kHz fallback', () => {
+  const normalized = normalizeAntennaMapForWrite(base)
+  assert.equal(normalized.freq125k, true)
+  assert.equal(encodeAntennaMap(normalized), 0x80)
+  assert.equal(normalizeAntennaMapForWrite({ ...base, highQ: true }).freq125k, true)
 })
 
-test('Low-Q remains valid for every LF frequency and with no LF frequency selected', () => {
-  const { assertSafeAntennaMapForWrite } = requireAntennaSafety()
-  const base = decodeAntennaMap(0)
-  assert.doesNotThrow(() => assertSafeAntennaMapForWrite(base))
-  for (const key of ['freq125k', 'freq134k', 'freq250k', 'freq375k', 'freq500k']) {
-    assert.doesNotThrow(() => assertSafeAntennaMapForWrite({ ...base, [key]: true }))
+test('each of the five LF frequencies is valid when selected alone in Low-Q', () => {
+  for (const key of frequencyKeys) {
+    const normalized = normalizeAntennaMapForWrite({ ...base, [key]: true })
+    assert.equal(frequencyKeys.filter((candidate) => normalized[candidate]).length, 1)
+    assert.equal(normalized[key], true)
+  }
+})
+
+test('each LF frequency is rejected when combined with any other LF frequency', () => {
+  for (let i = 0; i < frequencyKeys.length; i += 1) {
+    for (let j = i + 1; j < frequencyKeys.length; j += 1) {
+      const config = { ...base, [frequencyKeys[i]]: true, [frequencyKeys[j]]: true }
+      assert.throws(() => normalizeAntennaMapForWrite(config), /Select exactly one LF frequency/)
+      assert.throws(() => assertSafeAntennaMapForWrite(config), /Select exactly one LF frequency/)
+    }
+  }
+})
+
+test('High-Q is permitted only at 125 kHz or 134 kHz', () => {
+  assert.doesNotThrow(() => normalizeAntennaMapForWrite({ ...base, freq125k: true, highQ: true }))
+  assert.doesNotThrow(() => normalizeAntennaMapForWrite({ ...base, freq134k: true, highQ: true }))
+  assert.doesNotThrow(() => normalizeAntennaMapForWrite({ ...base, highQ: true }))
+  for (const key of ['freq250k', 'freq375k', 'freq500k']) {
+    assert.throws(() => normalizeAntennaMapForWrite({ ...base, [key]: true, highQ: true }), /High-Q is only allowed/)
   }
 })

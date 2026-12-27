@@ -17,6 +17,7 @@ export const ANTENNA_FREQUENCIES = [
   { key: 'freq500k', label: '500 kHz', bit: 0x08 },
 ] as const satisfies ReadonlyArray<{ key: keyof AntennaMapConfig; label: string; bit: number }>
 
+const FREQUENCY_KEYS = ANTENNA_FREQUENCIES.map(({ key }) => key)
 const FLAGS = [
   ['freq125k', 0x80], ['freq134k', 0x40], ['freq250k', 0x20],
   ['freq375k', 0x10], ['freq500k', 0x08], ['hfLed', 0x04],
@@ -41,16 +42,26 @@ export function parseAntennaMapOutput(output: string): AntennaMapConfig {
 }
 
 /**
- * Rejects a PM5 antenna map that would enable High-Q outside its documented
- * safe LF frequencies. Keep this check at the service boundary so no caller
- * can bypass it by skipping the Smart Antenna view.
+ * The controller falls back to 125 kHz when no frequency bit is set.
+ * Normalize that implicit default to an explicit bit before writes.
+ * Multiple selected LF frequency bits are rejected.
  */
-export function assertSafeAntennaMapForWrite(config: AntennaMapConfig): void {
-  const hasUnsupportedFrequency = config.freq250k || config.freq375k || config.freq500k
-  const hasSupportedHighQFrequency = config.freq125k || config.freq134k
-  if (config.highQ && (hasUnsupportedFrequency || !hasSupportedHighQFrequency)) {
+export function normalizeAntennaMapForWrite(config: AntennaMapConfig): AntennaMapConfig {
+  const selected = FREQUENCY_KEYS.filter((key) => config[key])
+  if (selected.length > 1) {
+    throw new Error('Select exactly one LF frequency. Multiple LF frequency bits are not allowed.')
+  }
+  const normalized: AntennaMapConfig = { ...config }
+  if (selected.length === 0) normalized.freq125k = true
+  if (normalized.highQ && !normalized.freq125k && !normalized.freq134k) {
     throw new Error('High-Q is only allowed at 125 kHz or 134 kHz. Select Low-Q before writing this antenna configuration.')
   }
+  return normalized
+}
+
+/** Service-boundary guard; call before acquiring the command queue or sending a native command. */
+export function assertSafeAntennaMapForWrite(config: AntennaMapConfig): void {
+  normalizeAntennaMapForWrite(config)
 }
 
 export function formatAntennaMap(raw: number): string {
