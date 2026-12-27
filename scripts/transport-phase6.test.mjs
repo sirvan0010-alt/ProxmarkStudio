@@ -9,6 +9,10 @@ const source = fs.readFileSync(
   path.join(root, 'plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt'),
   'utf8',
 )
+const connectionSource = fs.readFileSync(path.join(root, 'src/stores/connection.ts'), 'utf8')
+const queueSource = fs.readFileSync(path.join(root, 'src/services/commandQueue.ts'), 'utf8')
+const pm3Source = fs.readFileSync(path.join(root, 'src/services/pm3.ts'), 'utf8')
+const pluginOverlaySource = fs.readFileSync(path.join(root, 'scripts/patch-proxmark-plugin.mjs'), 'utf8')
 
 test('USB writes loop until every byte is transferred or reject', () => {
   const write = source.slice(source.indexOf('fun write(invoke: Invoke)'), source.indexOf('fun startConnectionForeground'))
@@ -52,4 +56,61 @@ test('closing the transport explicitly rejects a pending USB permission invoke',
   const close = source.slice(start, end)
   assert.match(close, /pendingInvoke = null/)
   assert.match(close, /pending\?\.reject\(/)
+})
+
+
+test('manual disconnect drains the frontend queue; transport-loss bypass still requires native serialization', () => {
+  const disconnect = pm3Source.slice(
+    pm3Source.indexOf('export async function disconnect'),
+    pm3Source.indexOf('async function executeUnlocked'),
+  )
+  assert.match(disconnect, /if \(options\.waitForIdle === false\) return closeSession\(\)/)
+  assert.match(disconnect, /runAfterCommandQueueIdle\(closeSession/)
+  assert.match(pm3Source, /bypasses\\n \* only the frontend command queue; the native Proxmark plugin must still hold\\n \* PM3_LOCK/)
+  assert.match(pluginOverlaySource, /Native disconnect is not serialized with command execution/)
+  assert.match(pluginOverlaySource, /Streaming execution is not serialized with native disconnect/)
+
+  const queueDisconnect = queueSource.slice(queueSource.indexOf('export async function runAfterCommandQueueIdle'))
+  assert.match(queueDisconnect, /acceptingCommands = false/)
+  assert.match(queueDisconnect, /await waitForCommandIdle\(timeoutMs\)/)
+  assert.match(queueDisconnect, /if \(!idle\) throw/)
+  assert.match(queueDisconnect, /finally \{[\s\S]*acceptingCommands = true/)
+  assert.match(queueSource, /pending === 0 && activeAutomations === 0/)
+})
+
+test('USB and SPP loss closes the Android transport before best-effort native cleanup', () => {
+  const start = connectionSource.indexOf('async function handleDeviceLost()')
+  const end = connectionSource.indexOf('const isConnected = computed', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const handler = connectionSource.slice(start, end)
+  assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('pm3.disconnect({ waitForIdle: false })'))
+  assert.match(handler, /withTimeout\(pm3\.disconnect\(\{ waitForIdle: false \}\), 3000/)
+})
+
+test('BLE loss waits for serialized native close before bridge cleanup and auto-reconnect', () => {
+  const start = connectionSource.indexOf('async function handleBleDisconnect')
+  const end = connectionSource.indexOf('async function handleTcpDisconnect', start)
+  const handler = connectionSource.slice(start, end)
+  const closeClient = handler.indexOf('pm3.disconnect({ waitForIdle: false })')
+  const closeBridge = handler.indexOf('await bridge?.close()')
+  const reconnect = handler.indexOf('scheduleAutoReconnect')
+  assert.ok(closeClient >= 0 && closeClient < closeBridge && closeBridge < reconnect)
+})
+
+test('TCP loss waits for serialized native close before scheduling reconnect', () => {
+  const start = connectionSource.indexOf('async function handleTcpDisconnect')
+  const end = connectionSource.indexOf('async function disconnect(', start)
+  const handler = connectionSource.slice(start, end)
+  const closeClient = handler.indexOf('pm3.disconnect({ waitForIdle: false })')
+  const reconnect = handler.indexOf('scheduleAutoReconnect')
+  assert.ok(closeClient >= 0 && closeClient < reconnect)
+})
+
+test('intentional disconnect uses the queue-draining path rather than bypassing it', () => {
+  const start = connectionSource.indexOf('async function disconnect(')
+  const end = connectionSource.indexOf('async function reconnect(', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /await pm3\.disconnect\(\)/)
+  assert.doesNotMatch(handler, /waitForIdle: false/)
 })

@@ -355,6 +355,17 @@ function applyOne(pluginDir, relative, transform) {
          text.includes("connect(None, home)?;"))) {
       throw new Error("Rust command auto-open is not protected by the session lock");
     }
+    if (relative === "src/bridge.rs") {
+      const disconnect = text.match(/pub fn disconnect\(\)[\s\S]*?\n}\n/);
+      if (!disconnect ||
+          !/let _guard = lock\(\);[\s\S]*pm3x_close\(\)/.test(disconnect[0])) {
+        throw new Error("Native disconnect is not serialized with command execution");
+      }
+      const stream = text.match(/let status = \{\s*let _guard = lock\(\);[\s\S]*?pm3x_execute_stream\(/);
+      if (!stream || !/ensure_open_unlocked\(home\)\?;/.test(stream[0])) {
+        throw new Error("Streaming execution is not serialized with native disconnect");
+      }
+    }
     if (relative === "proxmark3/client/src/comms.c" &&
         text.split("int thread_status = pthread_create(&communication_thread").length - 1 !== 2) {
       throw new Error("Communication thread startup is not checked in both open paths");

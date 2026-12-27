@@ -105,6 +105,13 @@ test("Rust command auto-open and HOME mutation move under the session mutex", ()
     "    let _guard = lock();",
     "    let status = unsafe { pm3x_execute(command_c.as_ptr(), &mut raw) };",
     "",
+    "pub fn disconnect() -> Result<SessionInfo, Error> {",
+    "    let _guard = lock();",
+    "    let status = unsafe { pm3x_close() };",
+    "    if status != 0 { return Err(Error::client(last_error())); }",
+    "    Ok(status_unlocked())",
+    "}",
+    "",
     "    // Opening an offline session is cheap and lets `execute_stream()` work",
     "    // without an explicit `connect()` call.",
     "    if unsafe { pm3x_is_open() } == 0 {",
@@ -129,6 +136,9 @@ test("Rust command auto-open and HOME mutation move under the session mutex", ()
   assert.equal(patched.split("ensure_open_unlocked(home)?;").length - 1, 2);
   assert.equal(patched.includes("connect(None, home)?;"), false);
   assert.match(patched, /let _guard = lock\(\);\n    set_home_unlocked\(home\);/);
+  const disconnect = patched.match(/pub fn disconnect\(\)[\s\S]*?\n}\n/)?.[0] ?? "";
+  assert.match(disconnect, /let _guard = lock\(\);[\s\S]*pm3x_close\(\)/);
+  assert.match(patched, /let status = \{\s*let _guard = lock\(\);[\s\S]*?ensure_open_unlocked\(home\)\?;[\s\S]*?pm3x_execute_stream\(/);
 });
 
 
