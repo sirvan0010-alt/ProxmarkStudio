@@ -87,19 +87,22 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const capacity = capacityLine?.replace(/^Capacity\.{2,}\s*/i, '') ?? ''
   const chargerReport = chargerLine?.replace(/^Charger\.{2,}\s*/i, '').trim() ?? null
   const faultNames = ['VIN_FAULT', 'THERM_SD', 'BAT_OVP', 'SAFETY_TMR', 'NTC_HOT', 'NTC_COLD']
-  const faultCodeMatch = chargerReport?.match(/\\bfault\\s+0x([0-9a-f]+)/i)
+  const faultCodeMatch = chargerReport?.match(/\bfault\s+0x([0-9a-f]+)/i)
+  const faultCode = faultCodeMatch ? Number.parseInt(faultCodeMatch[1], 16) : null
+  const reportedFaultNames = chargerReport
+    ? faultNames.filter((name) => chargerReport.includes(name))
+    : []
+  const activeFaultNames = reportedFaultNames.filter(
+    (name) => !(name === 'VIN_FAULT' && /power fail/i.test(chargerReport ?? '')),
+  )
+  const vinFaultOnlyOnBattery = reportedFaultNames.length > 0 && activeFaultNames.length === 0
   const chargerFaults = chargerReport === null
     ? null
-    : /\\bno fault\\b/i.test(chargerReport)
+    : /no fault/i.test(chargerReport) || faultCode === 0 || vinFaultOnlyOnBattery
       ? []
-      : faultCodeMatch
-        ? (Number.parseInt(faultCodeMatch[1], 16) === 0
-          ? []
-          : faultNames.filter((name) => chargerReport.includes(name) && !(name === 'VIN_FAULT' && /power fail/i.test(chargerReport))))
-        : null
-  const normalizedFaults = faultCodeMatch && Number.parseInt(faultCodeMatch[1], 16) > 0 && chargerFaults?.length === 0
-    ? ['UNKNOWN_FAULT']
-    : chargerFaults
+      : faultCode !== null
+        ? activeFaultNames.length ? activeFaultNames : ['UNKNOWN_FAULT']
+        : activeFaultNames.length ? activeFaultNames : null
   const soc = charge.match(/(?:^|\s)(\d{1,3})\s*%/)
   const voltage = charge.match(/(\d+(?:\.\d+)?)\s*V\b/i)
   const temperature = charge.match(/(-?\d+(?:\.\d+)?)\s*C\b/i)
@@ -116,19 +119,21 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const voltageMv = voltage ? Math.round(Number(voltage[1]) * 1000) : null
   const tempC10 = temperature ? Math.round(Number(temperature[1]) * 10) : null
   const healthPct = cap?.[3] ? Number(cap[3]) : null
+  const remainingMah = cap ? Number(cap[1]) : null
+  const fullChargeMah = cap?.[2] ? Number(cap[2]) : null
 
   return {
     gaugeAvailable: !gaugeUnavailable && Boolean(chargeLine || capacityLine),
     socPct: socPct !== null && socPct <= 100 ? socPct : null,
-    voltageMv: voltageMv !== null && voltageMv > 0 ? voltageMv : null,
+    voltageMv: voltageMv !== null && voltageMv >= 2000 && voltageMv <= 5000 ? voltageMv : null,
     currentMa: magnitude === null ? null : current?.[1].toLowerCase() === 'discharging' ? -magnitude : magnitude,
-    tempC10,
-    remainingMah: cap ? Number(cap[1]) : null,
-    fullChargeMah: cap?.[2] ? Number(cap[2]) : null,
+    tempC10: tempC10 !== null && tempC10 >= -400 && tempC10 <= 1250 ? tempC10 : null,
+    remainingMah: remainingMah !== null && remainingMah <= 65535 ? remainingMah : null,
+    fullChargeMah: fullChargeMah !== null && fullChargeMah <= 65535 ? fullChargeMah : null,
     healthPct: healthPct !== null && healthPct <= 100 ? healthPct : null,
     chargeState,
     chargerReport,
-    chargerFaults: normalizedFaults,
+    chargerFaults,
   }
 }
 

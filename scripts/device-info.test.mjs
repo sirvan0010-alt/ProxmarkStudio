@@ -55,3 +55,47 @@ test('preserves an unrecognised non-zero fault code as unknown', () => {
   ].join('\n'))
   assert.deepEqual(info.battery?.chargerFaults, ['UNKNOWN_FAULT'])
 })
+
+
+test('parses only explicitly reported charger fault flags', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 83 %  3.97 V  24.3 C  discharging 48 mA',
+    '  Charger............. charging, power good, fault 0x02 NTC_HOT',
+  ].join('\n'))
+  assert.equal(info.battery?.chargerReport, 'charging, power good, fault 0x02 NTC_HOT')
+  assert.deepEqual(info.battery?.chargerFaults, ['NTC_HOT'])
+})
+
+test('distinguishes explicit no-fault from absent charger diagnostics', () => {
+  const reported = parseDeviceInfo('', ['Battery', '  Charger............. not charging, power fail, no fault'].join('\n'))
+  const absent = parseDeviceInfo('', ['Battery', '  Charge.............. 50 %  3.80 V  25.0 C  idle'].join('\n'))
+  assert.deepEqual(reported.battery?.chargerFaults, [])
+  assert.equal(absent.battery?.chargerReport, null)
+  assert.equal(absent.battery?.chargerFaults, null)
+})
+
+test('rejects implausible voltage and temperature instead of displaying them', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 50 %  9.99 V  150.0 C  idle',
+  ].join('\n'))
+  assert.equal(info.battery?.voltageMv, null)
+  assert.equal(info.battery?.tempC10, null)
+})
+
+test('does not classify expected VIN_FAULT on battery power as a charger fault', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charger............. not charging, power fail, fault 0x20 VIN_FAULT',
+  ].join('\n'))
+  assert.deepEqual(info.battery?.chargerFaults, [])
+})
+
+test('preserves an unrecognised non-zero fault code as unknown', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charger............. status ?, fault 0x02',
+  ].join('\n'))
+  assert.deepEqual(info.battery?.chargerFaults, ['UNKNOWN_FAULT'])
+})

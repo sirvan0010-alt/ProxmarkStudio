@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "a620c2fdcbee56f7f71bf0dd86ad6a37e4bdb670",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels."
+      "currentBlobSha": "f1e8978becfa578654a7fcf039feb2e6656e8ebb",
+      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels and charger fault diagnostic labels."
     },
     {
       "path": "src/i18n/index.ts",
