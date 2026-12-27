@@ -49,6 +49,9 @@ test('synthetic UID formatting is exactly four bytes and uppercase hexadecimal',
 
 test('reader simulation command accepts only an 8-character synthetic UID', () => {
   assert.equal(createReaderSimulationCommand('010AFF00'), 'script run hf_14a_simapdu -t 4 -u 010AFF00')
+  assert.equal(createReaderSimulationCommand('010AFF00', 'apdu'), 'script run hf_14a_simapdu -t 4 -u 010AFF00')
+  assert.equal(createReaderSimulationCommand('010AFF00', 'basic'), 'hf 14a sim -t 4 --uid 010AFF00')
+  assert.throws(() => createReaderSimulationCommand('010AFF00', 'invalid'), /Neznámý režim/)
   assert.throws(() => createReaderSimulationCommand('A1B2C3D4; hf mf autopwn'), /8 hexadecimálních/)
   assert.throws(() => createReaderSimulationCommand('A1B2'), /8 hexadecimálních/)
 })
@@ -71,6 +74,11 @@ test('RFID scenarios reserve the command queue for their entire multi-command op
   assert.ok(viewSource.includes('runCommandSequenceExclusive'))
   assert.ok(viewSource.includes("runScenarioCommand('hf 14a info'"))
   assert.ok(viewSource.includes('countSyntheticReaderApduExchanges'))
+  assert.ok(viewSource.includes('readerSimulationMode'))
+  assert.ok(viewSource.includes('checkResources()'))
+  assert.ok(viewSource.includes('!resources.installed || !resources.valid'))
+  assert.ok(viewSource.includes('value="basic">Základní emulace'))
+  assert.ok(viewSource.includes('value="apdu">Rozšířená APDU emulace'))
 })
 
 test('ISO14443-A follow-up requires UID, ATQA and SAK rather than trusting exit status alone', () => {

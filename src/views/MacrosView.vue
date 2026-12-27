@@ -5,6 +5,7 @@ import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream, sendInput } from '@/services/pm3'
+import { checkResources } from '@/services/backend'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
@@ -44,6 +45,7 @@ const rfidScenarioOutput = ref('')
 const rfidScenarioStatus = ref('')
 const rfidScenarioError = ref('')
 const rfidScenarioKind = ref<'A' | 'B' | null>(null)
+const readerSimulationMode = ref<'basic' | 'apdu'>('apdu')
 let readerSimulationActive = false
 let readerStopRequested = false
 let readerSimulationTimer: ReturnType<typeof setTimeout> | null = null
@@ -148,8 +150,12 @@ async function stopReaderSimulation() {
 
 async function runReaderScenario() {
   if (!connection.isConnected || rfidScenarioBusy.value || running.value) return
+  const mode = readerSimulationMode.value
+  const modeDescription = mode === 'apdu'
+    ? 'Rozšířený APDU režim předává požadavky čtečky do Lua simulátoru a vypisuje syntetické odpovědi.'
+    : 'Základní režim emuluje ISO14443-4 Type A tag, ale neposkytuje spolehlivý přehled APDU výměn.'
   const approved = window.confirm(
-    'Test vyšle RF a bude emulovat syntetický ISO14443-4 Type A tag s náhodným UID. Zaznamená APDU příkazy, které čtečka předá simulátoru. Použijte pouze vlastní čtečku nebo čtečku, jejíž testování máte výslovně povoleno. Simulátor neobsahuje skutečnou aplikaci ani přístupové údaje. Pokračovat?'
+    `Test vyšle RF a bude emulovat syntetický ISO14443-4 Type A tag s náhodným UID. ${modeDescription} Použijte pouze vlastní čtečku nebo čtečku, jejíž testování máte výslovně povoleno. Simulátor neobsahuje skutečnou aplikaci ani přístupové údaje. Pokračovat?`
   )
   if (!approved) return
   let uid: string
@@ -169,7 +175,13 @@ async function runReaderScenario() {
   readerStopRequestInFlight = false
   readerSimulationTimer = null
   try {
-    const command = createReaderSimulationCommand(uid)
+    if (mode === 'apdu') {
+      const resources = await checkResources()
+      if (!resources.installed || !resources.valid) {
+        throw new Error('Rozšířený APDU režim nelze spustit: klientské resources nejsou nainstalované nebo nejsou platné. Otevřete správu Proxmark klienta a proveďte instalaci či aktualizaci resources.')
+      }
+    }
+    const command = createReaderSimulationCommand(uid, mode)
     const result = await runCommandSequenceExclusive(async (lease) => executeStream(
       command,
       (chunk) => { rfidScenarioOutput.value += chunk },
@@ -178,19 +190,25 @@ async function runReaderScenario() {
         signal: abortController.signal,
         onStarted: () => {
           readerSimulationStarted = true
-          rfidScenarioStatus.value = 'Běží syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení.'
+          rfidScenarioStatus.value = mode === 'apdu'
+            ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení.'
+            : 'Běží základní syntetická ISO14443-4 emulace. Tento režim neposkytuje spolehlivý přehled APDU výměn. Po 15 sekundách se odešle požadavek na zastavení.'
           readerSimulationTimer = setTimeout(() => { void stopReaderSimulation() }, 15000)
         },
       },
     ), abortController.signal)
     rfidScenarioOutput.value += `\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\n`
     if (result.status !== 0) throw new Error(`Emulační příkaz skončil s návratovým kódem ${result.status}.`)
-    const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
-    const apduSummary = apduCount > 0
-      ? `Čtečka předala simulátoru ${apduCount} APDU požadavků; jejich příkazy a syntetické odpovědi jsou ve výpisu.`
-      : 'Nebyl zaznamenán žádný APDU požadavek. Čtečka mohla skončit už při RF aktivaci, antikolizi nebo RATS, případně tag vůbec nezachytila.'
     const stopSummary = readerStopRequested ? 'Test byl zastaven.' : 'Emulace skončila.'
-    rfidScenarioStatus.value = `${stopSummary} ${apduSummary} Simulátor odpovídá 9000 na SELECT a 6D00 na ostatní APDU; nejde o skutečnou aplikaci ani důkaz úspěšného přístupu.`
+    if (mode === 'apdu') {
+      const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
+      const apduSummary = apduCount > 0
+        ? `Čtečka předala simulátoru ${apduCount} APDU požadavků; jejich příkazy a syntetické odpovědi jsou ve výpisu.`
+        : 'Nebyl zaznamenán žádný APDU požadavek. Čtečka mohla skončit už při RF aktivaci, antikolizi nebo RATS, případně tag vůbec nezachytila.'
+      rfidScenarioStatus.value = `${stopSummary} ${apduSummary} Simulátor odpovídá 9000 na SELECT a 6D00 na ostatní APDU; nejde o skutečnou aplikaci ani důkaz úspěšného přístupu.`
+    } else {
+      rfidScenarioStatus.value = `${stopSummary} Základní emulace skončila s návratovým kódem 0. Z výstupu nelze spolehlivě určit, zda čtečka tag úspěšně vybrala nebo udělila přístup.`
+    }
   } catch (cause) {
     if (abortController.signal.aborted && !readerSimulationStarted) {
       rfidScenarioStatus.value = 'Test byl zrušen před spuštěním emulace.'
@@ -468,10 +486,17 @@ function stop() {
       <div class="panel-body">
         <div class="macros-page__add-buttons">
           <button class="btn btn--primary" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runOwnChipScenario">Prověřit možnost kopie mého čipu</button>
+          <label class="field">
+            <span class="field-label">Režim testu čtečky</span>
+            <select v-model="readerSimulationMode" class="select" :disabled="!connection.isConnected || running || rfidScenarioBusy">
+              <option value="basic">Základní emulace</option>
+              <option value="apdu">Rozšířená APDU emulace</option>
+            </select>
+          </label>
           <button class="btn btn--outline" :disabled="!connection.isConnected || running || rfidScenarioBusy" @click="runReaderScenario">Otestovat čtečku syntetickým HF tagem</button>
           <button v-if="rfidScenarioKind === 'B' && rfidScenarioBusy" class="btn btn--outline" @click="stopReaderSimulation">Zastavit test čtečky</button>
         </div>
-        <p class="muted">První nástroj provádí LF/HF identifikaci čipu. Druhý spouští časově omezenou emulaci syntetického ISO14443-4 Type A tagu a vypisuje APDU požadavky i odpovědi. Simulátor odpovídá pouze testovacími hodnotami; nezastupuje skutečný čip ani neověřuje autorizaci.</p>
+        <p class="muted">První nástroj provádí LF/HF identifikaci čipu. Druhý emuluje syntetický ISO14443-4 Type A tag. Základní režim používá nativní hf 14a sim; rozšířený režim simapdu vypisuje APDU požadavky a syntetické odpovědi a vyžaduje platné klientské resources. Ani jeden režim neověřuje skutečné oprávnění nebo úspěšné otevření dveří.</p>
         <p v-if="rfidScenarioStatus" role="status">{{ rfidScenarioStatus }}</p>
         <p v-if="rfidScenarioError" class="notice notice--error" role="alert">{{ rfidScenarioError }}</p>
         <pre v-if="rfidScenarioOutput" class="macros-page__scenario-output">{{ rfidScenarioOutput }}</pre>
