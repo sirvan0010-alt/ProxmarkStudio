@@ -25,7 +25,7 @@ import {
   type TcpEndpoint,
 } from '@/utils/tcp'
 import type { TranslationKey } from '@/i18n/en'
-import { waitForCommandIdle } from '@/services/commandQueue'
+import { runCommandExclusiveIfIdle, waitForCommandIdle } from '@/services/commandQueue'
 import { isAppForeground } from '@/services/appLifecycle'
 import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
@@ -429,16 +429,21 @@ export const useConnectionStore = defineStore('connection', () => {
    */
   async function refreshBattery(): Promise<boolean> {
     if (!isConnected.value || batteryRefreshing.value || probing.value) return false
-    if (!(await waitForCommandIdle(0))) return false
 
     const generation = connectionGeneration
     batteryRefreshing.value = true
     batteryRefreshError.value = ''
     try {
-      const result = await withTimeout(pm3.execute('hw status'), 15000, 'hw status battery refresh timed out')
+      const result = await withTimeout(
+        runCommandExclusiveIfIdle(() => pm3.execute('hw status')),
+        15000,
+        'hw status battery refresh timed out',
+      )
+      if (result === null) return false
       if (!isConnected.value || generation !== connectionGeneration) return false
-      const battery = parseDeviceInfo('', result.output).battery
-      if (device.value) device.value = { ...device.value, battery }
+      const parsed = parseDeviceInfo('', result.output)
+      if (device.value) device.value = { ...device.value, battery: parsed.battery }
+      else device.value = parsed
       if (!battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section.'
       return battery !== null
     } catch (error) {

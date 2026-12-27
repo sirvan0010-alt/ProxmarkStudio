@@ -114,7 +114,7 @@ test('labels BWM telemetry with source/protocol evidence but never hardware veri
     '  Charge.............. 83 %  4.07 V  34.7 C  discharging 48 mA',
     '  Capacity............ 392 / 473 mAh, health 94 %',
     '  Charger............. not charging, power fail, fault 0x20 VIN_FAULT',
-  ].join('\\n'), sampledAt)
+  ].join(String.fromCharCode(10)), sampledAt)
   assert.equal(info.battery?.bwmPresent, true)
   assert.equal(info.battery?.sampledAt, sampledAt)
   assert.equal(info.battery?.sourceCommand, 'hw status')
@@ -134,7 +134,18 @@ test('does not accept an out-of-range charger fault code or current magnitude', 
     'Battery',
     '  Charge.............. 50 %  3.80 V  25.0 C  charging 40000 mA',
     '  Charger............. charging, fault 0xFF',
-  ].join('\\n'))
+  ].join(String.fromCharCode(10)))
   assert.equal(info.battery?.currentMa, null)
   assert.equal(info.battery?.chargerFaultCode, null)
+})
+
+test('treats zero full-charge capacity and zero health as unavailable estimates', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 50 %  3.80 V  25.0 C  idle',
+    '  Capacity............ 0 / 0 mAh, health 0 %',
+  ].join(String.fromCharCode(10)))
+  assert.equal(info.battery?.remainingMah, 0)
+  assert.equal(info.battery?.fullChargeMah, null)
+  assert.equal(info.battery?.healthPct, null)
 })

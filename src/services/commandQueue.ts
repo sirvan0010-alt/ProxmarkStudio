@@ -52,6 +52,16 @@ export function runCommandExclusive<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
+/**
+ * Reserve a command slot only if the queue and macro automation are idle now.
+ * The check and runCommandExclusive call are synchronous, so no task can slip
+ * between the idle check and the reservation.
+ */
+export function runCommandExclusiveIfIdle<T>(task: () => Promise<T>): Promise<T | null> {
+  if (isCommandQueueBusy()) return Promise.resolve(null)
+  return runCommandExclusive(task)
+}
+
 export async function waitForCommandIdle(timeoutMs = 15000): Promise<boolean> {
   if (pending === 0 && activeAutomations === 0) return true
   return new Promise<boolean>((resolve) => {

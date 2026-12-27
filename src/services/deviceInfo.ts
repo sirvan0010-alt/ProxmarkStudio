@@ -129,6 +129,7 @@ function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo 
       ? state
       : state === 'charge done' ? 'complete' : state === 'idle' ? 'idle' : 'unknown'
   const magnitude = current ? Math.round(Number(current[2])) : null
+  const isDischarging = current?.[1].toLowerCase() === 'discharging'
   const socPct = soc ? Number(soc[1]) : null
   const voltageMv = voltage ? Math.round(Number(voltage[1]) * 1000) : null
   const tempC10 = temperature ? Math.round(Number(temperature[1]) * 10) : null
@@ -141,14 +142,14 @@ function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo 
     gaugeAvailable: !gaugeUnavailable && Boolean(chargeLine || capacityLine),
     socPct: socPct !== null && socPct <= 100 ? socPct : null,
     voltageMv: voltageMv !== null && voltageMv >= 2000 && voltageMv <= 5000 ? voltageMv : null,
-    currentMa: magnitude !== null && magnitude <= 32767
-      ? current?.[1].toLowerCase() === 'discharging' ? -magnitude : magnitude
+    currentMa: magnitude !== null && magnitude <= (isDischarging ? 32768 : 32767)
+      ? isDischarging ? -magnitude : magnitude
       : null,
     tempC10: tempC10 !== null && tempC10 >= -400 && tempC10 <= 1250 ? tempC10 : null,
     remainingMah: remainingMah !== null && remainingMah <= 65535 ? remainingMah : null,
-    fullChargeMah: fullChargeMah !== null && fullChargeMah <= 65535 ? fullChargeMah : null,
+    fullChargeMah: fullChargeMah !== null && fullChargeMah > 0 && fullChargeMah <= 65535 ? fullChargeMah : null,
     designCapacityMah: null,
-    healthPct: healthPct !== null && healthPct <= 100 ? healthPct : null,
+    healthPct: healthPct !== null && healthPct > 0 && healthPct <= 100 ? healthPct : null,
     chargerFaultCode: faultCode,
     chargerStatus,
     chargeState,

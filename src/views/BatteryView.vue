@@ -123,6 +123,7 @@ onUnmounted(() => {
         <article class="battery-card">
           <h2>{{ settings.t('battery.protocol') }}</h2>
           <div class="battery-evidence-row"><span>{{ settings.t('battery.source') }}</span><strong>{{ battery.sourceCommand }}</strong></div>
+          <div class="battery-evidence-row"><span>{{ settings.t('battery.source') }}</span><strong>{{ battery.sourceVerified ? settings.t('battery.sourceVerified') : settings.t('battery.sourceUnverified') }}</strong></div>
           <p>{{ settings.t('battery.sourceDetail') }}</p>
           <div class="battery-evidence-row"><span>{{ settings.t('battery.protocol') }}</span><strong>{{ battery.protocolVerified ? settings.t('battery.protocolVerified') : settings.t('battery.protocolUnverified') }} · {{ battery.protocolOpcode }} · {{ battery.protocolPayloadBytes }} B</strong></div>
           <p>{{ settings.t('battery.protocolDetail') }}</p>

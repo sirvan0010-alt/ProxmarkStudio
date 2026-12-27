@@ -775,12 +775,12 @@ onUnmounted(() => {
         </div>
 
         <div class="session-detail__actions">
-          <button
-            v-if="connection.device?.raw"
           <button class="btn btn--outline btn--sm" @click="router.push('/battery')">
             <BatteryCharging :size="13" />
             {{ settings.t('battery.open') }}
           </button>
+          <button
+            v-if="connection.device?.raw"
             class="btn btn--ghost btn--sm"
             :title="settings.t('home.rawOutput')"
             @click="rawOpen = true"

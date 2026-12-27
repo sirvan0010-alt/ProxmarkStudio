@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 34,
+  "changedOriginalFileCount": 35,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -1576,8 +1576,8 @@
     {
       "path": "src/components/MobileHeader.vue",
       "upstreamBlobSha": "a209e55e267275321492e22ac5245558671c0017",
-      "currentBlobSha": "a209e55e267275321492e22ac5245558671c0017",
-      "changeReason": null
+      "currentBlobSha": "0ca05629006fc365f8dcbd2a8834b6d9ba3ff0ed",
+      "changeReason": "Adds the Battery & Power page title to the mobile header; the auxiliary route remains associated with the Home tab on mobile."
     },
     {
       "path": "src/components/Modal.vue",
@@ -1594,14 +1594,14 @@
     {
       "path": "src/components/Sidebar.vue",
       "upstreamBlobSha": "8a3387ce8ad2d69686ed98d8eb5031a2e066cb94",
-      "currentBlobSha": "9a8a5035e2c09502db3d5c16ae1faa94f4e7099f",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+      "currentBlobSha": "5f60898311e1c02c670920be9798817afc351f2e",
+      "changeReason": "Adds desktop navigation to the dedicated PM5/BWM Battery & Power diagnostic page."
     },
     {
       "path": "src/components/TabBar.vue",
       "upstreamBlobSha": "fe76029ffd6f1fd3790c45f030857aaf8ff473ec",
-      "currentBlobSha": "0f54f59ebb6a062d7c0484da8c516d65bc133dc1",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+      "currentBlobSha": "ed388f61e873c88bd08e4a704c4dff19f4c11768",
+      "changeReason": "Maps the auxiliary Battery & Power route to the Home tab on mobile navigation."
     },
     {
       "path": "src/components/ToastHost.vue",
@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "f1e8978becfa578654a7fcf039feb2e6656e8ebb",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels and charger fault diagnostic labels."
+      "currentBlobSha": "8df9d51dac877a3257097163f3c91428fd88391c",
+      "changeReason": "Adds the Battery & Power page, live telemetry, source/protocol/hardware evidence and diagnostic labels."
     },
     {
       "path": "src/i18n/index.ts",
@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "bf11d52753f06b8869d6bc75efe226234ad713cf",
-      "changeReason": "Intentional fork navigation/route/localization integration, including Trace Analysis and BWM battery labels; refreshed after reviewed Chinese Battery & Power page strings on 2026-12-27."
+      "currentBlobSha": "c244f6f9fcc6bc9586e43101f6d8f6f08392c4a9",
+      "changeReason": "Adds the translated Battery & Power page, live telemetry and source/protocol/hardware evidence labels."
     },
     {
       "path": "src/main.ts",
@@ -1642,8 +1642,8 @@
     {
       "path": "src/router.ts",
       "upstreamBlobSha": "a82e57bdc48faca0e35a7b7e75575fd9e45841bf",
-      "currentBlobSha": "71c1d5e2f9d7167e0407fbf4f8e92b612a8ecff6",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace."
+      "currentBlobSha": "1585a4b7424a2857eb9b741c60a55f80955f42ba",
+      "changeReason": "Adds the dedicated Battery & Power route and view preload entry."
     },
     {
       "path": "src/services/androidTransport.ts",
@@ -1666,8 +1666,8 @@
     {
       "path": "src/services/deviceInfo.ts",
       "upstreamBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
-      "currentBlobSha": "41886e984aec682d4bdec2410d00a176526f7e84",
-      "changeReason": "Added parsing of the native `hw status` BWM section. Missing telemetry remains null; no second transport or binary decoder is introduced. Battery data is source-reported until physical hardware verification."
+      "currentBlobSha": "9e150a1e5771870316db448f6f1f9f1766b95bdc",
+      "changeReason": "Parses the native hw status BWM report into a typed sample with source/protocol evidence, strict bounds and unknown Design Capacity; physical hardware verification remains false."
     },
     {
       "path": "src/services/mockBackend.ts",
@@ -1684,8 +1684,8 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "f467eb40b6595effa3d98c02d10b6e2efeffb3ca",
-      "changeReason": "Wireless connection-store integration: BLE/TCP session supervision, Android foreground/background lifecycle handling, generation guards, command-queue coordination, separate BLE GATT state, and bounded app-layer auto-reconnect without command replay. This is not a repair of the native Proxmark reconnect-worker lifecycle, which remains deferred pending an upstream Iceman fix."
+      "currentBlobSha": "58dca42003f1f42630c5321c035fd465ef4b1a07",
+      "changeReason": "Adds foreground Battery-page telemetry refresh through the existing native client and an atomic command-queue-idle reservation; no new transport or command replay."
     },
     {
       "path": "src/stores/files.ts",
@@ -1768,8 +1768,8 @@
     {
       "path": "src/views/HomeView.vue",
       "upstreamBlobSha": "0cf85ed5841face9e6a11b6851ebb4f0ed2a6926",
-      "currentBlobSha": "1eea67f6dbc1424f9caffdbdf0d33c3bc831f790",
-      "changeReason": "Adds BWM battery values to the existing device information panel, reusing the existing device-probe lifecycle; no new dashboard route or polling service."
+      "currentBlobSha": "34c616958fc0017cc8007c5d7fef43cb4da6960c",
+      "changeReason": "Adds a direct Battery & Power entry point to the active device session while retaining the existing hardware information and probe flow."
     },
     {
       "path": "src/views/SettingsView.vue",
