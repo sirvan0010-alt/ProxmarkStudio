@@ -22,14 +22,6 @@ export function containsIso14443A(output: string): boolean {
   return /(ISO\s*14443-A|ISO14443-A|Valid ISO 14443-A tag found)/i.test(output)
 }
 
-export function containsDesfire(output: string): boolean {
-  return /DESFire/i.test(output)
-}
-
-export function containsMifareClassic(output: string): boolean {
-  return /MIFARE Classic|MIFARE 1K|MIFARE 4K/i.test(output)
-}
-
 export function formatSyntheticUid(bytes: Uint8Array): string {
   if (bytes.length !== 4) throw new Error('Syntetické UID musí mít přesně 4 bajty.')
   return Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('').toUpperCase()
@@ -44,4 +36,12 @@ export function createSyntheticUid(): string {
 export function createReaderSimulationCommand(uid: string): string {
   if (!/^[0-9A-F]{8}$/.test(uid)) throw new Error('UID pro syntetický test musí být přesně 8 hexadecimálních znaků.')
   return `hf 14a sim -t 4 --uid ${uid}`
+}
+
+export function containsIso14443ABasicInfo(output: string): boolean {
+  const plain = output.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '')
+  const uid = /\bUID:\s*(?:[0-9A-F]{2}\s*){4,10}/i.test(plain)
+  const atqa = /\bATQA:\s*[0-9A-F]{2}\s+[0-9A-F]{2}/i.test(plain)
+  const sak = /\bSAK:\s*[0-9A-F]{2}/i.test(plain)
+  return uid && atqa && sak
 }

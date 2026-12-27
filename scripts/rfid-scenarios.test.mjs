@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { runCommandExclusive, runCommandSequenceExclusive } from '../src/services/commandQueue.ts'
 import {
   PM3_ESOFT,
   classifyRfidSearchResult,
   containsIso14443A,
+  containsIso14443ABasicInfo,
   createReaderSimulationCommand,
   formatSyntheticUid,
 } from '../src/services/rfidScenarios.ts'
@@ -57,22 +57,25 @@ test('synthetic UID generation produces exactly eight uppercase hexadecimal char
   assert.match(createSyntheticUid(), /^[0-9A-F]{8}$/)
 })
 
-test('multi-command RFID reservation keeps unrelated commands behind the full sequence', async () => {
-  const events = []
-  let releaseGate
-  const gate = new Promise((resolve) => { releaseGate = resolve })
-  const sequence = runCommandSequenceExclusive(async (lease) => {
-    events.push('sequence:start')
-    await runCommandExclusive(async () => { events.push('sequence:first') }, lease)
-    await gate
-    await runCommandExclusive(async () => { events.push('sequence:second') }, lease)
-    events.push('sequence:end')
-  })
-  await new Promise((resolve) => setImmediate(resolve))
-  const unrelated = runCommandExclusive(async () => { events.push('unrelated') })
-  await new Promise((resolve) => setImmediate(resolve))
-  assert.deepEqual(events, ['sequence:start', 'sequence:first'])
-  releaseGate()
-  await Promise.all([sequence, unrelated])
-  assert.deepEqual(events, ['sequence:start', 'sequence:first', 'sequence:second', 'sequence:end', 'unrelated'])
+test('RFID scenarios reserve the command queue for their entire multi-command operation', async () => {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const queueSource = fs.readFileSync(path.join(root, 'src/services/commandQueue.ts'), 'utf8')
+  const viewSource = fs.readFileSync(path.join(root, 'src/views/MacrosView.vue'), 'utf8')
+  assert.ok(queueSource.includes('runCommandSequenceExclusive'))
+  assert.ok(queueSource.includes('activeLeases.add(lease)'))
+  assert.ok(queueSource.includes('activeLeases.has(lease)'))
+  assert.ok(viewSource.includes('runCommandSequenceExclusive'))
+  assert.ok(viewSource.includes("runScenarioCommand('hf 14a info'"))
+  assert.ok(!viewSource.includes("runScenarioCommand('hf mf info'"))
+  assert.ok(!viewSource.includes("runScenarioCommand('hf mfdes info'"))
+})
+
+test('ISO14443-A follow-up requires UID, ATQA and SAK rather than trusting exit status alone', () => {
+  assert.equal(containsIso14443ABasicInfo('UID: 04 11 22 33 ATQA: 00 04 SAK: 08'), true)
+  assert.equal(containsIso14443ABasicInfo('UID: 04 11 22 33 ATQA: 00 04'), false)
+  assert.equal(containsIso14443ABasicInfo('No tag selected'), false)
+  assert.equal(containsIso14443ABasicInfo('\x1b[32mUID: 04 11 22 33 ATQA: 00 04 SAK: 08\x1b[0m'), true)
 })

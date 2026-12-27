@@ -130,7 +130,7 @@ Požadovaný tok:
 
 Two separate operator actions are required:
 
-- **A — Prověřit možnost kopie mého čipu:** operator-confirmed hf search + lf search, followed by read-only protocol-specific identification (hf 14a info, and hf mfdes info / hf mf info only when supported by observed output). This is an identification/feasibility report, not credential duplication. No copying of access identities, secret-key recovery, authentication bypass, replay or writes.
+- **A — Prověřit možnost kopie mého čipu:** operator-confirmed `hf search` + `lf search`, followed by `hf 14a info` only when ISO14443-A is found. Do not automatically call `hf mf info`: upstream implementation probes default/backdoor keys and performs authenticated reads. This is an identification/feasibility report, not credential duplication. No copying of access identities, key probing/recovery, authentication bypass, replay or writes.
 - **B — Otestovat čtečku syntetickým HF tagem:** bounded ISO14443-A type-4 emulation using the pinned native hf 14a sim command and a fresh synthetic UID. Require explicit owned/authorised-reader confirmation, no attack flags/authentication/replay, and request stop on Enter or after 15 seconds; the pinned plugin does not yet prove a hard cancellation guarantee.
 
 **Known limitation:** the pinned plugin v0.2.9 streams client stdout and supports stdin input, but does not expose decoded RF/APDU frame events. B may report that a simulator session ran; it must not claim tag acceptance, authentication outcome or transaction analysis until a verified observation/correlation API is available. Hardware-facing results remain NOT VERIFIED until a physical PM5 test.

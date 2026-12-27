@@ -117,7 +117,7 @@ Reviewed `tauri-plugin-proxmark3` tag `v0.2.9` source file `src/commands.rs`. Th
 
 The Macro Engine exposes a guided, operator-confirmed LF/HF discovery workflow:
 - Run pinned, catalogue-reviewed hf search and lf search.
-- When HF ISO14443-A is reported, run hf 14a info; run hf mfdes info or hf mf info only when the observed output supports that branch.
+- When HF ISO14443-A is reported, run only `hf 14a info` for the basic read-only identification. Do not automatically run `hf mf info`: upstream implementation probes default/backdoor keys and performs authenticated reads. Deeper application diagnostics require a separately approved, explicitly labelled workflow.
 - Keep output local to the current screen unless the operator explicitly exports it.
 - This is a read-only identification and feasibility profile. It does not create a credential clone, copy a live access identity, recover secret keys, bypass authentication, or write to a tag.
 - The UI must never report "copied" from UID or protocol identification alone.

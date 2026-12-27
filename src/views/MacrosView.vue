@@ -9,7 +9,7 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
-import { classifyRfidSearchResult, containsDesfire, containsIso14443A, containsMifareClassic, createReaderSimulationCommand, createSyntheticUid } from '@/services/rfidScenarios'
+import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, createReaderSimulationCommand, createSyntheticUid } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
@@ -48,6 +48,7 @@ let readerSimulationActive = false
 let readerStopRequested = false
 let readerSimulationTimer: ReturnType<typeof setTimeout> | null = null
 let readerSimulationStarted = false
+let readerStopRequestInFlight = false
 let readerSimulationAbortController: AbortController | null = null
 let scenarioAbortController: AbortController | null = null
 
@@ -80,6 +81,7 @@ async function runOwnChipScenario() {
   rfidScenarioOutput.value = ''
   rfidScenarioError.value = ''
   rfidScenarioStatus.value = 'Čekám na příkazový kanál; poté proběhne read-only HF/LF průzkum…'
+  let hfBasicInfoConfirmed = false
   try {
     await runCommandSequenceExclusive(async (lease) => {
       const hf = await runScenarioCommand('hf search', lease, abortController.signal)
@@ -89,14 +91,9 @@ async function runOwnChipScenario() {
       if (hfOutcome === 'found' && containsIso14443A(hf.output)) {
         const info = await runScenarioCommand('hf 14a info', lease, abortController.signal)
         requireScenarioCommandSuccess('hf 14a info', info)
-        const combined = hf.output + '\n' + info.output
-        if (containsDesfire(combined)) {
-          const details = await runScenarioCommand('hf mfdes info', lease, abortController.signal)
-          requireScenarioCommandSuccess('hf mfdes info', details)
-        } else if (containsMifareClassic(combined)) {
-          const details = await runScenarioCommand('hf mf info', lease, abortController.signal)
-          requireScenarioCommandSuccess('hf mf info', details)
-        }
+        hfBasicInfoConfirmed = containsIso14443ABasicInfo(info.output)
+        // Keep this scenario strictly read-only. Do not call hf mf info:
+        // upstream probes default/backdoor keys and performs authenticated reads there.
       }
 
       // An expected HF miss is not fatal: continue to LF. Unexpected command or transport errors stop here.
@@ -104,7 +101,11 @@ async function runOwnChipScenario() {
       const lfOutcome = classifyRfidSearchResult('lf', lf)
       if (lfOutcome === 'error') requireScenarioCommandSuccess('lf search', lf)
 
-      const hfText = hfOutcome === 'found' ? 'HF: nalezen podporovaný tag' : 'HF: žádný známý tag'
+      const hfText = hfOutcome === 'found'
+        ? (containsIso14443A(hf.output)
+          ? (hfBasicInfoConfirmed ? 'HF: ISO14443-A nalezen; UID/ATQA/SAK potvrzeny' : 'HF: ISO14443-A nalezen, ale doplňující UID/ATQA/SAK údaje nebyly potvrzeny')
+          : 'HF: nalezen podporovaný tag')
+        : 'HF: žádný známý tag'
       const lfText = lfOutcome === 'found' ? 'LF: nalezen podporovaný tag' : 'LF: žádný známý tag'
       rfidScenarioStatus.value = `Průzkum dokončen. ${hfText}; ${lfText}. Jde o identifikační profil, nikoli o vytvořenou kopii čipu.`
     }, abortController.signal)
@@ -123,21 +124,25 @@ async function runOwnChipScenario() {
 }
 
 async function stopReaderSimulation() {
-  if (!readerSimulationActive || readerStopRequested) return
+  if (!readerSimulationActive || readerStopRequestInFlight) return
   if (!readerSimulationStarted) {
     readerStopRequested = true
     readerSimulationAbortController?.abort()
     rfidScenarioStatus.value = 'Test byl zrušen před spuštěním emulace.'
     return
   }
-  readerStopRequested = true
+  const previousStopRequested = readerStopRequested
+  readerStopRequestInFlight = true
   rfidScenarioStatus.value = 'Odesílám požadavek na zastavení emulace…'
   try {
     await sendInput('\n')
-    if (readerSimulationActive) rfidScenarioStatus.value = 'Požadavek na zastavení emulace byl odeslán; čekám na ukončení nativního příkazu.'
+    readerStopRequested = true
+    if (readerSimulationActive) rfidScenarioStatus.value = 'Požadavek na zastavení emulace byl odeslán; pokud příkaz stále běží, lze zastavení zkusit znovu.'
   } catch (cause) {
-    readerStopRequested = false
+    readerStopRequested = previousStopRequested
     rfidScenarioError.value = 'Nepodařilo se odeslat Enter pro zastavení emulace: ' + (cause instanceof Error ? cause.message : String(cause))
+  } finally {
+    readerStopRequestInFlight = false
   }
 }
 
@@ -161,6 +166,7 @@ async function runReaderScenario() {
   readerSimulationActive = true
   readerSimulationStarted = false
   readerStopRequested = false
+  readerStopRequestInFlight = false
   readerSimulationTimer = null
   try {
     const command = createReaderSimulationCommand(uid)
@@ -192,6 +198,7 @@ async function runReaderScenario() {
   } finally {
     readerSimulationActive = false
     readerSimulationStarted = false
+    readerStopRequestInFlight = false
     if (readerSimulationTimer) clearTimeout(readerSimulationTimer)
     readerSimulationTimer = null
     if (readerSimulationAbortController === abortController) readerSimulationAbortController = null
