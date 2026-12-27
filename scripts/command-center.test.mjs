@@ -29,6 +29,7 @@ compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
 compile('src/services/commandCenter/macroValidation.ts', 'commandCenter/macroValidation.js')
 compile('src/services/commandCenter/macroHistoryValidation.ts', 'commandCenter/macroHistoryValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'commandCenter/macroEngine.js')
+compile('src/services/nativeCommandInterrupt.ts', 'nativeCommandInterrupt.js')
 compile('src/services/commandCenter/catalog.ts', 'catalog.js')
 compile('src/services/commandCenter/commandExecution.ts', 'commandExecution.js')
 compile('src/services/commandCenter/redaction.ts', 'redaction.js')
@@ -53,6 +54,7 @@ const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQ
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
+const { requestNativeCommandInterrupt } = require(path.join(temp, 'nativeCommandInterrupt.js'))
 const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValidation.js'))
 const { isMacroHistoryEntry } = require(path.join(temp, 'commandCenter/macroHistoryValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
@@ -1867,4 +1869,39 @@ test('BLE GATT link state is independent from the Proxmark client session state'
   assert.equal(transitionBleLinkStatus('gatt-disconnected'), 'disconnected')
   assert.equal(transitionBleLinkStatus('transport-error'), 'unknown')
   assert.equal(transitionBleLinkStatus('closed'), 'not-applicable')
+})
+
+test('native macro interrupt aborts before sending Enter to the existing plugin input channel', async () => {
+  const controller = new AbortController()
+  let observedAbortedBeforeInput = false
+  let sent = ''
+  const request = requestNativeCommandInterrupt(controller, async (data) => {
+    observedAbortedBeforeInput = controller.signal.aborted
+    sent = data
+  })
+  assert.equal(request.requested, true)
+  assert.equal(controller.signal.aborted, true)
+  await request.delivery
+  assert.equal(observedAbortedBeforeInput, true)
+  assert.equal(sent, '\n')
+})
+
+test('native macro interrupt is idempotent and does not send duplicate Enter', async () => {
+  const controller = new AbortController()
+  controller.abort()
+  let sends = 0
+  const request = requestNativeCommandInterrupt(controller, async () => { sends += 1 })
+  assert.equal(request.requested, false)
+  await request.delivery
+  assert.equal(sends, 0)
+})
+
+test('native macro interrupt keeps cancellation requested when native input delivery fails', async () => {
+  const controller = new AbortController()
+  const request = requestNativeCommandInterrupt(controller, async () => {
+    throw new Error('stdin unavailable')
+  })
+  assert.equal(controller.signal.aborted, true)
+  assert.equal(request.requested, true)
+  await assert.rejects(request.delivery, /stdin unavailable/)
 })

@@ -5,6 +5,7 @@ import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream, sendInput } from '@/services/pm3'
+import { requestNativeCommandInterrupt } from '@/services/nativeCommandInterrupt'
 import { checkResources } from '@/services/backend'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
@@ -38,6 +39,8 @@ const runStatus = ref('')
 const running = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
 let controller: AbortController | null = null
+let macroNativeCommandActive = false
+let macroStopDeliveryError = ''
 
 // Two guided RFID scenarios. Raw credential cloning is intentionally not implemented.
 const rfidScenarioBusy = ref(false)
@@ -411,6 +414,8 @@ async function run(dryRun: boolean) {
     return
   }
   running.value = true
+  macroStopDeliveryError = ''
+  macroNativeCommandActive = false
   runEvents.value = []
   runOutputByStep.value = {}
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
@@ -421,7 +426,14 @@ async function run(dryRun: boolean) {
     const result = await executeMacro(macro, {
       dryRun,
       signal: controller.signal,
-      executeCommand: async (command, onChunk) => executeStream(command, onChunk),
+      executeCommand: async (command, onChunk) => {
+        macroNativeCommandActive = true
+        try {
+          return await executeStream(command, onChunk)
+        } finally {
+          macroNativeCommandActive = false
+        }
+      },
       askOperator: async (question) => {
         const answer = window.prompt(question + '\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
         return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
@@ -445,7 +457,8 @@ async function run(dryRun: boolean) {
       },
       onEvent: (event) => { runEvents.value.push(event) },
     })
-    runStatus.value = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
+    const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : \`Chyba: \${result.error ?? 'neznámá'}\`
+    runStatus.value = macroStopDeliveryError ? \`\${resultStatus} · \${macroStopDeliveryError}\` : resultStatus
     try {
       history.add({
         macroId: macro.id,
@@ -462,6 +475,7 @@ async function run(dryRun: boolean) {
   } finally {
     releaseAutomation()
     controller = null
+    macroNativeCommandActive = false
     running.value = false
   }
 }
@@ -475,8 +489,30 @@ function deleteMacro() {
   isNew.value = false
 }
 
-function stop() {
-  controller?.abort()
+async function stop() {
+  const activeController = controller
+  if (!activeController || activeController.signal.aborted) return
+
+  if (!macroNativeCommandActive) {
+    activeController.abort()
+    runStatus.value = 'Makro bylo zrušeno mezi příkazy; další příkaz nebude spuštěn.'
+    return
+  }
+
+  const approved = window.confirm(
+    'Aktuální příkaz běží v nativním Iceman klientovi. Odeslat Enter jako požadavek na přerušení? Podporované příkazové smyčky jej převedou na CMD_BREAK_LOOP; pokud příkaz čeká na potvrzení, Enter může potvrdit výchozí volbu. Ukončení není zaručeno. Pokračovat?'
+  )
+  if (!approved) return
+
+  const request = requestNativeCommandInterrupt(activeController, () => sendInput('\n'))
+  if (!request.requested) return
+  runStatus.value = 'Požadavek na přerušení byl odeslán do nativního klienta; čekám na dokončení aktuálního příkazu.'
+  try {
+    await request.delivery
+  } catch {
+    macroStopDeliveryError = 'Makro bylo označeno ke zrušení, ale Enter se nepodařilo odeslat; aktuální nativní příkaz může pokračovat až do svého vlastního ukončení.'
+    runStatus.value = macroStopDeliveryError
+  }
 }
 </script>
 
