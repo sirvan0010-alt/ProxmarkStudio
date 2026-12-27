@@ -138,11 +138,6 @@ export async function connect(port?: string | null): Promise<SessionInfo> {
   return invoke<SessionInfo>('plugin:proxmark3|connect', { port: port ?? null })
 }
 
-/**
- * `waitForIdle: false` is reserved for transport-loss recovery. It bypasses
- * only the frontend command queue; the native Proxmark plugin must still hold
- * PM3_LOCK while closing so `pm3x_close()` cannot race execute/execute_stream.
- */
 export async function disconnect(options: { waitForIdle?: boolean; timeoutMs?: number } = {}): Promise<SessionInfo> {
   const closeSession = async () => {
     if (!isTauri) {
