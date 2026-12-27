@@ -168,3 +168,22 @@ No unverified write controls. Original terminal/client behavior must remain acce
 - On upstream update, rebase/merge the thin UI/bridge changes and rerun the native client's own tests; do not maintain a second protocol implementation that must be manually kept in parity.
 - Feature acceptance includes an upstream-diff review: list changed upstream-owned files and justify each one. The target is zero upstream-owned file changes unless strictly unavoidable.
 - The full terminal remains the fallback and diagnostic truth. Quick-action UI must never hide or change the native command's actual behavior.
+
+
+## 7. P0 Battery & Power — implementation update (27. 12. 2026)
+
+**Software delivery:** implemented in ProxmarkStudio on feature/wireless-workbench.
+
+- Added a dedicated Battery & Power page at /battery, reachable from Home and desktop navigation.
+- The page performs an initial read and a 15-second refresh only while mounted and the app is visible. It skips refresh while the command queue is busy.
+- Refresh uses the existing native hw status command runner and existing transport. No second BLE GATT, USB, TCP or I²C path was introduced.
+- Battery parsing records sample time, source command, BWM presence, charger status/fault code and evidence flags. Missing fields remain null; implausible current values are discarded.
+- The UI separates source/protocol evidence from physical hardware evidence. Protocol layout is verified against pinned upstream source; physical PM5+BWM verification remains pending.
+- Health is shown only as an estimate with an explicit learning-cycle / Design Capacity warning. Design Capacity is not invented because normal hw status does not report it.
+- Read-only scope: no charge enable/disable, gauge provisioning, voltage configuration or charger register writes.
+
+**Protocol correction:** upstream defines CMD_PM5_BWM_GET_BATTERY (0x0184) and a packed 19-byte bwm_battery_info_t. The normal hw status path and the 0x0184 handler share bwm_read_battery_info(). Studio consumes the native hw status text report; it does not claim to call or decode a raw 0x0184 packet directly. The hw version command uses 0x0184 only for BWM presence.
+
+**Evidence and limitations:** source and protocol are verified against 86a854f88975fe39fcbea6e852518edbb53e2d74; hardware is not. Upstream does not independently check every secondary gauge read after setting gauge_ok, and its health estimate depends on a completed gauge learning cycle and correct Design Capacity. AW32001E REG09 is read-on-clear and is read twice by upstream. See PM5_BWM_BATTERY_PROTOCOL.md for field offsets, caveats and the physical validation checklist.
+
+**P0 status:** software implementation complete; physical hardware verification remains open. Do not mark the overall hardware acceptance as complete until the checklist has been performed on a real PM5+BWM.

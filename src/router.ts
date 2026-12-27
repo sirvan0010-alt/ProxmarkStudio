@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
+import BatteryView from '@/views/BatteryView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
@@ -20,6 +21,12 @@ export const router = createRouter({
       name: 'home',
       component: HomeView,
       meta: { title: 'nav.home' },
+    },
+    {
+      path: '/battery',
+      name: 'battery',
+      component: BatteryView,
+      meta: { title: 'battery.title' },
     },
     {
       path: '/files',
@@ -195,6 +202,7 @@ export function installBackHandler() {
 }
 
 const viewPreloaders = [
+  () => import('@/views/BatteryView.vue'),
   () => import('@/views/FilesView.vue'),
   () => import('@/views/SettingsView.vue'),
   () => import('@/views/QuickActionsView.vue'),

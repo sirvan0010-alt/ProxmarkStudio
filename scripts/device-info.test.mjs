@@ -28,11 +28,18 @@ test('does not infer current when charge is complete', () => {
 
 test('marks a detected BWM with an unavailable fuel gauge without zero-filling', () => {
   const info = parseDeviceInfo('', ['Battery', '  Fuel gauge.......... not responding (BQ27427 absent or I2C down)'].join('\n'))
-  assert.deepEqual(info.battery, {
-    gaugeAvailable: false, socPct: null, voltageMv: null, currentMa: null,
-    tempC10: null, remainingMah: null, fullChargeMah: null, healthPct: null,
-    chargeState: 'unknown', chargerReport: null, chargerFaults: null,
-  })
+  assert.equal(info.battery?.bwmPresent, true)
+  assert.equal(info.battery?.gaugeAvailable, false)
+  assert.equal(info.battery?.socPct, null)
+  assert.equal(info.battery?.voltageMv, null)
+  assert.equal(info.battery?.currentMa, null)
+  assert.equal(info.battery?.tempC10, null)
+  assert.equal(info.battery?.remainingMah, null)
+  assert.equal(info.battery?.fullChargeMah, null)
+  assert.equal(info.battery?.chargeState, 'unknown')
+  assert.equal(info.battery?.chargerReport, null)
+  assert.equal(info.battery?.chargerFaults, null)
+  assert.equal(info.battery?.hardwareVerified, false)
 })
 
 test('does not show BWM telemetry when hw status has no BWM section', () => {
@@ -98,4 +105,36 @@ test('preserves an unrecognised non-zero fault code as unknown', () => {
     '  Charger............. status ?, fault 0x02',
   ].join('\n'))
   assert.deepEqual(info.battery?.chargerFaults, ['UNKNOWN_FAULT'])
+})
+
+test('labels BWM telemetry with source/protocol evidence but never hardware verification', () => {
+  const sampledAt = 123456789
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 83 %  4.07 V  34.7 C  discharging 48 mA',
+    '  Capacity............ 392 / 473 mAh, health 94 %',
+    '  Charger............. not charging, power fail, fault 0x20 VIN_FAULT',
+  ].join('\\n'), sampledAt)
+  assert.equal(info.battery?.bwmPresent, true)
+  assert.equal(info.battery?.sampledAt, sampledAt)
+  assert.equal(info.battery?.sourceCommand, 'hw status')
+  assert.equal(info.battery?.protocolOpcode, '0x0184')
+  assert.equal(info.battery?.protocolPayloadBytes, 19)
+  assert.equal(info.battery?.sourceVerified, true)
+  assert.equal(info.battery?.protocolVerified, true)
+  assert.equal(info.battery?.hardwareVerified, false)
+  assert.equal(info.battery?.healthEstimateQualified, false)
+  assert.equal(info.battery?.designCapacityMah, null)
+  assert.equal(info.battery?.chargerFaultCode, 0x20)
+  assert.equal(info.battery?.chargerFaults?.length, 0)
+})
+
+test('does not accept an out-of-range charger fault code or current magnitude', () => {
+  const info = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 50 %  3.80 V  25.0 C  charging 40000 mA',
+    '  Charger............. charging, fault 0xFF',
+  ].join('\\n'))
+  assert.equal(info.battery?.currentMa, null)
+  assert.equal(info.battery?.chargerFaultCode, null)
 })

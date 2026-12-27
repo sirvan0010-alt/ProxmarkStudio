@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "50fda144e6a28d9b6148cfabad4e25589f3749e8",
-      "changeReason": "Intentional fork navigation/route/localization integration, including the Trace Analysis workspace. Added BWM battery telemetry labels."
+      "currentBlobSha": "bf11d52753f06b8869d6bc75efe226234ad713cf",
+      "changeReason": "Intentional fork navigation/route/localization integration, including Trace Analysis and BWM battery labels; refreshed after reviewed Chinese Battery & Power page strings on 2026-12-27."
     },
     {
       "path": "src/main.ts",

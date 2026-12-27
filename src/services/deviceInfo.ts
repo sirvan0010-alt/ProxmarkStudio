@@ -1,6 +1,7 @@
 export type BatteryChargeState = 'charging' | 'pre-charge' | 'discharging' | 'complete' | 'idle' | 'unknown'
 
 export interface BatteryInfo {
+  bwmPresent: boolean
   gaugeAvailable: boolean
   socPct: number | null
   voltageMv: number | null
@@ -8,8 +9,19 @@ export interface BatteryInfo {
   tempC10: number | null
   remainingMah: number | null
   fullChargeMah: number | null
+  designCapacityMah: number | null
   healthPct: number | null
+  chargerFaultCode: number | null
+  chargerStatus: string | null
   chargeState: BatteryChargeState
+  sampledAt: number
+  sourceCommand: 'hw status'
+  protocolOpcode: '0x0184'
+  protocolPayloadBytes: 19
+  sourceVerified: true
+  protocolVerified: true
+  hardwareVerified: false
+  healthEstimateQualified: false
   /** Present only when upstream `hw status` printed charger diagnostics. */
   chargerReport: string | null
   /** null = not reported; [] = explicit no-fault report. */
@@ -74,7 +86,7 @@ const MODEL_CODE = /^(?:PM3\s+)?(?:RDV4|GENERIC|ULTIMATE|ICOPYX|PM5(?:_BWM)?|PRO
  * Parse only the BWM fields already printed by the upstream `hw status`
  * command. Missing values remain null; the UI never fabricates zero telemetry.
  */
-function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
+function parseBatteryInfo(statusOutput: string, sampledAt: number): BatteryInfo | null {
   const lines = statusOutput.split('\n').map(cleanLine).filter(Boolean)
   const chargeLine = lines.find((line) => /^Charge\.{2,}/i.test(line))
   const capacityLine = lines.find((line) => /^Capacity\.{2,}/i.test(line))
@@ -88,7 +100,9 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const chargerReport = chargerLine?.replace(/^Charger\.{2,}\s*/i, '').trim() ?? null
   const faultNames = ['VIN_FAULT', 'THERM_SD', 'BAT_OVP', 'SAFETY_TMR', 'NTC_HOT', 'NTC_COLD']
   const faultCodeMatch = chargerReport?.match(/\bfault\s+0x([0-9a-f]+)/i)
-  const faultCode = faultCodeMatch ? Number.parseInt(faultCodeMatch[1], 16) : null
+  const parsedFaultCode = faultCodeMatch ? Number.parseInt(faultCodeMatch[1], 16) : null
+  const faultCode = parsedFaultCode !== null && parsedFaultCode <= 0x3f ? parsedFaultCode : null
+  const chargerStatus = chargerReport?.split(',')[0]?.trim() ?? null
   const reportedFaultNames = chargerReport
     ? faultNames.filter((name) => chargerReport.includes(name))
     : []
@@ -123,15 +137,29 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
   const fullChargeMah = cap?.[2] ? Number(cap[2]) : null
 
   return {
+    bwmPresent: true,
     gaugeAvailable: !gaugeUnavailable && Boolean(chargeLine || capacityLine),
     socPct: socPct !== null && socPct <= 100 ? socPct : null,
     voltageMv: voltageMv !== null && voltageMv >= 2000 && voltageMv <= 5000 ? voltageMv : null,
-    currentMa: magnitude === null ? null : current?.[1].toLowerCase() === 'discharging' ? -magnitude : magnitude,
+    currentMa: magnitude !== null && magnitude <= 32767
+      ? current?.[1].toLowerCase() === 'discharging' ? -magnitude : magnitude
+      : null,
     tempC10: tempC10 !== null && tempC10 >= -400 && tempC10 <= 1250 ? tempC10 : null,
     remainingMah: remainingMah !== null && remainingMah <= 65535 ? remainingMah : null,
     fullChargeMah: fullChargeMah !== null && fullChargeMah <= 65535 ? fullChargeMah : null,
+    designCapacityMah: null,
     healthPct: healthPct !== null && healthPct <= 100 ? healthPct : null,
+    chargerFaultCode: faultCode,
+    chargerStatus,
     chargeState,
+    sampledAt,
+    sourceCommand: 'hw status',
+    protocolOpcode: '0x0184',
+    protocolPayloadBytes: 19,
+    sourceVerified: true,
+    protocolVerified: true,
+    hardwareVerified: false,
+    healthEstimateQualified: false,
     chargerReport,
     chargerFaults,
   }
@@ -141,8 +169,8 @@ function parseBatteryInfo(statusOutput: string): BatteryInfo | null {
  * The client prints human-oriented identification output. Rather than pinning
  * one firmware format, scan for labelled values and keep the first useful hit.
  */
-export function parseDeviceInfo(versionOutput: string, statusOutput: string): DeviceInfo {
-  const info: DeviceInfo = { ...EMPTY, battery: parseBatteryInfo(statusOutput), raw: [versionOutput, statusOutput].filter(Boolean).join('\n\n') }
+export function parseDeviceInfo(versionOutput: string, statusOutput: string, sampledAt = Date.now()): DeviceInfo {
+  const info: DeviceInfo = { ...EMPTY, battery: parseBatteryInfo(statusOutput, sampledAt), raw: [versionOutput, statusOutput].filter(Boolean).join('\n\n') }
   const lines = info.raw.split('\n')
   let section = ''
 

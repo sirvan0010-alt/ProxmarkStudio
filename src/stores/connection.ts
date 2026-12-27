@@ -63,6 +63,8 @@ export const useConnectionStore = defineStore('connection', () => {
   const connectedAt = ref<number | null>(null)
   const lastError = ref('')
   const probing = ref(false)
+  const batteryRefreshing = ref(false)
+  const batteryRefreshError = ref('')
   const disconnecting = ref(false)
   const serialPorts = ref<SerialPortInfo[]>([])
   const loadingPorts = ref(false)
@@ -310,6 +312,8 @@ export const useConnectionStore = defineStore('connection', () => {
     stopSessionWatch()
     session.value = null
     device.value = null
+    batteryRefreshing.value = false
+    batteryRefreshError.value = ''
     status.value = 'idle'
     transport.value = null
     portLabel.value = ''
@@ -397,7 +401,7 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function probeDevice() {
-    if (!isConnected.value) return
+    if (!isConnected.value || batteryRefreshing.value) return
     probing.value = true
     try {
       const [versionResult, statusResult] = await Promise.allSettled([
@@ -416,6 +420,32 @@ export const useConnectionStore = defineStore('connection', () => {
       }
     } finally {
       probing.value = false
+    }
+  }
+
+  /**
+   * Refresh BWM telemetry while the Battery page is visible.
+   * Reuses the native client command stream; never opens another transport.
+   */
+  async function refreshBattery(): Promise<boolean> {
+    if (!isConnected.value || batteryRefreshing.value || probing.value) return false
+    if (!(await waitForCommandIdle(0))) return false
+
+    const generation = connectionGeneration
+    batteryRefreshing.value = true
+    batteryRefreshError.value = ''
+    try {
+      const result = await withTimeout(pm3.execute('hw status'), 15000, 'hw status battery refresh timed out')
+      if (!isConnected.value || generation !== connectionGeneration) return false
+      const battery = parseDeviceInfo('', result.output).battery
+      if (device.value) device.value = { ...device.value, battery }
+      if (!battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section.'
+      return battery !== null
+    } catch (error) {
+      if (generation === connectionGeneration) batteryRefreshError.value = errorMessage(error)
+      return false
+    } finally {
+      if (generation === connectionGeneration) batteryRefreshing.value = false
     }
   }
 
@@ -751,6 +781,8 @@ export const useConnectionStore = defineStore('connection', () => {
     connectedAt,
     lastError,
     probing,
+    batteryRefreshing,
+    batteryRefreshError,
     disconnecting,
     serialPorts,
     loadingPorts,
@@ -771,6 +803,7 @@ export const useConnectionStore = defineStore('connection', () => {
     refreshSession,
     refreshPorts,
     probeDevice,
+    refreshBattery,
     connectUsb,
     connectSpp,
     connectBle,
