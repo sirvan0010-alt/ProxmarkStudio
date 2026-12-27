@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { Antenna, ArrowLeft, Check, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-vue-next'
+import { Activity, Antenna, ArrowLeft, Check, RefreshCw, RotateCcw, Save, ShieldCheck } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useSettingsStore } from '@/stores/settings'
 import { readAntennaConfiguration, writeAntennaConfiguration } from '@/services/antennaControl'
+import { execute } from '@/services/pm3'
+import { parseAntennaResonanceOutput, type AntennaResonanceMeasurement } from '@/services/antennaResonance'
 import { ANTENNA_FREQUENCIES, encodeAntennaMap, formatAntennaMap, normalizeAntennaMapForWrite, type AntennaMapConfig } from '@/services/antennaMap'
 import { errorMessage } from '@/utils/format'
 
@@ -17,6 +19,9 @@ const busy = ref(false)
 const error = ref('')
 const notice = ref('')
 const lastReadAt = ref<number | null>(null)
+const resonance = ref<AntennaResonanceMeasurement | null>(null)
+const resonanceBusy = ref(false)
+const resonanceError = ref('')
 
 const dirty = computed(() => current.value !== null && draft.value !== null && encodeAntennaMap(current.value) !== encodeAntennaMap(draft.value))
 const currentRaw = computed(() => current.value ? formatAntennaMap(encodeAntennaMap(current.value)) : '—')
@@ -95,6 +100,23 @@ async function applyConfiguration() {
   }
 }
 
+async function measureResonance() {
+  if (!connection.isConnected || resonanceBusy.value || busy.value) return
+  const confirmed = window.confirm(settings.t('antenna.confirmMeasure'))
+  if (!confirmed) return
+  resonanceBusy.value = true
+  resonanceError.value = ''
+  try {
+    const result = await execute('hw tune')
+    if (result.status !== 0) throw new Error(result.output.trim() || `hw tune failed (status ${result.status}).`)
+    resonance.value = parseAntennaResonanceOutput(result.output, Date.now())
+  } catch (cause) {
+    resonanceError.value = errorMessage(cause)
+  } finally {
+    resonanceBusy.value = false
+  }
+}
+
 function discardChanges() {
   if (current.value) draft.value = { ...current.value }
 }
@@ -110,6 +132,8 @@ watch(() => connection.isConnected, (connected) => {
     current.value = null
     draft.value = null
     lastReadAt.value = null
+    resonance.value = null
+    resonanceError.value = ''
     error.value = ''
     notice.value = ''
   }
@@ -153,6 +177,42 @@ onMounted(() => {
           <span>{{ settings.t('antenna.rawRegister') }}</span>
           <strong class="mono">{{ currentRaw }}</strong>
         </div>
+      </section>
+
+      <section class="antenna-card antenna-resonance">
+        <div class="antenna-card__heading">
+          <div>
+            <h2>{{ settings.t('antenna.resonanceTitle') }}</h2>
+            <p>{{ settings.t('antenna.resonanceHelp') }}</p>
+          </div>
+          <button class="btn btn--primary btn--sm" :disabled="busy || resonanceBusy" @click="measureResonance">
+            <Activity :size="14" :class="{ 'antenna-spin': resonanceBusy }" />
+            {{ resonanceBusy ? settings.t('antenna.measuring') : settings.t('antenna.measure') }}
+          </button>
+        </div>
+        <div v-if="resonance" class="antenna-resonance__results">
+          <div v-if="resonance.lf125VoltageV !== null" class="antenna-resonance__metric">
+            <span>LF 125 kHz</span><strong>{{ resonance.lf125VoltageV.toFixed(2) }} V</strong>
+          </div>
+          <div v-if="resonance.lf134VoltageV !== null" class="antenna-resonance__metric">
+            <span>LF 134 kHz</span><strong>{{ resonance.lf134VoltageV.toFixed(2) }} V</strong>
+          </div>
+          <div v-if="resonance.lfConfiguredVoltageV !== null" class="antenna-resonance__metric">
+            <span>{{ settings.t('antenna.configuredLf') }} · {{ resonance.lfConfiguredFrequencyKHz?.toFixed(2) }} kHz</span>
+            <strong>{{ resonance.lfConfiguredVoltageV.toFixed(2) }} V</strong>
+          </div>
+          <div v-if="resonance.lfPeakVoltageV !== null" class="antenna-resonance__metric antenna-resonance__metric--peak">
+            <span>{{ settings.t('antenna.lfPeak') }} · {{ resonance.lfPeakFrequencyKHz?.toFixed(2) }} kHz</span>
+            <strong>{{ resonance.lfPeakVoltageV.toFixed(2) }} V</strong>
+          </div>
+          <div v-if="resonance.hfVoltageV !== null" class="antenna-resonance__metric">
+            <span>HF 13.56 MHz</span><strong>{{ resonance.hfVoltageV.toFixed(2) }} V</strong>
+          </div>
+          <p class="antenna-resonance__timestamp">{{ settings.t('antenna.measuredAt') }}: {{ new Date(resonance.measuredAt).toLocaleString() }} · {{ settings.t('antenna.nativeTune') }}</p>
+        </div>
+        <p v-else class="antenna-resonance__empty">{{ settings.t('antenna.notMeasured') }}</p>
+        <p class="antenna-resonance__note">{{ settings.t('antenna.resonanceNote') }}</p>
+        <p v-if="resonanceError" class="antenna-error">{{ settings.t('antenna.measureError') }}: {{ resonanceError }}</p>
       </section>
 
       <section v-if="!draft" class="antenna-notice">
@@ -243,6 +303,13 @@ onMounted(() => {
 .antenna-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:48px; padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg-elevated); font-size:13px; }
 .antenna-switch input { width:18px; height:18px; accent-color:var(--accent); }
 .antenna-q-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.antenna-resonance__results { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+.antenna-resonance__metric { display:flex; flex-direction:column; gap:8px; padding:13px 14px; border:1px solid var(--border); border-radius:var(--radius-md); background:var(--bg-elevated); }
+.antenna-resonance__metric span,.antenna-resonance__timestamp,.antenna-resonance__empty,.antenna-resonance__note { color:var(--muted); font-size:12px; line-height:1.5; }
+.antenna-resonance__metric strong { font-size:20px; font-variant-numeric:tabular-nums; }
+.antenna-resonance__metric--peak { border-color:var(--success); }
+.antenna-resonance__timestamp,.antenna-resonance__note { margin:0; }
+.antenna-resonance__note { max-width:900px; }
 .antenna-footer { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:14px 16px; border:1px solid var(--border); border-radius:var(--radius-lg); background:var(--panel); }
 .antenna-footer__state { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--muted); }
 .antenna-state--dirty { color:var(--warning); font-weight:700; }
