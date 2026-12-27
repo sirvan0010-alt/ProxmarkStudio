@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import BatteryView from '@/views/BatteryView.vue'
+import SmartAntennaView from '@/views/SmartAntennaView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
@@ -27,6 +28,12 @@ export const router = createRouter({
       name: 'battery',
       component: BatteryView,
       meta: { title: 'battery.title' },
+    },
+    {
+      path: '/antenna',
+      name: 'smart-antenna',
+      component: SmartAntennaView,
+      meta: { title: 'antenna.title' },
     },
     {
       path: '/files',

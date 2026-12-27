@@ -152,8 +152,7 @@ export async function disconnect(options: { waitForIdle?: boolean; timeoutMs?: n
   return runAfterCommandQueueIdle(closeSession, options.timeoutMs ?? 15000)
 }
 
-export async function execute(command: string): Promise<CommandOutput> {
-  return runCommandExclusive(async () => {
+async function executeUnlocked(command: string): Promise<CommandOutput> {
   if (!isTauri) {
     await delay(320)
     if (!mockSession.open) throw new Error('No Proxmark3 session is open')
@@ -166,7 +165,15 @@ export async function execute(command: string): Promise<CommandOutput> {
     }
   }
   return invoke<CommandOutput>('plugin:proxmark3|execute', { command })
-  })
+}
+
+export async function execute(command: string): Promise<CommandOutput> {
+  return runCommandExclusive(() => executeUnlocked(command))
+}
+
+/** Execute a native command inside a previously reserved command sequence. */
+export async function executeWithLease(command: string, lease: CommandQueueLease): Promise<CommandOutput> {
+  return runCommandExclusive(() => executeUnlocked(command), lease)
 }
 
 export async function executeStream(

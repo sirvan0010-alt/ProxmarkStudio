@@ -13,6 +13,7 @@ const platform = usePlatformStore()
 
 const pageName = () => {
   if (route.name === 'battery') return settings.t('battery.title')
+  if (route.name === 'smart-antenna') return settings.t('antenna.title')
   if (route.name === 'files') return settings.t('nav.files')
   if (route.name === 'settings') return settings.t('nav.settings')
   if (route.name === 'flash') return settings.t('flash.title')

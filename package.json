@@ -28,7 +28,7 @@
     "test:operator-parity": "pnpm test:upstream-parity && node --experimental-strip-types --test scripts/operator-parity-contract.test.mjs",
     "test:upstream-parity": "node --test scripts/upstream-parity-baseline.test.mjs",
     "test:device-info": "node --experimental-strip-types --test scripts/device-info.test.mjs scripts/field-actions.test.mjs",
-    "test:protocol-primitives": "pnpm test:device-info && node --experimental-strip-types --test scripts/protocol-primitives.test.mjs",
+    "test:protocol-primitives": "pnpm test:device-info && node --experimental-strip-types --test scripts/protocol-primitives.test.mjs scripts/antenna-config.test.mjs",
     "test:proxmark-trace": "node --experimental-strip-types --test scripts/proxmark-trace-evidence.test.mjs",
     "test:run-manifest-p0": "node --experimental-strip-types --test scripts/run-manifest-p0.test.mjs",
     "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs",

@@ -59,18 +59,44 @@ Unknown values are null, never zero-filled or inferred. A missing sample is not 
 
 The upstream `bwm_battery_info_t` is a packed 19-byte structure (two 1-byte flags, seven 16-bit fields and three trailing 1-byte fields). The reference Android model's 18-byte comment is wrong; its 19-byte parser length matches the field total. The first Studio implementation does not decode opcode `0x0184`: it reuses `hw status`, which already prints the same gauge values. If a typed opcode path is ever needed, verify the full command response framing and exact payload length independently rather than inferring it from a comment. BWM output is compiled only when the PM5 firmware includes BWM status support (the upstream sample platform configuration uses `PLATFORM_EXTRAS=BWM`).
 
-## 3. P0 — Antenna diagnostics (reuse native commands)
+## 3. P0 — Smart Antenna and Live Antenna Resonance
 
-Read-only first:
-- Smart Antenna presence/availability
-- LF frequency selection and LF/HF indicator state, only when returned by verified telemetry
-- Low-Q / High-Q state
-- Resonance snapshot for LF 125 kHz, LF 134 kHz and HF, with peak and divisor where the verified protocol provides them
-- On-demand graph with timestamp and sample source
+### PM5-ANT-001 — Smart Antenna configuration
 
-**Upstream audit:** `hw tune` already measures LF/HF antenna response and reports voltage/peak values; its help explicitly says it does not actively tune the antenna. Its graph is a desktop-client graph window, so Studio must not claim to render that graph unless a compatible data path is proven. `lf tune` is an existing continuous measurement command; `lf tune --rgb` mirrors the tuning level to the PM5 antenna RGB LED and exits on Enter or the hardware button. No separate Smart Antenna service or RF measurement engine is justified.
+**Priority:** P0 — first active implementation target.  
+**Reference:** `MrBoogus/Proxmark5_Android_Client`, `Pm5AntennaModels.kt`, `Pm5BleManager.kt` and `Pm5ViewModel.kt`. Reuse its register semantics and operator-visible controls; do not transplant its second BLE/binary transport.
 
-Do not write antenna registers in the first delivery. Configuration, LEDs and RGB are a later opt-in feature with read-before-write, explicit confirmation, result verification and audit event.
+The map register bit layout is:
+- bit 7: 125 kHz enabled
+- bit 6: 134 kHz enabled
+- bit 5: 250 kHz enabled
+- bit 4: 375 kHz enabled
+- bit 3: 500 kHz enabled
+- bit 2: HF antenna LED
+- bit 1: LF antenna LED
+- bit 0: High-Q (0 = Low-Q)
+
+**Native implementation path:** the pinned Iceman client already exposes `pm5 ant`. `pm5 ant -m` reads the map register; `pm5 ant -m --set <u8>` reads the current register and writes the requested byte. Firmware opcodes `CMD_ANT_CONTROL_READ` (0x0171) and `CMD_ANT_CONTROL_WRITE` (0x0170) remain owned by the native client/firmware. Studio must not implement a second BLE/USB/TCP protocol.
+
+**Studio workflow:**
+1. Read the actual map register through `pm5 ant -m`.
+2. Let the operator stage one LF frequency, LF/HF indicator LEDs and Low-Q/High-Q.
+3. Before any write, show the current and proposed register values and require explicit confirmation.
+4. Execute the native `pm5 ant -m --set <decimal>` command through the existing command queue.
+5. Read the map register again and compare the actual byte with the requested byte. If the read-back differs or the response is lost, show the actual/unknown state; never claim success from an optimistic UI update.
+6. Serialize pre-read, write and read-back as one command-queue sequence so unrelated commands cannot interleave.
+7. Keep the terminal and original native command available.
+
+**Current Studio checkpoint — 27. 12. 2026:** a dedicated Smart Antenna view, register codec, native command adapter and 8-bit exhaustive round-trip tests have been added to the working tree. The implementation is not yet CI-validated or physically verified. It is intentionally not marked DONE until those gates pass.
+
+### PM5-ANT-002 — Live Antenna Resonance
+
+**Priority:** P0 — next after Smart Antenna.
+- Measure LF 125 kHz, LF 134 kHz and HF.
+- Display only measurements returned by the native client/verified measurement response, including units, timestamp and source.
+- Provide a graph only when Studio has a proven stream or snapshot data path; do not reproduce the desktop graph from guessed values.
+- Keep measurement separate from configuration: `hw tune` is informative and does not actively tune the antenna.
+- Review the reference client's `0x0400` measurement model against the pinned Iceman response structure before adopting any typed bridge. Prefer existing `hw tune` output and command runner.
 
 ## 4. P1 — Fast field readers (thin shortcuts to native commands)
 
@@ -121,7 +147,7 @@ No unverified write controls. Original terminal/client behavior must remain acce
 
 ## 9. Milestones — reordered for minimum maintenance
 
-**Progress at 26. 12. 2026:** PM5-BAT-001 source audit complete; PM5-BAT-002/004 first on-demand device-panel implementation added; parser tests are wired into the existing protocol test run. Antenna and reader command audits are complete; native Quick Action presets and Enter-stop support are being added. Evidence and responsive-layout audits found existing reusable facilities, so no duplicate store or layout framework is planned. Physical PM5+BWM verification remains pending.
+**Progress at 27. 12. 2026:** Smart Antenna UI/command adapter and exhaustive register codec tests have been added; CI and physical antenna verification are pending. PM5-BAT-001 source audit complete; PM5-BAT-002/004 first on-demand device-panel implementation added; parser tests are wired into the existing protocol test run. Antenna and reader command audits are complete; native Quick Action presets and Enter-stop support are being added. Evidence and responsive-layout audits found existing reusable facilities, so no duplicate store or layout framework is planned. Physical PM5+BWM verification remains pending.
 
 
 | ID | Deliverable | Priority | Exit criteria |
@@ -130,8 +156,8 @@ No unverified write controls. Original terminal/client behavior must remain acce
 | PM5-BAT-002 | Expose existing native output in a small Android UI panel; extend existing bridge only if strictly required | P0 | No parallel transport, no duplicate protocol parser |
 | PM5-BAT-003 | Add minimal formatting/availability handling using existing app state | P0 | Unknown remains unknown; no new generic store/framework |
 | PM5-BAT-004 | Add compact battery readout to existing device/status UI | P0 | Reuses existing visual components and refresh lifecycle |
-| PM5-ANT-001 | Reuse existing `hw tune` / antenna commands and output | P0 | No duplicate RF measurement implementation |
-| PM5-ANT-002 | Add small on-demand view for existing tune output; graph only if existing data is sufficient | P0 | No continuous polling unless native command supports it safely |
+| PM5-ANT-001 | Smart Antenna map-register control via native `pm5 ant -m` / `--set`, explicit confirmation and verified read-back | P0 | No second transport; read-before-write, command queue lease and read-after-write match |
+| PM5-ANT-002 | Live Antenna Resonance for LF 125/134 kHz and HF; graph only from proven measurement data | P0 | Units/source/timestamp; no invented samples or duplicate RF engine |
 | PM5-RDR-001 | HF ISO14443-A quick-read card | P1 | Native client integration, typed output, stop/error tests |
 | PM5-RDR-002 | LF watch loops | P1 | Start/stop/cancel, clean queue recovery |
 | PM5-VAULT-001 | Audit existing workspace/history before considering any storage additions | P1 | Do not create a second vault if existing workspace is sufficient |

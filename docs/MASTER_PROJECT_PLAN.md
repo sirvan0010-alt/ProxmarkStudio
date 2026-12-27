@@ -19,6 +19,25 @@
 
 Stav implementace se nesmí zaměňovat za stav ověření. Úspěšný unit test není důkaz fyzického chování PM5/BWM.
 
+## 1A. Aktivní pořadí práce podle priority
+
+Tento seznam je závazné pořadí další práce; nižší priorita se nezačíná na úkor rozpracované vyšší priority.
+
+| Pořadí | Priorita | Úkol | Stav | Podmínka dokončení |
+|---:|---|---|---|---|
+| 1 | P0 | **Smart Antenna** — čtení mapovacího registru, volba LF frekvence, HF/LF LED, Low-Q/High-Q, bezpečný zápis a nezávislé ověření read-back | IN PROGRESS — implementace přidána, čeká na CI a hardware | Nativní příkaz `pm5 ant`, potvrzení zápisu, read-before-write a read-after-write; testy všech 256 hodnot registru |
+| 2 | P0 | **Live Antenna Resonance** — měření LF 125/134 kHz a HF, skutečné hodnoty, čas měření a graf | PLANNED | Převzít měřicí chování reference, nejprve ověřit nativní datovou cestu; žádné falešné vzorky ani graf bez zdrojových dat |
+| 3 | P0 | **Battery & Power** — dokončený software a fyzické ověření PM5+BWM | SOFTWARE IMPLEMENTED / HARDWARE NOT VERIFIED | USB a případně BLE smoke test na identifikovaném zařízení a firmware |
+| 4 | P0 | **CI a upstream parity** — oprava baseline a ověření každého nového HEAD | BLOCKING GATE | Všechny relevantní testy a Android/Windows/Linux buildy úspěšné před dalším commitem |
+| 5 | P1 | **Research Engine 6E** — nezávislý audit šesti generátorů, oprav matematických/logických chyb a výkonu | IN PROGRESS | Každá oprava má reprodukční test, benchmark podle potřeby a zachovanou původní funkčnost |
+| 6 | P1 | **6E-001 automatická diagnostika LF/HF** | PLANNED | Preflight → discovery → classification → specializované testy → report; příkaz `auto` zůstává restricted |
+| 7 | P1 | **Field Readers** — HF ISO14443-A a LF EM410x/HID/IO/AWID | PARTIAL | Nativní příkazy, čisté zastavení, rozlišení šumu/timeoutu/chyby |
+| 8 | P1 | **RFID scénáře A/B a makra** | IN PROGRESS | Oddělené oprávněné scénáře, bezpečná serializace a regresní testy |
+| 9 | P1 | **TERM-001 / MACRO-001 / APP-001** — kopírování/export terminálu, import maker, stabilita dlouhého výstupu | OPEN | Opravené reprodukce a testy na Androidu |
+| 10 | P2 | **Evidence a adaptivní rozvržení** — využít existující úložiště, doplnit měřené mezery mobil/tablet | PLANNED | Bez druhého úložiště a bez neověřených tvrzení o šifrování |
+| 11 | P2 | **Link diagnostics** — ping, latence, stav transportu | PLANNED | Měří pouze transport, nesmí být zaměněno za RF výkon |
+| 12 | P3 | **Závěrečné UX a dokumentace** | PLANNED | Po dokončení P0/P1, s úplným seznamem omezení a ověřovacích důkazů |
+
 ## 2. Přehled hlavních fází
 
 | Fáze | Rozsah | Stav | Výsledek / návaznost |
@@ -151,7 +170,7 @@ Cíl: rozšířit ProxmarkStudio o Android-first provozní funkce při maximáln
 
 Rozsah a pořadí:
 1. **P0 — Battery & Power telemetry:** První implementace čte SoC, napětí, proud se znaménkem, teplotu, charging state a remaining/full capacity z již existujícího výstupu `hw status`; zobrazuje je v existujícím panelu zařízení při běžném probe. Bez periodického polling frameworku. Health/fault zůstávají další dílčí krok; neznámé hodnoty jsou null, nikdy se neodhadují.
-2. **P0 — Antenna diagnostics:** použít nativní `hw tune` (měření, nikoli aktivní ladění) a `lf tune --rgb` (průběžné LF měření s PM5 RGB indikací). Nepřidávat vlastní RF engine ani Smart Antenna framework. Konfigurační zápisy zůstávají mimo první etapu.
+2. **P0 — Smart Antenna:** převzít mapování registru a ovládací funkce referenční implementace, ale používat nativní Iceman CLI `pm5 ant -m` / `pm5 ant -m --set <decimal>`. Zápis vyžaduje načtení původního stavu, explicitní potvrzení a nezávislé opětovné načtení. Žádný přímý binární transport v UI. Samostatně následuje Live Antenna Resonance.
 3. **P1 — Field readers:** nativní `hf 14a reader -@` a LF `em 410x`, `hid`, `io`, `awid` watch příkazy. Přidat je do stávajícího My Buttons; Stop posílá Enter pouze pro příkazy, které ho upstream podporují.
 4. **P1 — Evidence Vault:** audit prokázal existující Files workspace, Trace Analysis export a Work Orders evidence records. Nevytvářet druhé úložiště ani tvrdit šifrování localStorage; případný Vault bude pouze index nad existujícími zdroji.
 5. **P1 — Adaptive Android layout:** využít již existující responsive CSS; doplnit jen konkrétní mezery zjištěné na telefonu/tabletu/foldable.
@@ -285,7 +304,7 @@ Ověřený HEAD: `3aee29da22c4c8e563716e29e6aca5f13f678f43` (23. 12. 2026; histo
 
 **Pravidlo vyhodnocení platforem:** povinné CI cíle jsou Android, Windows a Linux. iOS a macOS jsou nepodporované/vyřazené; jejich legacy joby se mohou ve workflow zobrazovat jako queued nebo cancelled, ale nejsou required a neblokují projekt. Celkový stav workflow může být kvůli těmto jobům `failure`, aniž by selhal některý podporovaný cíl.
 
-Nejbližší krok: dokončit nezávislou revizi a první validační iteraci 6E. Fyzické BLE a PM5/BWM ověření zůstávají ve fázi 6F.
+Nejbližší krok: dokončit Smart Antenna, poté Live Antenna Resonance. Po každém novém HEAD ověřit CI a parity; fyzické PM5/BWM a anténní ověření zůstávají samostatnou hardwarovou branou. 6E pokračuje po P0 anténních funkcích.
 
 ## 10. Autorita plánu
 

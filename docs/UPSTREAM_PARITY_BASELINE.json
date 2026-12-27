@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "d3d2a3868dcfa2558825456b61aa0963a0a1f2e7",
-      "changeReason": "Added focused test commands; BWM parser and isolated native field preset tests are included without runtime dependencies."
+      "currentBlobSha": "b1bd2ed1e0ec148bb5fa4da9e6254dc4b4c33c7e",
+      "changeReason": "Add exhaustive Smart Antenna register codec tests to the protocol-primitives CI test command."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
@@ -1576,8 +1576,8 @@
     {
       "path": "src/components/MobileHeader.vue",
       "upstreamBlobSha": "a209e55e267275321492e22ac5245558671c0017",
-      "currentBlobSha": "0ca05629006fc365f8dcbd2a8834b6d9ba3ff0ed",
-      "changeReason": "Adds the Battery & Power page title to the mobile header; the auxiliary route remains associated with the Home tab on mobile."
+      "currentBlobSha": "aaec28392c32d9c12ff70fc077e6267d8d247a45",
+      "changeReason": "Show the Smart Antenna page title on mobile."
     },
     {
       "path": "src/components/Modal.vue",
@@ -1594,14 +1594,14 @@
     {
       "path": "src/components/Sidebar.vue",
       "upstreamBlobSha": "8a3387ce8ad2d69686ed98d8eb5031a2e066cb94",
-      "currentBlobSha": "5f60898311e1c02c670920be9798817afc351f2e",
-      "changeReason": "Adds desktop navigation to the dedicated PM5/BWM Battery & Power diagnostic page."
+      "currentBlobSha": "f81ac91cead7b5c4ae3a7507587453cbbca933c8",
+      "changeReason": "Add Smart Antenna to the primary navigation."
     },
     {
       "path": "src/components/TabBar.vue",
       "upstreamBlobSha": "fe76029ffd6f1fd3790c45f030857aaf8ff473ec",
-      "currentBlobSha": "ed388f61e873c88bd08e4a704c4dff19f4c11768",
-      "changeReason": "Maps the auxiliary Battery & Power route to the Home tab on mobile navigation."
+      "currentBlobSha": "dc5425a1c2bca3285d5b1b3fcea34a686c52bffa",
+      "changeReason": "Add direct mobile navigation to Smart Antenna."
     },
     {
       "path": "src/components/ToastHost.vue",
@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "6cacb6c7d1310e33f3c8d549b41cc31395a7e38b",
-      "changeReason": "Adds the Battery & Power page, live telemetry, source/protocol/hardware evidence and diagnostic labels."
+      "currentBlobSha": "0fa8f91a74b322aa08fd7a2b69f26e2c17eee283",
+      "changeReason": "Add Smart Antenna UI translations."
     },
     {
       "path": "src/i18n/index.ts",
@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "fa54ce4d2bb42e64b6b7ad643e1baf7628ed9735",
-      "changeReason": "Adds the translated Battery & Power page, live telemetry and source/protocol/hardware evidence labels."
+      "currentBlobSha": "2ce8df2503781e8c7ab95227fea1009ad0d532f1",
+      "changeReason": "Add Chinese Smart Antenna UI translations."
     },
     {
       "path": "src/main.ts",
@@ -1642,8 +1642,8 @@
     {
       "path": "src/router.ts",
       "upstreamBlobSha": "a82e57bdc48faca0e35a7b7e75575fd9e45841bf",
-      "currentBlobSha": "1585a4b7424a2857eb9b741c60a55f80955f42ba",
-      "changeReason": "Adds the dedicated Battery & Power route and view preload entry."
+      "currentBlobSha": "6ba538cc108f269460e9c717936cb9bb1f381b15",
+      "changeReason": "Add the dedicated Smart Antenna view route."
     },
     {
       "path": "src/services/androidTransport.ts",
@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "dc59f5fa7570d820d1c008cbbd777d7dbcb5a80a",
-      "changeReason": "Fork native client transport and streaming integration."
+      "currentBlobSha": "bdfe47dc0bd30687a9a01aaa7a391a3b9d416e47",
+      "changeReason": "Expose executeWithLease so Smart Antenna pre-read, native write and read-back can be serialized in the existing command queue; the native Proxmark client remains the transport owner."
     },
     {
       "path": "src/stores/connection.ts",
