@@ -29,3 +29,19 @@ export function requestNativeCommandInterrupt(
   }
   return { requested: true, delivery }
 }
+
+
+/**
+ * Tracks only a command that the native execution layer has actually started.
+ * The executor must call onStarted after its cancellation/queue checks.
+ */
+export async function withNativeCommandActivity<T>(
+  execute: (onStarted: () => void) => Promise<T>,
+  setActive: (active: boolean) => void,
+): Promise<T> {
+  try {
+    return await execute(() => setActive(true))
+  } finally {
+    setActive(false)
+  }
+}

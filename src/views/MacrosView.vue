@@ -5,7 +5,7 @@ import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { executeStream, sendInput } from '@/services/pm3'
-import { requestNativeCommandInterrupt } from '@/services/nativeCommandInterrupt'
+import { requestNativeCommandInterrupt, withNativeCommandActivity } from '@/services/nativeCommandInterrupt'
 import { checkResources } from '@/services/backend'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
@@ -419,21 +419,21 @@ async function run(dryRun: boolean) {
   runEvents.value = []
   runOutputByStep.value = {}
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
-  controller = new AbortController()
+  const runController = new AbortController()
+  controller = runController
   const startedAt = new Date().toISOString()
   const releaseAutomation = dryRun ? () => undefined : beginAutomation()
   try {
     const result = await executeMacro(macro, {
       dryRun,
-      signal: controller.signal,
-      executeCommand: async (command, onChunk) => {
-        macroNativeCommandActive = true
-        try {
-          return await executeStream(command, onChunk)
-        } finally {
-          macroNativeCommandActive = false
-        }
-      },
+      signal: runController.signal,
+      executeCommand: async (command, onChunk) => withNativeCommandActivity(
+        (onStarted) => executeStream(command, onChunk, {
+          signal: runController.signal,
+          onStarted,
+        }),
+        (active) => { macroNativeCommandActive = active },
+      ),
       askOperator: async (question) => {
         const answer = window.prompt(question + '\nZadejte přesně: allowed / denied / inconclusive', 'inconclusive')?.trim().toLowerCase()
         return answer === 'allowed' || answer === 'denied' || answer === 'inconclusive' ? answer : null
@@ -457,8 +457,8 @@ async function run(dryRun: boolean) {
       },
       onEvent: (event) => { runEvents.value.push(event) },
     })
-    const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : \`Chyba: \${result.error ?? 'neznámá'}\`
-    runStatus.value = macroStopDeliveryError ? \`\${resultStatus} · \${macroStopDeliveryError}\` : resultStatus
+    const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
+    runStatus.value = macroStopDeliveryError ? `${resultStatus} · ${macroStopDeliveryError}` : resultStatus
     try {
       history.add({
         macroId: macro.id,

@@ -24,7 +24,7 @@
     "icons": "tauri icon assets/app-icon.json",
     "test:signing": "node --test scripts/request-signing.test.mjs",
     "test:compliance": "node --test scripts/check-prohibited-links.test.mjs",
-    "test:command-center": "node --experimental-strip-types --test scripts/command-center.test.mjs scripts/rfid-scenarios.test.mjs && pnpm test:operator-parity",
+    "test:command-center": "node --experimental-strip-types --test scripts/command-center.test.mjs scripts/native-command-interrupt.test.mjs scripts/rfid-scenarios.test.mjs && pnpm test:operator-parity",
     "test:operator-parity": "pnpm test:upstream-parity && node --experimental-strip-types --test scripts/operator-parity-contract.test.mjs",
     "test:upstream-parity": "node --test scripts/upstream-parity-baseline.test.mjs",
     "test:device-info": "node --experimental-strip-types --test scripts/device-info.test.mjs scripts/field-actions.test.mjs",
