@@ -53,3 +53,13 @@ export function containsIso14443ABasicInfo(output: string): boolean {
   const sak = /\bSAK:\s*[0-9A-F]{2}/i.test(plain)
   return uid && atqa && sak
 }
+
+
+/** Marks the stop request synchronously before waiting for native stdin delivery. */
+export async function requestReaderSimulationStop(
+  sendStopSignal: () => Promise<void>,
+  markRequested: () => void,
+): Promise<void> {
+  markRequested()
+  await sendStopSignal()
+}

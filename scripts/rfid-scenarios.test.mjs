@@ -8,6 +8,7 @@ import {
   createReaderSimulationCommand,
   countSyntheticReaderApduExchanges,
   formatSyntheticUid,
+  requestReaderSimulationStop,
 } from '../src/services/rfidScenarios.ts'
 
 test('HF search treats the pinned Iceman no-supported-tag result as a normal miss', () => {
@@ -109,4 +110,17 @@ test('RFID scenario UI uses functional names rather than chat-only A/B labels', 
   assert.ok(viewSource.includes('>Otestovat čtečku syntetickým HF tagem</button>'))
   assert.ok(!viewSource.includes('A – Prověřit možnost kopie'))
   assert.ok(!viewSource.includes('B – Otestovat čtečku'))
+})
+
+
+test('reader stop request is marked synchronously before native stdin delivery resolves', async () => {
+  let requested = false
+  let releaseSend
+  const stop = requestReaderSimulationStop(
+    () => new Promise((resolve) => { releaseSend = resolve }),
+    () => { requested = true },
+  )
+  assert.equal(requested, true, 'stop intent must be visible before awaiting sendInput')
+  releaseSend()
+  await stop
 })

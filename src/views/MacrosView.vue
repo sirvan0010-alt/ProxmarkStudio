@@ -10,7 +10,7 @@ import { executeMacro } from '@/services/commandCenter/macroEngine'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
-import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid } from '@/services/rfidScenarios'
+import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid, requestReaderSimulationStop } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 
@@ -51,6 +51,9 @@ let readerStopRequested = false
 let readerSimulationTimer: ReturnType<typeof setTimeout> | null = null
 let readerSimulationStarted = false
 let readerStopRequestInFlight = false
+let readerStopPromise: Promise<void> | null = null
+let readerStopReason: 'manual' | 'timeout' | null = null
+let readerStopRequestFailed = false
 let readerSimulationAbortController: AbortController | null = null
 let scenarioAbortController: AbortController | null = null
 
@@ -125,27 +128,32 @@ async function runOwnChipScenario() {
   }
 }
 
-async function stopReaderSimulation() {
+async function stopReaderSimulation(reason: 'manual' | 'timeout' = 'manual') {
   if (!readerSimulationActive || readerStopRequestInFlight) return
+  readerStopReason = reason
   if (!readerSimulationStarted) {
     readerStopRequested = true
     readerSimulationAbortController?.abort()
     rfidScenarioStatus.value = 'Test byl zrušen před spuštěním emulace.'
     return
   }
-  const previousStopRequested = readerStopRequested
   readerStopRequestInFlight = true
-  rfidScenarioStatus.value = 'Odesílám požadavek na zastavení emulace…'
-  try {
-    await sendInput('\n')
-    readerStopRequested = true
-    if (readerSimulationActive) rfidScenarioStatus.value = 'Požadavek na zastavení emulace byl odeslán; pokud příkaz stále běží, lze zastavení zkusit znovu.'
-  } catch (cause) {
-    readerStopRequested = previousStopRequested
+  rfidScenarioStatus.value = reason === 'timeout'
+    ? 'Vypršel 15sekundový limit; odesílám požadavek na zastavení emulace…'
+    : 'Odesílám ruční požadavek na zastavení emulace…'
+  const stopPromise = requestReaderSimulationStop(
+    () => sendInput('\n'),
+    () => { readerStopRequested = true },
+  ).then(() => {
+    if (readerSimulationActive) rfidScenarioStatus.value = 'Požadavek na zastavení byl odeslán; čekám na ukončení nativního příkazu.'
+  }).catch((cause) => {
+    readerStopRequestFailed = true
     rfidScenarioError.value = 'Nepodařilo se odeslat Enter pro zastavení emulace: ' + (cause instanceof Error ? cause.message : String(cause))
-  } finally {
+  }).finally(() => {
     readerStopRequestInFlight = false
-  }
+  })
+  readerStopPromise = stopPromise
+  await stopPromise
 }
 
 async function runReaderScenario() {
@@ -173,6 +181,9 @@ async function runReaderScenario() {
   readerSimulationStarted = false
   readerStopRequested = false
   readerStopRequestInFlight = false
+  readerStopPromise = null
+  readerStopReason = null
+  readerStopRequestFailed = false
   readerSimulationTimer = null
   try {
     if (mode === 'apdu') {
@@ -193,13 +204,18 @@ async function runReaderScenario() {
           rfidScenarioStatus.value = mode === 'apdu'
             ? 'Běží rozšířená syntetická ISO14443-4 emulace; APDU požadavky a odpovědi se vypisují níže. Po 15 sekundách se odešle požadavek na zastavení.'
             : 'Běží základní syntetická ISO14443-4 emulace. Tento režim neposkytuje spolehlivý přehled APDU výměn. Po 15 sekundách se odešle požadavek na zastavení.'
-          readerSimulationTimer = setTimeout(() => { void stopReaderSimulation() }, 15000)
+          readerSimulationTimer = setTimeout(() => { void stopReaderSimulation('timeout') }, 15000)
         },
       },
     ), abortController.signal)
+    if (readerStopPromise) await readerStopPromise
     rfidScenarioOutput.value += `\n[Scenario] syntetické UID: ${uid} · exit ${result.status}\n`
     if (result.status !== 0) throw new Error(`Emulační příkaz skončil s návratovým kódem ${result.status}.`)
-    const stopSummary = readerStopRequested ? 'Test byl zastaven.' : 'Emulace skončila.'
+    const stopSummary = !readerStopRequested
+      ? 'Emulace skončila bez požadavku na zastavení.'
+      : readerStopRequestFailed
+        ? (readerStopReason === 'timeout' ? 'Časový limit vypršel, ale požadavek na zastavení se nepodařilo odeslat.' : 'Ruční požadavek na zastavení se nepodařilo odeslat.')
+        : (readerStopReason === 'timeout' ? 'Emulace skončila po vypršení 15sekundového limitu a odeslání požadavku na zastavení.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
     if (mode === 'apdu') {
       const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
       const apduSummary = apduCount > 0
@@ -220,6 +236,7 @@ async function runReaderScenario() {
     readerSimulationActive = false
     readerSimulationStarted = false
     readerStopRequestInFlight = false
+    readerStopPromise = null
     if (readerSimulationTimer) clearTimeout(readerSimulationTimer)
     readerSimulationTimer = null
     if (readerSimulationAbortController === abortController) readerSimulationAbortController = null
