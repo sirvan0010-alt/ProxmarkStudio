@@ -7,7 +7,6 @@ import { useSettingsStore } from '@/stores/settings'
 import { readAntennaConfiguration, writeAntennaConfiguration } from '@/services/antennaControl'
 import { ANTENNA_FREQUENCIES, encodeAntennaMap, formatAntennaMap, normalizeAntennaMapForWrite, type AntennaMapConfig } from '@/services/antennaMap'
 import { errorMessage } from '@/utils/format'
-import AntennaHardwarePanel from '@/components/AntennaHardwarePanel.vue'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -218,8 +217,6 @@ onMounted(() => {
         </footer>
       </template>
     </template>
-
-    <AntennaHardwarePanel />
 
     <p v-if="notice" class="antenna-success">{{ notice }}</p>
     <p v-if="error" class="antenna-error">{{ settings.t('antenna.error') }}: {{ error }}</p>

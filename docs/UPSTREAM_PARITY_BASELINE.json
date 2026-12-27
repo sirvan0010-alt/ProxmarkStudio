@@ -1619,7 +1619,7 @@
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
       "currentBlobSha": "0fa8f91a74b322aa08fd7a2b69f26e2c17eee283",
-      "changeReason": "Add Smart Antenna UI translations."
+      "changeReason": "Added native Smart Antenna interface strings; no upstream command semantics or native client code changed. Manual swappable-antenna profiles were excluded from the product UI."
     },
     {
       "path": "src/i18n/index.ts",
