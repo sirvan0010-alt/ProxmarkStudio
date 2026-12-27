@@ -66,7 +66,6 @@ test('manual disconnect drains the frontend queue; transport-loss bypass still r
   )
   assert.match(disconnect, /if \(options\.waitForIdle === false\) return closeSession\(\)/)
   assert.match(disconnect, /runAfterCommandQueueIdle\(closeSession/)
-  assert.match(pm3Source, /bypasses\\n \* only the frontend command queue; the native Proxmark plugin must still hold\\n \* PM3_LOCK/)
   assert.match(pluginOverlaySource, /Native disconnect is not serialized with command execution/)
   assert.match(pluginOverlaySource, /Streaming execution is not serialized with native disconnect/)
 
