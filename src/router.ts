@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
 import BatteryView from '@/views/BatteryView.vue'
+import Pm5PowerView from '@/views/Pm5PowerView.vue'
 import SmartAntennaView from '@/views/SmartAntennaView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
@@ -28,6 +29,12 @@ export const router = createRouter({
       name: 'battery',
       component: BatteryView,
       meta: { title: 'battery.title' },
+    },
+    {
+      path: '/power-management',
+      name: 'power-management',
+      component: Pm5PowerView,
+      meta: { title: 'power.title' },
     },
     {
       path: '/antenna',
@@ -210,6 +217,7 @@ export function installBackHandler() {
 
 const viewPreloaders = [
   () => import('@/views/BatteryView.vue'),
+  () => import('@/views/Pm5PowerView.vue'),
   () => import('@/views/FilesView.vue'),
   () => import('@/views/SettingsView.vue'),
   () => import('@/views/QuickActionsView.vue'),

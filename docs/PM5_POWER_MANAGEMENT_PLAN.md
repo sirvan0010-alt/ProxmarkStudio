@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `029c9b02d6d71fd0ec0e506289f33fa95dfe744a`  
-**Status:** 9.4.1 and 9.4.2 complete in software/CI; 9.4.3 implementation prepared, pending CI verification; subsequent subphases pending.
+**Status:** 9.4.1–9.4.3 complete in software/CI; 9.4.4 Power Management UI implemented, pending CI verification; 9.4.5–9.4.6 pending.
 
 ## Verified firmware defaults
 
@@ -43,16 +43,21 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Report runtime-applied-but-not-persisted separately; never claim persistence when firmware says `no`.
 
 ### 9.4.3 — Restore firmware defaults
+- Implemented and CI-verified on `309662e4e534a76b004daad2c24233a1b85db352` (Android/universal, Windows/Linux x64, Command Center, protocol and parity checks green).
 - Add separate **Výchozí firmware** action.
 - Restore enabled=on, idle=off, unplug=on using the two supported CLI operations under one lease.
 - Confirmation explicitly warns about USB-unplug power-off.
 - Read back all fields; report partial failure truthfully.
 
 ### 9.4.4 — Power Management page
-- Separate route and navigation entry.
-- Status, minute-based timeout presets/custom value, save, disable-idle, restore-default actions.
-- USB unplug and BWM powersave remain informational only; no separate controls.
-- No manual PM5 power-off button without a verified public firmware command.
+- Separate `/power-management` route and sidebar navigation entry.
+- Firmware status read uses one exclusive idle-only native queue lease; it never queues behind active RFID work.
+- Status displays master auto-off, idle timeout, USB-unplug behavior and BWM persistence. Missing/partial fields remain unknown.
+- Minute-based presets and custom whole-minute timeout (1–10,080), save and disable-idle actions.
+- Separate **Výchozí firmware** action with explicit confirmation warning that USB unplug may power the PM5 off.
+- USB unplug remains informational only; no independent toggle. No manual PM5 power-off button.
+- UI operation results distinguish queue-busy, blocked, verification failure and non-persisted state.
+- Physical validation remains deferred.
 
 ### 9.4.5 — Persistent battery indicator
 - Always-visible top-right indicator on every route, including terminal and mobile.

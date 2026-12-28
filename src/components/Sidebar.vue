@@ -6,6 +6,7 @@ import {
   ChevronRight,
   BrainCircuit,
   BatteryCharging,
+  Power,
   Antenna,
   BookOpen,
   Workflow,
@@ -43,6 +44,7 @@ const platform = usePlatformStore()
 const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
   { name: 'battery', to: '/battery', label: settings.t('battery.title'), icon: BatteryCharging },
+  { name: 'power-management', to: '/power-management', label: settings.t('power.title'), icon: Power },
   { name: 'smart-antenna', to: '/antenna', label: settings.t('antenna.title'), icon: Antenna },  { name: 'wireless-workbench', to: '/wireless-workbench', label: settings.t('nav.wirelessWorkbench'), icon: Radio },
   { name: 'trace-analysis', to: '/trace-analysis', label: settings.t('nav.traceAnalysis'), icon: FileText },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },

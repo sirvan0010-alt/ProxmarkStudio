@@ -21,6 +21,11 @@ async function readStatusWithLease(lease: CommandQueueLease): Promise<Pm5AutoOff
   return parsePm5AutoOffStatus(assertCommandSucceeded(result, command))
 }
 
+/** Read BWM auto-off state only when the native command stream is idle. */
+export async function getPm5AutoOffStatus(): Promise<Pm5AutoOffStatus | null> {
+  return runCommandSequenceExclusiveIfIdle((lease) => readStatusWithLease(lease))
+}
+
 /**
  * Read-before-write timeout update. The upstream SET operation implicitly
  * enables the master switch, so it is refused when that switch is currently off.
