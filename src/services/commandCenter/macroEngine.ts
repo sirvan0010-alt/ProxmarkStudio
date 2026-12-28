@@ -108,13 +108,17 @@ export async function executeMacro(
             if (!receivedStreamData && result.output) {
               try { options.onCommandChunk?.(step.id, result.output) } catch { /* observer failure is non-fatal */ }
             }
-            if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
             const safeOutput = result.output
             const safeResult = result
-            context.lastCommand = (step.command)
+            context.lastCommand = step.command
             context.lastResult = safeResult
             context.lastOutput = safeOutput
-            if (result.status !== 0) throw new Error(`Příkaz skončil s návratovým kódem ${result.status}. Výstup: ${safeOutput.slice(-2000)}`)
+            if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
+            if (result.status !== 0) {
+              const streamError = result.errorMessage ? result.errorMessage + '\n' : ''
+              const incompleteNote = result.outputComplete === false ? 'Výstup může být neúplný. ' : ''
+              throw new Error(streamError + incompleteNote + 'Příkaz skončil s návratovým kódem ' + result.status + '. Výstup: ' + safeOutput.slice(-2000))
+            }
             emit({
               stepId: step.id,
               stepType: step.type,

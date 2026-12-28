@@ -142,7 +142,12 @@ const statusText = computed(() => {
 watch(() => connection.isConnected, (connected) => {
   // Abort prevents queued work from starting and suppresses stale UI writes.
   // An already-running native RFID command is allowed to finish and archive.
-  if (!connected) activeTerminalController?.abort()
+  if (!connected) {
+    activeTerminalController?.abort()
+    if (displayFrame !== null) cancelAnimationFrame(displayFrame)
+    displayFrame = null
+    colorPending = ''
+  }
 })
 
 function cssVar(name: string): string {

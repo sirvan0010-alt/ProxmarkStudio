@@ -17,12 +17,14 @@ export interface CommandOutput {
   output: string
   durationMs: number
   streamedChars?: number
+  outputComplete?: boolean
+  errorMessage?: string
 }
 
 interface OutputChunk {
   chunk?: string
   streamId?: string
-  streamedChars?: number
+  streamedChars?: number | null
   complete?: boolean
 }
 
@@ -211,7 +213,7 @@ export async function executeStream(
   }
 
   const streamId = globalThis.crypto?.randomUUID?.() ??
-    \`pm3-stream-\${Date.now()}-\${Math.random().toString(36).slice(2)}\`
+    `pm3-stream-${Date.now()}-${Math.random().toString(36).slice(2)}`
   let resolveStreamComplete: ((streamedChars: number) => void) | null = null
   const streamComplete = new Promise<number>((resolve) => {
     resolveStreamComplete = resolve
@@ -228,21 +230,45 @@ export async function executeStream(
   try {
     if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
     options.onStarted?.()
-    const result = await invoke<CommandOutput>('plugin:proxmark3|execute_stream', {
-      command,
-      collectOutput: options.collectOutput ?? true,
-      streamId,
-    })
-    // The marker uses the same event channel and follows the final output batch.
-    const completedChars = await Promise.race([
-      streamComplete,
-      new Promise<number>((_, reject) => {
-        completionTimer = setTimeout(
-          () => reject(new Error('TERMINAL_STREAM_COMPLETION_TIMEOUT: native completion marker was not delivered')),
-          10_000,
-        )
-      }),
-    ])
+    let result: CommandOutput | null = null
+    let invocationFailed = false
+    let invocationError: unknown
+    try {
+      result = await invoke<CommandOutput>('plugin:proxmark3|execute_stream', {
+        command,
+        collectOutput: options.collectOutput ?? true,
+        streamId,
+      })
+    } catch (error) {
+      invocationFailed = true
+      invocationError = error
+    }
+    // Drain every earlier output callback even when the native command returns an error.
+    let completedChars: number
+    try {
+      completedChars = await Promise.race([
+        streamComplete,
+        new Promise<number>((_, reject) => {
+          completionTimer = setTimeout(
+            () => reject(new Error('TERMINAL_STREAM_COMPLETION_TIMEOUT: native completion marker was not delivered')),
+            10_000,
+          )
+        }),
+      ])
+    } catch (completionError) {
+      if (invocationFailed) {
+        const streamError = invocationError instanceof Error ? invocationError : new Error(String(invocationError))
+        Object.assign(streamError, { outputComplete: false, streamedChars: -1 })
+        throw streamError
+      }
+      throw completionError
+    }
+    if (invocationFailed) {
+      const streamError = invocationError instanceof Error ? invocationError : new Error(String(invocationError))
+      Object.assign(streamError, { outputComplete: completedChars >= 0, streamedChars: completedChars })
+      throw streamError
+    }
+    if (!result) throw new Error('TERMINAL_STREAM_RESULT_MISSING: native command returned no result')
     if (completedChars < 0 ||
         (typeof result.streamedChars === 'number' && completedChars !== result.streamedChars)) {
       throw new Error('TERMINAL_STREAM_COMPLETION_MISMATCH: native stream counts do not match')

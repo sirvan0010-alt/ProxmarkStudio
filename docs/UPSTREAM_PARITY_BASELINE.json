@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "32bdf9e339dc8e035f2ef33d8813a6a3f82de71b",
-      "changeReason": "Add fake-indexeddb as a test-only dependency and run IndexedDB terminal archive integration tests in Command Center CI."
+      "currentBlobSha": "d3281d016cad3b7f53f0702a05d6ea3b54041695",
+      "changeReason": "Register terminal lifecycle, bounded macro-preview and stream-completion regression tests in Command Center CI."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "5ac1bf1015da4273f513184c152b217670e365a8",
-      "changeReason": "Await a same-channel native stream completion barrier before comparing streamed character counts."
+      "currentBlobSha": "b334c5766d5d0f289573815805d3eec396cd8841",
+      "changeReason": "Wait for same-channel native completion marker before comparing stream counts, including on native command errors."
     },
     {
       "path": "src/stores/connection.ts",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "993226cfe0fc64e750f64158c1490b271b7df051",
-      "changeReason": "Bound native stream collection; archive complete chunks; guard async display writes to the captured terminal instance; abort queued execution on disconnect/unmount; await the same-channel native completion marker before validating counts."
+      "currentBlobSha": "53c3a039f5bbeda5e3b6ee118367545ea284b48a",
+      "changeReason": "Bind async writes to the original terminal instance; abort queued execution on disconnect/unmount; clear pending display-only buffers on disconnect; keep archiving active native streams."
     },
     {
       "path": "tsconfig.json",

@@ -201,6 +201,8 @@ test("Tauri stream command batches events and keeps full collection enabled by d
   assert.match(patched, /stream_id: Option<String>/);
   assert.match(patched, /StreamCompleteEvent/);
   assert.match(patched, /complete: true/);
+  assert.match(patched, /let mut delivery_failed = emit_failed/);
+  assert.match(patched, /let mut emitted_chars = 0usize/);
 });
 
 test("CommandOutput exposes a stream completeness counter", () => {

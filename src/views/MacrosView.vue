@@ -437,10 +437,40 @@ async function run(dryRun: boolean) {
       dryRun,
       signal: runController.signal,
       executeCommand: async (command, onChunk) => withNativeCommandActivity(
-        (onStarted) => executeStream(command, onChunk, {
-          signal: runController.signal,
-          onStarted,
-        }),
+        async (onStarted) => {
+          const startedAt = Date.now()
+          const rawChunks: string[] = []
+          let streamedChars = 0
+          try {
+            const result = await executeStream(command, (chunk) => {
+              rawChunks.push(chunk)
+              streamedChars += chunk.length
+              onChunk(chunk)
+            }, {
+              signal: runController.signal,
+              onStarted,
+              collectOutput: false,
+            })
+            return {
+              ...result,
+              output: rawChunks.join(''),
+              streamedChars: result.streamedChars ?? streamedChars,
+              outputComplete: true,
+            }
+          } catch (error) {
+            const streamError = error && typeof error === 'object'
+              ? error as { outputComplete?: boolean; streamedChars?: number }
+              : undefined
+            return {
+              status: 1,
+              output: rawChunks.join(''),
+              durationMs: Date.now() - startedAt,
+              streamedChars: typeof streamError?.streamedChars === 'number' ? streamError.streamedChars : streamedChars,
+              outputComplete: streamError?.outputComplete === true,
+              errorMessage: error instanceof Error ? error.message : String(error),
+            }
+          }
+        },
         (active) => { macroNativeCommandActive = active },
       ),
       askOperator: async (question) => {
