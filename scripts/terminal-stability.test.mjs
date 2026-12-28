@@ -52,5 +52,10 @@ test('native stream completion barrier precedes count validation and error propa
   assert.ok(pm3Service.indexOf('completedChars = await Promise.race') < pm3Service.indexOf('if (invocationFailed) {'))
   assert.ok(pm3Service.indexOf('if (invocationFailed) {') < pm3Service.indexOf('TERMINAL_STREAM_COMPLETION_MISMATCH'))
   assert.match(pm3Service, /streamId,/)
-  assert.ok(macroEngine.indexOf('context.lastOutput = safeOutput') < macroEngine.indexOf('if (isAborted(options.signal)) throw'))
+  const outputStored = macroEngine.indexOf('context.lastOutput = safeOutput')
+  const postCommandAbort = "if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')"
+  const postCommandAbortCheck = macroEngine.indexOf(postCommandAbort)
+  assert.notEqual(outputStored, -1)
+  assert.notEqual(postCommandAbortCheck, -1)
+  assert.ok(outputStored < postCommandAbortCheck)
 })
