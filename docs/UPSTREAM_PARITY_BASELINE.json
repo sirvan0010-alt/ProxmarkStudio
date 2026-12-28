@@ -29,7 +29,7 @@
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
       "currentBlobSha": "e33df4ef3f8d7acca3f2b842fa46908d0c5c89c1",
-      "changeReason": "Pin GitHub Actions by immutable commit SHA; make Rust caches read-only; remove shell interpolation of matrix values; explicitly pass only required reusable-workflow secrets; preserve supported Android/Windows/Linux matrix."
+      "changeReason": "Pin GitHub Actions by immutable commit SHA; make Rust caches read-only; remove shell interpolation of matrix values; explicitly pass only required reusable-workflow secrets; preserve supported Android/Windows/Linux matrix. Restore the valid relative path for the reusable signing workflow."
     },
     {
       "path": ".github/workflows/sign-request.yml",
