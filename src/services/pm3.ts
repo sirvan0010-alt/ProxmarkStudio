@@ -16,6 +16,7 @@ export interface CommandOutput {
   status: number
   output: string
   durationMs: number
+  streamedChars?: number
 }
 
 interface OutputChunk {
@@ -26,6 +27,7 @@ export interface ExecuteStreamOptions {
   onStarted?: () => void
   signal?: AbortSignal
   lease?: CommandQueueLease
+  collectOutput?: boolean
 }
 
 export const MOCK_CLIENT_VERSION = 'Iceman/HEAD/v4.23346-227-gd596fe6b0'
@@ -189,16 +191,19 @@ export async function executeStream(
     const started = performance.now()
     const raw = mockOutput(command)
     let collected = ''
+    let streamedChars = 0
     const chunks = mockChunks(raw)
     for (const [index, chunk] of chunks.entries()) {
       await delay(index === 0 ? 80 : 55)
-      collected += chunk
+      if (options.collectOutput !== false) collected += chunk
+      streamedChars += Array.from(chunk).length
       onChunk(chunk)
     }
     return {
       status: raw.startsWith('[!]') ? 1 : 0,
       output: stripAnsi(collected),
       durationMs: Math.round(performance.now() - started),
+      streamedChars,
     }
   }
 
@@ -208,7 +213,7 @@ export async function executeStream(
   try {
     if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
     options.onStarted?.()
-    return await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command })
+    return await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command, collectOutput: options.collectOutput ?? true })
   } finally {
     unlisten()
   }

@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "bdfe47dc0bd30687a9a01aaa7a391a3b9d416e47",
-      "changeReason": "Expose executeWithLease so Smart Antenna pre-read, native write and read-back can be serialized in the existing command queue; the native Proxmark client remains the transport owner."
+      "currentBlobSha": "986152adafe3be102217196d4a4c7556b1442973",
+      "changeReason": "Terminal stream API supports collectOutput=false; default callers preserve complete output collection and mock streams report Unicode character counts."
     },
     {
       "path": "src/stores/connection.ts",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "d3c1068700097d990e599cbde8912ad42d8f510a",
-      "changeReason": "Added the complete terminal archive and bounded archive queue, TXT/JSON export, copy-all and selection support, batched xterm rendering, and incremental handling of extremely long output lines. The raw native output remains archived separately from the bounded display buffer; archive overflow is explicitly reported rather than silently dropping data. The existing native Iceman command/transport path remains unchanged."
+      "currentBlobSha": "3159549ef0eee4f47aec7536ec3eb176db9ec493",
+      "changeReason": "Terminal disables duplicate native stream collection, verifies native versus delivered Unicode character counts, and marks archives incomplete on event loss."
     },
     {
       "path": "tsconfig.json",

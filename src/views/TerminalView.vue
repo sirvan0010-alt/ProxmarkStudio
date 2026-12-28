@@ -542,7 +542,7 @@ async function runCommand(command: string) {
 
   const queueArchiveChunk = (chunk: string) => {
     if (!chunk) return
-    streamedChars += chunk.length
+    streamedChars += Array.from(chunk).length
     if (!archiveStarted || archiveWriteFailed || !archiveQueue) return
     if (!archiveQueue.enqueue(chunk, Date.now())) {
       archiveWriteFailed = true
@@ -576,8 +576,14 @@ async function runCommand(command: string) {
       endedWithNewline = chunk.endsWith('\n')
       queueArchiveChunk(chunk)
       writeOutput(chunk)
-    })
+    }, { collectOutput: false })
     commandStatus = result.status
+    if (typeof result.streamedChars === 'number' && result.streamedChars !== streamedChars) {
+      archiveWriteFailed = true
+      archiveError.value = settings.t('terminal.archiveError')
+      commandStatus = 1
+      throw new Error(settings.t('terminal.archiveError'))
+    }
     // Fallback only when no stream event arrived; never duplicate streamed output.
     if (streamedChars === 0 && result.output) queueArchiveChunk(result.output)
     await flushArchive()
@@ -592,6 +598,10 @@ async function runCommand(command: string) {
     flushOutput()
     if (!endedWithNewline) term.write('\r\n')
     const message = errorMessage(error)
+    if (message.includes('TERMINAL_STREAM_EVENT_DELIVERY_FAILED')) {
+      archiveWriteFailed = true
+      archiveError.value = settings.t('terminal.archiveError')
+    }
     const errorLine = '[!] ' + settings.t('terminal.commandError') + ': ' + message + '\n'
     term.writeln('\x1b[31m' + errorLine.trimEnd() + '\x1b[0m')
     if (archiveStarted && !archiveWriteFailed && archiveQueue?.enqueue(errorLine, Date.now())) {

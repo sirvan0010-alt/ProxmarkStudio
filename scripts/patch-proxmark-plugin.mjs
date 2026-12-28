@@ -7,13 +7,17 @@ import { pathToFileURL } from "node:url";
 const EXPECTED = {
   "shim/pm3_bridge.c": "2350cd17b82110d8cef47e4db9ef11610c0da928",
   "src/bridge.rs": "602ef96e2673217b5d56a9659de8fa14bceae7b2",
+  "src/commands.rs": "a16f74976bf1f54bf9ea5d6408b5a31d6f38f8ae",
+  "src/models.rs": "6cbadf159e86c84769c112997a9b294951ae0e75",
   "proxmark3/client/src/comms.c": "88e8b748b7217a0aa4c85f852c61e079a368f6a9",
   "proxmark3/client/src/comms.h": "3d24240b92fd54cbecc553752e235c77df11c60a",
   "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
-  "src/bridge.rs": ["PM3X_PHASE6_P0_LOCKED_AUTO_OPEN", 3],
+  "src/bridge.rs": ["PM3X_TERM001_BOUNDED_STREAM_OUTPUT", 1],
+  "src/commands.rs": ["PM3X_TERM001_STREAM_BATCHING", 1],
+  "src/models.rs": ["PM3X_TERM001_STREAM_COUNT", 1],
   "proxmark3/client/src/comms.c": ["PM3X_PHASE6_P0_THREAD_START", 2],
   "proxmark3/client/src/comms.h": ["PM3X_PHASE6_P0_RECONNECT_API", 1],
   "proxmark3/client/src/proxmark3.c": ["PM3X_PHASE6_P0_RECONNECT_RESULT", 1],
@@ -335,6 +339,28 @@ fn ensure_open_unlocked(home: Option<&Path>) -> Result<(), Error> {
   return source;
 }
 
+function patchStreamBridge(source) {
+  source = replaceOnce(source, ["struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Vec<u8>,","}"].join("\n"), ["// PM3X_TERM001_BOUNDED_STREAM_OUTPUT: collect full output only for callers that request it.","struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Option<Vec<u8>>,","    streamed_chars: usize,","}"].join("\n"), "optional stream collection state");
+  source = replaceOnce(source, ["    state.collected.extend_from_slice(bytes);","    state.pending.extend_from_slice(bytes);"].join("\n"), ["    if let Some(collected) = state.collected.as_mut() {","        collected.extend_from_slice(bytes);","    }","    state.pending.extend_from_slice(bytes);"].join("\n"), "optional stream collection");
+  source = replaceOnce(source, ["        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        (state.on_chunk)(&text);"].join("\n"), ["        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        state.streamed_chars += text.chars().count();","        (state.on_chunk)(&text);"].join("\n"), "stream character accounting");
+  source = replaceOnce(source, ["pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();"].join("\n"), ["pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    execute_stream_with_options(command, home, true, on_chunk)","}","","/// Stream output with optional full-output collection. Existing callers retain","/// complete-output behavior by default; the terminal archives each chunk in IndexedDB.","pub fn execute_stream_with_options<F>(","    command: &str,","    home: Option<&Path>,","    collect_output: bool,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();"].join("\n"), "stream collection option");
+  source = replaceOnce(source, ["        on_chunk,","        pending: Vec::new(),","        collected: Vec::new(),","    };"].join("\n"), ["        on_chunk,","        pending: Vec::new(),","        collected: collect_output.then(Vec::new),","        streamed_chars: 0,","    };"].join("\n"), "optional collection initialization");
+  source = replaceOnce(source, ["        let text = String::from_utf8_lossy(&state.pending).into_owned();","        (state.on_chunk)(&text);"].join("\n"), ["        let text = String::from_utf8_lossy(&state.pending).into_owned();","        state.streamed_chars += text.chars().count();","        (state.on_chunk)(&text);"].join("\n"), "trailing stream character accounting");
+  source = replaceOnce(source, ["    let output = String::from_utf8_lossy(&state.collected).into_owned();","    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","    })"].join("\n"), ["    let output = state.collected.as_deref()","        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())","        .unwrap_or_default();","    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","        streamed_chars: state.streamed_chars,","    })"].join("\n"), "stream output result");
+  source = replaceOnce(source, ["    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","    })"].join("\n"), ["    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","        streamed_chars: 0,","    })"].join("\n"), "non-stream output counter");
+  return source;
+}
+
+function patchStreamCommand(source) {
+  source = replaceOnce(source, "use serde::Serialize;\nuse tauri::{AppHandle, Emitter, Runtime};", "use std::time::{Duration, Instant};\n\nuse serde::Serialize;\nuse tauri::{AppHandle, Emitter, Runtime};", "stream batching imports");
+  source = replaceOnce(source, ["/// Executes one client command and forwards its output as it is produced","/// through the `proxmark3://output` event.  The final, complete output is also","/// returned.  Commands are serialised, so only one stream runs at a time."].join("\n"), ["/// Executes one client command and forwards its output in bounded event batches.","/// Full-output collection remains enabled by default for backwards compatibility."].join("\n"), "stream command documentation");
+  source = replaceOnce(source, ["pub async fn execute_stream<R: Runtime>(","    app: AppHandle<R>,","    command: String,",") -> Result<CommandOutput, Error> {","    let home = home_dir().cloned();","    tauri::async_runtime::spawn_blocking(move || {","        let emitter = app.clone();","        bridge::execute_stream(&command, home.as_deref(), move |chunk| {","            let _ = emitter.emit(\"proxmark3://output\", OutputChunk { chunk: chunk.to_string() });","        })","    })","    .await","    .map_err(|error| Error::Join(error.to_string()))?","}"].join("\n"), ["pub async fn execute_stream<R: Runtime>(","    app: AppHandle<R>,","    command: String,","    collect_output: Option<bool>,",") -> Result<CommandOutput, Error> {","    let home = home_dir().cloned();","    tauri::async_runtime::spawn_blocking(move || {","        let emitter = app.clone();","        let mut pending = String::new();","        let mut last_emit = Instant::now();","        let mut emit_failed = false;","        // PM3X_TERM001_STREAM_BATCHING: coalesce bursts and cap normal event batches.","        let result = bridge::execute_stream_with_options(","            &command,","            home.as_deref(),","            collect_output.unwrap_or(true),","            |chunk| {","                if emit_failed { return; }","                pending.push_str(chunk);","                if pending.len() >= 16 * 1024 || last_emit.elapsed() >= Duration::from_millis(16) {","                    let payload = std::mem::take(&mut pending);","                    if emitter.emit(\"proxmark3://output\", OutputChunk { chunk: payload }).is_err() {","                        emit_failed = true;","                        pending.clear();","                    }","                    last_emit = Instant::now();","                }","            },","        );","        if !pending.is_empty() && !emit_failed {","            if emitter.emit(\"proxmark3://output\", OutputChunk { chunk: pending }).is_err() {","                emit_failed = true;","            }","        }","        if emit_failed {","            return Err(Error::client(\"TERMINAL_STREAM_EVENT_DELIVERY_FAILED: output event could not be delivered; archive may be incomplete\"));","        }","        result","    })","    .await","    .map_err(|error| Error::Join(error.to_string()))?","}"].join("\n"), "stream command batching");
+  return source;
+}
+
+function patchCommandOutputModel(source) {
+  return replaceOnce(source, ["    /// Wall clock duration of the call.","    pub duration_ms: u64,"].join("\n"), ["    /// Wall clock duration of the call.","    pub duration_ms: u64,","    // PM3X_TERM001_STREAM_COUNT: compare native callback output with delivered UI chunks.","    pub streamed_chars: usize,"].join("\n"), "stream completeness counter");
+}
 function applyOne(pluginDir, relative, transform) {
   const file = path.join(pluginDir, relative);
   const bytes = fs.readFileSync(file);
@@ -354,6 +380,25 @@ function applyOne(pluginDir, relative, transform) {
         (!text.includes("ensure_open_unlocked(home)?;") ||
          text.includes("connect(None, home)?;"))) {
       throw new Error("Rust command auto-open is not protected by the session lock");
+    }
+    if (relative === "src/bridge.rs" &&
+        (!text.includes("PM3X_PHASE6_P0_LOCKED_AUTO_OPEN") ||
+         !text.includes("PM3X_TERM001_BOUNDED_STREAM_OUTPUT") ||
+         !text.includes("collect_output.then(Vec::new)") ||
+         !text.includes("streamed_chars: state.streamed_chars"))) {
+      throw new Error("Terminal stream output is not optional or countable");
+    }
+    if (relative === "src/commands.rs" &&
+        (!text.includes("PM3X_TERM001_STREAM_BATCHING") ||
+         !text.includes("collect_output.unwrap_or(true)") ||
+         !text.includes("Duration::from_millis(16)") ||
+         !text.includes("TERMINAL_STREAM_EVENT_DELIVERY_FAILED"))) {
+      throw new Error("Terminal output event batching or delivery failure handling is missing");
+    }
+    if (relative === "src/models.rs" &&
+        (!text.includes("PM3X_TERM001_STREAM_COUNT") ||
+         !text.includes("pub streamed_chars: usize"))) {
+      throw new Error("Command output does not expose a stream completeness counter");
     }
     if (relative === "src/bridge.rs") {
       const disconnect = text.match(/pub fn disconnect\(\)[\s\S]*?\n}\n/);
@@ -418,14 +463,16 @@ function main() {
     throw new Error("Refusing to patch an unexpected tauri-plugin-proxmark3 crate");
   }
   applyOne(pluginDir, "shim/pm3_bridge.c", patchBridgeC);
-  applyOne(pluginDir, "src/bridge.rs", patchBridgeRs);
+  applyOne(pluginDir, "src/bridge.rs", (source) => patchStreamBridge(patchBridgeRs(source)));
+  applyOne(pluginDir, "src/commands.rs", patchStreamCommand);
+  applyOne(pluginDir, "src/models.rs", patchCommandOutputModel);
   applyOne(pluginDir, "proxmark3/client/src/comms.c", patchComms);
   applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
   applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
-  console.log("Pinned Proxmark3 plugin P0 overlay applied and verified.");
+  console.log("Pinned Proxmark3 plugin P0 + TERM-001 stream overlays applied and verified.");
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main();
 }
 
-export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };
+export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };

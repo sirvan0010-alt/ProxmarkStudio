@@ -8,6 +8,9 @@ import {
   patchBridgeRs,
   patchReconnectHeader,
   patchReconnectCaller,
+  patchStreamBridge,
+  patchStreamCommand,
+  patchCommandOutputModel,
   replaceOnce,
 } from "./patch-proxmark-plugin.mjs";
 
@@ -162,4 +165,42 @@ test("overlay replacement fails closed if the pinned upstream anchor drifts", ()
     () => replaceOnce("anchor anchor", "anchor", "patched", "duplicate anchor"),
     /Expected exactly one upstream match/,
   );
+});
+
+test("stream bridge supports optional collection and reports delivered characters", () => {
+  const fixture = [
+    "struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Vec<u8>,","}",
+    "    state.collected.extend_from_slice(bytes);","    state.pending.extend_from_slice(bytes);",
+    "        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        (state.on_chunk)(&text);",
+    "pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();",
+    "        on_chunk,","        pending: Vec::new(),","        collected: Vec::new(),","    };",
+    "        let text = String::from_utf8_lossy(&state.pending).into_owned();","        (state.on_chunk)(&text);",
+    "    let output = String::from_utf8_lossy(&state.collected).into_owned();","    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","    })",
+    "    Ok(CommandOutput {","        status,","        output: ansi::sanitize(&output),","        duration_ms: started.elapsed().as_millis() as u64,","    })",
+  ].join("\n");
+  const patched = patchStreamBridge(fixture);
+  assert.match(patched, /execute_stream_with_options\(command, home, true, on_chunk\)/);
+  assert.match(patched, /collected: collect_output\.then\(Vec::new\)/);
+  assert.match(patched, /if let Some\(collected\) = state\.collected\.as_mut\(\)/);
+  assert.match(patched, /streamed_chars: state\.streamed_chars/);
+  assert.match(patched, /streamed_chars: 0/);
+});
+
+test("Tauri stream command batches events and keeps full collection enabled by default", () => {
+  const fixture = [
+    "use serde::Serialize;","use tauri::{AppHandle, Emitter, Runtime};",
+    "/// Executes one client command and forwards its output as it is produced","/// through the `proxmark3://output` event.  The final, complete output is also","/// returned.  Commands are serialised, so only one stream runs at a time.",
+    "pub async fn execute_stream<R: Runtime>(","    app: AppHandle<R>,","    command: String,",") -> Result<CommandOutput, Error> {","    let home = home_dir().cloned();","    tauri::async_runtime::spawn_blocking(move || {","        let emitter = app.clone();","        bridge::execute_stream(&command, home.as_deref(), move |chunk| {","            let _ = emitter.emit(\"proxmark3://output\", OutputChunk { chunk: chunk.to_string() });","        })","    })","    .await","    .map_err(|error| Error::Join(error.to_string()))?","}",
+  ].join("\n");
+  const patched = patchStreamCommand(fixture);
+  assert.match(patched, /collect_output: Option<bool>/);
+  assert.match(patched, /collect_output\.unwrap_or\(true\)/);
+  assert.match(patched, /Duration::from_millis\(16\)/);
+  assert.match(patched, /pending\.len\(\) >= 16 \* 1024/);
+  assert.match(patched, /TERMINAL_STREAM_EVENT_DELIVERY_FAILED/);
+});
+
+test("CommandOutput exposes a stream completeness counter", () => {
+  const patched = patchCommandOutputModel("    /// Wall clock duration of the call.\n    pub duration_ms: u64,");
+  assert.match(patched, /pub streamed_chars: usize/);
 });
