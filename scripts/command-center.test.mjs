@@ -46,7 +46,7 @@ compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
 compile('src/services/serializedBleWriteQueue.ts', 'serializedBleWriteQueue.js')
 compile('src/services/wirelessRecovery.ts', 'wirelessRecovery.js')
-const { runCommandExclusive, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
+const { runCommandExclusive, runBackgroundCommandIfIdle, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { setAppForeground, waitForAppForeground } = require(path.join(temp, 'appLifecycle.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
@@ -1988,4 +1988,38 @@ test('work-order evidence preserves full RFID data and optional location through
   assert.equal(afterLocationRemoval.evidence[0].location, '')
   assert.equal(afterLocationRemoval.evidence[0].sourceCommand, sourceCommand)
   assert.equal(afterLocationRemoval.evidence[0].rawOutput, rawOutput)
+})
+
+
+test('background battery polling skips while a foreground command owns the native stream', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const foreground = runCommandExclusive(async () => gate)
+  let backgroundCalls = 0
+  assert.equal(await runBackgroundCommandIfIdle(async () => { backgroundCalls += 1 }, 0), null)
+  assert.equal(backgroundCalls, 0)
+  release()
+  await foreground
+  await waitForCommandIdle(100)
+})
+
+test('background battery polling observes the post-command cooldown and runs after it expires', async () => {
+  await runCommandExclusive(async () => 'foreground')
+  await waitForCommandIdle(100)
+  let backgroundCalls = 0
+  assert.equal(await runBackgroundCommandIfIdle(async () => { backgroundCalls += 1; return 'battery' }, 50), null)
+  assert.equal(backgroundCalls, 0)
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  assert.equal(await runBackgroundCommandIfIdle(async () => { backgroundCalls += 1; return 'battery' }, 50), 'battery')
+  assert.equal(backgroundCalls, 1)
+  await waitForCommandIdle(100)
+})
+
+test('background battery polling skips during an automation lease', async () => {
+  const release = beginAutomation()
+  let backgroundCalls = 0
+  assert.equal(await runBackgroundCommandIfIdle(async () => { backgroundCalls += 1 }, 0), null)
+  assert.equal(backgroundCalls, 0)
+  release()
+  assert.equal(await waitForCommandIdle(100), true)
 })

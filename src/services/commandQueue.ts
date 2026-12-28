@@ -8,6 +8,7 @@ import { isAppForeground } from './appLifecycle'
 let tail: Promise<void> = Promise.resolve()
 let pending = 0
 let activeAutomations = 0
+let lastCommandCompletedAt = 0
 let acceptingCommands = true
 let idleWaiters: Array<() => void> = []
 const activeLeases = new WeakSet<object>()
@@ -48,6 +49,7 @@ export function runCommandExclusive<T>(task: () => Promise<T>, lease?: CommandQu
     return task()
   })
   tail = run.then(() => undefined, () => undefined).finally(() => {
+    lastCommandCompletedAt = Date.now()
     pending = Math.max(0, pending - 1)
     if (pending === 0 && activeAutomations === 0) {
       const waiters = idleWaiters
@@ -82,6 +84,7 @@ export function runCommandSequenceExclusive<T>(
     }
   })
   tail = run.then(() => undefined, () => undefined).finally(() => {
+    lastCommandCompletedAt = Date.now()
     pending = Math.max(0, pending - 1)
     if (pending === 0 && activeAutomations === 0) {
       const waiters = idleWaiters
@@ -99,6 +102,20 @@ export function runCommandSequenceExclusive<T>(
  */
 export function runCommandExclusiveIfIdle<T>(task: () => Promise<T>): Promise<T | null> {
   if (isCommandQueueBusy()) return Promise.resolve(null)
+  return runCommandExclusive(task)
+}
+
+/**
+ * Opportunistic background work (for example battery telemetry).
+ * It never waits behind foreground work: if the native stream is busy or a
+ * foreground command completed recently, the background request is skipped.
+ */
+export function runBackgroundCommandIfIdle<T>(
+  task: () => Promise<T>,
+  cooldownMs = 1500,
+): Promise<T | null> {
+  if (!isAppForeground() || isCommandQueueBusy()) return Promise.resolve(null)
+  if (Date.now() - lastCommandCompletedAt < Math.max(0, cooldownMs)) return Promise.resolve(null)
   return runCommandExclusive(task)
 }
 

@@ -25,7 +25,7 @@ import {
   type TcpEndpoint,
 } from '@/utils/tcp'
 import type { TranslationKey } from '@/i18n/en'
-import { runCommandExclusiveIfIdle, waitForCommandIdle } from '@/services/commandQueue'
+import { runBackgroundCommandIfIdle, runCommandExclusiveIfIdle, waitForCommandIdle } from '@/services/commandQueue'
 import { isAppForeground } from '@/services/appLifecycle'
 import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
@@ -427,7 +427,7 @@ export const useConnectionStore = defineStore('connection', () => {
    * Refresh BWM telemetry while the Battery page is visible.
    * Reuses the native client command stream; never opens another transport.
    */
-  async function refreshBattery(): Promise<boolean> {
+  async function refreshBattery(options: { background?: boolean } = {}): Promise<boolean> {
     if (!isConnected.value || batteryRefreshing.value || probing.value) return false
 
     const generation = connectionGeneration
@@ -435,7 +435,9 @@ export const useConnectionStore = defineStore('connection', () => {
     batteryRefreshError.value = ''
     try {
       const result = await withTimeout(
-        runCommandExclusiveIfIdle(() => pm3.execute('hw status')),
+        (options.background
+          ? runBackgroundCommandIfIdle(() => pm3.execute('hw status'), 1500)
+          : runCommandExclusiveIfIdle(() => pm3.execute('hw status'))),
         15000,
         'hw status battery refresh timed out',
       )

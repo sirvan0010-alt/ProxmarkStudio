@@ -42,7 +42,7 @@ const faultLabel = computed(() => {
 })
 const lastUpdated = computed(() => battery.value ? new Date(battery.value.sampledAt).toLocaleTimeString() : '—')
 function refreshIfVisible() {
-  if (document.visibilityState === 'visible' && connection.isConnected) void connection.refreshBattery()
+  if (document.visibilityState === 'visible' && connection.isConnected) void connection.refreshBattery({ background: true })
 }
 function goBack() {
   if (window.history.length > 1) router.back()
