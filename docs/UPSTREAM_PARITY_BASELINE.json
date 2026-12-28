@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "0fa8f91a74b322aa08fd7a2b69f26e2c17eee283",
-      "changeReason": "Added native Smart Antenna interface strings; no upstream command semantics or native client code changed. Manual swappable-antenna profiles were excluded from the product UI."
+      "currentBlobSha": "5196d52dfe1ac56819e306aa310c622feac286dd",
+      "changeReason": "Added the native Smart Antenna interface and actual LF/HF resonance measurement strings; no upstream command semantics or native client code changed. Manual swappable-antenna profiles were excluded from the product UI."
     },
     {
       "path": "src/i18n/index.ts",
