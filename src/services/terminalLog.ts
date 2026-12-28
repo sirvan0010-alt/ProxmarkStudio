@@ -164,7 +164,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       return count
     },
 
-    async exportBlob(format: 'txt' | 'json', exportedAt = Date.now()): Promise<Blob> {
+    async exportBlob(format: 'txt' | 'json', exportedAt = Date.now(), maxChars = 2_000_000_000): Promise<Blob> {
       const db = await open()
       const transaction = db.transaction([COMMANDS, CHUNKS], 'readonly')
       const done = transactionDone(transaction)
@@ -180,7 +180,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       })
       const add = (value: string) => {
         totalChars += value.length
-        if (totalChars > 2_000_000_000) throw new Error('TERMINAL_ARCHIVE_EXPORT_LIMIT')
+        if (totalChars > maxChars) throw new Error(maxChars <= 2_000_000 ? 'TERMINAL_ARCHIVE_COPY_LIMIT' : 'TERMINAL_ARCHIVE_EXPORT_LIMIT')
         if (value) parts.push(value)
       }
       const fail = (error: unknown) => {
@@ -218,7 +218,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       commandRequest.onsuccess = () => {
         const cursor = commandRequest.result
         if (!cursor) {
-          if (format === 'json') add(']}')
+          if (format === 'json' && commandCount > 0) add(']}')
           return
         }
         const command = cursor.value as StoredCommand
@@ -282,8 +282,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
     },
 
     async copyText(maxChars = 2_000_000): Promise<string> {
-      const blob = await this.exportBlob('txt')
-      if (blob.size > maxChars) throw new Error('TERMINAL_ARCHIVE_COPY_LIMIT')
+      const blob = await this.exportBlob('txt', Date.now(), maxChars)
       return blob.text()
     },
 

@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "b1bd2ed1e0ec148bb5fa4da9e6254dc4b4c33c7e",
-      "changeReason": "Add exhaustive Smart Antenna register codec tests to the protocol-primitives CI test command."
+      "currentBlobSha": "32bdf9e339dc8e035f2ef33d8813a6a3f82de71b",
+      "changeReason": "Add fake-indexeddb as a test-only dependency and run IndexedDB terminal archive integration tests in Command Center CI."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",

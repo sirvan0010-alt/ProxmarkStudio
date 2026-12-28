@@ -209,7 +209,9 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Databáze se korektně zavře při `versionchange`, aby neblokovala migraci/novější verzi aplikace.
 - Zobrazení terminálu nyní průběžně vyprazdňuje extrémně dlouhé řádky po částech; úplný surový výstup zůstává odděleně v archivu.
 - Přidány unit testy fronty: pořadí dávek, timestamp přijetí, limit čekajících dat, explicitní overflow a selhání zápisu.
-- Zbývá: reálné IndexedDB integrační testy, velké archivy, quota scénář, přesné timestampy jednotlivých dílčích chunků, interrupted/RUNNING záznamy a fyzické ověření Android/desktop exportu.
+- Implementováno a pokryto `fake-indexeddb` integračními testy: zápis a čtení příkazů/chunků, řazení, přesné timestampy, zachování UID a klíčů A/B, TXT/JSON export, prázdný archiv, copy limit a zavření DB.
+- Export TXT/JSON nyní čte IndexedDB přes kurzory a vytváří Blob po částech; clipboard limit se vynucuje během čtení, nikoli až po sestavení celého archivu.
+- Zbývá: test quota/transaction abort, velké objemy dat v reálném WebView a fyzické ověření Android/desktop exportu. Fronta archivu je pouze omezená; nepředstavuje nativní backpressure a při overflow se běžící nativní příkaz automaticky nepozastaví.
 - Nezaměňovat xterm scrollback limit za úplnou historii běhu.
 - Zachovat dlouhý nativní výstup odděleně od zkráceného UI bufferu.
 - Ověřit Android touch selection/copy, desktop, export a velké objemy dat.

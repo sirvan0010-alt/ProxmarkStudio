@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { createTerminalLogArchive } from '../src/services/terminalLog.ts'
+import { createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '../src/services/terminalLog.ts'
 
 const DB_NAME = 'proxmark-studio-terminal-logs'
 
@@ -34,6 +34,7 @@ test('IndexedDB archive persists commands and exports full ordered TXT and JSON 
     assert.deepEqual(entries[1].outputChunks.map((chunk) => chunk.capturedAt), [2100, 2200])
 
     const text = await (await archive.exportBlob('txt')).text()
+    assert.equal(text, formatTerminalLogText(entries))
     assert.ok(text.indexOf('$ hf search') < text.indexOf('$ hf mf chk'))
     assert.match(text, /ATQA: 00 04/)
     assert.match(text, /UID: 04 A1 B2 C3/)
@@ -45,6 +46,8 @@ test('IndexedDB archive persists commands and exports full ordered TXT and JSON 
     const json = JSON.parse(await (await archive.exportBlob('json', 3000)).text())
     assert.equal(json.schemaVersion, 1)
     assert.equal(json.exportedAt, new Date(3000).toISOString())
+    assert.deepEqual(json.commands, entries)
+    assert.deepEqual(JSON.parse(await (await archive.exportBlob('json', 3000)).text()), JSON.parse(formatTerminalLogJson(entries, 3000)))
     assert.equal(json.commands[1].output, entries[1].output)
     assert.deepEqual(json.commands[1].outputChunks, [
       { capturedAt: 2100, text: 'UID: 04 A1 B2 C3\n' },
@@ -52,6 +55,7 @@ test('IndexedDB archive persists commands and exports full ordered TXT and JSON 
     ])
     assert.equal(await archive.copyText(2000), text)
     await assert.rejects(archive.copyText(10), /TERMINAL_ARCHIVE_COPY_LIMIT/)
+    await assert.rejects(archive.exportBlob('txt', Date.now(), 10), /TERMINAL_ARCHIVE_COPY_LIMIT/)
   } finally {
     await archive.close()
     await deleteDatabase()

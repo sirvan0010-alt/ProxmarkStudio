@@ -622,6 +622,7 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.archiveCount': '归档：{count} 条记录',
   'terminal.archiveError': '终端归档未能完整保存',
   'terminal.archiveOverflow': '输出速度超过归档速度；此命令日志不完整。',
+  'terminal.copyLimitExceeded': '归档内容过大，无法安全复制。请改用 TXT 导出。',
   'terminal.interrupt': '中断',
   'terminal.interruptHint': '客户端命令层无法安全取消，请等待当前命令完成。',
 
