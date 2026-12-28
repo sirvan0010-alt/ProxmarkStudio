@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "3c7d8c2311d095e66af046c293da893caf5f488e",
-      "changeReason": "Add the English terminal archive overflow warning shown when bounded archival cannot keep up with incoming output."
+      "currentBlobSha": "6254052950ffebc715caf5b6366879be5e0d3299",
+      "changeReason": "Add English strings for the PM5 Power Management page, firmware status, timeout controls and restore-default operation feedback."
     },
     {
       "path": "src/i18n/index.ts",
