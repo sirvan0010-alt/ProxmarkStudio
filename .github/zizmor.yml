@@ -1,0 +1,6 @@
+# Keep the narrowly scoped zizmor exception while actionlint lacks support for
+# GitHub's newer $/ reusable-workflow syntax. Revisit when actionlint supports it.
+rules:
+  self-repository:
+    ignore:
+      - build.yml:524
