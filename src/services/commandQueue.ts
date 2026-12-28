@@ -100,6 +100,30 @@ export function runCommandSequenceExclusive<T>(
  * The check and runCommandExclusive call are synchronous, so no task can slip
  * between the idle check and the reservation.
  */
+/**
+ * Reserve the native command stream only when idle, then allow a multi-command
+ * workflow to execute through the lease without queuing behind itself.
+ */
+export function runCommandSequenceExclusiveIfIdle<T>(
+  task: (lease: CommandQueueLease) => Promise<T>,
+): Promise<T | null> {
+  if (isCommandQueueBusy()) return Promise.resolve(null)
+  return runCommandSequenceExclusive(task)
+}
+
+/**
+ * Opportunistic multi-command background work. It is skipped while busy and
+ * never waits behind foreground RFID operations.
+ */
+export function runBackgroundCommandSequenceIfIdle<T>(
+  task: (lease: CommandQueueLease) => Promise<T>,
+  cooldownMs = 1500,
+): Promise<T | null> {
+  if (!isAppForeground() || isCommandQueueBusy()) return Promise.resolve(null)
+  if (Date.now() - lastCommandCompletedAt < Math.max(0, cooldownMs)) return Promise.resolve(null)
+  return runCommandSequenceExclusive(task)
+}
+
 export function runCommandExclusiveIfIdle<T>(task: () => Promise<T>): Promise<T | null> {
   if (isCommandQueueBusy()) return Promise.resolve(null)
   return runCommandExclusive(task)

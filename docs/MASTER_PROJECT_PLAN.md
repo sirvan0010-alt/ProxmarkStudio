@@ -231,17 +231,61 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Makra musí zachovat sekvenční běh a nesmí spouštět souběžné RFID příkazy.
 - Přidat regresní test dlouhého rychlého výstupu a ověřit chyby importu/exportu.
 
-#### 9.4 PM5 Power Management — nová samostatná stránka/nastavení
+#### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-- Přidat samostatnou položku/ikonu **Power Management**.
-- Zobrazit skutečný stav baterie, USB napájení a BWM; neznámé údaje ponechat jako neznámé.
-- Umožnit nastavit nebo vypnout automatické vypnutí při nečinnosti přes ověřený příkaz `pm5 bwm idle -t <sekundy>`; příklad 300 sekund = 5 minut.
-- Před změnou načíst aktuální stav, ověřit rozsah a podporu firmware, vyžádat potvrzení a po změně znovu ověřit stav.
-- **Nezařazovat do UI** `pm5 bwm unplug --on/--off` ani `pm5 bwm powersave --on/--off`.
-- Skutečné vypnutí PM5 zobrazit pouze tehdy, až bude ověřen podporovaný firmware příkaz a jeho přesná sémantika. Nesmí být zaměněno za odpojení aplikace nebo standby.
-- Před skutečným vypnutím vyžadovat potvrzení a blokovat akci, pokud běží RFID příkaz, stream nebo makro. Při neznámém stavu fronty akci nepovolit.
-- Neprovádět násilné vypnutí přes neověřené příkazy ani přes odpojení transportu.
-- Uvést, zda je zařízení skutečně vypnuté, v standby, nebo pouze odpojené od aplikace.
+**Stav: 9.4.1 zahájeno; implementace ostatních podbodů čeká na průběžné CI.**
+
+- Samostatná stránka Power Management a bezpečné nastavení BWM idle auto-off.
+- Časové hodnoty se v UI zobrazují v minutách/hodinách; sekundy se používají pouze v interním převodu na firmware CLI.
+- Přidat akci **Výchozí firmware**, která obnoví výchozí hodnoty PM5 firmware: hlavní auto-off povolen, idle timeout vypnutý (0 s), USB unplug auto-off zapnutý. Jde o výchozí hodnoty definované firmwarem `armsrc/appmain.c`: `g_autooff_enabled=true`, `PM5_AUTOOFF_IDLE_MS=0`, `g_autooff_unplug=true`.
+- Výchozí akce není totéž co „Vypnout idle auto-off“: obnovuje také výchozí USB unplug pravidlo. Před potvrzením musí UI jasně upozornit, že po odpojení USB může PM5 přejít do skutečného vypnutí. Samostatné ovládání unplug/powersave se do UI nepřidává.
+- Před zápisem vždy načíst úplný aktuální stav. Neúplný/nepodporovaný stav znamená fail-closed bez zápisu.
+- `pm5 bwm idle -t <sekundy>` má firmware rozsah 1–604800 s; UI nabízí celé minuty 1–10080 min. Převod minuty × 60 musí být bezpečný a testovaný.
+- Firmware CLI SET automaticky nastavuje hlavní auto-off enable na true. Proto před každým zápisem vyhodnotit aktuální unplug trigger a upozornit na případnou aktivaci již uloženého USB vypínání.
+- Sekvence read → confirm → write → read-back musí držet jedinou command-queue lease; žádné vnořené `pm3.execute()` uvnitř rezervované fronty.
+- Zobrazovat pouze skutečně dostupnou telemetrii. Neznámé USB/BLE/BWM hodnoty se nesmějí odvozovat z pouhého stavu transportu.
+- Žádné tlačítko okamžitého vypnutí PM5: veřejný bezpečný příkaz nebyl potvrzen. Rozlišovat vypnutí, standby a odpojení aplikace.
+- Trvalý bateriový indikátor bude vpravo nahoře na všech obrazovkách včetně terminálu; zobrazí skutečné procento, stav nabíjení a zastaralost/neznámý stav. Kliknutí otevře Battery stránku. Telemetrie se aktualizuje jen při volné frontě a s cooldownem; RFID operace nesmí být přerušena.
+
+##### 9.4.1 — Queue foundation a bezpečné čtení telemetrie
+- Přidat idle-only a background multi-command sequence reservation s lease.
+- Opravit současné `refreshBattery()`, které rezervuje frontu a uvnitř znovu volá `pm3.execute()`; nahradit ho `executeWithLease()`.
+- Testovat, že rezervovaná sekvence neumožní vnořenému příkazu čekat za sebou samým, a že background refresh přeskočí obsazenou frontu.
+- **Akceptace:** command queue, TypeScript build a Command Center regresní testy.
+
+##### 9.4.2 — Firmware stav, limity a bezpečné nastavení
+- Parser úplného `pm5 bwm idle` stavu včetně `enabled`, `idle_s`, `unplug`, `persisted` a kompatibility staršího firmware.
+- UI zobrazuje timeout v minutách (1–10080); převod na sekundy probíhá pouze při sestavení CLI příkazu.
+- Změna timeoutu: read-before-write, explicitní potvrzení vedlejšího účinku hlavního auto-off enable, zápis a read-back.
+- Pokud nelze zjistit unplug stav nebo firmware vrátí neúplný status, zápis zablokovat.
+- **Akceptace:** testy parseru, limitů, starého firmware, chyb a zachování unplug nastavení.
+
+##### 9.4.3 — Výchozí firmware a reset nastavení
+- Tlačítko **Výchozí firmware** obnoví přesně: enabled=on, idle=off (0 s), unplug=on.
+- Aktuální upstream CLI nemá jediný atomický reset příkaz. Provedení bude jedna queue lease se sekvenčními `pm5 bwm unplug --on` a `pm5 bwm idle --off`, následované opětovným načtením úplného stavu.
+- Před potvrzením jasně sdělit, že unplug auto-off bude zapnutý a odpojení USB může PM5 vypnout.
+- Při částečném selhání načíst skutečný stav a zobrazit, které hodnoty se změnily; nikdy nehlásit úspěšný reset bez read-back.
+- **Akceptace:** testy výchozích hodnot, partial failure, read-back a potvrzovacího dialogu.
+
+##### 9.4.4 — Power Management UX
+- Samostatná stránka a navigační položka s aktuálním stavem BWM, idle timeoutem a jasným stavem podpory firmware.
+- Předvolby a vlastní timeout v minutách; žádné zobrazování sekund uživateli.
+- Samostatné akce **Uložit**, **Vypnout idle auto-off** a **Výchozí firmware** s odlišnou sémantikou.
+- USB unplug a BWM powersave pouze informativně; bez samostatných přepínačů.
+- **Akceptace:** desktop/mobile layout, klávesnice, potvrzení, disabled/loading/error/stale stavy a CS/EN/ZH.
+
+##### 9.4.5 — Trvalý bateriový indikátor
+- Globální komponenta vpravo nahoře, viditelná ve všech routách včetně terminálu a mobilního rozhraní.
+- Zobrazit procento pouze z reálné telemetrie; bez dat zobrazit neutrální neznámý stav, zastaralá data viditelně odlišit.
+- Kliknutím otevřít Battery stránku; přístupnost přes aria-label/title.
+- Použít stávající connection store a nativní PM3 transport; žádný nový transport ani samostatný battery store.
+- Background aktualizace pouze při volné frontě a po cooldownu; nevyvolávat dotaz během RFID příkazu/makra/streamu.
+- **Akceptace:** všechny routy, mobil/desktop/terminál, unknown/stale/connected/disconnected, žádné překrytí ovládacích prvků.
+
+##### 9.4.6 — Integrace, testy a uzavření
+- Android/universal, Windows x64, Linux x64; Command Center, queue, device-info a upstream parity testy.
+- Security workflows; OSV advisory debt se triážuje samostatně, bez automatického upgradu.
+- Fyzické ověření timeoutu, skutečného vypnutí a odběru zůstává odloženo do bodu 15.
 
 #### 9.5 Ověření a uzavření bodu 9
 

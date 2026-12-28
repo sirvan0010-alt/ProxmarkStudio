@@ -25,7 +25,7 @@ import {
   type TcpEndpoint,
 } from '@/utils/tcp'
 import type { TranslationKey } from '@/i18n/en'
-import { runBackgroundCommandIfIdle, runCommandExclusiveIfIdle, waitForCommandIdle } from '@/services/commandQueue'
+import { runBackgroundCommandSequenceIfIdle, runCommandSequenceExclusiveIfIdle, waitForCommandIdle } from '@/services/commandQueue'
 import { isAppForeground } from '@/services/appLifecycle'
 import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
@@ -436,8 +436,8 @@ export const useConnectionStore = defineStore('connection', () => {
     try {
       const result = await withTimeout(
         (options.background
-          ? runBackgroundCommandIfIdle(() => pm3.execute('hw status'), 1500)
-          : runCommandExclusiveIfIdle(() => pm3.execute('hw status'))),
+          ? runBackgroundCommandSequenceIfIdle((lease) => pm3.executeWithLease('hw status', lease), 1500)
+          : runCommandSequenceExclusiveIfIdle((lease) => pm3.executeWithLease('hw status', lease))),
         15000,
         'hw status battery refresh timed out',
       )

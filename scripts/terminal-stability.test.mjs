@@ -59,3 +59,15 @@ test('native stream completion barrier precedes count validation and error propa
   assert.notEqual(postCommandAbortCheck, -1)
   assert.ok(outputStored < postCommandAbortCheck)
 })
+
+
+test('battery refresh reserves one queue lease and executes through that lease', () => {
+  const queue = readFileSync(new URL('../src/services/commandQueue.ts', import.meta.url), 'utf8')
+  const connection = readFileSync(new URL('../src/stores/connection.ts', import.meta.url), 'utf8')
+  assert.match(queue, /export function runCommandSequenceExclusiveIfIdle/)
+  assert.match(queue, /export function runBackgroundCommandSequenceIfIdle/)
+  assert.match(connection, /runBackgroundCommandSequenceIfIdle\(\(lease\) => pm3\.executeWithLease\('hw status', lease\)/)
+  assert.match(connection, /runCommandSequenceExclusiveIfIdle\(\(lease\) => pm3\.executeWithLease\('hw status', lease\)/)
+  assert.doesNotMatch(connection, /runBackgroundCommandIfIdle\(\(\) => pm3\.execute\('hw status'\)/)
+  assert.doesNotMatch(connection, /runCommandExclusiveIfIdle\(\(\) => pm3\.execute\('hw status'\)/)
+})

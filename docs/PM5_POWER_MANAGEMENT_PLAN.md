@@ -1,0 +1,73 @@
+# PM5 Power Management — implementation plan
+
+**Application:** ProxmarkStudio  
+**Branch:** `feature/wireless-workbench`  
+**Scope:** Master Plan 9.4  
+**Upstream reference:** RfidResearchGroup/proxmark3, `12dac9892bb0c1774548f03a49ec9e591baf52cc`  
+**Status:** 9.4.1 started; subsequent subphases pending.
+
+## Verified firmware defaults
+
+In upstream `armsrc/appmain.c` under `WITH_PM5_AUTOOFF`:
+
+- `g_autooff_enabled = true`
+- `PM5_AUTOOFF_IDLE_MS = 0` (idle auto-off disabled)
+- `g_autooff_unplug = true` (power off when USB is pulled)
+
+The firmware comment states the no-module defaults as: main switch on, USB-unplug trigger on, idle trigger off. The BWM persists these three values in its host-value slots and reloads them at boot.
+
+The current upstream CLI has no single atomic factory-reset command. `pm5 bwm idle --off` sets the main switch on and idle timeout to zero while preserving unplug. `pm5 bwm unplug --on` sets the main switch on and unplug trigger on. A restore-default workflow therefore needs both commands in one exclusive queue lease, followed by a full status read-back. The UI must warn that USB unplug auto-off will be enabled.
+
+## User-facing time units
+
+- Display timeout in minutes/hours only.
+- Firmware CLI accepts seconds; convert using integer `minutes * 60`.
+- UI-supported range: 1–10,080 whole minutes (firmware maximum 604,800 seconds).
+- Idle disabled is a separate state/action, not a numeric zero-minute timeout.
+
+## Subphases
+
+### 9.4.1 — Queue foundation and safe telemetry
+- Add idle-only and background sequence reservations that pass a queue lease.
+- Use `pm3.executeWithLease()` inside the lease; never call regular `pm3.execute()` from inside a reserved sequence.
+- Fix the existing battery refresh nested-queue deadlock.
+- Tests: exclusive lease, background skip while busy, TypeScript and Command Center suite.
+
+### 9.4.2 — Firmware status parser and timeout semantics
+- Parse complete `pm5 bwm idle` output and distinguish unsupported, partial, unknown and persisted states.
+- Read before write; preserve the current unplug state during timeout-only edits.
+- Guard against CLI SET implicitly enabling the master auto-off switch.
+- Fail closed if unplug state cannot be established.
+- Display and validate minutes; convert to seconds only for command execution.
+
+### 9.4.3 — Restore firmware defaults
+- Add separate **Výchozí firmware** action.
+- Restore enabled=on, idle=off, unplug=on using the two supported CLI operations under one lease.
+- Confirmation explicitly warns about USB-unplug power-off.
+- Read back all fields; report partial failure truthfully.
+
+### 9.4.4 — Power Management page
+- Separate route and navigation entry.
+- Status, minute-based timeout presets/custom value, save, disable-idle, restore-default actions.
+- USB unplug and BWM powersave remain informational only; no separate controls.
+- No manual PM5 power-off button without a verified public firmware command.
+
+### 9.4.5 — Persistent battery indicator
+- Always-visible top-right indicator on every route, including terminal and mobile.
+- Reuse the connection store and native PM3 transport.
+- Real telemetry only; unknown and stale states remain explicit.
+- Background refresh is opportunistic and never interrupts queued RFID work.
+- Click opens Battery page.
+
+### 9.4.6 — Integration and closure
+- Android/universal, Windows x64, Linux x64, Command Center, queue, device-info and protocol parity CI.
+- Security workflow review; OSV dependency advisories triaged separately.
+- Physical timeout/power/current validation remains deferred to Master Plan 15.
+
+## Safety invariants
+- One native command stream; no second transport.
+- One exclusive lease for read/confirm/write/read-back workflows.
+- No command may preempt RFID work, macro or stream.
+- Unknown or partial firmware status blocks writes.
+- No inferred battery percentage, USB power or BWM presence.
+- No unsupported immediate power-off action.
