@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "d3281d016cad3b7f53f0702a05d6ea3b54041695",
-      "changeReason": "Register terminal lifecycle, bounded macro-preview and stream-completion regression tests in Command Center CI."
+      "currentBlobSha": "9397868ce0365b8b55bac71ef2329c6700babcd8",
+      "changeReason": "Register PM5 power-management parser, minute-to-second validation and timeout regression tests in the existing device-info CI suite; no upstream runtime or command semantics changed."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
