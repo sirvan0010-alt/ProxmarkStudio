@@ -5,9 +5,9 @@ import type {
   MacroRunEvent,
   MacroRunResult,
   MacroStep,
-} from './types.ts'
-import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation.ts'
-import { waitForAppForeground } from '../appLifecycle.ts'
+} from './types'
+import { assertValidMacro, MACRO_MAX_STEPS } from './macroValidation'
+import { waitForAppForeground } from '../appLifecycle'
 
 function makeRunId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now()}-${Math.random().toString(36).slice(2)}`

@@ -2175,3 +2175,40 @@ test('terminal TXT export marks interrupted commands instead of inventing a resu
   assert.match(text, /RUNNING/)
   assert.match(text, /nedokončeno/)
 })
+
+test('macro engine preserves complete partial native output when stream delivery fails', async () => {
+  const rawOutput = 'UID: 04A1B2C3\nKey A: FFFFFFFFFFFF'
+  const result = await executeMacro(macro([command('stream-error', 'hf mf chk')]), {
+    ...baseOptions([]),
+    executeCommand: async () => ({
+      status: 1,
+      output: rawOutput,
+      durationMs: 12,
+      streamedChars: rawOutput.length,
+      outputComplete: false,
+      errorMessage: 'Native stream delivery failed',
+    }),
+  })
+  assert.equal(result.status, 'error')
+  assert.equal(result.context.lastOutput, rawOutput)
+  assert.equal(result.context.lastResult?.output, rawOutput)
+  assert.equal(result.context.lastResult?.outputComplete, false)
+  assert.match(result.error ?? '', /Native stream delivery failed/)
+  assert.match(result.error ?? '', /Výstup může být neúplný/)
+})
+
+test('macro engine retains completed native output when cancellation arrives after the command', async () => {
+  const controller = new AbortController()
+  const rawOutput = 'UID: 04A1B2C3\nKey B: A0A1A2A3A4A5'
+  const result = await executeMacro(macro([command('cancel-after-stream', 'hw version')]), {
+    ...baseOptions([]),
+    signal: controller.signal,
+    executeCommand: async () => {
+      controller.abort()
+      return { status: 0, output: rawOutput, durationMs: 7, outputComplete: true }
+    },
+  })
+  assert.equal(result.status, 'cancelled')
+  assert.equal(result.context.lastOutput, rawOutput)
+  assert.equal(result.context.lastResult?.output, rawOutput)
+})
