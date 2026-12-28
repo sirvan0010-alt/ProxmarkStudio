@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Výchozí HEAD před přidáním bodu 16: `0d3effb454c42b0c5f588f9ab76a41de60ccdf72`. Build CI `52229990063` a RFID CI `52229989842` na tomto SHA jsou úspěšné.
+- Výchozí HEAD před opravou prvního běhu bezpečnostních workflow: `d3b3bdb691f50475e17bd15c0a13c81e703d6417`. Build CI `52231086318`, RFID CI `52231086341` a CodeQL CI `52231086330` + `52231079379` na tomto SHA jsou úspěšné; bezpečnostní workflow odhalila konfigurační chyby, které se opravují.
 
 ## 1. Závazná pravidla projektu
 
@@ -54,7 +54,8 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 12 | Connection Diagnostics / BWM | PLANNED / PARTIAL | Diagnostika spojení a BWM |
 | 13 | Adaptive Android UI | PLANNED | Telefon, tablet a navigace |
 | 14 | UX / Documentation / Release | PLANNED | Lokalizace, nápověda, kompatibilita a balíčky |
-| 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |\n| 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
+| 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |
+| 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
 
 ## 4. Podrobný rozsah bodů
 
@@ -258,12 +259,13 @@ Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekod
 - Dependency Review na pull requestech pro změny manifestů a lockfiles.
 - OSV-Scanner pro opakovanou kontrolu známých zranitelností v npm/pnpm a Cargo závislostech.
 - Spouštět při PR/push a periodicky, aby se zachytily nově zveřejněné advisories i bez změny kódu.
+- Dependency Review je nasazen, ale první běh zjistil, že GitHub Dependency Graph není pro tento repozitář dostupný; do zapnutí zůstává jeho krok pouze informativní a OSV-Scanner je blokující kontrola.
 - Rozlišovat skutečně dosažitelnou zranitelnou komponentu od pouhé přítomnosti v dependency tree; závažné nálezy před opravou zdokumentovat.
 - Nevynucovat automatické upgrade bez regresních testů.
 
 #### 16.4 Bezpečnost GitHub Actions a repozitáře
-- Actionlint: syntaxe, typy výrazů, odkazy na actions, shell a běžné chyby workflow.
-- zizmor: nebezpečné triggery, oprávnění tokenů, nebezpečné použití secrets a supply-chain vzory.
+- Actionlint: syntaxe, typy výrazů, odkazy na actions, shell a běžné chyby workflow. První běh našel pouze neznámý label `ubuntu-26.04` v jeho katalogu a ShellCheck chyby; runner label zůstává, protože jej GitHub runner skutečně přijal.
+- zizmor: nebezpečné triggery, oprávnění tokenů, nebezpečné použití secrets a supply-chain vzory. První běh odhalil nepřipnuté Actions, příliš široké `secrets: inherit`, interpolaci hodnot do shellu a rizika cache; jejich oprava je součástí tohoto navazujícího hardeningu.
 - OpenSSF Scorecard CLI: pravidelně hodnotit nastavení repozitáře, CI, branch protection, připínání závislostí a bezpečnostní postupy.
 - Scorecard GitHub Action se nyní nepoužívá, protože upstream dokumentace uvádí omezení pro fork repozitáře; použije se CLI report.
 - Akce a oprávnění workflow držet na nejnižší potřebné úrovni; výsledky nesmí automaticky získávat write oprávnění.
@@ -402,3 +404,9 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
   - Build CI: [52229990063 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52229990063)
   - RFID CI: [52229989842 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52229989842)
 - Bod 16 přidán v navazujícím commitu; nová bezpečnostní workflow se musí ověřit na přesném SHA.
+
+- `d3b3bdb691f50475e17bd15c0a13c81e703d6417`: přidání bodu 16 a prvních security workflow.
+  - Build CI [52231086318 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231086318)
+  - RFID CI [52231086341 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231086341)
+  - CodeQL PR [52231086330 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231086330); push [52231079379 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231079379)
+  - Security workflow [52231086321] selhal kvůli nepodporovanému OSV argumentu, nalezenému `secrets: inherit` a vypnutému Dependency Graph; workflow audit [52231086458] odhalil nepřipnuté actions, cache rizika, shell injection a actionlint upozornění; Scorecard [52231079406] selhal při zápisu reportu z kontejneru.

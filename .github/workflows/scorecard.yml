@@ -18,8 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Run OpenSSF Scorecard CLI
         env:
@@ -31,11 +32,10 @@ jobs:
             ghcr.io/ossf/scorecard:v5.7.0 \
             --local=/workspace \
             --format=json \
-            --show-details \
-            -o /workspace/scorecard-results.json
+            --show-details > scorecard-results.json
       - name: Upload Scorecard report
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: openssf-scorecard
           path: scorecard-results.json
