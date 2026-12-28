@@ -1684,8 +1684,8 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "9876750915feaae6b99f99b62052b0fee32bc453",
-      "changeReason": "Adds foreground Battery-page telemetry refresh through the existing native client and an atomic command-queue-idle reservation; no new transport or command replay."
+      "currentBlobSha": "54ac6d2dc6d135fb89e1a7a0cdbe4f541dc36f0a",
+      "changeReason": "Adds a low-priority background BWM telemetry refresh through the existing native client. Background polling is skipped while foreground commands or automation leases are active and observes a 1.5-second post-command cooldown; manual refresh remains immediate. No new transport or command replay."
     },
     {
       "path": "src/stores/files.ts",
