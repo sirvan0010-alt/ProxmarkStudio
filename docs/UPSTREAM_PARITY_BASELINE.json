@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "5985cc02ba0e637ad93d7b431e6334a43ada8794",
-      "changeReason": "Added Chinese translations for terminal archive copy, TXT/JSON export, archive count, and archive save status. This is UI-only; native command behavior is unchanged."
+      "currentBlobSha": "c42c07c679e323ad13a0ff7440146cad4f857ee0",
+      "changeReason": "Add Chinese strings for the PM5 Power Management page, firmware status, timeout controls and restore-default operation feedback."
     },
     {
       "path": "src/main.ts",
