@@ -1642,8 +1642,8 @@
     {
       "path": "src/router.ts",
       "upstreamBlobSha": "a82e57bdc48faca0e35a7b7e75575fd9e45841bf",
-      "currentBlobSha": "6ba538cc108f269460e9c717936cb9bb1f381b15",
-      "changeReason": "Add the dedicated Smart Antenna view route."
+      "currentBlobSha": "84dfd084dd667947de9840874217f513e59ac9d7",
+      "changeReason": "Add the PM5 Power Management view route and import while preserving the existing Smart Antenna and application navigation routes."
     },
     {
       "path": "src/services/androidTransport.ts",
