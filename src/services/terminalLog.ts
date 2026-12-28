@@ -186,8 +186,13 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       const fail = (error: unknown) => {
         if (settled) return
         settled = true
-        try { transaction.abort() } catch { /* transaction may already be inactive */ }
-        rejectResult(error)
+        // Do not abort a readonly export transaction for an application-level
+        // size limit. Let the active cursor request unwind and wait for the
+        // transaction to finish before rejecting, so the archive stays usable.
+        done.then(
+          () => rejectResult(error),
+          () => rejectResult(error),
+        )
       }
       const statusText = (status: StoredCommand['status']) =>
         status === 'error' ? 'ERROR' : status === 'running' ? 'RUNNING' : 'exit ' + status

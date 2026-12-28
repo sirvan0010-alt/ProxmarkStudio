@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 36,
+  "changedOriginalFileCount": 37,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -736,8 +736,8 @@
     {
       "path": "pnpm-lock.yaml",
       "upstreamBlobSha": "83469e1d7de7bfed81e389a6da6e94fb0653aa06",
-      "currentBlobSha": "83469e1d7de7bfed81e389a6da6e94fb0653aa06",
-      "changeReason": null
+      "currentBlobSha": "e05ed3055feeffd89a01741d85b400b7ebaa70b5",
+      "changeReason": "Add fake-indexeddb as a test-only dependency for IndexedDB terminal archive integration tests."
     },
     {
       "path": "pnpm-workspace.yaml",

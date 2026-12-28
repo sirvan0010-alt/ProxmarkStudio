@@ -55,7 +55,13 @@ test('IndexedDB archive persists commands and exports full ordered TXT and JSON 
     ])
     assert.equal(await archive.copyText(2000), text)
     await assert.rejects(archive.copyText(10), /TERMINAL_ARCHIVE_COPY_LIMIT/)
+    assert.equal(await archive.count(), 2)
+    assert.equal((await archive.list())[1].output, entries[1].output)
+    assert.equal(await (await archive.exportBlob('txt')).text(), text)
+
     await assert.rejects(archive.exportBlob('txt', Date.now(), 10), /TERMINAL_ARCHIVE_COPY_LIMIT/)
+    assert.equal(await archive.count(), 2)
+    assert.equal(await (await archive.exportBlob('txt')).text(), text)
   } finally {
     await archive.close()
     await deleteDatabase()

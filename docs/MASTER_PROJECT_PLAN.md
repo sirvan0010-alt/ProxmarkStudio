@@ -209,7 +209,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Databáze se korektně zavře při `versionchange`, aby neblokovala migraci/novější verzi aplikace.
 - Zobrazení terminálu nyní průběžně vyprazdňuje extrémně dlouhé řádky po částech; úplný surový výstup zůstává odděleně v archivu.
 - Přidány unit testy fronty: pořadí dávek, timestamp přijetí, limit čekajících dat, explicitní overflow a selhání zápisu.
-- Implementováno a pokryto `fake-indexeddb` integračními testy: zápis a čtení příkazů/chunků, řazení, přesné timestampy, zachování UID a klíčů A/B, TXT/JSON export, prázdný archiv, copy limit a zavření DB.
+- `fake-indexeddb` integrační testy pokrývají zápis/čtení příkazů a chunků, řazení, timestampy, zachování UID a klíčů A/B, TXT/JSON export, prázdný archiv a zavření DB. Regresní test copy limitu zachytil chybu: aplikační limit nesmí abortovat readonly transakci; oprava nyní čeká na její dokončení a ověřuje další použitelnost archivu.
 - Export TXT/JSON nyní čte IndexedDB přes kurzory a vytváří Blob po částech; clipboard limit se vynucuje během čtení, nikoli až po sestavení celého archivu.
 - Zbývá: test quota/transaction abort, velké objemy dat v reálném WebView a fyzické ověření Android/desktop exportu. Fronta archivu je pouze omezená; nepředstavuje nativní backpressure a při overflow se běžící nativní příkaz automaticky nepozastaví.
 - Nezaměňovat xterm scrollback limit za úplnou historii běhu.
@@ -248,7 +248,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - CI Android, Windows, Linux a RFID/Command Center.
 - Fyzické měření standby proudu, LED a vypnutí je odloženo do bodu 15; bod 9 lze uzavřít softwarově pouze pro ověřitelné softwarové chování a jasně označit hardware jako deferred.
 
-**Aktuální stav:** MACRO-001 je implementován a CI green na HEAD `51f3703175d9c1c58df3a43e42f141331d59baba`: Android/Linux/Windows, Command Center, RFID a všechny CodeQL jazyky úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. TERM-001 má doplněnou omezenou archivní frontu, bezpečný zápis v IndexedDB transakci, versionchange cleanup a regresní testy. První CI na `cecc578` odhalilo zastaralý parity hash `src/i18n/en.ts`; oprava baseline je v tomto commitu. Zbývají IndexedDB integrační testy, ověření velkých archivů a exportu. Bod 9 jako celek není hotový.
+**Aktuální stav:** MACRO-001 je implementován a jeho samostatná CI brána byla zelená. Na HEAD `47a40c2ea6b775440806746a3796a95da4acf1f6` jsou Android, Windows x64, Linux x64, CodeQL, Semgrep, actionlint, zizmor a Scorecard úspěšné. Command Center selhává na IndexedDB copy-limit testu, protože transakce vrací `AbortError`; RFID parity test správně zachytil neaktualizovaný otisk `pnpm-lock.yaml`. Oprava obou nálezů je připravena v navazujícím patchi. OSV-Scanner stále hlásí 14 známých advisory matches a zůstává samostatným bezpečnostním dluhem. TERM-001 není uzavřen, dokud nový SHA neprojde funkčními testy a podporovanými buildy. Bod 9 jako celek není hotový.
 
 ### Bod 16 — Continuous RFID Security & Quality Assurance
 
