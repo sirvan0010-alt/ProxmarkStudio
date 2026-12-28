@@ -499,7 +499,7 @@ async function runCommand(command: string) {
   runningBuffer = ''
   colorPending = ''
   let endedWithNewline = false
-  const logId = globalThis.crypto?.randomUUID?.() ?? \`terminal-\${Date.now()}-\${Math.random().toString(36).slice(2)}\`
+  const logId = globalThis.crypto?.randomUUID?.() ?? ('terminal-' + Date.now() + '-' + Math.random().toString(36).slice(2))
   const startedAt = Date.now()
   let archiveStarted = false
   let archiveWriteFailed = false
@@ -574,8 +574,8 @@ async function runCommand(command: string) {
     flushOutput()
     if (!endedWithNewline) term.write('\r\n')
     const message = errorMessage(error)
-    const errorLine = \`[!] \${settings.t('terminal.commandError')}: \${message}\n\`
-    term.writeln(\`\x1b[31m\${errorLine.trimEnd()}\x1b[0m\`)
+    const errorLine = '[!] ' + settings.t('terminal.commandError') + ': ' + message + '\n'
+    term.writeln('\x1b[31m' + errorLine.trimEnd() + '\x1b[0m')
     if (archiveStarted && !archiveWriteFailed) {
       archivePending += errorLine
       await flushArchive()

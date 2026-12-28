@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 35,
+  "changedOriginalFileCount": 36,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "5196d52dfe1ac56819e306aa310c622feac286dd",
-      "changeReason": "Added the native Smart Antenna interface and actual LF/HF resonance measurement strings; no upstream command semantics or native client code changed. Manual swappable-antenna profiles were excluded from the product UI."
+      "currentBlobSha": "4c205acd97142207e8477e9f80f1b66a46a9fa21",
+      "changeReason": "Added localized strings for the terminal's persistent command archive, copy-all action, TXT/JSON export, and archive status. This is UI-only; native command behavior is unchanged."
     },
     {
       "path": "src/i18n/index.ts",
@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "ad3da367ed493d4946a3695fa1cc22a268045c60",
-      "changeReason": "Add the 12 Chinese translations required by the native hw tune antenna resonance measurement UI; no native RFID command semantics or client code changed."
+      "currentBlobSha": "2073815fff46a83025e70ebd21e666661d120b04",
+      "changeReason": "Added Chinese translations for terminal archive copy, TXT/JSON export, archive count, and archive save status. This is UI-only; native command behavior is unchanged."
     },
     {
       "path": "src/main.ts",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "changeReason": null
+      "currentBlobSha": "17740f7499bc1bd45915f641f1f034bc82750b83",
+      "changeReason": "Added a persistent IndexedDB archive for complete terminal command output, batched display rendering, copy-all, and TXT/JSON export. The existing native Iceman command/transport path remains unchanged."
     },
     {
       "path": "tsconfig.json",
