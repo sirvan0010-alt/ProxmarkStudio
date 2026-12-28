@@ -1618,8 +1618,8 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "4c205acd97142207e8477e9f80f1b66a46a9fa21",
-      "changeReason": "Added localized strings for the terminal's persistent command archive, copy-all action, TXT/JSON export, and archive status. This is UI-only; native command behavior is unchanged."
+      "currentBlobSha": "667351ace5ebb42f232e1ac2f66fb094f1ae7c72",
+      "changeReason": "Add the English terminal archive overflow warning shown when bounded archival cannot keep up with incoming output."
     },
     {
       "path": "src/i18n/index.ts",

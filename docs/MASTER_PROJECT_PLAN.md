@@ -246,7 +246,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - CI Android, Windows, Linux a RFID/Command Center.
 - Fyzické měření standby proudu, LED a vypnutí je odloženo do bodu 15; bod 9 lze uzavřít softwarově pouze pro ověřitelné softwarové chování a jasně označit hardware jako deferred.
 
-**Aktuální stav:** MACRO-001 je implementován a CI green na HEAD `51f3703175d9c1c58df3a43e42f141331d59baba`: Android/Linux/Windows, Command Center, RFID a všechny CodeQL jazyky úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. TERM-001 má doplněnou omezenou archivní frontu, bezpečný zápis v IndexedDB transakci, versionchange cleanup a regresní testy; tato sada změn nyní čeká na CI. Bod 9 jako celek není hotový.
+**Aktuální stav:** MACRO-001 je implementován a CI green na HEAD `51f3703175d9c1c58df3a43e42f141331d59baba`: Android/Linux/Windows, Command Center, RFID a všechny CodeQL jazyky úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. TERM-001 má doplněnou omezenou archivní frontu, bezpečný zápis v IndexedDB transakci, versionchange cleanup a regresní testy. První CI na `cecc578` odhalilo zastaralý parity hash `src/i18n/en.ts`; oprava baseline je v tomto commitu. Zbývají IndexedDB integrační testy, ověření velkých archivů a exportu. Bod 9 jako celek není hotový.
 
 ### Bod 16 — Continuous RFID Security & Quality Assurance
 
