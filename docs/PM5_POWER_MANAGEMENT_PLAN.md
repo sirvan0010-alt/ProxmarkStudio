@@ -54,10 +54,14 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 
 ### 9.4.5 — Persistent battery indicator
 - Always-visible top-right indicator on every route, including terminal and mobile.
+- Visual reference: [MrBoogus Proxmark5 Android Client screenshots](https://github.com/MrBoogus/Proxmark5_Android_Client#screenshots), specifically its compact battery capsule in the top bar. Use the same information hierarchy, not a copied implementation.
+- Desktop capsule: battery icon, percentage, voltage and current when those values are actually reported by firmware.
+- Narrow mobile layout: icon and percentage remain visible; voltage/current are available after opening the indicator.
+- Below 20% show a clear low-battery warning; stale telemetry must be visibly marked and unknown values must never be fabricated.
+- Clicking the indicator opens the Battery page.
 - Reuse the connection store and native PM3 transport.
 - Real telemetry only; unknown and stale states remain explicit.
 - Background refresh is opportunistic and never interrupts queued RFID work.
-- Click opens Battery page.
 
 ### 9.4.6 — Integration and closure
 - Android/universal, Windows x64, Linux x64, Command Center, queue, device-info and protocol parity CI.
