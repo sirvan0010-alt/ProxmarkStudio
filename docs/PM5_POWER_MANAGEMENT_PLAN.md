@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `12dac9892bb0c1774548f03a49ec9e591baf52cc`  
-**Status:** 9.4.1 started; subsequent subphases pending.
+**Status:** 9.4.1 complete in software/CI; 9.4.2 implemented pending CI; subsequent subphases pending.
 
 ## Verified firmware defaults
 
@@ -34,11 +34,13 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Tests: exclusive lease, background skip while busy, TypeScript and Command Center suite.
 
 ### 9.4.2 — Firmware status parser and timeout semantics
-- Parse complete `pm5 bwm idle` output and distinguish unsupported, partial, unknown and persisted states.
-- Read before write; preserve the current unplug state during timeout-only edits.
-- Guard against CLI SET implicitly enabling the master auto-off switch.
-- Fail closed if unplug state cannot be established.
-- Display and validate minutes; convert to seconds only for command execution.
+- Parse the upstream `BWM auto power-off` status block, including master switch, idle seconds, USB-unplug trigger and module persistence.
+- Distinguish unsupported command, unknown output, legacy/partial output and complete status; never fill missing fields with defaults.
+- Read before write under one exclusive command-queue lease.
+- Refuse a timeout write if status is incomplete, unplug state is unknown, or the master switch is off (the upstream SET implicitly enables it).
+- Re-apply the previously read USB-unplug state in the same lease, then read back and verify the full state.
+- UI/API time values are whole minutes (1–10,080); convert to firmware seconds only at command execution. Idle-off remains a separate null/off action.
+- Report runtime-applied-but-not-persisted separately; never claim persistence when firmware says `no`.
 
 ### 9.4.3 — Restore firmware defaults
 - Add separate **Výchozí firmware** action.
