@@ -620,6 +620,7 @@ export const en = {
   'terminal.archiveCount': 'Archive: {count} entries',
   'terminal.archiveError': 'Terminal archive could not be fully saved',
   'terminal.archiveOverflow': 'Output is arriving faster than it can be archived; this command log is incomplete.',
+  'terminal.copyLimitExceeded': 'The archive is too large to copy safely. Use TXT export instead.',
   'terminal.interrupt': 'Interrupt',
   'terminal.interruptHint': 'The client command layer cannot be cancelled safely; wait for the current command to finish.',
 

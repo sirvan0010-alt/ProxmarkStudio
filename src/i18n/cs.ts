@@ -688,6 +688,7 @@ export const cs: Record<TranslationKey, string> = {
   "terminal.archiveCount": "Archiv: {count} záznamů",
   "terminal.archiveError": "Archiv terminálu se nepodařilo úplně uložit",
   "terminal.archiveOverflow": "Výstup přichází rychleji, než jej lze ukládat; archiv tohoto příkazu je neúplný.",
+  "terminal.copyLimitExceeded": "Archiv je příliš velký pro bezpečné kopírování do schránky. Použijte export TXT.",
   "toast.copyFailed": "Obsah se nepodařilo zkopírovat do schránky",
   "toast.revealed": "Otevřeno ve správci souborů",
   "toast.shareOpened": "Otevřeno systémové sdílení",

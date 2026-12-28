@@ -25,7 +25,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
 import { executeStream, sendInput } from '@/services/pm3'
 import { copyText, errorMessage } from '@/utils/format'
-import { createTerminalArchiveQueue, createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '@/services/terminalLog'
+import { createTerminalArchiveQueue, createTerminalLogArchive } from '@/services/terminalLog'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -648,27 +648,28 @@ async function refreshArchiveCount() {
 
 async function copyAllOutput() {
   try {
-    const entries = await logArchive.list()
-    if (!entries.length) {
+    if (archiveCount.value === 0) {
       toast.warning(settings.t('terminal.archiveEmpty'))
       return
     }
-    await copyText(formatTerminalLogText(entries))
+    await copyText(await logArchive.copyText())
     toast.success(settings.t('toast.copied'))
   } catch (error) {
+    if (errorMessage(error).includes('TERMINAL_ARCHIVE_COPY_LIMIT')) {
+      toast.warning(settings.t('terminal.copyLimitExceeded'))
+      return
+    }
     toast.error(settings.t('toast.copyFailed'), errorMessage(error))
   }
 }
 
 async function exportArchive(format: 'txt' | 'json') {
   try {
-    const entries = await logArchive.list()
-    if (!entries.length) {
+    if (archiveCount.value === 0) {
       toast.warning(settings.t('terminal.archiveEmpty'))
       return
     }
-    const content = format === 'json' ? formatTerminalLogJson(entries) : formatTerminalLogText(entries)
-    const blob = new Blob([content], { type: format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' })
+    const blob = await logArchive.exportBlob(format)
     const url = URL.createObjectURL(blob)
     const anchor = document.createElement('a')
     anchor.href = url

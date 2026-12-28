@@ -17,7 +17,7 @@ export interface TerminalLogEntry {
 interface StoredCommand extends Omit<TerminalLogEntry, 'output' | 'outputChunks'> {}
 
 const DB_NAME = 'proxmark-studio-terminal-logs'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const COMMANDS = 'commands'
 const CHUNKS = 'chunks'
 
@@ -104,6 +104,8 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
         const db = request.result
         if (!db.objectStoreNames.contains(COMMANDS)) db.createObjectStore(COMMANDS, { keyPath: 'id' })
         if (!db.objectStoreNames.contains(CHUNKS)) db.createObjectStore(CHUNKS, { keyPath: ['commandId', 'sequence'] })
+        const commands = request.transaction!.objectStore(COMMANDS)
+        if (!commands.indexNames.contains('byStartedAt')) commands.createIndex('byStartedAt', 'startedAt', { unique: false })
       }
       request.onsuccess = () => {
         const db = request.result
@@ -160,6 +162,135 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       const count = await requestValue(transaction.objectStore(COMMANDS).count())
       await done
       return count
+    },
+
+    async exportBlob(format: 'txt' | 'json', exportedAt = Date.now()): Promise<Blob> {
+      const db = await open()
+      const transaction = db.transaction([COMMANDS, CHUNKS], 'readonly')
+      const done = transactionDone(transaction)
+      const parts: BlobPart[] = []
+      let totalChars = 0
+      let commandCount = 0
+      let settled = false
+      let resolveResult!: (blob: Blob) => void
+      let rejectResult!: (error: unknown) => void
+      const result = new Promise<Blob>((resolve, reject) => {
+        resolveResult = resolve
+        rejectResult = reject
+      })
+      const add = (value: string) => {
+        totalChars += value.length
+        if (totalChars > 2_000_000_000) throw new Error('TERMINAL_ARCHIVE_EXPORT_LIMIT')
+        if (value) parts.push(value)
+      }
+      const fail = (error: unknown) => {
+        if (settled) return
+        settled = true
+        try { transaction.abort() } catch { /* transaction may already be inactive */ }
+        rejectResult(error)
+      }
+      const statusText = (status: StoredCommand['status']) =>
+        status === 'error' ? 'ERROR' : status === 'running' ? 'RUNNING' : 'exit ' + status
+      const readChunks = (
+        commandId: string,
+        onChunk: (chunk: { commandId: string; sequence: number; capturedAt: number; text: string }) => void,
+        onDone: () => void,
+      ) => {
+        const range = IDBKeyRange.bound([commandId, 0], [commandId, Number.MAX_SAFE_INTEGER])
+        const request = transaction.objectStore(CHUNKS).openCursor(range)
+        request.onerror = () => fail(request.error ?? new Error('Terminal archive cursor failed'))
+        request.onsuccess = () => {
+          const cursor = request.result
+          if (!cursor) {
+            try { onDone() } catch (error) { fail(error) }
+            return
+          }
+          try {
+            onChunk(cursor.value as { commandId: string; sequence: number; capturedAt: number; text: string })
+            cursor.continue()
+          } catch (error) {
+            fail(error)
+          }
+        }
+      }
+      const commandRequest = transaction.objectStore(COMMANDS).index('byStartedAt').openCursor()
+      commandRequest.onerror = () => fail(commandRequest.error ?? new Error('Terminal command cursor failed'))
+      commandRequest.onsuccess = () => {
+        const cursor = commandRequest.result
+        if (!cursor) {
+          if (format === 'json') add(']}')
+          return
+        }
+        const command = cursor.value as StoredCommand
+        const started = new Date(command.startedAt).toISOString()
+        const ended = command.endedAt === null ? 'nedokončeno' : new Date(command.endedAt).toISOString()
+        if (format === 'txt') {
+          if (commandCount > 0) add('\n')
+          add('[ ' + started + ' ] $ ' + command.command + '\n[status: ' + statusText(command.status) + '; end: ' + ended + ']\n')
+          let lastOutputChar = ''
+          let outputChars = 0
+          readChunks(command.id, (chunk) => {
+            add(chunk.text)
+            outputChars += chunk.text.length
+            if (chunk.text) lastOutputChar = chunk.text.slice(-1)
+          }, () => {
+            if (outputChars > 0 && lastOutputChar !== '\n') add('\n')
+            commandCount += 1
+            cursor.continue()
+          })
+          return
+        }
+
+        if (commandCount === 0) {
+          add('{"schemaVersion":1,"exportedAt":' + JSON.stringify(new Date(exportedAt).toISOString()) + ',"commands":[')
+        } else {
+          add(',')
+        }
+        add('{"id":' + JSON.stringify(command.id) +
+          ',"command":' + JSON.stringify(command.command) +
+          ',"startedAt":' + JSON.stringify(command.startedAt) +
+          ',"endedAt":' + JSON.stringify(command.endedAt) +
+          ',"status":' + JSON.stringify(command.status) +
+          ',"output":"')
+        readChunks(command.id, (chunk) => {
+          add(JSON.stringify(chunk.text).slice(1, -1))
+        }, () => {
+          add('","outputChars":' + JSON.stringify(command.outputChars) + ',"outputChunks":[')
+          let firstChunk = true
+          readChunks(command.id, (chunk) => {
+            if (!firstChunk) add(',')
+            firstChunk = false
+            add(JSON.stringify({ capturedAt: chunk.capturedAt, text: chunk.text }))
+          }, () => {
+            add(']}')
+            commandCount += 1
+            cursor.continue()
+          })
+        })
+      }
+      done.then(() => {
+        if (settled) return
+        settled = true
+        if (commandCount === 0 && format === 'json') {
+          parts.push('{"schemaVersion":1,"exportedAt":' + JSON.stringify(new Date(exportedAt).toISOString()) + ',"commands":[]}')
+        }
+        resolveResult(new Blob(parts, {
+          type: format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8',
+        }))
+      }).catch(fail)
+      return result
+    },
+
+    async copyText(maxChars = 2_000_000): Promise<string> {
+      const blob = await this.exportBlob('txt')
+      if (blob.size > maxChars) throw new Error('TERMINAL_ARCHIVE_COPY_LIMIT')
+      return blob.text()
+    },
+
+    async close(): Promise<void> {
+      const current = database
+      database = null
+      if (current) (await current).close()
     },
 
     async list(): Promise<TerminalLogEntry[]> {
