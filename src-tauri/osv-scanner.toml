@@ -1,0 +1,41 @@
+# Time-limited exceptions for the current GTK3 / zbus 5 dependency chain.
+# This file applies only to src-tauri/Cargo.lock.
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0543"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained transitive chrono dependency; no patched release identified in the current dependency chain. Re-evaluate before expiry."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2025-0121"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained gcc crate is a build-time dependency of get_if_addrs-sys, not part of runtime RFID processing. Re-evaluate when upstream replaces it."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0370"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained procedural-macro dependency in the current GTK/GLib build chain; no compatible replacement is exposed by current upstream dependencies."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0429"
+effectiveUntil = 2027-03-31
+reason = "GLib 0.18 is constrained by the current GTK3/Tauri dependency line and has no patched 0.18 crate release. The reported iterator path is not directly used by ProxmarkStudio; reassess with the upstream GTK stack migration."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0724"
+effectiveUntil = 2027-03-31
+reason = "zbus 5 denial-of-service advisory. Current Tauri opener/ashpd dependency chain still requires zbus 5; forcing zbus 6.9.0 would be an unsupported major-version override. Reassess when upstream dependencies migrate."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained zbus_names transitive dependency in the current zbus 5 chain; no compatible independent update."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained zvariant transitive dependency in the current zbus 5 chain; no compatible independent update."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+effectiveUntil = 2027-03-31
+reason = "Unmaintained zvariant_derive transitive dependency in the current zbus 5 chain; no compatible independent update."

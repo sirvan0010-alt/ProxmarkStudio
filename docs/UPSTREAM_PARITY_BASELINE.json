@@ -28,14 +28,14 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "7fcd5ec0c401c5285305b123dcc83c41e79ebfd8",
-      "changeReason": "CI is limited to Android, Windows and Linux. Removed unsupported iOS/macOS build and packaging jobs; release dependencies and artifact normalization include only supported platforms. Android transport and engine test gates retained. Android signing request label updated to explicitly identify Android assets."
+      "currentBlobSha": "e33df4ef3f8d7acca3f2b842fa46908d0c5c89c1",
+      "changeReason": "Pin GitHub Actions by immutable commit SHA; make Rust caches read-only; remove shell interpolation of matrix values; explicitly pass only required reusable-workflow secrets; preserve supported Android/Windows/Linux matrix."
     },
     {
       "path": ".github/workflows/sign-request.yml",
       "upstreamBlobSha": "366187f8949ec667f55c703f265ad0443196cc15",
-      "currentBlobSha": "3371da62cf079da33a098dccff4a3dbcb4f703da",
-      "changeReason": "Signing workflow label clarified as Android-only after dropping iOS/macOS targets."
+      "currentBlobSha": "260a0ad319f834cfc6cbd1953914008a165d8fde",
+      "changeReason": "Pin actions and declare the exact optional secrets required by the Android signing reusable workflow."
     },
     {
       "path": ".gitignore",

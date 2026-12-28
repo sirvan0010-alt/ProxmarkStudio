@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Výchozí HEAD před opravou prvního běhu bezpečnostních workflow: `d3b3bdb691f50475e17bd15c0a13c81e703d6417`. Build CI `52231086318`, RFID CI `52231086341` a CodeQL CI `52231086330` + `52231079379` na tomto SHA jsou úspěšné; bezpečnostní workflow odhalila konfigurační chyby, které se opravují.
+- Předchozí HEAD `d3b3bdb691f50475e17bd15c0a13c81e703d6417` měl Build/RFID/CodeQL CI zelené. Na následném HEAD `4df4225f2b2440ff67ef4206d58f9d150b8778e4` prošly Android, Linux a Windows buildy i CodeQL; Command Center/RFID testy zablokoval pouze zastaralý parity hash build.yml. Bezpečnostní workflow odhalila 22 OSV advisory matches (3 critical, 2 high), chybu actionlint reference a cache-policy warnings. Následující commit opravuje CI a připravuje řízenou aktualizaci závislostí.
 
 ## 1. Závazná pravidla projektu
 
@@ -191,8 +191,9 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 #### 9.1 MACRO-001 — stabilní serializace a import/export maker
 
 - Opravit chybu `structuredClone` na Vue Proxy.
-- Aktuální commit `69dbc3d` používá `toRaw()` před klonováním ve store a editoru a přidává regresní testy maker a evidence.
-- Ověřit také **vnořené reaktivní objekty a pole**: samotné `toRaw()` na kořenovém objektu nemusí odstranit Proxy z vnořených hodnot. Pokud test odhalí vnořené proxy, zavést bezpečnou explicitní serializaci/plain-data konverzi a testovat reálný import/export.
+- Commit `69dbc3d` používá `toRaw()` před klonováním ve store a editoru.
+- Regresní test na HEAD `d3b3bdb` pokrývá hluboce reaktivní makro s vnořenou podmínkou, příkazem ve větvi, druhou větví a RFID hodnotami; Command Center CI jej úspěšně provedlo.
+- V aktuálním datovém modelu jsou vnořené hodnoty obyčejná data obalená Vue reaktivitou; rekurzivní vlastní clone engine není prokázaně potřeba. Import JSON prochází validací a zachovává UID/Key A/Key B i metadata.
 - Zachovat názvy, kroky, pořadí, podmínky, větvení, UID, klíče A/B a metadata evidence.
 - Import nesmí ztratit technické hodnoty ani volitelnou polohu.
 - Chybný import musí skončit srozumitelnou chybou a nesmí poškodit původní makro.
@@ -200,15 +201,20 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 #### 9.2 TERM-001 — terminál
 
 - Kopírovat celý aktuální výstup i označený výběr.
-- Exportovat úplný diagnostický TXT/JSON záznam včetně časových údajů, příkazů a formátování, pokud jsou dostupné.
-- Výslovně označit úplný vs. omezený/zkrácený záznam.
+- Implementováno: IndexedDB archiv příkazů a stream chunků, TXT/JSON export, copy-all/copy-selection a oddělení archivu od xterm scrollbacku.
+- JSON obsahuje časové údaje uložených chunků; TXT zatím uvádí hlavně časy příkazu, proto doplnit i přehled chunk timestampů.
+- Timestamp chunku se nyní při appendu odvozuje od času zápisu do IndexedDB, ne přesného přijetí streamu; zachytit čas už při přijetí.
+- Prověřit finish(): aktuálně čeká na IndexedDB request a následně zapisuje do stejné transakce; ověřit transakční životnost a případně přesunout put() do request callbacku.
+- Doplnit reálné IndexedDB integrační testy, velké archivy, pořadí chunků, chybu quota a interrupted/RUNNING záznamy.
 - Nezaměňovat xterm scrollback limit za úplnou historii běhu.
 - Zachovat dlouhý nativní výstup odděleně od zkráceného UI bufferu.
 - Ověřit Android touch selection/copy, desktop, export a velké objemy dat.
 
 #### 9.3 APP-001 — stabilita dlouhého výstupu a makro běhu
 
-- Prověřit incident `hw detectreader`, při němž vysoký počet `HF 13.56MHz Field Change` řádků předcházel pádu aplikace. Příčina zatím není potvrzena.
+- Prověřit incident `hw detectreader`, při němž vysoký počet `HF 13.56MHz Field Change` řádků předcházel pádu aplikace. Příčina zatím není definitivně potvrzena.
+- Audit upstream nativního pluginu v0.2.9 odhalil, že execute_stream() současně streamuje chunk události do UI a průběžně ukládá celý výstup do neomezeného Rust Vec, který následně vrací jako jeden output string. To vytváří druhou úplnou kopii vysokofrekvenčního výstupu a je silný kandidát na příčinu paměťového pádu.
+- Navržená oprava: volitelný collectOutput=false pro terminálovou stream cestu; úplný výstup se už ukládá po chunkech do IndexedDB. Ostatní volající si zachovají dosavadní výchozí návrat celého outputu. Nutno otestovat ztrátu event streamu a stav neúplného archivu.
 - Zkontrolovat frontu výstupu, dávkování, backpressure, vykreslování, paměť, lifecycle obrazovky a transport.
 - Oddělit úplný log od omezeného terminálového zobrazení.
 - Zajistit bezpečné uvolnění streamů a zdrojů při stopu, odchodu z obrazovky a odpojení.
@@ -259,14 +265,15 @@ Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekod
 - Dependency Review na pull requestech pro změny manifestů a lockfiles.
 - OSV-Scanner pro opakovanou kontrolu známých zranitelností v npm/pnpm a Cargo závislostech.
 - Spouštět při PR/push a periodicky, aby se zachytily nově zveřejněné advisories i bez změny kódu.
-- Dependency Review je nasazen, ale první běh zjistil, že GitHub Dependency Graph není pro tento repozitář dostupný; do zapnutí zůstává jeho krok pouze informativní a OSV-Scanner je blokující kontrola.
+- Dependency Review je nasazen, ale GitHub Dependency Graph není pro tento repozitář zapnutý/dostupný; jeho krok je do ručního zapnutí informativní. OSV-Scanner zůstává blokující kontrolou. Potřebná ruční akce: GitHub Settings → Security and analysis → Enable Dependency Graph.
 - Rozlišovat skutečně dosažitelnou zranitelnou komponentu od pouhé přítomnosti v dependency tree; závažné nálezy před opravou zdokumentovat.
 - Nevynucovat automatické upgrade bez regresních testů.
 
 #### 16.4 Bezpečnost GitHub Actions a repozitáře
-- Actionlint: syntaxe, typy výrazů, odkazy na actions, shell a běžné chyby workflow. První běh našel pouze neznámý label `ubuntu-26.04` v jeho katalogu a ShellCheck chyby; runner label zůstává, protože jej GitHub runner skutečně přijal.
-- zizmor: nebezpečné triggery, oprávnění tokenů, nebezpečné použití secrets a supply-chain vzory. První běh odhalil nepřipnuté Actions, příliš široké `secrets: inherit`, interpolaci hodnot do shellu a rizika cache; jejich oprava je součástí tohoto navazujícího hardeningu.
+- Actionlint: kontroluje syntaxi, typy výrazů, odkazy na actions a shell. Neznámý label ubuntu-26.04 se ignoruje pouze přesným pravidlem, protože jej GitHub runner podporuje; ostatní chyby zůstávají blokující.
+- zizmor: kontroluje triggery, oprávnění tokenů, secrets a supply-chain vzory. Opraveno: SHA pinning všech použitých actions, odstranění secrets: inherit, přesun matrix/output hodnot do env, omezení zápisu Rust cache a kontrola Dependabot cooldown.
 - OpenSSF Scorecard CLI: pravidelně hodnotit nastavení repozitáře, CI, branch protection, připínání závislostí a bezpečnostní postupy.
+- První validní lokální report na HEAD 4df4225 dosáhl skóre 7.0. Skóre 10: Dangerous-Workflow, Dependency-Update-Tool, SAST a Token-Permissions. Hlavní nedostatky: Vulnerabilities 0, Security-Policy 0, Fuzzing 0; Pinned-Dependencies 9 kvůli instalaci Semgrep bez pevné verze. SECURITY.md a pevná verze Semgrep se doplňují; fuzzing/sanitizéry zůstávají samostatnými úkoly.
 - Scorecard GitHub Action se nyní nepoužívá, protože upstream dokumentace uvádí omezení pro fork repozitáře; použije se CLI report.
 - Akce a oprávnění workflow držet na nejnižší potřebné úrovni; výsledky nesmí automaticky získávat write oprávnění.
 
@@ -302,7 +309,7 @@ Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekod
 - Plné technické RFID záznamy zůstávají zachovány; případné tajné přístupové údaje do CI jsou samostatná kategorie a nesmějí být zaměňovány s RFID evidencí.
 - Bezpečnostní workflow nesmí samo spouštět autentizační útoky, hádání klíčů, zápisy na tagy, `hf 14a sniff` ani jiné RF operace.
 
-**Akceptace bodu 16:** aktivní CodeQL, Semgrep, Dependency Review, OSV-Scanner, actionlint, zizmor a Scorecard CLI; úspěšné CI na podporovaných událostech; připravené a otestované fuzz harnessy; doložené hranice sanitizerů; po získání hardware bezpečný HIL report. Pouhá instalace nástroje se nepočítá jako úspěšný bezpečnostní audit.
+**Akceptace bodu 16:** aktivní a zelené CodeQL, Semgrep, OSV-Scanner, actionlint, zizmor a Scorecard CLI; Dependency Review po zapnutí GitHub Dependency Graph; otestované fuzz harnessy; doložené hranice sanitizerů; po získání hardware bezpečný HIL report. Pouhá instalace nástroje se nepočítá jako úspěšný bezpečnostní audit.
 ### Bod 10 — Evidence Vault / Work Orders / Reader Analyzer
 
 - Zachovat úplné technické záznamy: UID, klíče A/B, další identifikátory, původní příkaz a kompletní nativní výstup.
@@ -410,3 +417,13 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
   - RFID CI [52231086341 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231086341)
   - CodeQL PR [52231086330 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231086330); push [52231079379 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52231079379)
   - Security workflow [52231086321] selhal kvůli nepodporovanému OSV argumentu, nalezenému `secrets: inherit` a vypnutému Dependency Graph; workflow audit [52231086458] odhalil nepřipnuté actions, cache rizika, shell injection a actionlint upozornění; Scorecard [52231079406] selhal při zápisu reportu z kontejneru.
+
+
+### Bezpečnostní a CI evidence — HEAD 4df4225f2b2440ff67ef4206d58f9d150b8778e4
+
+- Build CI 52232584985: Linux x64, Windows x64 a Android/universal buildy úspěšné; Command Center job selhal pouze kvůli parity baseline hashi .github/workflows/build.yml.
+- RFID CI 52232584980: parity kontrola blokována stejným zastaralým hashem.
+- CodeQL 52232584974 PR a 52232579100 push: všechny čtyři jazyky úspěšné.
+- Semgrep: úspěšný; Scorecard 52232579109: úspěšný, skóre 7.0.
+- OSV-Scanner 52232584966/52232579007: 22 advisory matches, 3 critical a 2 high. Aktualizace opravitelných balíčků proběhne přes ručně spouštěný workflow Dependency Refresh; nepodporované upstream Rust závislosti mají časově omezené a zdůvodněné výjimky v src-tauri/osv-scanner.toml.
+- Workflow Security 52232584979/52232579005: actionlint odmítl nestandardní $/ self-reference a zizmor našel dvě cache-policy chyby; následující commit vrací GitHub standardní ./ syntax a Rust cache přepíná do read-only režimu.
