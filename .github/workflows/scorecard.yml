@@ -1,0 +1,43 @@
+name: OpenSSF Scorecard
+
+on:
+  push:
+    branches:
+      - main
+      - feature/wireless-workbench
+  schedule:
+    - cron: '11 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    name: Scorecard / repository security posture
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Run OpenSSF Scorecard CLI
+        env:
+          GITHUB_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm \
+            -e GITHUB_AUTH_TOKEN \
+            -v "${GITHUB_WORKSPACE}:/workspace" \
+            ghcr.io/ossf/scorecard:v5.7.0 \
+            --local=/workspace \
+            --format=json \
+            --show-details \
+            -o /workspace/scorecard-results.json
+      - name: Upload Scorecard report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: openssf-scorecard
+          path: scorecard-results.json
+          if-no-files-found: ignore
+          retention-days: 30

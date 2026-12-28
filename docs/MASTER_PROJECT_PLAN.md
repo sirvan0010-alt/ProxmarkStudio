@@ -1,13 +1,13 @@
 # ProxmarkStudio — hlavní plán projektu
 
-> Autoritativní pracovní plán bodů 0–15. Stav implementace, CI a fyzického ověření se eviduje odděleně. Plán respektuje pořadí schválené uživatelem: **bod 3 → kompletně bod 9 → bod 4 → další body podle priority**.
+> Autoritativní pracovní plán bodů 0–16; bod 16 je průřezová bezpečnostní a kvalitativní vrstva. Stav implementace, CI a fyzického ověření se eviduje odděleně. Plán respektuje pořadí schválené uživatelem: **bod 3 → kompletně bod 9 → bod 4 → další body podle priority**.
 
 - Repozitář: [sirvan0010-alt/ProxmarkStudio](https://github.com/sirvan0010-alt/ProxmarkStudio)
 - Pracovní větev: `feature/wireless-workbench`
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Aktuální výchozí HEAD při aktualizaci plánu: `69dbc3d7e7b22cbed5f4afc77ef93566e84c1ec4`.
+- Výchozí HEAD před přidáním bodu 16: `0d3effb454c42b0c5f588f9ab76a41de60ccdf72`. Build CI `52229990063` a RFID CI `52229989842` na tomto SHA jsou úspěšné.
 
 ## 1. Závazná pravidla projektu
 
@@ -35,7 +35,7 @@
 
 Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
-## 3. Hlavní přehled bodů 0–15
+## 3. Hlavní přehled bodů 0–16
 
 | # | Oblast | Stav | Poznámka / pořadí |
 |---:|---|---|---|
@@ -54,7 +54,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 12 | Connection Diagnostics / BWM | PLANNED / PARTIAL | Diagnostika spojení a BWM |
 | 13 | Adaptive Android UI | PLANNED | Telefon, tablet a navigace |
 | 14 | UX / Documentation / Release | PLANNED | Lokalizace, nápověda, kompatibilita a balíčky |
-| 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |
+| 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |\n| 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
 
 ## 4. Podrobný rozsah bodů
 
@@ -237,6 +237,70 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 **Aktuální stav:** commit `69dbc3d` — RFID PR CI `52226697871` SUCCESS, RFID push CI `52226694195` SUCCESS, Build CI `52226697904` SUCCESS na Androidu, Windows, Linux a Command Center. Tento commit opravuje klonování Vue Proxy, ale bod 9 jako celek není hotový.
 
+### Bod 16 — Continuous RFID Security & Quality Assurance
+
+**Stav: CI základ nasazen; rozšiřování RFID fuzzingu a nativních sanitizerů navazuje po přípravě cílových harnessů.**
+Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekodéry, CI workflow a pozdější fyzické PM5+BWM testy. **Nemění schválené pořadí práce 3 → kompletně 9 → 4.**
+
+#### 16.1 CodeQL — statická analýza zdrojového kódu
+- GitHub CodeQL pro JavaScript/TypeScript, Rust, C/C++ a GitHub Actions workflow.
+- Použít podporovaný režim bez plného buildu pro Rust a C/C++; build CI zůstává samostatnou kontrolou.
+- Bezpečnostní dotazy; výsledky publikovat jako code-scanning alerty.
+- CodeQL není RFID protokolový validátor a nenahrazuje golden testy.
+
+#### 16.2 Semgrep — bezpečnostní vzory a vlastní pravidla
+- Spouštět pravidla security-audit a OWASP Top 10.
+- Postupně doplnit projektová pravidla: neověřené příkazy, nebezpečné zacházení se vstupem, obcházení command queue, nebezpečný souběh transportu a RFID operací, nesprávné zacházení s chybovým stavem.
+- Výsledky triagovat; výjimky musí mít zdůvodnění a nesmí se přidávat jen kvůli zelenému CI.
+- Community scan má omezení v mezifunkční analýze; nepovažovat jej za úplný pentest.
+
+#### 16.3 Závislosti — Dependency Review a OSV-Scanner
+- Dependency Review na pull requestech pro změny manifestů a lockfiles.
+- OSV-Scanner pro opakovanou kontrolu známých zranitelností v npm/pnpm a Cargo závislostech.
+- Spouštět při PR/push a periodicky, aby se zachytily nově zveřejněné advisories i bez změny kódu.
+- Rozlišovat skutečně dosažitelnou zranitelnou komponentu od pouhé přítomnosti v dependency tree; závažné nálezy před opravou zdokumentovat.
+- Nevynucovat automatické upgrade bez regresních testů.
+
+#### 16.4 Bezpečnost GitHub Actions a repozitáře
+- Actionlint: syntaxe, typy výrazů, odkazy na actions, shell a běžné chyby workflow.
+- zizmor: nebezpečné triggery, oprávnění tokenů, nebezpečné použití secrets a supply-chain vzory.
+- OpenSSF Scorecard CLI: pravidelně hodnotit nastavení repozitáře, CI, branch protection, připínání závislostí a bezpečnostní postupy.
+- Scorecard GitHub Action se nyní nepoužívá, protože upstream dokumentace uvádí omezení pro fork repozitáře; použije se CLI report.
+- Akce a oprávnění workflow držet na nejnižší potřebné úrovni; výsledky nesmí automaticky získávat write oprávnění.
+
+#### 16.5 RFID Protocol Fuzzing
+- Připravit samostatné fuzz harnessy pro čisté parsery/dekodéry ISO14443-A/B, ISO15693, ISO-DEP, ATS, LF a trace import.
+- Vstupy: zkrácené rámce, náhodné délky, chybné CRC, neplatné NVB/bitové délky, opakované/konfliktní odpovědi, extrémní hodnoty a poškozené exporty.
+- Každý nalezený crash nebo chybná klasifikace se převede na trvalý regresní golden test.
+- Krátký fuzz smoke test v PR; delší noční běh s uložením reprodukčních vstupů a seedů.
+- Fuzzing nikdy nesmí bez výslovného schválení vysílat náhodné RF příkazy na fyzické zařízení. Výchozí režim je čistě softwarový.
+- Workflow se zapne pro konkrétní target až po vytvoření a otestování harnessu; nevytvářet falešně zelený job bez fuzz targetů.
+
+#### 16.6 Sanitizéry a nativní analýza
+- Rust: podle možností cílového crate spouštět Clippy, testy a AddressSanitizer/UndefinedBehaviorSanitizer na podporovaném Linux runneru.
+- C/C++: Clang Static Analyzer, cppcheck a AddressSanitizer/UndefinedBehaviorSanitizer pro zdrojové části, které jsou skutečně součástí tohoto repozitáře a lze je sestavit.
+- Nativní Iceman firmware a FPGA nejsou automaticky považovány za součást aplikace; nejprve určit přesný zdrojový checkout, build konfiguraci a dostupnost testovacích targetů.
+- Sanitizer build nesmí nahrazovat produkční multiplatformní build.
+
+#### 16.7 OpenSSF Scorecard a reporty
+- Uchovávat strojově čitelné výsledky, čas kontroly, commit SHA, verze nástrojů a odkazy na advisories.
+- U každého nálezu uvést severity, confidence, postiženou komponentu, reprodukci, opravu a stav.
+- Nezavádět automatické potlačení nálezů ani automatické opravy bez kontroly.
+
+#### 16.8 Hardware-in-the-Loop a PM5 pentest
+- Po návratu PM5+BWM připravit oddělený self-hosted runner a izolované testovací prostředí.
+- Whitelist povolených příkazů, testovací tagy/čtečka, read-only výchozí režim, explicitní potvrzení RF a zápisových operací.
+- Ověřit USB/BLE, ztrátu spojení, cancel, queue, napájení, anténní kontrolér a reálné RF odpovědi.
+- Žádné automatické flashování, destruktivní zápisy, replay ani testování cizích čteček/tagů.
+- Výsledky označovat jako software simulation, CI, nebo fyzické měření; tyto důkazy nezaměňovat.
+
+#### 16.9 Výslovné výjimky a hranice
+- **Gitleaks není zařazen na výslovné přání uživatele.** Tento bod tedy nezajišťuje samostatnou kontrolu tajných údajů/credentials.
+- Žádný bezpečnostní nástroj nesmí automaticky redigovat, maskovat nebo odstraňovat UID, klíče A/B ani technická data zakázkového RFID protokolu.
+- Plné technické RFID záznamy zůstávají zachovány; případné tajné přístupové údaje do CI jsou samostatná kategorie a nesmějí být zaměňovány s RFID evidencí.
+- Bezpečnostní workflow nesmí samo spouštět autentizační útoky, hádání klíčů, zápisy na tagy, `hf 14a sniff` ani jiné RF operace.
+
+**Akceptace bodu 16:** aktivní CodeQL, Semgrep, Dependency Review, OSV-Scanner, actionlint, zizmor a Scorecard CLI; úspěšné CI na podporovaných událostech; připravené a otestované fuzz harnessy; doložené hranice sanitizerů; po získání hardware bezpečný HIL report. Pouhá instalace nástroje se nepočítá jako úspěšný bezpečnostní audit.
 ### Bod 10 — Evidence Vault / Work Orders / Reader Analyzer
 
 - Zachovat úplné technické záznamy: UID, klíče A/B, další identifikátory, původní příkaz a kompletní nativní výstup.
@@ -333,3 +397,8 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
   - RFID PR CI: [52226697871 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52226697871)
   - RFID push CI: [52226694195 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52226694195)
 - [Commit 69dbc3d](https://github.com/sirvan0010-alt/ProxmarkStudio/commit/69dbc3d7e7b22cbed5f4afc77ef93566e84c1ec4)
+
+- `0d3effb454c42b0c5f588f9ab76a41de60ccdf72`: oprava syntaxe TerminalView a upstream parity baseline.
+  - Build CI: [52229990063 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52229990063)
+  - RFID CI: [52229989842 — SUCCESS](https://github.com/sirvan0010-alt/ProxmarkStudio/actions/runs/52229989842)
+- Bod 16 přidán v navazujícím commitu; nová bezpečnostní workflow se musí ověřit na přesném SHA.
