@@ -2133,19 +2133,22 @@ test('terminal archive queue preserves each stream callback timestamp and write 
   assert.deepEqual(writes[2], { sequence: 2, text: 'third', capturedAt: 300 })
 })
 
-test('terminal archive queue bounds pending output and reports overflow without dropping prior data silently', async () => {
+test('terminal archive queue bounds pending output and preserves accepted chunks and timestamps on overflow', async () => {
   const writes = []
-  const queue = createTerminalArchiveQueue(async (sequence, text) => {
-    writes.push({ sequence, text })
+  const queue = createTerminalArchiveQueue(async (sequence, text, capturedAt) => {
+    writes.push({ sequence, text, capturedAt })
   }, 8)
-  assert.equal(queue.enqueue('1234'), true)
-  assert.equal(queue.enqueue('5678'), true)
+  assert.equal(queue.enqueue('1234', 100), true)
+  assert.equal(queue.enqueue('5678', 200), true)
   assert.equal(queue.pendingChars, 8)
-  assert.equal(queue.enqueue('x'), false)
+  assert.equal(queue.enqueue('x', 300), false)
   await assert.rejects(queue.flush(), /TERMINAL_ARCHIVE_QUEUE_OVERFLOW/)
-  assert.deepEqual(writes, [{ sequence: 0, text: '12345678' }])
+  assert.deepEqual(writes, [
+    { sequence: 0, text: '1234', capturedAt: 100 },
+    { sequence: 1, text: '5678', capturedAt: 200 },
+  ])
   assert.equal(queue.pendingChars, 0)
-  assert.equal(queue.enqueue('later'), false)
+  assert.equal(queue.enqueue('later', 400), false)
 })
 
 test('terminal archive queue stops accepting data after an IndexedDB write failure', async () => {
