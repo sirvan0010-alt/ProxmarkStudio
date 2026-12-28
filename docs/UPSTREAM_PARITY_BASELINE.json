@@ -1780,7 +1780,7 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "17740f7499bc1bd45915f641f1f034bc82750b83",
+      "currentBlobSha": "383d7f4058858238b807c54e64b5ec6a14b92b07",
       "changeReason": "Added a persistent IndexedDB archive for complete terminal command output, batched display rendering, copy-all, and TXT/JSON export. The existing native Iceman command/transport path remains unchanged."
     },
     {
