@@ -6,6 +6,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { reactive, toRaw } from 'vue'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pm3-command-center-'))
@@ -83,6 +84,43 @@ const baseOptions = (calls) => ({
     calls.push(value)
     return { status: 0, output: value === 'detect' ? 'Detected ISO14443-A' : 'OK', durationMs: 1 }
   },
+})
+
+
+test('Vue reactive macro drafts are cloned as plain data without losing nested steps or RFID evidence', () => {
+  const source = reactive(macro([
+    {
+      id: 'nested-condition', type: 'condition', title: 'Nested condition',
+      source: 'last-output', operator: 'contains', value: 'ISO14443-A',
+      whenTrue: [command('nested-command', 'hf 14a info')],
+      whenFalse: [output('fallback')],
+    },
+    output('UID: 04 A1 B2 C3 · Key A: FF FF FF FF FF FF'),
+  ]))
+  const clone = structuredClone(toRaw(source))
+  assert.notEqual(clone, source)
+  assert.notEqual(clone.steps, source.steps)
+  assert.deepEqual(clone.steps[0].whenTrue[0].command, 'hf 14a info')
+  assert.match(clone.steps[1].message, /UID: 04 A1 B2 C3/)
+  clone.steps[0].whenTrue[0].command = 'hw status'
+  assert.equal(source.steps[0].whenTrue[0].command, 'hf 14a info')
+})
+
+test('Vue reactive work-order evidence is cloned without stripping UID, keys, or optional location', () => {
+  const source = reactive({
+    schemaVersion: 1,
+    evidence: [{
+      id: 'evidence-1',
+      rawOutput: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\nKey B: A0 A1 A2 A3 A4 A5',
+      sourceCommand: 'hf mf dump',
+      location: 'Provozovna / místnost 2',
+    }],
+  })
+  const clone = structuredClone(toRaw(source))
+  assert.equal(clone.evidence[0].rawOutput, source.evidence[0].rawOutput)
+  assert.equal(clone.evidence[0].location, 'Provozovna / místnost 2')
+  clone.evidence[0].location = ''
+  assert.equal(source.evidence[0].location, 'Provozovna / místnost 2')
 })
 
 test('ask accepts only the three explicit operator verdicts', async () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, toRaw } from 'vue'
 import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
@@ -295,7 +295,7 @@ function editMacro(macro: MacroDefinition) {
   isNew.value = false
   selectedId.value = macro.id
   savingError.value = ''
-  draft.value = structuredClone(macro)
+  draft.value = structuredClone(toRaw(macro))
 }
 
 function addStep(type: MacroStep['type']) {
@@ -460,7 +460,7 @@ async function run(dryRun: boolean) {
           location: captureLocation.value.trim() || undefined,
           containsSensitiveRfidData: true,
         })
-        const nextWorkspace = structuredClone(workOrders.value)
+        const nextWorkspace = structuredClone(toRaw(workOrders.value))
         nextWorkspace.evidence.push(evidence)
         workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
       },
