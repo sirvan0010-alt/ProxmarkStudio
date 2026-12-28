@@ -29,7 +29,9 @@ jobs:
           package-manager-cache: false
 
       - name: Update fixed npm advisories
-        run: pnpm add -D vite@6.4.6 vue-tsc@3.4.3
+        run: |
+          pnpm pkg set 'devDependencies.vite=^6.4.6' 'devDependencies.vue-tsc=^3.4.3'
+          pnpm install --lockfile-only
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable

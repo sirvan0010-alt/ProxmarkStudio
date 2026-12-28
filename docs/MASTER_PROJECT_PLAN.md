@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Předchozí HEAD `d3b3bdb691f50475e17bd15c0a13c81e703d6417` měl Build/RFID/CodeQL CI zelené. Na následném HEAD `4df4225f2b2440ff67ef4206d58f9d150b8778e4` prošly Android, Linux a Windows buildy i CodeQL; Command Center/RFID testy zablokoval pouze zastaralý parity hash build.yml. Bezpečnostní workflow odhalila 22 OSV advisory matches (3 critical, 2 high), chybu actionlint reference a cache-policy warnings. Následující commit opravuje CI a připravuje řízenou aktualizaci závislostí.
+- Na HEAD `4b8f3dbb7b7e6476034c5a5872475e5b4ffaf6b0` jsou Build CI, RFID CI, CodeQL a Scorecard úspěšné. Semgrep a Dependency Review také prošly. Actionlint prošel; zizmor zatím hlásí dvě opravitelné věci (self-repository syntax a ad-hoc instalaci balíčků v refresh workflow), které se nyní opravují. OSV-Scanner správně blokuje 14 známých advisory matches ve 6 balíčcích (3 critical, 2 high); dalších 9 záznamů je časově omezeně a zdůvodněně vyňato. Závislosti je nutné aktualizovat a znovu sestavit, nikoli nálezy ignorovat.
 
 ## 1. Závazná pravidla projektu
 
