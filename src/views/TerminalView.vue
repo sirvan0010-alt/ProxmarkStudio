@@ -7,6 +7,9 @@ import {
   ArrowLeft,
   Clock,
   Copy,
+  ClipboardCopy,
+  FileJson,
+  FileText,
   Expand,
   Minimize2,
   RefreshCw,
@@ -22,6 +25,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
 import { executeStream, sendInput } from '@/services/pm3'
 import { copyText, errorMessage } from '@/utils/format'
+import { createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '@/services/terminalLog'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -39,6 +43,9 @@ const reconnecting = ref(false)
 const fontSize = ref(window.innerWidth < 640 ? 14 : 13.5)
 const ctrlArmed = ref(false)
 const shiftArmed = ref(false)
+const archiveCount = ref(0)
+const archiveError = ref('')
+const logArchive = createTerminalLogArchive()
 
 let term: Terminal | null = null
 let fitAddon: FitAddon | null = null
@@ -47,6 +54,7 @@ let viewportFrame: number | null = null
 let lineBuffer = ''
 let runningBuffer = ''
 let colorPending = ''
+let displayFrame: number | null = null
 let cursorPos = 0
 let history: string[] = []
 let historyIndex = -1
@@ -72,25 +80,40 @@ function colorizeLine(line: string): string {
   return `${match[1]}${color}[${match[2]}]${match[3]}\x1b[0m`
 }
 
+function flushDisplayLines(final = false) {
+  if (!term) return
+  let rendered = ''
+  for (;;) {
+    const index = colorPending.search(/[\\r\\n]/)
+    if (index < 0) break
+    const line = colorPending.slice(0, index)
+    const isCrLf = colorPending[index] === '\\r' && colorPending[index + 1] === '\\n'
+    const separator = colorPending[index]
+    colorPending = colorPending.slice(index + (isCrLf ? 2 : 1))
+    rendered += colorizeLine(line) + (isCrLf || separator === '\\n' ? '\\r\\n' : '\\r')
+  }
+  if (final && colorPending) {
+    rendered += colorizeLine(colorPending)
+    colorPending = ''
+  }
+  if (rendered) term.write(rendered)
+}
+
 function writeOutput(chunk: string) {
   if (!term) return
   colorPending += chunk
-  for (;;) {
-    const index = colorPending.search(/[\r\n]/)
-    if (index < 0) break
-    const line = colorPending.slice(0, index)
-    const isCrLf = colorPending[index] === '\r' && colorPending[index + 1] === '\n'
-    const separator = colorPending[index]
-    colorPending = colorPending.slice(index + (isCrLf ? 2 : 1))
-    term.write(colorizeLine(line))
-    term.write(isCrLf || separator === '\n' ? '\r\n' : '\r')
+  if (displayFrame === null) {
+    displayFrame = requestAnimationFrame(() => {
+      displayFrame = null
+      flushDisplayLines()
+    })
   }
 }
 
 function flushOutput() {
-  if (!term || !colorPending) return
-  term.write(colorizeLine(colorPending))
-  colorPending = ''
+  if (displayFrame !== null) cancelAnimationFrame(displayFrame)
+  displayFrame = null
+  flushDisplayLines(true)
 }
 
 const statusText = computed(() => {
@@ -476,26 +499,102 @@ async function runCommand(command: string) {
   runningBuffer = ''
   colorPending = ''
   let endedWithNewline = false
+  const logId = globalThis.crypto?.randomUUID?.() ?? `terminal-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const startedAt = Date.now()
+  let archiveStarted = false
+  let archiveWriteFailed = false
+  let archiveSequence = 0
+  let archiveChars = 0
+  let streamedChars = 0
+  let archivePending = ''
+  let archiveTimer: number | null = null
+  let archiveWriteChain: Promise<void> = Promise.resolve()
+  let commandStatus: number | 'error' = 'error'
+
+  const flushArchive = async () => {
+    if (archiveTimer !== null) {
+      window.clearTimeout(archiveTimer)
+      archiveTimer = null
+    }
+    if (!archiveStarted || archiveWriteFailed || !archivePending) return archiveWriteChain
+    const chunk = archivePending
+    archivePending = ''
+    const sequence = archiveSequence++
+    archiveWriteChain = archiveWriteChain.then(async () => {
+      await logArchive.append(logId, sequence, chunk)
+      archiveChars += chunk.length
+    }).catch((error) => {
+      archiveWriteFailed = true
+      archiveError.value = errorMessage(error)
+    })
+    await archiveWriteChain
+    return archiveWriteChain
+  }
+
+  const queueArchiveChunk = (chunk: string) => {
+    if (!archiveStarted || archiveWriteFailed || !chunk) return
+    archivePending += chunk
+    streamedChars += chunk.length
+    if (archivePending.length >= 32768) {
+      void flushArchive()
+    } else if (archiveTimer === null) {
+      archiveTimer = window.setTimeout(() => {
+        archiveTimer = null
+        void flushArchive()
+      }, 250)
+    }
+  }
 
   try {
-    await executeStream(normalized, (chunk) => {
-      endedWithNewline = chunk.endsWith('\n')
+    try {
+      await logArchive.begin({ id: logId, command: normalized, startedAt })
+      archiveStarted = true
+      archiveError.value = ''
+    } catch (error) {
+      archiveError.value = errorMessage(error)
+    }
+
+    const result = await executeStream(normalized, (chunk) => {
+      endedWithNewline = chunk.endsWith('\\n')
+      queueArchiveChunk(chunk)
       writeOutput(chunk)
     })
+    commandStatus = result.status
+    // Fallback only when no stream event arrived; never duplicate streamed output.
+    if (streamedChars === 0 && result.output) queueArchiveChunk(result.output)
+    await flushArchive()
     if (colorPending) {
       flushOutput()
-      term.write('\r\n')
+      term.write('\\r\\n')
     } else if (!endedWithNewline) {
-      term.write('\r\n')
+      term.write('\\r\\n')
     }
   } catch (error) {
+    await flushArchive()
     flushOutput()
-    if (!endedWithNewline) term.write('\r\n')
-    term.writeln(`\x1b[31m[!] ${settings.t('terminal.commandError')}: ${errorMessage(error)}\x1b[0m`)
-    if (/not open|no proxmark|session/i.test(errorMessage(error))) {
+    if (!endedWithNewline) term.write('\\r\\n')
+    const message = errorMessage(error)
+    const errorLine = `[!] ${settings.t('terminal.commandError')}: ${message}\\n`
+    term.writeln(`\\x1b[31m${errorLine.trimEnd()}\\x1b[0m`)
+    if (archiveStarted && !archiveWriteFailed) {
+      archivePending += errorLine
+      await flushArchive()
+    }
+    if (/not open|no proxmark|session/i.test(message)) {
       await connection.refreshSession()
     }
   } finally {
+    if (archiveTimer !== null) window.clearTimeout(archiveTimer)
+    await flushArchive()
+    await archiveWriteChain
+    if (archiveStarted) {
+      try {
+        await logArchive.finish(logId, archiveWriteFailed ? 'error' : commandStatus, Date.now(), archiveChars)
+        archiveCount.value = await logArchive.count()
+      } catch (error) {
+        archiveError.value = errorMessage(error)
+      }
+    }
     running.value = false
     runningBuffer = ''
     colorPending = ''
@@ -520,6 +619,50 @@ async function copySelection() {
     toast.success(settings.t('toast.copied'))
   } catch {
     toast.error(settings.t('toast.copyFailed'))
+  }
+}
+
+async function refreshArchiveCount() {
+  try {
+    archiveCount.value = await logArchive.count()
+  } catch (error) {
+    archiveError.value = errorMessage(error)
+  }
+}
+
+async function copyAllOutput() {
+  try {
+    const entries = await logArchive.list()
+    if (!entries.length) {
+      toast.warning(settings.t('terminal.archiveEmpty'))
+      return
+    }
+    await copyText(formatTerminalLogText(entries))
+    toast.success(settings.t('toast.copied'))
+  } catch (error) {
+    toast.error(settings.t('toast.copyFailed'), errorMessage(error))
+  }
+}
+
+async function exportArchive(format: 'txt' | 'json') {
+  try {
+    const entries = await logArchive.list()
+    if (!entries.length) {
+      toast.warning(settings.t('terminal.archiveEmpty'))
+      return
+    }
+    const content = format === 'json' ? formatTerminalLogJson(entries) : formatTerminalLogText(entries)
+    const blob = new Blob([content], { type: format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `proxmark-terminal-${new Date().toISOString().replace(/[:.]/g, '-') }.${format}`
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    toast.error(settings.t('terminal.exportFailed'), errorMessage(error))
   }
 }
 
@@ -613,6 +756,7 @@ watch(
 onMounted(async () => {
   document.addEventListener('fullscreenchange', onFullscreenChange)
   installViewportWatcher()
+  void refreshArchiveCount()
   if (connection.isConnected) {
     await nextTick()
     initialiseTerminal()
@@ -622,6 +766,7 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   removeViewportWatcher()
+  if (displayFrame !== null) cancelAnimationFrame(displayFrame)
   resizeObserver?.disconnect()
   term?.dispose()
   term = null
@@ -646,6 +791,15 @@ onUnmounted(() => {
         </button>
         <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.copySelection')" @click="copySelection">
           <Copy :size="16" />
+        </button>
+        <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.copyAll')" :disabled="archiveCount === 0" @click="copyAllOutput">
+          <ClipboardCopy :size="16" />
+        </button>
+        <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.exportTxt')" :disabled="archiveCount === 0" @click="exportArchive('txt')">
+          <FileText :size="16" />
+        </button>
+        <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.exportJson')" :disabled="archiveCount === 0" @click="exportArchive('json')">
+          <FileJson :size="16" />
         </button>
         <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.clear')" @click="clearTerminal">
           <RotateCcw :size="16" />
@@ -713,6 +867,8 @@ onUnmounted(() => {
         <span class="kbd">Enter</span> {{ settings.t('terminal.hint') }}
       </div>
       <div class="terminal-status__right mono">
+        <span v-if="archiveCount">{{ archiveCount }} záznamů</span>
+        <span v-if="archiveError" :title="archiveError">Archiv: chyba</span>
         <span>xterm.js</span>
         <span>·</span>
         <span>{{ connection.clientVersion || 'pm3' }}</span>

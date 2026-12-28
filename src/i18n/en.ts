@@ -612,6 +612,11 @@ export const en = {
   'terminal.send': 'Run command',
   'terminal.historyEmpty': 'No command history yet',
   'terminal.copySelection': 'Copy selection',
+  'terminal.copyAll': 'Copy full archive',
+  'terminal.exportTxt': 'Export archive TXT',
+  'terminal.exportJson': 'Export archive JSON',
+  'terminal.archiveEmpty': 'Terminal archive is empty',
+  'terminal.exportFailed': 'Terminal export failed',
   'terminal.interrupt': 'Interrupt',
   'terminal.interruptHint': 'The client command layer cannot be cancelled safely; wait for the current command to finish.',
 

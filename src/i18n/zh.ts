@@ -614,6 +614,11 @@ export const zh: Record<TranslationKey, string> = {
   'terminal.send': '运行命令',
   'terminal.historyEmpty': '暂无命令历史',
   'terminal.copySelection': '复制选中内容',
+  'terminal.copyAll': '复制完整归档',
+  'terminal.exportTxt': '导出 TXT 归档',
+  'terminal.exportJson': '导出 JSON 归档',
+  'terminal.archiveEmpty': '终端归档为空',
+  'terminal.exportFailed': '终端导出失败',
   'terminal.interrupt': '中断',
   'terminal.interruptHint': '客户端命令层无法安全取消，请等待当前命令完成。',
 
