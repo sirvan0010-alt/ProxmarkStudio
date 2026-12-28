@@ -1630,8 +1630,8 @@
     {
       "path": "src/i18n/zh.ts",
       "upstreamBlobSha": "5bd1f9aef4a5135c947d953b57c718d1a11404e1",
-      "currentBlobSha": "2ce8df2503781e8c7ab95227fea1009ad0d532f1",
-      "changeReason": "Add Chinese Smart Antenna UI translations."
+      "currentBlobSha": "ad3da367ed493d4946a3695fa1cc22a268045c60",
+      "changeReason": "Add the 12 Chinese translations required by the native hw tune antenna resonance measurement UI; no native RFID command semantics or client code changed."
     },
     {
       "path": "src/main.ts",
