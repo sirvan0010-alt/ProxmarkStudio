@@ -1618,7 +1618,7 @@
     {
       "path": "src/i18n/en.ts",
       "upstreamBlobSha": "511bcadedf4065023d9c59d98b3ccd826b30c545",
-      "currentBlobSha": "667351ace5ebb42f232e1ac2f66fb094f1ae7c72",
+      "currentBlobSha": "3c7d8c2311d095e66af046c293da893caf5f488e",
       "changeReason": "Add the English terminal archive overflow warning shown when bounded archival cannot keep up with incoming output."
     },
     {

@@ -221,57 +221,61 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       const commandRequest = transaction.objectStore(COMMANDS).index('byStartedAt').openCursor()
       commandRequest.onerror = () => fail(commandRequest.error ?? new Error('Terminal command cursor failed'))
       commandRequest.onsuccess = () => {
-        const cursor = commandRequest.result
-        if (!cursor) {
-          if (format === 'json' && commandCount > 0) add(']}')
-          return
-        }
-        const command = cursor.value as StoredCommand
-        const started = new Date(command.startedAt).toISOString()
-        const ended = command.endedAt === null ? 'nedokončeno' : new Date(command.endedAt).toISOString()
-        if (format === 'txt') {
-          if (commandCount > 0) add('\n')
-          add('[ ' + started + ' ] $ ' + command.command + '\n[status: ' + statusText(command.status) + '; end: ' + ended + ']\n')
-          let lastOutputChar = ''
-          let outputChars = 0
+        try {
+          const cursor = commandRequest.result
+          if (!cursor) {
+            if (format === 'json' && commandCount > 0) add(']}')
+            return
+          }
+          const command = cursor.value as StoredCommand
+          const started = new Date(command.startedAt).toISOString()
+          const ended = command.endedAt === null ? 'nedokončeno' : new Date(command.endedAt).toISOString()
+          if (format === 'txt') {
+            if (commandCount > 0) add('\n')
+            add('[ ' + started + ' ] $ ' + command.command + '\n[status: ' + statusText(command.status) + '; end: ' + ended + ']\n')
+            let lastOutputChar = ''
+            let outputChars = 0
+            readChunks(command.id, (chunk) => {
+              add(chunk.text)
+              outputChars += chunk.text.length
+              if (chunk.text) lastOutputChar = chunk.text.slice(-1)
+            }, () => {
+              if (outputChars > 0 && lastOutputChar !== '\n') add('\n')
+              commandCount += 1
+              cursor.continue()
+            })
+            return
+          }
+  
+          if (commandCount === 0) {
+            add('{"schemaVersion":1,"exportedAt":' + JSON.stringify(new Date(exportedAt).toISOString()) + ',"commands":[')
+          } else {
+            add(',')
+          }
+          add('{"id":' + JSON.stringify(command.id) +
+            ',"command":' + JSON.stringify(command.command) +
+            ',"startedAt":' + JSON.stringify(command.startedAt) +
+            ',"endedAt":' + JSON.stringify(command.endedAt) +
+            ',"status":' + JSON.stringify(command.status) +
+            ',"output":"')
           readChunks(command.id, (chunk) => {
-            add(chunk.text)
-            outputChars += chunk.text.length
-            if (chunk.text) lastOutputChar = chunk.text.slice(-1)
+            add(JSON.stringify(chunk.text).slice(1, -1))
           }, () => {
-            if (outputChars > 0 && lastOutputChar !== '\n') add('\n')
-            commandCount += 1
-            cursor.continue()
+            add('","outputChars":' + JSON.stringify(command.outputChars) + ',"outputChunks":[')
+            let firstChunk = true
+            readChunks(command.id, (chunk) => {
+              if (!firstChunk) add(',')
+              firstChunk = false
+              add(JSON.stringify({ capturedAt: chunk.capturedAt, text: chunk.text }))
+            }, () => {
+              add(']}')
+              commandCount += 1
+              cursor.continue()
+            })
           })
-          return
+        } catch (error) {
+          fail(error)
         }
-
-        if (commandCount === 0) {
-          add('{"schemaVersion":1,"exportedAt":' + JSON.stringify(new Date(exportedAt).toISOString()) + ',"commands":[')
-        } else {
-          add(',')
-        }
-        add('{"id":' + JSON.stringify(command.id) +
-          ',"command":' + JSON.stringify(command.command) +
-          ',"startedAt":' + JSON.stringify(command.startedAt) +
-          ',"endedAt":' + JSON.stringify(command.endedAt) +
-          ',"status":' + JSON.stringify(command.status) +
-          ',"output":"')
-        readChunks(command.id, (chunk) => {
-          add(JSON.stringify(chunk.text).slice(1, -1))
-        }, () => {
-          add('","outputChars":' + JSON.stringify(command.outputChars) + ',"outputChunks":[')
-          let firstChunk = true
-          readChunks(command.id, (chunk) => {
-            if (!firstChunk) add(',')
-            firstChunk = false
-            add(JSON.stringify({ capturedAt: chunk.capturedAt, text: chunk.text }))
-          }, () => {
-            add(']}')
-            commandCount += 1
-            cursor.continue()
-          })
-        })
       }
       done.then(() => {
         if (settled) return
