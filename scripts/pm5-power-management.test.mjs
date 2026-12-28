@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { idleMinutesToSeconds, parsePm5AutoOffStatus } from '../src/services/pm5PowerParser.ts'\nimport { restorePm5FirmwareDefaultsSequence } from '../src/services/pm5PowerDefaults.ts'
+import { idleMinutesToSeconds, parsePm5AutoOffStatus } from '../src/services/pm5PowerParser.ts'
+import { restorePm5FirmwareDefaultsSequence } from '../src/services/pm5PowerDefaults.ts'
 
 const complete = [
   '[=] --- BWM auto power-off ----------------',

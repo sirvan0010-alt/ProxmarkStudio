@@ -1,6 +1,7 @@
 import * as pm3 from './pm3'
 import { runCommandSequenceExclusiveIfIdle, type CommandQueueLease } from './commandQueue'
-import { idleMinutesToSeconds, parsePm5AutoOffStatus, type Pm5AutoOffStatus, type Pm5IdleUpdateResult } from './pm5PowerParser'\nimport { restorePm5FirmwareDefaultsSequence, type Pm5DefaultRestoreResult } from './pm5PowerDefaults'
+import { idleMinutesToSeconds, parsePm5AutoOffStatus, type Pm5AutoOffStatus, type Pm5IdleUpdateResult } from './pm5PowerParser'
+import { restorePm5FirmwareDefaultsSequence, type Pm5DefaultRestoreResult } from './pm5PowerDefaults'
 
 export { idleMinutesToSeconds, parsePm5AutoOffStatus } from './pm5PowerParser'
 export type { Pm5AutoOffStatus, Pm5AutoOffSupport, Pm5IdleUpdateResult } from './pm5PowerParser'\nexport { restorePm5FirmwareDefaultsSequence } from './pm5PowerDefaults'\nexport type { Pm5DefaultRestoreResult, Pm5DefaultRestoreStatus } from './pm5PowerDefaults'
