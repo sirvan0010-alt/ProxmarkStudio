@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { idleMinutesToSeconds, parsePm5AutoOffStatus } from '../src/services/pm5PowerParser.ts'
+import { idleMinutesToSeconds, parsePm5AutoOffStatus } from '../src/services/pm5PowerParser.ts'\nimport { restorePm5FirmwareDefaultsSequence } from '../src/services/pm5PowerDefaults.ts'
 
 const complete = [
   '[=] --- BWM auto power-off ----------------',
@@ -64,4 +64,108 @@ test('converts only whole minute values within firmware limits', () => {
   for (const value of [0, -1, 1.5, 10_081, Number.NaN]) {
     assert.throws(() => idleMinutesToSeconds(value), RangeError)
   }
+})
+
+
+const defaults = {
+  support: 'complete',
+  enabled: true,
+  idleSeconds: 0,
+  unplugEnabled: true,
+  persisted: true,
+  raw: 'firmware status',
+}
+const status = (overrides = {}) => ({ ...defaults, ...overrides })
+
+test('restores firmware defaults with both writes in order and verifies persisted state', async () => {
+  const calls = []
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => status(),
+    execute: async (command) => { calls.push(command) },
+  })
+  assert.deepEqual(calls, ['pm5 bwm unplug --on', 'pm5 bwm idle --off'])
+  assert.equal(result.status, 'applied')
+  assert.equal(result.after.persisted, true)
+})
+
+test('blocks before writes when preflight status is incomplete', async () => {
+  const calls = []
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => status({ support: 'partial', unplugEnabled: null }),
+    execute: async (command) => { calls.push(command) },
+  })
+  assert.equal(result.status, 'blocked')
+  assert.deepEqual(calls, [])
+})
+
+test('attempts idle-off after unplug error and trusts final read-back', async () => {
+  const calls = []
+  let reads = 0
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => (++reads === 1 ? status({ unplugEnabled: false }) : status()),
+    execute: async (command) => {
+      calls.push(command)
+      if (command === 'pm5 bwm unplug --on') throw new Error('timeout after send')
+    },
+  })
+  assert.deepEqual(calls, ['pm5 bwm unplug --on', 'pm5 bwm idle --off'])
+  assert.equal(result.status, 'applied')
+  assert.match(result.errors[0], /timeout after send/)
+})
+
+test('reports partial state when idle-off fails and read-back confirms only unplug', async () => {
+  let reads = 0
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => (++reads === 1
+      ? status({ idleSeconds: 120, unplugEnabled: false })
+      : status({ idleSeconds: 120 })),
+    execute: async (command) => {
+      if (command === 'pm5 bwm idle --off') throw new Error('rejected')
+    },
+  })
+  assert.equal(result.status, 'partial')
+  assert.equal(result.after.unplugEnabled, true)
+  assert.equal(result.after.idleSeconds, 120)
+})
+
+test('reports runtime defaults separately when firmware says they are not persisted', async () => {
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => status({ persisted: false }),
+    execute: async () => {},
+  })
+  assert.equal(result.status, 'applied-not-persisted')
+})
+
+test('reports unverified when read-back fails after writes', async () => {
+  let reads = 0
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => {
+      if (++reads === 2) throw new Error('device disconnected')
+      return status({ idleSeconds: 300 })
+    },
+    execute: async () => {},
+  })
+  assert.equal(result.status, 'unverified')
+  assert.equal(result.after, null)
+})
+
+test('blocks when preflight read fails and sends no writes', async () => {
+  const calls = []
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => { throw new Error('status unavailable') },
+    execute: async (command) => { calls.push(command) },
+  })
+  assert.equal(result.status, 'blocked')
+  assert.deepEqual(calls, [])
+})
+
+test('reports verification failure when read-back matches none of the target fields', async () => {
+  let reads = 0
+  const result = await restorePm5FirmwareDefaultsSequence({
+    readStatus: async () => (++reads === 1
+      ? status({ idleSeconds: 300, unplugEnabled: false })
+      : status({ enabled: false, idleSeconds: 300, unplugEnabled: false })),
+    execute: async () => {},
+  })
+  assert.equal(result.status, 'verification-failed')
 })

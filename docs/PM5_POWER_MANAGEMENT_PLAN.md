@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `029c9b02d6d71fd0ec0e506289f33fa95dfe744a`  
-**Status:** 9.4.1 complete in software/CI; 9.4.2 parser and timeout implementation pending CI verification; subsequent subphases pending.
+**Status:** 9.4.1 and 9.4.2 complete in software/CI; 9.4.3 implementation prepared, pending CI verification; subsequent subphases pending.
 
 ## Verified firmware defaults
 

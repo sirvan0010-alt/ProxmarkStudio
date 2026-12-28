@@ -1,9 +1,9 @@
 import * as pm3 from './pm3'
 import { runCommandSequenceExclusiveIfIdle, type CommandQueueLease } from './commandQueue'
-import { idleMinutesToSeconds, parsePm5AutoOffStatus, type Pm5AutoOffStatus, type Pm5IdleUpdateResult } from './pm5PowerParser'
+import { idleMinutesToSeconds, parsePm5AutoOffStatus, type Pm5AutoOffStatus, type Pm5IdleUpdateResult } from './pm5PowerParser'\nimport { restorePm5FirmwareDefaultsSequence, type Pm5DefaultRestoreResult } from './pm5PowerDefaults'
 
 export { idleMinutesToSeconds, parsePm5AutoOffStatus } from './pm5PowerParser'
-export type { Pm5AutoOffStatus, Pm5AutoOffSupport, Pm5IdleUpdateResult } from './pm5PowerParser'
+export type { Pm5AutoOffStatus, Pm5AutoOffSupport, Pm5IdleUpdateResult } from './pm5PowerParser'\nexport { restorePm5FirmwareDefaultsSequence } from './pm5PowerDefaults'\nexport type { Pm5DefaultRestoreResult, Pm5DefaultRestoreStatus } from './pm5PowerDefaults'
 
 function assertCommandSucceeded(result: Awaited<ReturnType<typeof pm3.executeWithLease>>, command: string): string {
   if (result.status !== 0) {
@@ -67,5 +67,21 @@ export async function updatePm5IdleTimeout(minutes: number | null): Promise<Pm5I
           : 'Runtime settings were read back, but firmware reports that they are not stored on the module.'
         : 'Read-back did not match the requested timeout and preserved USB-unplug setting.',
     }
+  })
+}
+
+
+/** Restore firmware defaults without interrupting active RFID work. */
+export async function restorePm5FirmwareDefaults(): Promise<Pm5DefaultRestoreResult | null> {
+  return runCommandSequenceExclusiveIfIdle(async (lease) => {
+    const readStatus = async (): Promise<Pm5AutoOffStatus> => {
+      const command = 'pm5 bwm idle'
+      const result = await pm3.executeWithLease(command, lease)
+      return parsePm5AutoOffStatus(assertCommandSucceeded(result, command))
+    }
+    const execute = async (command: string): Promise<void> => {
+      assertCommandSucceeded(await pm3.executeWithLease(command, lease), command)
+    }
+    return restorePm5FirmwareDefaultsSequence({ readStatus, execute })
   })
 }
