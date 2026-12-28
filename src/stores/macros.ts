@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, toRaw } from 'vue'
 import { assertValidMacro } from '@/services/commandCenter/macroValidation'
+import { clonePlainData } from '@/services/commandCenter/plainData'
 import { backupStorageSnapshot } from '@/services/storageMigration'
 import type { MacroDefinition } from '@/services/commandCenter/types'
 
@@ -76,7 +77,7 @@ export const useMacrosStore = defineStore('macros', () => {
     assertValidMacro(macro)
     if (macros.value.length >= MACRO_LIBRARY_LIMIT) throw new Error('Knihovna maker překročila bezpečnou celočíselnou kapacitu.')
     if (macros.value.some((item) => item.id === macro.id)) throw new Error('Makro s tímto ID již existuje.')
-    const next = [...macros.value, structuredClone(toRaw(macro))]
+    const next = [...macros.value, clonePlainData(macro, toRaw)]
     persist(next)
     macros.value = next
   }
@@ -87,7 +88,7 @@ export const useMacrosStore = defineStore('macros', () => {
     const index = macros.value.findIndex((item) => item.id === macro.id)
     if (index < 0) throw new Error('Makro nebylo nalezeno.')
     const next = [...macros.value]
-    next[index] = structuredClone(toRaw(macro))
+    next[index] = clonePlainData(macro, toRaw)
     persist(next)
     macros.value = next
   }
@@ -104,7 +105,7 @@ export const useMacrosStore = defineStore('macros', () => {
     if (items.length > MACRO_LIBRARY_LIMIT) throw new Error('Import překračuje bezpečnou celočíselnou kapacitu.')
     const next = items.map((item) => {
       assertValidMacro(item)
-      return structuredClone(toRaw(item))
+      return clonePlainData(item, toRaw)
     })
     const ids = new Set(next.map((item) => item.id))
     if (ids.size !== next.length) throw new Error('Import obsahuje duplicitní ID maker.')

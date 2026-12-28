@@ -190,10 +190,11 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.1 MACRO-001 — stabilní serializace a import/export maker
 
-- Opravit chybu `structuredClone` na Vue Proxy.
-- Commit `69dbc3d` používá `toRaw()` před klonováním ve store a editoru.
-- Regresní test na HEAD `d3b3bdb` pokrývá hluboce reaktivní makro s vnořenou podmínkou, příkazem ve větvi, druhou větví a RFID hodnotami; Command Center CI jej úspěšně provedlo.
-- V aktuálním datovém modelu jsou vnořené hodnoty obyčejná data obalená Vue reaktivitou; rekurzivní vlastní clone engine není prokázaně potřeba. Import JSON prochází validací a zachovává UID/Key A/Key B i metadata.
+- Ověřená chyba: `toRaw(root)` odstraní pouze kořenový Vue Proxy; pokud je do objektu/pole výslovně vložen další reaktivní Proxy, `structuredClone(toRaw(root))` končí `DataCloneError`.
+- Commit `69dbc3d` přidal pouze kořenové `toRaw()`; původní regresní test používal reaktivní kořen, ale neprokazoval samostatně vložený vnořený Proxy.
+- Připravena oprava `src/services/commandCenter/plainData.ts`: rekurzivní rozbalení Proxy přes injektovaný `toRaw` callback, podpora polí, plain objektů, Date, Map a Set, detekce cyklů a odmítnutí nepodporovaných instancí před `structuredClone()`.
+- Store maker i zachycení zakázkové evidence používají `clonePlainData(..., toRaw)`; regresní testy výslovně ověřují selhání starého postupu a zachování UID, Key A/B, zdrojového příkazu a polohy.
+- Import JSON nadále prochází validací; technické hodnoty a metadata se nesmějí ztratit.
 - Zachovat názvy, kroky, pořadí, podmínky, větvení, UID, klíče A/B a metadata evidence.
 - Import nesmí ztratit technické hodnoty ani volitelnou polohu.
 - Chybný import musí skončit srozumitelnou chybou a nesmí poškodit původní makro.
@@ -242,7 +243,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - CI Android, Windows, Linux a RFID/Command Center.
 - Fyzické měření standby proudu, LED a vypnutí je odloženo do bodu 15; bod 9 lze uzavřít softwarově pouze pro ověřitelné softwarové chování a jasně označit hardware jako deferred.
 
-**Aktuální stav:** commit `69dbc3d` — RFID PR CI `52226697871` SUCCESS, RFID push CI `52226694195` SUCCESS, Build CI `52226697904` SUCCESS na Androidu, Windows, Linux a Command Center. Tento commit opravuje klonování Vue Proxy, ale bod 9 jako celek není hotový.
+**Aktuální stav:** na HEAD `d6a24dc` dokončeny Android, Windows, Linux, Command Center/RFID a CodeQL; actionlint, zizmor, Semgrep a Scorecard úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. MACRO-001 má připravenou hlubokou opravu a explicitní vnořené Proxy testy; čeká na CI nového commitu. Bod 9 jako celek není hotový.
 
 ### Bod 16 — Continuous RFID Security & Quality Assurance
 
@@ -386,7 +387,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** po green CI na `69dbc3d` prověřit, zda `toRaw()` před `structuredClone()` skutečně řeší i vnořené Vue Proxy. Pokud ne, opravit serializaci a přidat regresní test. Teprve potom pokračovat TERM-001, APP-001 a Power Management — vždy po jedné ucelené části a s CI mezi commity.
+**Nejbližší konkrétní krok:** dokončit CI hluboké opravy MACRO-001 na aktuálním commitu. Poté pokračovat TERM-001, APP-001 a Power Management — vždy po jedné ucelené části a s CI mezi commity.
 
 ## 6. CI a pravidla commitů
 

@@ -8,6 +8,7 @@ import { executeStream, sendInput } from '@/services/pm3'
 import { requestNativeCommandInterrupt, withNativeCommandActivity } from '@/services/nativeCommandInterrupt'
 import { checkResources } from '@/services/backend'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
+import { clonePlainData } from '@/services/commandCenter/plainData'
 import type { MacroDefinition, MacroRunEvent, MacroStep, ConditionStep } from '@/services/commandCenter/types'
 import { macroContainsStep, validateMacro } from '@/services/commandCenter/macroValidation'
 import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } from '@/services/commandQueue'
@@ -460,7 +461,7 @@ async function run(dryRun: boolean) {
           location: captureLocation.value.trim() || undefined,
           containsSensitiveRfidData: true,
         })
-        const nextWorkspace = structuredClone(toRaw(workOrders.value))
+        const nextWorkspace = clonePlainData(workOrders.value, toRaw)
         nextWorkspace.evidence.push(evidence)
         workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
       },

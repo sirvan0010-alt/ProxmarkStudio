@@ -27,6 +27,7 @@ compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
+compile('src/services/commandCenter/plainData.ts', 'commandCenter/plainData.js')
 compile('src/services/commandCenter/macroValidation.ts', 'commandCenter/macroValidation.js')
 compile('src/services/commandCenter/macroHistoryValidation.ts', 'commandCenter/macroHistoryValidation.js')
 compile('src/services/commandCenter/macroEngine.ts', 'commandCenter/macroEngine.js')
@@ -57,6 +58,7 @@ const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQ
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
+const { clonePlainData } = require(path.join(temp, 'commandCenter/plainData.js'))
 const { requestNativeCommandInterrupt, withNativeCommandActivity } = require(path.join(temp, 'nativeCommandInterrupt.js'))
 const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValidation.js'))
 const { isMacroHistoryEntry } = require(path.join(temp, 'commandCenter/macroHistoryValidation.js'))
@@ -89,37 +91,47 @@ const baseOptions = (calls) => ({
 })
 
 
-test('Vue reactive macro drafts are cloned as plain data without losing nested steps or RFID evidence', () => {
+test('deep reactive macro drafts are cloned without losing nested steps or RFID evidence', () => {
+  const nestedCommand = reactive(command('nested-command', 'hf 14a info'))
+  const nestedCondition = reactive({
+    id: 'nested-condition', type: 'condition', title: 'Nested condition',
+    source: 'last-output', operator: 'contains', value: 'ISO14443-A',
+    whenTrue: [nestedCommand],
+    whenFalse: [reactive(output('fallback'))],
+  })
   const source = reactive(macro([
-    {
-      id: 'nested-condition', type: 'condition', title: 'Nested condition',
-      source: 'last-output', operator: 'contains', value: 'ISO14443-A',
-      whenTrue: [command('nested-command', 'hf 14a info')],
-      whenFalse: [output('fallback')],
-    },
-    output('UID: 04 A1 B2 C3 · Key A: FF FF FF FF FF FF'),
+    nestedCondition,
+    reactive(output('UID: 04 A1 B2 C3 · Key A: FF FF FF FF FF FF · Key B: A0 A1 A2 A3 A4 A5')),
   ]))
-  const clone = structuredClone(toRaw(source))
+
+  // Root-only toRaw() leaves the explicitly inserted nested Vue proxies intact.
+  assert.throws(() => structuredClone(toRaw(source)), (error) => error?.name === 'DataCloneError')
+  const clone = clonePlainData(source, toRaw)
   assert.notEqual(clone, source)
   assert.notEqual(clone.steps, source.steps)
   assert.deepEqual(clone.steps[0].whenTrue[0].command, 'hf 14a info')
   assert.match(clone.steps[1].message, /UID: 04 A1 B2 C3/)
+  assert.match(clone.steps[1].message, /Key A: FF FF FF FF FF FF/)
+  assert.match(clone.steps[1].message, /Key B: A0 A1 A2 A3 A4 A5/)
   clone.steps[0].whenTrue[0].command = 'hw status'
   assert.equal(source.steps[0].whenTrue[0].command, 'hf 14a info')
 })
 
-test('Vue reactive work-order evidence is cloned without stripping UID, keys, or optional location', () => {
-  const source = reactive({
-    schemaVersion: 1,
-    evidence: [{
-      id: 'evidence-1',
-      rawOutput: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\nKey B: A0 A1 A2 A3 A4 A5',
-      sourceCommand: 'hf mf dump',
-      location: 'Provozovna / místnost 2',
-    }],
+test('deep reactive work-order evidence preserves UID, keys, source command and optional location', () => {
+  const nestedEvidence = reactive({
+    id: 'evidence-1',
+    rawOutput: 'UID: 04 A1 B2 C3\\nKey A: FF FF FF FF FF FF\\nKey B: A0 A1 A2 A3 A4 A5',
+    sourceCommand: 'hf mf dump',
+    location: 'Provozovna / místnost 2',
   })
-  const clone = structuredClone(toRaw(source))
+  const source = reactive({ schemaVersion: 1, evidence: [nestedEvidence] })
+  assert.throws(() => structuredClone(toRaw(source)), (error) => error?.name === 'DataCloneError')
+  const clone = clonePlainData(source, toRaw)
   assert.equal(clone.evidence[0].rawOutput, source.evidence[0].rawOutput)
+  assert.match(clone.evidence[0].rawOutput, /UID: 04 A1 B2 C3/)
+  assert.match(clone.evidence[0].rawOutput, /Key A: FF FF FF FF FF FF/)
+  assert.match(clone.evidence[0].rawOutput, /Key B: A0 A1 A2 A3 A4 A5/)
+  assert.equal(clone.evidence[0].sourceCommand, 'hf mf dump')
   assert.equal(clone.evidence[0].location, 'Provozovna / místnost 2')
   clone.evidence[0].location = ''
   assert.equal(source.evidence[0].location, 'Provozovna / místnost 2')
