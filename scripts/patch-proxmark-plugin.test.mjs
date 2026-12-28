@@ -198,6 +198,9 @@ test("Tauri stream command batches events and keeps full collection enabled by d
   assert.match(patched, /Duration::from_millis\(16\)/);
   assert.match(patched, /pending\.len\(\) >= 16 \* 1024/);
   assert.match(patched, /TERMINAL_STREAM_EVENT_DELIVERY_FAILED/);
+  assert.match(patched, /stream_id: Option<String>/);
+  assert.match(patched, /StreamCompleteEvent/);
+  assert.match(patched, /complete: true/);
 });
 
 test("CommandOutput exposes a stream completeness counter", () => {

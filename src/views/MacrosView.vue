@@ -15,6 +15,7 @@ import { beginAutomation, runCommandSequenceExclusive, type CommandQueueLease } 
 import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo, countSyntheticReaderApduExchanges, createReaderSimulationCommand, createSyntheticUid, requestReaderSimulationStop } from '@/services/rfidScenarios'
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
+import { appendBoundedPreview, MAX_MACRO_OUTPUT_PREVIEW_CHARS } from '@/services/terminalStability'
 
 const connection = useConnectionStore()
 const store = useMacrosStore()
@@ -35,8 +36,9 @@ const selectedId = ref('')
 const draft = ref<MacroDefinition | null>(null)
 const isNew = ref(false)
 const savingError = ref('')
-const runEvents = ref<MacroRunEvent[]>([])
+const runEvents = ref<Array<Omit<MacroRunEvent, 'output'>>>([])
 const runOutputByStep = ref<Record<string, string>>({})
+const runOutputTruncatedByStep = ref<Record<string, boolean>>({})
 const runStatus = ref('')
 const running = ref(false)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -424,6 +426,7 @@ async function run(dryRun: boolean) {
   macroNativeCommandActive = false
   runEvents.value = []
   runOutputByStep.value = {}
+  runOutputTruncatedByStep.value = {}
   runStatus.value = dryRun ? 'Probíhá simulace' : 'Makro běží'
   const runController = new AbortController()
   controller = runController
@@ -466,10 +469,20 @@ async function run(dryRun: boolean) {
         workOrders.value = saveWorkOrderWorkspace(nextWorkspace)
       },
       onCommandChunk: (stepId, chunk) => {
-        runOutputByStep.value[stepId] = (runOutputByStep.value[stepId] ?? '') + chunk
-        
+        const preview = appendBoundedPreview(
+          runOutputByStep.value[stepId] ?? '',
+          chunk,
+          MAX_MACRO_OUTPUT_PREVIEW_CHARS,
+        )
+        runOutputByStep.value[stepId] = preview.text
+        runOutputTruncatedByStep.value[stepId] =
+          Boolean(runOutputTruncatedByStep.value[stepId]) || preview.truncated
       },
-      onEvent: (event) => { runEvents.value.push(event) },
+      onEvent: (event) => {
+        // Full output remains in MacroRunResult/history, not the reactive UI event list.
+        const { output: _rawOutput, ...displayEvent } = event
+        runEvents.value.push(displayEvent)
+      },
     })
     const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
     runStatus.value = macroStopDeliveryError ? `${resultStatus} · ${macroStopDeliveryError}` : resultStatus
@@ -733,7 +746,8 @@ async function stop() {
             <strong>{{ event.title }}</strong>
             <span>{{ event.state }}</span>
             <small v-if="event.detail">{{ event.detail }}</small>
-            <pre v-if="event.output || runOutputByStep[event.stepId]">{{ event.output ?? runOutputByStep[event.stepId] }}</pre>
+            <pre v-if="runOutputByStep[event.stepId]">{{ runOutputByStep[event.stepId] }}</pre>
+            <small v-if="runOutputTruncatedByStep[event.stepId]">Náhled je omezen na posledních {{ MAX_MACRO_OUTPUT_PREVIEW_CHARS.toLocaleString('cs-CZ') }} znaků; úplný výstup zůstává v historii běhu.</small>
           </div>
         </div>
       </div>

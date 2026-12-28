@@ -26,6 +26,7 @@ import { useToastStore } from '@/stores/toast'
 import { executeStream, sendInput } from '@/services/pm3'
 import { copyText, errorMessage } from '@/utils/format'
 import { createTerminalArchiveQueue, createTerminalLogArchive } from '@/services/terminalLog'
+import { canWriteToTerminal } from '@/services/terminalStability'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -58,6 +59,7 @@ let displayFrame: number | null = null
 let cursorPos = 0
 let history: string[] = []
 let historyIndex = -1
+let activeTerminalController: AbortController | null = null
 
 const OUTPUT_COLORS: Record<string, string> = {
   '+': '\x1b[38;2;90;171;132m',
@@ -135,6 +137,12 @@ const statusText = computed(() => {
   if (running.value) return settings.t('terminal.running')
   if (connection.isConnected) return settings.t('terminal.ready')
   return settings.t('terminal.disconnected')
+})
+
+watch(() => connection.isConnected, (connected) => {
+  // Abort prevents queued work from starting and suppresses stale UI writes.
+  // An already-running native RFID command is allowed to finish and archive.
+  if (!connected) activeTerminalController?.abort()
 })
 
 function cssVar(name: string): string {
@@ -493,6 +501,7 @@ async function runCommand(command: string) {
     return
   }
 
+  const commandTerm = term
   const normalized = command.trim()
   if (normalized === 'clear' || normalized === 'cls') {
     term.clear()
@@ -510,6 +519,8 @@ async function runCommand(command: string) {
   history = [...history.filter((entry) => entry !== normalized), normalized].slice(-200)
   historyCount.value = history.length
   historyIndex = -1
+  const commandController = new AbortController()
+  activeTerminalController = commandController
   running.value = true
   runningBuffer = ''
   colorPending = ''
@@ -575,8 +586,10 @@ async function runCommand(command: string) {
     const result = await executeStream(normalized, (chunk) => {
       endedWithNewline = chunk.endsWith('\n')
       queueArchiveChunk(chunk)
-      writeOutput(chunk)
-    }, { collectOutput: false })
+      if (canWriteToTerminal(term, commandTerm, commandController.signal.aborted, connection.isConnected)) {
+        writeOutput(chunk)
+      }
+    }, { collectOutput: false, signal: commandController.signal })
     commandStatus = result.status
     if (typeof result.streamedChars === 'number' && result.streamedChars !== streamedChars) {
       archiveWriteFailed = true
@@ -587,23 +600,30 @@ async function runCommand(command: string) {
     // Fallback only when no stream event arrived; never duplicate streamed output.
     if (streamedChars === 0 && result.output) queueArchiveChunk(result.output)
     await flushArchive()
-    if (colorPending) {
-      flushOutput()
-      term.write('\r\n')
-    } else if (!endedWithNewline) {
-      term.write('\r\n')
+    if (canWriteToTerminal(term, commandTerm, commandController.signal.aborted, connection.isConnected)) {
+      if (colorPending) {
+        flushOutput()
+        commandTerm.write('\r\n')
+      } else if (!endedWithNewline) {
+        commandTerm.write('\r\n')
+      }
     }
   } catch (error) {
     await flushArchive()
-    flushOutput()
-    if (!endedWithNewline) term.write('\r\n')
     const message = errorMessage(error)
-    if (message.includes('TERMINAL_STREAM_EVENT_DELIVERY_FAILED')) {
+    if (canWriteToTerminal(term, commandTerm, commandController.signal.aborted, connection.isConnected)) {
+      flushOutput()
+      if (!endedWithNewline) commandTerm.write('\r\n')
+    }
+    if (message.includes('TERMINAL_STREAM_EVENT_DELIVERY_FAILED') ||
+        message.includes('TERMINAL_STREAM_COMPLETION_')) {
       archiveWriteFailed = true
       archiveError.value = settings.t('terminal.archiveError')
     }
     const errorLine = '[!] ' + settings.t('terminal.commandError') + ': ' + message + '\n'
-    term.writeln('\x1b[31m' + errorLine.trimEnd() + '\x1b[0m')
+    if (canWriteToTerminal(term, commandTerm, commandController.signal.aborted, connection.isConnected)) {
+      commandTerm.writeln('\x1b[31m' + errorLine.trimEnd() + '\x1b[0m')
+    }
     if (archiveStarted && !archiveWriteFailed && archiveQueue?.enqueue(errorLine, Date.now())) {
       await flushArchive()
     }
@@ -623,8 +643,9 @@ async function runCommand(command: string) {
     }
     running.value = false
     runningBuffer = ''
-    colorPending = ''
-    if (term && connection.isConnected) writePrompt()
+    if (term === commandTerm) colorPending = ''
+    if (activeTerminalController === commandController) activeTerminalController = null
+    if (canWriteToTerminal(term, commandTerm, commandController.signal.aborted, connection.isConnected)) writePrompt()
   }
 }
 
@@ -793,7 +814,11 @@ onMounted(async () => {
 onUnmounted(() => {
   document.removeEventListener('fullscreenchange', onFullscreenChange)
   removeViewportWatcher()
+  activeTerminalController?.abort()
+  activeTerminalController = null
   if (displayFrame !== null) cancelAnimationFrame(displayFrame)
+  displayFrame = null
+  colorPending = ''
   resizeObserver?.disconnect()
   term?.dispose()
   term = null

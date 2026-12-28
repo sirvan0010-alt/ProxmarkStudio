@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "986152adafe3be102217196d4a4c7556b1442973",
-      "changeReason": "Terminal stream API supports collectOutput=false; default callers preserve complete output collection and mock streams report Unicode character counts."
+      "currentBlobSha": "5ac1bf1015da4273f513184c152b217670e365a8",
+      "changeReason": "Await a same-channel native stream completion barrier before comparing streamed character counts."
     },
     {
       "path": "src/stores/connection.ts",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "3159549ef0eee4f47aec7536ec3eb176db9ec493",
-      "changeReason": "Terminal disables duplicate native stream collection, verifies native versus delivered Unicode character counts, and marks archives incomplete on event loss."
+      "currentBlobSha": "993226cfe0fc64e750f64158c1490b271b7df051",
+      "changeReason": "Bound native stream collection; archive complete chunks; guard async display writes to the captured terminal instance; abort queued execution on disconnect/unmount; await the same-channel native completion marker before validating counts."
     },
     {
       "path": "tsconfig.json",

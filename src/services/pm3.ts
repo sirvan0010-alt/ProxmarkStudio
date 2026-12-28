@@ -20,7 +20,10 @@ export interface CommandOutput {
 }
 
 interface OutputChunk {
-  chunk: string
+  chunk?: string
+  streamId?: string
+  streamedChars?: number
+  complete?: boolean
 }
 
 export interface ExecuteStreamOptions {
@@ -207,14 +210,46 @@ export async function executeStream(
     }
   }
 
-  const unlisten = await listen<OutputChunk>('proxmark3://output', (event) => {
-    onChunk(event.payload.chunk)
+  const streamId = globalThis.crypto?.randomUUID?.() ??
+    \`pm3-stream-\${Date.now()}-\${Math.random().toString(36).slice(2)}\`
+  let resolveStreamComplete: ((streamedChars: number) => void) | null = null
+  const streamComplete = new Promise<number>((resolve) => {
+    resolveStreamComplete = resolve
   })
+  const unlisten = await listen<OutputChunk>('proxmark3://output', (event) => {
+    const payload = event.payload
+    if (payload.complete && payload.streamId === streamId) {
+      resolveStreamComplete?.(typeof payload.streamedChars === 'number' ? payload.streamedChars : -1)
+      return
+    }
+    if (payload.chunk) onChunk(payload.chunk)
+  })
+  let completionTimer: ReturnType<typeof setTimeout> | null = null
   try {
     if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
     options.onStarted?.()
-    return await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command, collectOutput: options.collectOutput ?? true })
+    const result = await invoke<CommandOutput>('plugin:proxmark3|execute_stream', {
+      command,
+      collectOutput: options.collectOutput ?? true,
+      streamId,
+    })
+    // The marker uses the same event channel and follows the final output batch.
+    const completedChars = await Promise.race([
+      streamComplete,
+      new Promise<number>((_, reject) => {
+        completionTimer = setTimeout(
+          () => reject(new Error('TERMINAL_STREAM_COMPLETION_TIMEOUT: native completion marker was not delivered')),
+          10_000,
+        )
+      }),
+    ])
+    if (completedChars < 0 ||
+        (typeof result.streamedChars === 'number' && completedChars !== result.streamedChars)) {
+      throw new Error('TERMINAL_STREAM_COMPLETION_MISMATCH: native stream counts do not match')
+    }
+    return result
   } finally {
+    if (completionTimer !== null) clearTimeout(completionTimer)
     unlisten()
   }
   }, options.lease)
