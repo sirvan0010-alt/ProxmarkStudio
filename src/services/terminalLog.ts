@@ -43,8 +43,7 @@ export function createTerminalArchiveQueue(
   maxPendingChars = TERMINAL_ARCHIVE_MAX_PENDING_CHARS,
 ) {
   let sequence = 0
-  let pendingText = ''
-  let pendingCapturedAt: number | null = null
+  let pendingChunks: Array<{ text: string; capturedAt: number }> = []
   let pendingChars = 0
   let writeChain: Promise<void> = Promise.resolve()
   let writeError: unknown = null
@@ -57,28 +56,29 @@ export function createTerminalArchiveQueue(
         overflowed = true
         return false
       }
-      if (pendingCapturedAt === null) pendingCapturedAt = capturedAt
-      pendingText += text
+      // Preserve the timestamp of every native stream callback. Combining
+      // chunks here used to assign later output the timestamp of the first one.
+      pendingChunks.push({ text, capturedAt })
       pendingChars += text.length
       return true
     },
 
     async flush(): Promise<void> {
-      if (pendingText) {
-        const text = pendingText
-        const capturedAt = pendingCapturedAt ?? Date.now()
-        const currentSequence = sequence++
-        pendingText = ''
-        pendingCapturedAt = null
+      if (pendingChunks.length) {
+        const batch = pendingChunks
+        pendingChunks = []
         writeChain = writeChain.then(async () => {
-          if (writeError) return
-          try {
-            await append(currentSequence, text, capturedAt)
-          } catch (error) {
-            writeError = error
+          for (const chunk of batch) {
+            if (writeError) break
+            const currentSequence = sequence++
+            try {
+              await append(currentSequence, chunk.text, chunk.capturedAt)
+            } catch (error) {
+              writeError = error
+            } finally {
+              pendingChars -= chunk.text.length
+            }
           }
-        }).finally(() => {
-          pendingChars -= text.length
         })
       }
       await writeChain

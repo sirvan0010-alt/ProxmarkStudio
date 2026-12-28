@@ -2114,7 +2114,7 @@ test('terminal JSON export preserves raw output and chunk timestamps', () => {
   assert.equal(json.commands[0].outputChunks[0].capturedAt, 1500)
 })
 
-test('terminal archive queue batches writes in order and records receive timestamps', async () => {
+test('terminal archive queue preserves each stream callback timestamp and write order', async () => {
   const writes = []
   const queue = createTerminalArchiveQueue(async (sequence, text, capturedAt) => {
     writes.push({ sequence, text, capturedAt })
@@ -2123,11 +2123,14 @@ test('terminal archive queue batches writes in order and records receive timesta
   assert.equal(queue.enqueue('second', 200), true)
   assert.equal(queue.pendingChars, 12)
   await queue.flush()
-  assert.deepEqual(writes, [{ sequence: 0, text: 'first second', capturedAt: 100 }])
+  assert.deepEqual(writes, [
+    { sequence: 0, text: 'first ', capturedAt: 100 },
+    { sequence: 1, text: 'second', capturedAt: 200 },
+  ])
   assert.equal(queue.pendingChars, 0)
   assert.equal(queue.enqueue('third', 300), true)
   await queue.flush()
-  assert.deepEqual(writes[1], { sequence: 1, text: 'third', capturedAt: 300 })
+  assert.deepEqual(writes[2], { sequence: 2, text: 'third', capturedAt: 300 })
 })
 
 test('terminal archive queue bounds pending output and reports overflow without dropping prior data silently', async () => {
