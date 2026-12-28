@@ -36,6 +36,62 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   })
 }
 
+export const TERMINAL_ARCHIVE_MAX_PENDING_CHARS = 1_048_576
+
+export function createTerminalArchiveQueue(
+  append: (sequence: number, text: string, capturedAt: number) => Promise<void>,
+  maxPendingChars = TERMINAL_ARCHIVE_MAX_PENDING_CHARS,
+) {
+  let sequence = 0
+  let pendingText = ''
+  let pendingCapturedAt: number | null = null
+  let pendingChars = 0
+  let writeChain: Promise<void> = Promise.resolve()
+  let writeError: unknown = null
+  let overflowed = false
+
+  return {
+    enqueue(text: string, capturedAt = Date.now()): boolean {
+      if (!text || writeError || overflowed) return false
+      if (pendingChars + text.length > maxPendingChars) {
+        overflowed = true
+        return false
+      }
+      if (pendingCapturedAt === null) pendingCapturedAt = capturedAt
+      pendingText += text
+      pendingChars += text.length
+      return true
+    },
+
+    async flush(): Promise<void> {
+      if (pendingText) {
+        const text = pendingText
+        const capturedAt = pendingCapturedAt ?? Date.now()
+        const currentSequence = sequence++
+        pendingText = ''
+        pendingCapturedAt = null
+        writeChain = writeChain.then(async () => {
+          if (writeError) return
+          try {
+            await append(currentSequence, text, capturedAt)
+          } catch (error) {
+            writeError = error
+          }
+        }).finally(() => {
+          pendingChars -= text.length
+        })
+      }
+      await writeChain
+      if (writeError) throw writeError
+      if (overflowed) throw new Error('TERMINAL_ARCHIVE_QUEUE_OVERFLOW')
+    },
+
+    get pendingChars(): number {
+      return pendingChars
+    },
+  }
+}
+
 export function createTerminalLogArchive(factory: IDBFactory | undefined = globalThis.indexedDB) {
   let database: Promise<IDBDatabase> | null = null
 
@@ -49,7 +105,14 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
         if (!db.objectStoreNames.contains(COMMANDS)) db.createObjectStore(COMMANDS, { keyPath: 'id' })
         if (!db.objectStoreNames.contains(CHUNKS)) db.createObjectStore(CHUNKS, { keyPath: ['commandId', 'sequence'] })
       }
-      request.onsuccess = () => resolve(request.result)
+      request.onsuccess = () => {
+        const db = request.result
+        db.onversionchange = () => {
+          db.close()
+          database = null
+        }
+        resolve(db)
+      }
       request.onerror = () => reject(request.error ?? new Error('Nepodařilo se otevřít archiv terminálu.'))
       request.onblocked = () => reject(new Error('Archiv terminálu je blokován jinou otevřenou verzí aplikace.'))
     }).catch((error) => {
@@ -82,8 +145,11 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       const transaction = db.transaction(COMMANDS, 'readwrite')
       const done = transactionDone(transaction)
       const store = transaction.objectStore(COMMANDS)
-      const current = await requestValue(store.get(commandId)) as StoredCommand | undefined
-      if (current) store.put({ ...current, endedAt, status, outputChars })
+      const request = store.get(commandId)
+      request.onsuccess = () => {
+        const current = request.result as StoredCommand | undefined
+        if (current) store.put({ ...current, endedAt, status, outputChars })
+      }
       await done
     },
 

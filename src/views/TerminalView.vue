@@ -25,7 +25,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
 import { executeStream, sendInput } from '@/services/pm3'
 import { copyText, errorMessage } from '@/utils/format'
-import { createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '@/services/terminalLog'
+import { createTerminalArchiveQueue, createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '@/services/terminalLog'
 
 const router = useRouter()
 const connection = useConnectionStore()
@@ -80,9 +80,16 @@ function colorizeLine(line: string): string {
   return `${match[1]}${color}[${match[2]}]${match[3]}\x1b[0m`
 }
 
+const MAX_DISPLAY_PENDING_CHARS = 65_536
+
 function flushDisplayLines(final = false) {
   if (!term) return
   let rendered = ''
+  const writeRendered = () => {
+    if (!rendered) return
+    term?.write(rendered)
+    rendered = ''
+  }
   for (;;) {
     const index = colorPending.search(/[\r\n]/)
     if (index < 0) break
@@ -91,12 +98,20 @@ function flushDisplayLines(final = false) {
     const separator = colorPending[index]
     colorPending = colorPending.slice(index + (isCrLf ? 2 : 1))
     rendered += colorizeLine(line) + (isCrLf || separator === '\n' ? '\r\n' : '\r')
+    if (rendered.length >= MAX_DISPLAY_PENDING_CHARS) writeRendered()
+  }
+  // A native command may emit a very long line without a newline. Stream its
+  // display in bounded pieces so the UI buffer cannot grow with command length.
+  while (colorPending.length > MAX_DISPLAY_PENDING_CHARS) {
+    rendered += colorizeLine(colorPending.slice(0, MAX_DISPLAY_PENDING_CHARS))
+    colorPending = colorPending.slice(MAX_DISPLAY_PENDING_CHARS)
+    writeRendered()
   }
   if (final && colorPending) {
     rendered += colorizeLine(colorPending)
     colorPending = ''
   }
-  if (rendered) term.write(rendered)
+  writeRendered()
 }
 
 function writeOutput(chunk: string) {
@@ -503,12 +518,10 @@ async function runCommand(command: string) {
   const startedAt = Date.now()
   let archiveStarted = false
   let archiveWriteFailed = false
-  let archiveSequence = 0
   let archiveChars = 0
   let streamedChars = 0
-  let archivePending = ''
   let archiveTimer: number | null = null
-  let archiveWriteChain: Promise<void> = Promise.resolve()
+  let archiveQueue: ReturnType<typeof createTerminalArchiveQueue> | null = null
   let commandStatus: number | 'error' = 'error'
 
   const flushArchive = async () => {
@@ -516,26 +529,27 @@ async function runCommand(command: string) {
       window.clearTimeout(archiveTimer)
       archiveTimer = null
     }
-    if (!archiveStarted || archiveWriteFailed || !archivePending) return archiveWriteChain
-    const chunk = archivePending
-    archivePending = ''
-    const sequence = archiveSequence++
-    archiveWriteChain = archiveWriteChain.then(async () => {
-      await logArchive.append(logId, sequence, chunk)
-      archiveChars += chunk.length
-    }).catch((error) => {
+    if (!archiveStarted || !archiveQueue) return
+    try {
+      await archiveQueue.flush()
+    } catch (error) {
       archiveWriteFailed = true
-      archiveError.value = errorMessage(error)
-    })
-    await archiveWriteChain
-    return archiveWriteChain
+      archiveError.value = error instanceof Error && error.message === 'TERMINAL_ARCHIVE_QUEUE_OVERFLOW'
+        ? settings.t('terminal.archiveOverflow')
+        : errorMessage(error)
+    }
   }
 
   const queueArchiveChunk = (chunk: string) => {
-    if (!archiveStarted || archiveWriteFailed || !chunk) return
-    archivePending += chunk
+    if (!chunk) return
     streamedChars += chunk.length
-    if (archivePending.length >= 32768) {
+    if (!archiveStarted || archiveWriteFailed || !archiveQueue) return
+    if (!archiveQueue.enqueue(chunk, Date.now())) {
+      archiveWriteFailed = true
+      archiveError.value = settings.t('terminal.archiveOverflow')
+      return
+    }
+    if (archiveQueue.pendingChars >= 32768) {
       void flushArchive()
     } else if (archiveTimer === null) {
       archiveTimer = window.setTimeout(() => {
@@ -549,6 +563,10 @@ async function runCommand(command: string) {
     try {
       await logArchive.begin({ id: logId, command: normalized, startedAt })
       archiveStarted = true
+      archiveQueue = createTerminalArchiveQueue(async (sequence, chunk, capturedAt) => {
+        await logArchive.append(logId, sequence, chunk, capturedAt)
+        archiveChars += chunk.length
+      })
       archiveError.value = ''
     } catch (error) {
       archiveError.value = errorMessage(error)
@@ -576,8 +594,7 @@ async function runCommand(command: string) {
     const message = errorMessage(error)
     const errorLine = '[!] ' + settings.t('terminal.commandError') + ': ' + message + '\n'
     term.writeln('\x1b[31m' + errorLine.trimEnd() + '\x1b[0m')
-    if (archiveStarted && !archiveWriteFailed) {
-      archivePending += errorLine
+    if (archiveStarted && !archiveWriteFailed && archiveQueue?.enqueue(errorLine, Date.now())) {
       await flushArchive()
     }
     if (/not open|no proxmark|session/i.test(message)) {
@@ -586,7 +603,6 @@ async function runCommand(command: string) {
   } finally {
     if (archiveTimer !== null) window.clearTimeout(archiveTimer)
     await flushArchive()
-    await archiveWriteChain
     if (archiveStarted) {
       try {
         await logArchive.finish(logId, archiveWriteFailed ? 'error' : commandStatus, Date.now(), archiveChars)

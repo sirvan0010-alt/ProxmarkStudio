@@ -40,7 +40,7 @@ compile('src/services/storageMigration.ts', 'storageMigration.js')
 compile('src/services/storageBudget.ts', 'storageBudget.js')
 compile('src/services/terminalLog.ts', 'terminalLog.js')
 compile('src/services/bleLinkState.ts', 'bleLinkState.js')
-const { formatTerminalLogJson, formatTerminalLogText } = require(path.join(temp, 'terminalLog.js'))
+const { createTerminalArchiveQueue, formatTerminalLogJson, formatTerminalLogText } = require(path.join(temp, 'terminalLog.js'))
 compile('src/services/workOrders.ts', 'workOrders.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
@@ -2112,6 +2112,46 @@ test('terminal JSON export preserves raw output and chunk timestamps', () => {
   assert.equal(json.exportedAt, new Date(3000).toISOString())
   assert.equal(json.commands[0].output, entry.output)
   assert.equal(json.commands[0].outputChunks[0].capturedAt, 1500)
+})
+
+test('terminal archive queue batches writes in order and records receive timestamps', async () => {
+  const writes = []
+  const queue = createTerminalArchiveQueue(async (sequence, text, capturedAt) => {
+    writes.push({ sequence, text, capturedAt })
+  }, 32)
+  assert.equal(queue.enqueue('first ', 100), true)
+  assert.equal(queue.enqueue('second', 200), true)
+  assert.equal(queue.pendingChars, 12)
+  await queue.flush()
+  assert.deepEqual(writes, [{ sequence: 0, text: 'first second', capturedAt: 100 }])
+  assert.equal(queue.pendingChars, 0)
+  assert.equal(queue.enqueue('third', 300), true)
+  await queue.flush()
+  assert.deepEqual(writes[1], { sequence: 1, text: 'third', capturedAt: 300 })
+})
+
+test('terminal archive queue bounds pending output and reports overflow without dropping prior data silently', async () => {
+  const writes = []
+  const queue = createTerminalArchiveQueue(async (sequence, text) => {
+    writes.push({ sequence, text })
+  }, 8)
+  assert.equal(queue.enqueue('1234'), true)
+  assert.equal(queue.enqueue('5678'), true)
+  assert.equal(queue.pendingChars, 8)
+  assert.equal(queue.enqueue('x'), false)
+  await assert.rejects(queue.flush(), /TERMINAL_ARCHIVE_QUEUE_OVERFLOW/)
+  assert.deepEqual(writes, [{ sequence: 0, text: '12345678' }])
+  assert.equal(queue.pendingChars, 0)
+  assert.equal(queue.enqueue('later'), false)
+})
+
+test('terminal archive queue stops accepting data after an IndexedDB write failure', async () => {
+  const queue = createTerminalArchiveQueue(async () => {
+    throw new Error('quota exceeded')
+  }, 32)
+  assert.equal(queue.enqueue('raw output'), true)
+  await assert.rejects(queue.flush(), /quota exceeded/)
+  assert.equal(queue.enqueue('must not be accepted'), false)
 })
 
 test('terminal TXT export marks interrupted commands instead of inventing a result', () => {

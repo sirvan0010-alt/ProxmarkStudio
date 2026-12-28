@@ -203,10 +203,13 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 - Kopírovat celý aktuální výstup i označený výběr.
 - Implementováno: IndexedDB archiv příkazů a stream chunků, TXT/JSON export, copy-all/copy-selection a oddělení archivu od xterm scrollbacku.
-- JSON obsahuje časové údaje uložených chunků; TXT zatím uvádí hlavně časy příkazu, proto doplnit i přehled chunk timestampů.
-- Timestamp chunku se nyní při appendu odvozuje od času zápisu do IndexedDB, ne přesného přijetí streamu; zachytit čas už při přijetí.
-- Prověřit finish(): aktuálně čeká na IndexedDB request a následně zapisuje do stejné transakce; ověřit transakční životnost a případně přesunout put() do request callbacku.
-- Doplnit reálné IndexedDB integrační testy, velké archivy, pořadí chunků, chybu quota a interrupted/RUNNING záznamy.
+- Doplněna omezená fronta archivu: maximálně 1 048 576 čekajících znaků včetně rozpracovaného zápisu; při přetížení se archivace explicitně označí jako neúplná a UI zobrazí varování, místo neomezeného růstu paměti nebo tichého zahazování.
+- Čas chunku se zachytí při přijetí prvního stream chunku v dávce, nikoli až při pozdějším dokončení zápisu do IndexedDB.
+- Opraven `finish()`: navazující `put()` se provádí přímo v `get.onsuccess`, tedy v aktivní IndexedDB transakci.
+- Databáze se korektně zavře při `versionchange`, aby neblokovala migraci/novější verzi aplikace.
+- Zobrazení terminálu nyní průběžně vyprazdňuje extrémně dlouhé řádky po částech; úplný surový výstup zůstává odděleně v archivu.
+- Přidány unit testy fronty: pořadí dávek, timestamp přijetí, limit čekajících dat, explicitní overflow a selhání zápisu.
+- Zbývá: reálné IndexedDB integrační testy, velké archivy, quota scénář, přesné timestampy jednotlivých dílčích chunků, interrupted/RUNNING záznamy a fyzické ověření Android/desktop exportu.
 - Nezaměňovat xterm scrollback limit za úplnou historii běhu.
 - Zachovat dlouhý nativní výstup odděleně od zkráceného UI bufferu.
 - Ověřit Android touch selection/copy, desktop, export a velké objemy dat.
@@ -243,7 +246,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - CI Android, Windows, Linux a RFID/Command Center.
 - Fyzické měření standby proudu, LED a vypnutí je odloženo do bodu 15; bod 9 lze uzavřít softwarově pouze pro ověřitelné softwarové chování a jasně označit hardware jako deferred.
 
-**Aktuální stav:** na HEAD `d6a24dc` dokončeny Android, Windows, Linux, Command Center/RFID a CodeQL; actionlint, zizmor, Semgrep a Scorecard úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. MACRO-001 má připravenou hlubokou opravu a explicitní vnořené Proxy testy; čeká na CI nového commitu. Bod 9 jako celek není hotový.
+**Aktuální stav:** MACRO-001 je implementován a CI green na HEAD `51f3703175d9c1c58df3a43e42f141331d59baba`: Android/Linux/Windows, Command Center, RFID a všechny CodeQL jazyky úspěšné. OSV-Scanner stále hlásí 14 známých advisory matches a je otevřeným bodem bezpečnostní automatizace. TERM-001 má doplněnou omezenou archivní frontu, bezpečný zápis v IndexedDB transakci, versionchange cleanup a regresní testy; tato sada změn nyní čeká na CI. Bod 9 jako celek není hotový.
 
 ### Bod 16 — Continuous RFID Security & Quality Assurance
 
@@ -387,7 +390,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** dokončit CI hluboké opravy MACRO-001 na aktuálním commitu. Poté pokračovat TERM-001, APP-001 a Power Management — vždy po jedné ucelené části a s CI mezi commity.
+**Nejbližší konkrétní krok:** dokončit TERM-001 (IndexedDB integrační testy, export a velké objemy dat), poté APP-001 a Power Management — vždy po jedné ucelené části a s CI mezi commity.
 
 ## 6. CI a pravidla commitů
 
