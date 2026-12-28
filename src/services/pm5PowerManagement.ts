@@ -4,7 +4,9 @@ import { idleMinutesToSeconds, parsePm5AutoOffStatus, type Pm5AutoOffStatus, typ
 import { restorePm5FirmwareDefaultsSequence, type Pm5DefaultRestoreResult } from './pm5PowerDefaults'
 
 export { idleMinutesToSeconds, parsePm5AutoOffStatus } from './pm5PowerParser'
-export type { Pm5AutoOffStatus, Pm5AutoOffSupport, Pm5IdleUpdateResult } from './pm5PowerParser'\nexport { restorePm5FirmwareDefaultsSequence } from './pm5PowerDefaults'\nexport type { Pm5DefaultRestoreResult, Pm5DefaultRestoreStatus } from './pm5PowerDefaults'
+export type { Pm5AutoOffStatus, Pm5AutoOffSupport, Pm5IdleUpdateResult } from './pm5PowerParser'
+export { restorePm5FirmwareDefaultsSequence } from './pm5PowerDefaults'
+export type { Pm5DefaultRestoreResult, Pm5DefaultRestoreStatus } from './pm5PowerDefaults'
 
 function assertCommandSucceeded(result: Awaited<ReturnType<typeof pm3.executeWithLease>>, command: string): string {
   if (result.status !== 0) {
