@@ -37,7 +37,9 @@ compile('src/services/commandCenter/redaction.ts', 'redaction.js')
 compile('src/services/commandCenter/redaction.ts', 'commandCenter/redaction.js')
 compile('src/services/storageMigration.ts', 'storageMigration.js')
 compile('src/services/storageBudget.ts', 'storageBudget.js')
+compile('src/services/terminalLog.ts', 'terminalLog.js')
 compile('src/services/bleLinkState.ts', 'bleLinkState.js')
+const { formatTerminalLogJson, formatTerminalLogText } = require(path.join(temp, 'terminalLog.js'))
 compile('src/services/workOrders.ts', 'workOrders.js')
 compile('src/services/commandCenter/openAiCompatibleProvider.ts', 'openAiCompatibleProvider.js')
 compile('src/services/readerAnalyzer.ts', 'readerAnalyzer.js')
@@ -2060,4 +2062,58 @@ test('background battery polling skips during an automation lease', async () => 
   assert.equal(backgroundCalls, 0)
   release()
   assert.equal(await waitForCommandIdle(100), true)
+})
+
+
+test('terminal TXT export preserves command, timestamps, status and complete unredacted RFID output', () => {
+  const entry = {
+    id: 'terminal-test',
+    command: 'hf search',
+    startedAt: Date.parse('2026-12-28T10:00:00.000Z'),
+    endedAt: Date.parse('2026-12-28T10:00:01.000Z'),
+    status: 0,
+    output: 'UID: 04 A1 B2 C3\nKey A: FFFFFFFFFFFF\n',
+    outputChars: 42,
+    outputChunks: [{ capturedAt: Date.parse('2026-12-28T10:00:00.100Z'), text: 'UID: 04 A1 B2 C3\n' }],
+  }
+  const text = formatTerminalLogText([entry])
+  assert.match(text, /2026-12-28T10:00:00.000Z/)
+  assert.match(text, /\$ hf search/)
+  assert.match(text, /exit 0/)
+  assert.match(text, /UID: 04 A1 B2 C3/)
+  assert.match(text, /Key A: FFFFFFFFFFFF/)
+})
+
+test('terminal JSON export preserves raw output and chunk timestamps', () => {
+  const entry = {
+    id: 'terminal-json',
+    command: 'hf mf chk',
+    startedAt: 1000,
+    endedAt: 2000,
+    status: 0,
+    output: 'UID: 04 A1 B2 C3\nKey B: A0A1A2A3A4A5\n',
+    outputChars: 37,
+    outputChunks: [{ capturedAt: 1500, text: 'UID: 04 A1 B2 C3\n' }],
+  }
+  const json = JSON.parse(formatTerminalLogJson([entry], 3000))
+  assert.equal(json.schemaVersion, 1)
+  assert.equal(json.exportedAt, new Date(3000).toISOString())
+  assert.equal(json.commands[0].output, entry.output)
+  assert.equal(json.commands[0].outputChunks[0].capturedAt, 1500)
+})
+
+test('terminal TXT export marks interrupted commands instead of inventing a result', () => {
+  const entry = {
+    id: 'terminal-running',
+    command: 'hw detectreader',
+    startedAt: 1000,
+    endedAt: null,
+    status: 'running',
+    output: 'HF field change\n',
+    outputChars: 16,
+    outputChunks: [],
+  }
+  const text = formatTerminalLogText([entry])
+  assert.match(text, /RUNNING/)
+  assert.match(text, /nedokončeno/)
 })

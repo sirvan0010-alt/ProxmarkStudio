@@ -42,7 +42,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
   function open(): Promise<IDBDatabase> {
     if (!factory) return Promise.reject(new Error('Trvalé úložiště terminálu není v tomto prostředí dostupné.'))
     if (database) return database
-    database = new Promise((resolve, reject) => {
+    database = new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DB_NAME, DB_VERSION)
       request.onupgradeneeded = () => {
         const db = request.result
@@ -56,7 +56,7 @@ export function createTerminalLogArchive(factory: IDBFactory | undefined = globa
       database = null
       throw error
     })
-    return database
+    return database!
   }
 
   return {

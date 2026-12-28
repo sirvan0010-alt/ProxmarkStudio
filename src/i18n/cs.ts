@@ -685,6 +685,8 @@ export const cs: Record<TranslationKey, string> = {
   "terminal.exportJson": "Exportovat archiv JSON",
   "terminal.archiveEmpty": "Archiv terminálu je prázdný",
   "terminal.exportFailed": "Export terminálu se nezdařil",
+  "terminal.archiveCount": "Archiv: {count} záznamů",
+  "terminal.archiveError": "Archiv terminálu se nepodařilo úplně uložit",
   "toast.copyFailed": "Obsah se nepodařilo zkopírovat do schránky",
   "toast.revealed": "Otevřeno ve správci souborů",
   "toast.shareOpened": "Otevřeno systémové sdílení",

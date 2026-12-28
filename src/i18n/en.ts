@@ -617,6 +617,8 @@ export const en = {
   'terminal.exportJson': 'Export archive JSON',
   'terminal.archiveEmpty': 'Terminal archive is empty',
   'terminal.exportFailed': 'Terminal export failed',
+  'terminal.archiveCount': 'Archive: {count} entries',
+  'terminal.archiveError': 'Terminal archive could not be fully saved',
   'terminal.interrupt': 'Interrupt',
   'terminal.interruptHint': 'The client command layer cannot be cancelled safely; wait for the current command to finish.',
 

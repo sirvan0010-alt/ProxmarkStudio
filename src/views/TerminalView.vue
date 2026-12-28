@@ -84,13 +84,13 @@ function flushDisplayLines(final = false) {
   if (!term) return
   let rendered = ''
   for (;;) {
-    const index = colorPending.search(/[\\r\\n]/)
+    const index = colorPending.search(/[\r\n]/)
     if (index < 0) break
     const line = colorPending.slice(0, index)
-    const isCrLf = colorPending[index] === '\\r' && colorPending[index + 1] === '\\n'
+    const isCrLf = colorPending[index] === '\r' && colorPending[index + 1] === '\n'
     const separator = colorPending[index]
     colorPending = colorPending.slice(index + (isCrLf ? 2 : 1))
-    rendered += colorizeLine(line) + (isCrLf || separator === '\\n' ? '\\r\\n' : '\\r')
+    rendered += colorizeLine(line) + (isCrLf || separator === '\n' ? '\r\n' : '\r')
   }
   if (final && colorPending) {
     rendered += colorizeLine(colorPending)
@@ -499,7 +499,7 @@ async function runCommand(command: string) {
   runningBuffer = ''
   colorPending = ''
   let endedWithNewline = false
-  const logId = globalThis.crypto?.randomUUID?.() ?? `terminal-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const logId = globalThis.crypto?.randomUUID?.() ?? \`terminal-\${Date.now()}-\${Math.random().toString(36).slice(2)}\`
   const startedAt = Date.now()
   let archiveStarted = false
   let archiveWriteFailed = false
@@ -555,7 +555,7 @@ async function runCommand(command: string) {
     }
 
     const result = await executeStream(normalized, (chunk) => {
-      endedWithNewline = chunk.endsWith('\\n')
+      endedWithNewline = chunk.endsWith('\n')
       queueArchiveChunk(chunk)
       writeOutput(chunk)
     })
@@ -565,17 +565,17 @@ async function runCommand(command: string) {
     await flushArchive()
     if (colorPending) {
       flushOutput()
-      term.write('\\r\\n')
+      term.write('\r\n')
     } else if (!endedWithNewline) {
-      term.write('\\r\\n')
+      term.write('\r\n')
     }
   } catch (error) {
     await flushArchive()
     flushOutput()
-    if (!endedWithNewline) term.write('\\r\\n')
+    if (!endedWithNewline) term.write('\r\n')
     const message = errorMessage(error)
-    const errorLine = `[!] ${settings.t('terminal.commandError')}: ${message}\\n`
-    term.writeln(`\\x1b[31m${errorLine.trimEnd()}\\x1b[0m`)
+    const errorLine = \`[!] \${settings.t('terminal.commandError')}: \${message}\n\`
+    term.writeln(\`\x1b[31m\${errorLine.trimEnd()}\x1b[0m\`)
     if (archiveStarted && !archiveWriteFailed) {
       archivePending += errorLine
       await flushArchive()
@@ -867,8 +867,8 @@ onUnmounted(() => {
         <span class="kbd">Enter</span> {{ settings.t('terminal.hint') }}
       </div>
       <div class="terminal-status__right mono">
-        <span v-if="archiveCount">{{ archiveCount }} záznamů</span>
-        <span v-if="archiveError" :title="archiveError">Archiv: chyba</span>
+        <span v-if="archiveCount">{{ settings.t('terminal.archiveCount', { count: archiveCount }) }}</span>
+        <span v-if="archiveError" :title="archiveError">{{ settings.t('terminal.archiveError') }}</span>
         <span>xterm.js</span>
         <span>·</span>
         <span>{{ connection.clientVersion || 'pm3' }}</span>
