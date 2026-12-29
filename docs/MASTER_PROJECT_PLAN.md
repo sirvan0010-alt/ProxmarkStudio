@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Na HEAD `c42f1fe2e9fd5630973c95baa16d459074d9a6a7` jsou Android/universal, Windows x64, Linux x64, protocol golden vectors, CodeQL, Semgrep, actionlint, zizmor, Scorecard a Dependency Review úspěšné. Parity a navazující Command Center workflow selhaly pouze kvůli čítači změněných upstream souborů (baseline 37, skutečnost 38; nově započten `DesktopTitlebar.vue`). OSV-Scanner samostatně hlásí 14 známých advisory findings v 6 balíčcích (3 critical, 2 high, 4 medium, 5 unknown); jde o evidovaný dependency debt, nikoli regresi implementace. Automatické upgrady bez triage jsou zakázány.
+- Historický stav na starším HEAD `c42f1fe2e9fd5630973c95baa16d459074d9a6a7` již není aktuální. **Aktuální HEAD k 29. 12. 2026 je `94f227b3502fae68271be4601afb77da04f2a19a`.** Na tomto SHA: CodeQL, Semgrep, GitHub Actions Workflow Security, OpenSSF Scorecard a RFID protocol primitives prošly; Build workflow ještě dokončuje Android/Windows/Linux joby. Command Center má 179/180 testů: jediný neúspěch je chybná assertion `outputChars=15` u běžícího archivu (správně `status=running`, `outputChars=0`, finální počet se zapisuje při `finish()`). OSV-Scanner je uživatelským rozhodnutím určen k odstranění z CI; žádné automatické aktualizace závislostí se jako náhrada nespouštějí.
 
 ## 1. Závazná pravidla projektu
 
@@ -214,7 +214,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Přidány unit testy fronty: pořadí dávek, timestamp přijetí, limit čekajících dat, explicitní overflow a selhání zápisu.
 - `fake-indexeddb` integrační testy pokrývají zápis/čtení příkazů a chunků, řazení, timestampy, zachování UID a klíčů A/B, TXT/JSON export, prázdný archiv a zavření DB. Copy-limit regresní test ověřuje, že překročení limitu při sestavování hlavičky příkazu i při čtení chunků vrátí aplikační chybu bez abortu readonly transakce a archiv zůstane následně použitelný.
 - Export TXT/JSON nyní čte IndexedDB přes kurzory a vytváří Blob po částech; clipboard limit se vynucuje během čtení, nikoli až po sestavení celého archivu.
-- Zbývá: test quota/transaction abort, velké objemy dat v reálném WebView a fyzické ověření Android/desktop exportu. Fronta archivu je pouze omezená; nepředstavuje nativní backpressure a při overflow se běžící nativní příkaz automaticky nepozastaví.
+- Unit testy quota a transaction abort jsou doplněny. Na HEAD `94f227b` zůstává jediná chybná assertion v testu abortu: běžící archiv má `outputChars=0` až do `finish()`; oprava testu je připravena. Zbývá ověřit CI a následně provést velkoobjemové testy v reálném WebView a fyzické ověření Android/desktop exportu. Fronta archivu je pouze omezená; nepředstavuje nativní backpressure a při overflow se běžící nativní příkaz automaticky nepozastaví.
 - Nezaměňovat xterm scrollback limit za úplnou historii běhu.
 - Zachovat dlouhý nativní výstup odděleně od zkráceného UI bufferu.
 - Ověřit Android touch selection/copy, desktop, export a velké objemy dat.
@@ -236,7 +236,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-**Stav k 29. 12. 2026: 9.4.1–9.4.6 software dokončeno; 9.5 softwarové integrační uzavření dokončeno.** Android/universal, Windows/Linux x64, Command Center, upstream parity, RFID golden vectors, CodeQL, Semgrep, actionlint, zizmor a Scorecard prošly na HEAD `5905c1f45da55ae9df8bad027ac81ccca66977e7`. Jediným neúspěchem je OSV Scanner v push/PR (stejný známý dependency debt); fyzické PM5+BWM ověření zůstává deferred do bodu 15.
+**Stav k 29. 12. 2026: 9.4.1–9.4.6 software implementováno; 9.4.6/9.5 vyžadují opakovaný audit a CI uzavření.** HEAD je `94f227b3502fae68271be4601afb77da04f2a19a`; Build CI stále běží, Command Center má jeden neúspěšný test s chybným očekáváním `outputChars`, CodeQL a RFID primitives jsou zelené. OSV-Scanner bude odstraněn z CI; fyzické PM5+BWM ověření zůstává deferred do bodu 15.
 
 - 9.4.1–9.4.3: fronta/telemetrie, parser timeoutu a obnova firmware defaults implementovány; relevantní CI ověřeno na předchozích commitech.
 - 9.4.4: samostatná route `/power-management`, firmware status přes idle-only lease, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova defaults; read-only `pm5 bwm powersave`. CI na `37e4834f` prošlo pro Android/universal, Windows/Linux x64, Command Center, RFID golden vectors, upstream parity a security. OSV Scanner zůstává samostatný dependency debt; aktuální běh na HEAD `5905c1f` hlásí 15 advisories v 7 balíčcích (3 Critical, 2 High, 5 Medium, 5 Unknown). Automatický upgrade bez triage se neprovádí.
@@ -295,12 +295,12 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 ##### 9.4.6 — Integrace, testy a uzavření
 - Android/universal, Windows x64, Linux x64; Command Center, queue, device-info a upstream parity testy.
-- Security workflows; OSV advisory debt se triážuje samostatně, bez automatického upgradu.
+- Security workflows: CodeQL, Semgrep, GitHub Actions Workflow Security a OpenSSF Scorecard. OSV Scanner je vyřazen z CI na výslovné rozhodnutí uživatele; žádné automatické dependency upgrady se nespouštějí.
 - Fyzické ověření timeoutu, skutečného vypnutí a odběru zůstává odloženo do bodu 15.
 
 #### 9.5 Ověření a uzavření bodu 9
 
-**Aktuální stav k 29. 12. 2026 (HEAD `16bc5a966ed15457ce522d3befaed4743867e4bc`):** 9.1 MACRO-001 je softwarově implementován; CI na commitu `6f1ee744382a22cf6092123d91733154a930e2e4` potvrdilo Command Center/engine tests, Android/universal, Windows x64, Linux x64, RFID protocol primitives, CodeQL, GitHub Actions Workflow Security a OpenSSF Scorecard. 9.2 TERM-001 má IndexedDB archiv, omezenou frontu, TXT/JSON export, copy-all/copy-selection a nové testy abortu transakce a kvóty. Na aktuálním HEAD prošly Android/universal, Windows x64, Linux x64, RFID protocol primitives, CodeQL, Semgrep, Workflow Security a OpenSSF Scorecard. Jeden Command Center test selhal: `transactionDone()` odmítl chybu před událostí `abort`, čímž se ztratila původní `ConstraintError`; quota test prošel. Oprava `transaction.onerror` je připravena jako změna bez commitu; další commit bude až po dokončení všech CI běhů na tomto HEAD. OSV-Scanner samostatně hlásí 15 známých advisory findings v 7 balíčcích (3 critical, 2 high, 5 medium, 5 unknown); bez automatických upgrade zásahů. Reálné WebView a fyzické ověření zůstávají odloženy do bodu 15. 9.3–9.5 mají otevřené auditní opravy uvedené v tomto plánu. Bod 9 jako celek zůstává otevřený; bod 4 následuje až po jeho dokončení.
+**Aktuální stav k 29. 12. 2026 (HEAD `94f227b3502fae68271be4601afb77da04f2a19a`):** 9.1 MACRO-001 je implementován a jeho CI brána byla zelená. 9.2 TERM-001 má IndexedDB archiv, omezenou frontu, TXT/JSON export, copy-all/copy-selection a testy quota/transaction abort. Na aktuálním PR CI prošly CodeQL, RFID protocol primitives, Semgrep, GitHub Actions Workflow Security a OpenSSF Scorecard. Build workflow stále dokončuje Android/universal, Windows x64 a Linux x64. Command Center má 179/180 testů; jediná chyba je testovací assertion: běžící archiv správně uchovává `outputChars=0` a stav `running` až do `finish()`, nikoli 15 znaků. Oprava testu je připravena bez commitu. OSV Scanner se odstraňuje z CI na výslovné rozhodnutí uživatele; automatické upgrady závislostí se nespouštějí. Reálné WebView a fyzické ověření zůstávají odloženy do bodu 15. 9.3–9.5 mají otevřené auditní opravy uvedené v tomto plánu. Bod 9 jako celek zůstává otevřený; bod 4 následuje až po jeho dokončení.
 
 
 - Testy maker včetně nested Vue proxies, import/export a evidence.
@@ -329,13 +329,13 @@ Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekod
 - Výsledky triagovat; výjimky musí mít zdůvodnění a nesmí se přidávat jen kvůli zelenému CI.
 - Community scan má omezení v mezifunkční analýze; nepovažovat jej za úplný pentest.
 
-#### 16.3 Závislosti — Dependency Review a OSV-Scanner
-- Dependency Review na pull requestech pro změny manifestů a lockfiles.
-- OSV-Scanner pro opakovanou kontrolu známých zranitelností v npm/pnpm a Cargo závislostech.
-- Spouštět při PR/push a periodicky, aby se zachytily nově zveřejněné advisories i bez změny kódu.
-- Dependency Review je nasazen, ale GitHub Dependency Graph není pro tento repozitář zapnutý/dostupný; jeho krok je do ručního zapnutí informativní. OSV-Scanner zůstává blokující kontrolou. Potřebná ruční akce: GitHub Settings → Security and analysis → Enable Dependency Graph.
-- Rozlišovat skutečně dosažitelnou zranitelnou komponentu od pouhé přítomnosti v dependency tree; závažné nálezy před opravou zdokumentovat.
-- Nevynucovat automatické upgrade bez regresních testů.
+#### 16.3 Závislosti — Dependency Review (informativní)
+- Dependency Review zůstává na pull requestech pro změny manifestů a lockfiles.
+- Výsledek je informativní (`continue-on-error`); nesmí blokovat build ani testy.
+- Pokud GitHub Dependency Graph není zapnutý/dostupný, workflow vypíše upozornění. Ruční zapnutí lze zvážit samostatně v GitHub Settings → Security and analysis → Dependency Graph.
+- **OSV-Scanner byl na výslovné rozhodnutí uživatele vyřazen z CI.** Historické OSV nálezy zůstávají pouze historickou evidencí; jejich vyřazení z CI neznamená, že byly opraveny.
+- Neprovádět automatické aktualizace závislostí jako náhradu za OSV-Scanner. Bezpečnostní posouzení závislostí řešit odděleně pouze na výslovnou žádost.
+- Nevynucovat automatické upgrady bez regresních testů.
 
 #### 16.4 Bezpečnost GitHub Actions a repozitáře
 - Actionlint: kontroluje syntaxi, typy výrazů, odkazy na actions a shell. Neznámý label ubuntu-26.04 se ignoruje pouze přesným pravidlem, protože jej GitHub runner podporuje; ostatní chyby zůstávají blokující.
@@ -377,7 +377,7 @@ Tento bod je průřezový pro aplikaci, nativní bridge, RFID protokolové dekod
 - Plné technické RFID záznamy zůstávají zachovány; případné tajné přístupové údaje do CI jsou samostatná kategorie a nesmějí být zaměňovány s RFID evidencí.
 - Bezpečnostní workflow nesmí samo spouštět autentizační útoky, hádání klíčů, zápisy na tagy, `hf 14a sniff` ani jiné RF operace.
 
-**Akceptace bodu 16:** aktivní a zelené CodeQL, Semgrep, OSV-Scanner, actionlint, zizmor a Scorecard CLI; Dependency Review po zapnutí GitHub Dependency Graph; otestované fuzz harnessy; doložené hranice sanitizerů; po získání hardware bezpečný HIL report. Pouhá instalace nástroje se nepočítá jako úspěšný bezpečnostní audit.
+**Akceptace bodu 16:** aktivní a zelené CodeQL, Semgrep, actionlint, zizmor a Scorecard CLI; Dependency Review zůstává informativní a nesmí blokovat CI; OSV-Scanner je z CI vyřazen; otestované fuzz harnessy; doložené hranice sanitizerů; po získání hardware bezpečný HIL report. Pouhá instalace nástroje se nepočítá jako úspěšný bezpečnostní audit.
 ### Bod 10 — Evidence Vault / Work Orders / Reader Analyzer
 
 - Zachovat úplné technické záznamy: UID, klíče A/B, další identifikátory, původní příkaz a kompletní nativní výstup.

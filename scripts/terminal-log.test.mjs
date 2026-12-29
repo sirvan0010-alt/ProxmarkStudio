@@ -84,7 +84,9 @@ test('IndexedDB append transaction aborts atomically on duplicate chunk keys and
     const afterAbort = await archive.list()
     assert.equal(afterAbort.length, 1)
     assert.equal(afterAbort[0].output, 'original output')
-    assert.equal(afterAbort[0].outputChars, 15)
+    // outputChars is finalized by finish(); an in-progress archive keeps the stored total at zero.
+    assert.equal(afterAbort[0].status, 'running')
+    assert.equal(afterAbort[0].outputChars, 0)
 
     await archive.append('abort-case', 1, ' after recovery', 1300)
     await archive.finish('abort-case', 0, 1400, 30)

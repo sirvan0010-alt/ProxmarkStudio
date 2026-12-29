@@ -1,4 +1,4 @@
-name: Security and Dependency Analysis
+name: Security Analysis
 
 on:
   push:
@@ -52,21 +52,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  osv:
-    name: OSV-Scanner / dependency vulnerabilities
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - name: Scan lockfiles and manifests
-        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
-        with:
-          scan-args: |-
-            --recursive
-            ./
-
   dependency-review:
     name: Dependency Review / pull requests
     if: github.event_name == 'pull_request'
@@ -84,4 +69,4 @@ jobs:
           comment-summary-in-pr: always
       - name: Report Dependency Review availability
         if: steps.dependency_review.outcome == 'failure'
-        run: echo "::warning::Dependency Review did not complete; inspect its log. OSV-Scanner remains the blocking dependency audit. GitHub Dependency Graph may need to be enabled in repository settings."
+        run: echo "::warning::Dependency Review did not complete; inspect its log. This check is informational and does not block the build. GitHub Dependency Graph may need to be enabled in repository settings."
