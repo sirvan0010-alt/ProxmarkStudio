@@ -746,6 +746,11 @@ export const en = {
   'power.usbInfo': 'Informational only',
   'power.usbWarning': 'USB unplug auto-off is shown for information. It is changed only by the explicit firmware-default action.',
   'power.noPowerOff': 'No manual PM5 power-off control is provided because a safe, supported public firmware command has not been verified.',
+  'power.powerSave': 'BWM Power Save',
+  'power.powerSaveOn': 'On',
+  'power.powerSaveOff': 'Off',
+  'power.powerSaveUnknown': 'Unknown / no response',
+  'power.powerSaveUnsupported': 'Not supported by this firmware',
   'power.lastResult': 'Last operation',
 } as const
 

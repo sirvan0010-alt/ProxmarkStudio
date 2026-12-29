@@ -233,10 +233,10 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-**Stav: 9.4.1–9.4.3 software/CI dokončeno; 9.4.4 Power Management UI implementováno a čeká na CI. 9.4.5–9.4.6 zbývá.**
+**Stav: 9.4.1–9.4.3 software/CI dokončeno; 9.4.4 Power Management UX včetně informativního BWM Power Save implementováno a čeká na CI. 9.4.5–9.4.6 zbývá.**
 
 - 9.4.1–9.4.3: fronta/telemetrie, parser timeoutu a obnova firmware defaults implementovány; relevantní CI na SHA `309662e4e534a76b004daad2c24233a1b85db352` prošlo (Android/universal, Windows/Linux x64, Command Center, protokol, parity a security; OSV Scanner zůstává samostatný advisory debt).
-- 9.4.4: implementována samostatná route `/power-management`, firmware status read přes idle-only exclusive lease, status karty, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova firmware defaults. Čeká na CI.
+- 9.4.4: implementována samostatná route `/power-management`, firmware status read přes idle-only exclusive lease, status karty, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova firmware defaults. Doplněno read-only `pm5 bwm powersave` v téže lease; neznámý/nepodporovaný stav neblokuje zobrazení auto-off. Čeká na CI.
 - Samostatná stránka Power Management a bezpečné nastavení BWM idle auto-off.
 - Časové hodnoty se v UI zobrazují v minutách/hodinách; sekundy se používají pouze v interním převodu na firmware CLI.
 - Přidat akci **Výchozí firmware**, která obnoví výchozí hodnoty PM5 firmware: hlavní auto-off povolen, idle timeout vypnutý (0 s), USB unplug auto-off zapnutý. Jde o výchozí hodnoty definované firmwarem `armsrc/appmain.c`: `g_autooff_enabled=true`, `PM5_AUTOOFF_IDLE_MS=0`, `g_autooff_unplug=true`.

@@ -749,6 +749,11 @@ export const cs: Record<TranslationKey, string> = {
   'power.usbInfo': 'Pouze informativní',
   'power.usbWarning': 'Vypnutí po odpojení USB je pouze informativní údaj. Mění se pouze výslovnou akcí pro obnovení výchozích hodnot firmware.',
   'power.noPowerOff': 'Ruční vypnutí PM5 není dostupné, protože nebyl ověřen bezpečný podporovaný veřejný příkaz firmware.',
+  'power.powerSave': 'BWM Power Save',
+  'power.powerSaveOn': 'Zapnuto',
+  'power.powerSaveOff': 'Vypnuto',
+  'power.powerSaveUnknown': 'Neznámé / bez odpovědi',
+  'power.powerSaveUnsupported': 'Nepodporováno tímto firmware',
   'power.lastResult': 'Výsledek poslední operace',
 
 }

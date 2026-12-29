@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { idleMinutesToSeconds, parsePm5AutoOffStatus } from '../src/services/pm5PowerParser.ts'
+import { idleMinutesToSeconds, parsePm5AutoOffStatus, parsePm5PowerSaveStatus, readPm5PowerStatusSequence } from '../src/services/pm5PowerParser.ts'
 import { restorePm5FirmwareDefaultsSequence } from '../src/services/pm5PowerDefaults.ts'
 
 const complete = [
@@ -169,4 +169,39 @@ test('reports verification failure when read-back matches none of the target fie
     execute: async () => {},
   })
   assert.equal(result.status, 'verification-failed')
+})
+
+
+test('parses the upstream BWM Power Save status line', () => {
+  assert.equal(parsePm5PowerSaveStatus('[+] Power save.......... on'), 'on')
+  assert.equal(parsePm5PowerSaveStatus('[+] Power save.......... off'), 'off')
+  assert.equal(parsePm5PowerSaveStatus('\\u001b[32m[+] Power save.......... on\\u001b[0m'), 'on')
+})
+
+test('distinguishes unsupported Power Save from unknown and failed commands', () => {
+  assert.equal(parsePm5PowerSaveStatus('[!] unknown command: pm5 bwm powersave', 1), 'unsupported')
+  assert.equal(parsePm5PowerSaveStatus('[!] firmware built without BWM link support', 1), 'unsupported')
+  assert.equal(parsePm5PowerSaveStatus('[!] command timeout', 1), 'unknown')
+  assert.equal(parsePm5PowerSaveStatus('unrelated output'), 'unknown')
+  assert.equal(parsePm5PowerSaveStatus('[+] Power save.......... on', 1), 'unknown')
+})
+
+test('preserves auto-off result when optional Power Save read fails', async () => {
+  const calls = []
+  const result = await readPm5PowerStatusSequence(
+    async () => { calls.push('auto-off'); return status({ idleSeconds: 300 }) },
+    async () => { calls.push('power-save'); throw new Error('BWM timeout') },
+  )
+  assert.deepEqual(calls, ['auto-off', 'power-save'])
+  assert.equal(result.autoOff.idleSeconds, 300)
+  assert.equal(result.powerSave, 'unknown')
+})
+
+test('does not continue when required auto-off read fails', async () => {
+  let powerSaveCalled = false
+  await assert.rejects(() => readPm5PowerStatusSequence(
+    async () => { throw new Error('PM5 disconnected') },
+    async () => { powerSaveCalled = true; return 'on' },
+  ), /PM5 disconnected/)
+  assert.equal(powerSaveCalled, false)
 })

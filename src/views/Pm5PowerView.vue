@@ -4,15 +4,14 @@ import { Activity, AlertTriangle, CheckCircle2, Clock3, Power, RefreshCw, Rotate
 import Modal from '@/components/Modal.vue'
 import { useConnectionStore } from '@/stores/connection'
 import { useSettingsStore } from '@/stores/settings'
-import { useToastStore } from '@/stores/toast'
-import { getPm5AutoOffStatus, updatePm5IdleTimeout, restorePm5FirmwareDefaults } from '@/services/pm5PowerManagement'
+import { getPm5PowerStatus, updatePm5IdleTimeout, restorePm5FirmwareDefaults } from '@/services/pm5PowerManagement'
 import type { Pm5AutoOffStatus, Pm5IdleUpdateResult } from '@/services/pm5PowerManagement'
 import type { Pm5DefaultRestoreResult } from '@/services/pm5PowerDefaults'
 
 const connection = useConnectionStore()
 const settings = useSettingsStore()
-const toast = useToastStore()
 const firmwareStatus = ref<Pm5AutoOffStatus | null>(null)
+const powerSaveStatus = ref<'on' | 'off' | 'unknown' | 'unsupported'>('unknown')
 const loading = ref(false)
 const saving = ref(false)
 const restoreOpen = ref(false)
@@ -30,6 +29,7 @@ const supportLabel = computed(() => {
   if (support === 'unsupported') return settings.t('power.supportUnsupported')
   return settings.t('power.supportUnknown')
 })
+const powerSaveLabel = computed(() => settings.t(({ on: 'power.powerSaveOn', off: 'power.powerSaveOff', unknown: 'power.powerSaveUnknown', unsupported: 'power.powerSaveUnsupported' } as const)[powerSaveStatus.value]))
 const idleLabel = computed(() => {
   const seconds = firmwareStatus.value?.idleSeconds
   if (seconds === null || seconds === undefined) return settings.t('power.unknown')
@@ -52,7 +52,7 @@ async function refreshStatus() {
   if (!connection.isConnected) return
   loading.value = true
   try {
-    const result = await getPm5AutoOffStatus()
+    const result = await getPm5PowerStatus()
     if (result === null) {
       showResult(settings.t('power.queueBusy'), 'warning')
       return
@@ -161,6 +161,7 @@ onMounted(() => { void refreshStatus() })
           <article><span>{{ settings.t('power.idleTimeout') }}</span><strong>{{ idleLabel }}</strong></article>
           <article><span>{{ settings.t('power.unplug') }}</span><strong>{{ yesNo(firmwareStatus?.unplugEnabled) }}</strong></article>
           <article><span>{{ settings.t('power.persistence') }}</span><strong>{{ persistenceLabel(firmwareStatus?.persisted) }}</strong></article>
+          <article><span>{{ settings.t('power.powerSave') }}</span><strong>{{ powerSaveLabel }}</strong></article>
         </div>
         <p class="power-info"><Usb :size="14" /> {{ settings.t('power.usbWarning') }}</p>
       </section>
@@ -230,7 +231,7 @@ onMounted(() => { void refreshStatus() })
 .power-card__head > svg { flex:none; color:var(--muted); }
 .power-chip { padding:5px 9px; border-radius:99px; background:var(--bg-elevated); color:var(--muted); font-size:11px; white-space:nowrap; }
 .power-chip--ok { color:var(--success); }
-.power-status-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-top:16px; }
+.power-status-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px; margin-top:16px; }
 .power-status-grid article { display:flex; flex-direction:column; gap:9px; min-width:0; padding:13px; border:1px solid var(--border); border-radius:var(--radius-md); }
 .power-status-grid span,.power-presets > span,.power-field span { color:var(--muted); font-size:12px; }
 .power-status-grid strong { font-size:15px; overflow-wrap:anywhere; }

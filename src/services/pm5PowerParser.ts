@@ -9,6 +9,36 @@ export interface Pm5AutoOffStatus {
   raw: string
 }
 
+export type Pm5PowerSaveState = 'on' | 'off' | 'unknown' | 'unsupported'
+
+export interface Pm5PowerStatus {
+  autoOff: Pm5AutoOffStatus
+  powerSave: Pm5PowerSaveState
+}
+
+/** Parse only the upstream `Power save.......... on|off` response. */
+export function parsePm5PowerSaveStatus(output: string, commandStatus = 0): Pm5PowerSaveState {
+  const clean = output.replace(/\\u001B\\[[0-?]*[ -/]*[@-~]/g, '').replace(/\\r/g, '')
+  const unsupported = /unknown command|not found|unsupported command|firmware built without BWM link support|BWM did not answer the power-save command/i.test(clean)
+  if (unsupported) return 'unsupported'
+  if (commandStatus !== 0) return 'unknown'
+  const lines = clean.split('\\n').map((line) => line.replace(/^\\s*\\[[=+!*]\\]\\s*/, '').trim())
+  const match = lines.find((line) => /^Power save\\s*\\.{2,}\\s*(on|off)\\b/i.test(line))
+  if (!match) return 'unknown'
+  return /\\bon\\b/i.test(match) ? 'on' : 'off'
+}
+
+/** Preserve valid auto-off data if optional Power Save telemetry fails. */
+export async function readPm5PowerStatusSequence(
+  readAutoOff: () => Promise<Pm5AutoOffStatus>,
+  readPowerSave: () => Promise<Pm5PowerSaveState>,
+): Promise<Pm5PowerStatus> {
+  const autoOff = await readAutoOff()
+  let powerSave: Pm5PowerSaveState = 'unknown'
+  try { powerSave = await readPowerSave() } catch { /* Optional telemetry must not hide auto-off. */ }
+  return { autoOff, powerSave }
+}
+
 export interface Pm5IdleUpdateResult {
   status: 'applied' | 'blocked' | 'verification-failed'
   before: Pm5AutoOffStatus | null

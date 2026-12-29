@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `029c9b02d6d71fd0ec0e506289f33fa95dfe744a`  
-**Status:** 9.4.1–9.4.3 complete in software/CI; 9.4.4 Power Management UI implemented, pending CI verification; 9.4.5–9.4.6 pending.
+**Status:** 9.4.1–9.4.3 complete in software/CI; 9.4.4 Power Management UI and read-only BWM Power Save status implemented, pending CI verification; 9.4.5–9.4.6 pending.
 
 ## Verified firmware defaults
 

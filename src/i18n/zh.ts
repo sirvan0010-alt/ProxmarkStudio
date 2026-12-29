@@ -747,6 +747,11 @@ export const zh: Record<TranslationKey, string> = {
   'power.usbInfo': '仅供参考',
   'power.usbWarning': '拔出 USB 时自动关机仅显示信息。只有明确执行固件默认值恢复操作才会更改。',
   'power.noPowerOff': '由于尚未验证安全且受支持的公开固件命令，因此不提供手动关闭 PM5 的按钮。',
+  'power.powerSave': 'BWM 省电模式',
+  'power.powerSaveOn': '开启',
+  'power.powerSaveOff': '关闭',
+  'power.powerSaveUnknown': '未知 / 无响应',
+  'power.powerSaveUnsupported': '此固件不支持',
   'power.lastResult': '上次操作结果',
 
 }
