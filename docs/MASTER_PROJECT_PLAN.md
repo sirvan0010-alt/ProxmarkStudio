@@ -455,7 +455,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** opravit upstream parity baseline pro `package.json` (nový blob `022698e3dc39a0b660b8a474c21770462942fdb3`; změna pouze registruje testy archivu maker v CI), zvýšit `changedOriginalFileCount` na 39 a zdokumentovat důvod. Poté ověřit kompletní CI na novém SHA; teprve po zelené CI pokračovat integrací APP-001. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** opravit upstream parity baseline pro `package.json` (nový blob `022698e3dc39a0b660b8a474c21770462942fdb3`; změna pouze registruje testy archivu maker v CI), ponechat `changedOriginalFileCount` na 38 (soubor `package.json` je již v tomto počtu zahrnut) a zdokumentovat důvod. Poté ověřit kompletní CI na novém SHA; teprve po zelené CI pokračovat integrací APP-001. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 
