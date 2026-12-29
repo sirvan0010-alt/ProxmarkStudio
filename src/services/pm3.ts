@@ -188,26 +188,43 @@ export async function executeStream(
     if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
     if (!isTauri) {
       if (!mockSession.open) throw new Error('No Proxmark3 session is open')
-      options.onStarted?.()
       const started = performance.now()
       const raw = mockOutput(command)
       let collected = ''
       let streamedChars = 0
-      let callbackError: unknown = null
+      let persistenceError: Error | null = null
+      let observerError: Error | null = null
+      let aborted = false
+      try { options.onStarted?.() } catch (error) {
+        observerError = error instanceof Error ? error : new Error(String(error))
+      }
       const chunks = mockChunks(raw)
       for (const [index, chunk] of chunks.entries()) {
         await delay(index === 0 ? 80 : 55)
-        if (options.onRawBatch && !callbackError) {
+        if (options.signal?.aborted) {
+          aborted = true
+          break
+        }
+        if (options.onRawBatch && !persistenceError) {
           try { await options.onRawBatch([new TextEncoder().encode(chunk)]) }
-          catch (error) { callbackError = error }
+          catch (error) { persistenceError = error instanceof Error ? error : new Error(String(error)) }
         }
         if (options.collectOutput !== false) collected += chunk
         streamedChars += Array.from(chunk).length
-        try { onChunk(chunk) } catch (error) { callbackError ??= error }
+        if (!observerError) {
+          try { onChunk(chunk) } catch (error) {
+            observerError = error instanceof Error ? error : new Error(String(error))
+          }
+        }
       }
-      if (callbackError) {
-        const error = callbackError instanceof Error ? callbackError : new Error(String(callbackError))
-        Object.assign(error, { outputComplete: false, streamedChars, output: stripAnsi(collected) })
+      const failures = [
+        ...(aborted ? ['PULL_STREAM_ABORTED'] : []),
+        ...(persistenceError ? ['PULL_STREAM_PERSISTENCE_FAILED: ' + persistenceError.message] : []),
+        ...(observerError ? ['PULL_STREAM_OBSERVER_FAILED: ' + observerError.message] : []),
+      ]
+      if (failures.length) {
+        const error = new Error(failures.join(' | '))
+        Object.assign(error, { outputComplete: false, streamedChars, output: stripAnsi(collected), droppedBytes: 0 })
         throw error
       }
       return {
@@ -223,10 +240,12 @@ export async function executeStream(
       start: (value) => invoke<string>('plugin:proxmark3|start_stream', { command: value }),
       read: (streamId) => invoke('plugin:proxmark3|read_stream_chunk', { streamId }),
       close: (streamId) => invoke<void>('plugin:proxmark3|close_stream', { streamId }),
+      interrupt: () => invoke<void>('plugin:proxmark3|input', { data: '\x03' }),
     }, command, onChunk, {
       collectOutput: options.collectOutput,
       onRawBatch: options.onRawBatch,
       onStarted: options.onStarted,
+      signal: options.signal,
     })
   }, options.lease)
 }

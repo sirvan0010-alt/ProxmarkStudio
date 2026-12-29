@@ -2366,3 +2366,49 @@ test('native pull drains queued chunks and reports native overflow as incomplete
   assert.equal(received, 'OK')
   assert.equal(reads, 2)
 })
+
+
+test('native pull abort sends one interrupt and drains queued output before closing', async () => {
+  const controller = new AbortController()
+  let reads = 0
+  let interrupts = 0
+  let closes = 0
+  let persisted = 0
+  await assert.rejects(
+    consumeNativePullStream({
+      start: async () => 'pull-abort',
+      read: async () => {
+        reads += 1
+        if (reads === 1) return { chunks: [[65]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null }
+        if (reads === 2) return { chunks: [[66]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null }
+        return { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 130, error: null }
+      },
+      interrupt: async () => { interrupts += 1 },
+      close: async () => { closes += 1 },
+    }, 'hw status', () => {}, {
+      signal: controller.signal,
+      onRawBatch: async (chunks) => {
+        persisted += chunks.reduce((count, chunk) => count + chunk.length, 0)
+        if (!controller.signal.aborted) controller.abort()
+      },
+    }),
+    (error) => error.outputComplete === false && /PULL_STREAM_ABORTED/.test(error.message),
+  )
+  assert.equal(interrupts, 1)
+  assert.equal(reads, 3, 'queued output must be drained after interrupt')
+  assert.equal(persisted, 2, 'queued raw bytes remain available to the persistence callback')
+  assert.equal(closes, 1)
+})
+
+test('native pull closes the stream after a read failure', async () => {
+  let closes = 0
+  await assert.rejects(
+    consumeNativePullStream({
+      start: async () => 'pull-read-failure',
+      read: async () => { throw new Error('native read failed') },
+      close: async () => { closes += 1 },
+    }, 'hw status', () => {}),
+    /native read failed/,
+  )
+  assert.equal(closes, 1)
+})

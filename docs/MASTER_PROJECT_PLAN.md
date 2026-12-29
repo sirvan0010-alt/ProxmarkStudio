@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- **Ověřený stav k 29. 12. 2026:** pracovní větev feature/wireless-workbench má HEAD `e18c4e21a02ab87428d62a831ed85c6b0f5a5017`. PR CI run `52617467602` (Build) dokončil úspěšně engine tests, Android universal, Linux x64 a Windows x64. Souběžné PR kontroly `52617467869` (RFID protocol primitives), `52617467640` (GitHub Actions Workflow Security), `52617467595` (Security Analysis) a `52617467766` (CodeQL Security Analysis) jsou SUCCESS. Tento stav nahrazuje starší průběžné souhrny níže; historické SHA a výsledky zůstávají pouze jako historie. OSV-Scanner je vyřazen z CI na výslovné přání uživatele; Gitleaks se nepřidává a automatické dependency updates se nespouštějí.
+- **Předchozí CI základ k 29. 12. 2026:** větev `feature/wireless-workbench` měla před tímto konsolidovaným dokončením HEAD `de7fe86418115ddd48dabe04277250358f36898b`. Linux x64 a Windows x64 buildy, RFID golden tests, Semgrep, CodeQL a GitHub Actions security kontroly byly úspěšné; Android build ještě probíhal. Command Center testy odhalily jednu zastaralou kontrolu starého push-event modelu a upstream parity kontrola zastaralý blob SHA `pm3.ts`; obě příčiny jsou opraveny v tomto pracovním celku. OSV-Scanner je vyřazen z CI na výslovné přání uživatele; Gitleaks se nepřidává a automatické dependency updates se nespouštějí.
 
 ## 1. Závazná pravidla projektu
 
@@ -456,7 +456,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** po ověřeném zeleném CI na HEAD `01ef661e137858cd7584e00c045af8d81b20234f` nejprve provést konsolidovanou integraci APP-001 do skutečné cesty běhu maker: napojit archiv, odstranit neomezené rawChunks/plný output z dlouhodobých stavů a zavést bounded preview + runId reference. Následující navazující celek pokryje raw-byte archiv a pull-after-persist koordinátor. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** dokončit APP-001.4 integrací archivu do skutečného běhu maker: napojit `onRawBatch` na transakční `appendBatch`, zavést run/segment lifecycle, odstranit neomezené `rawChunks` a plné výstupy z dlouhodobých stavů a zachovat bounded preview + archive references. APP-001.2 frontend pull coordinator je implementován: další native batch čeká na dokončení asynchronního callbacku; callback zatím není připojen k IndexedDB, což patří do následujícího celku. Následující samostatný celek pokryje raw-byte archiv v3 a navazující streamový MacroEngine/historii. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 
@@ -516,7 +516,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [x] Explicit segment fail handling and idempotent recovery API: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once when `recoverInterruptedRuns()` is invoked. **Automatic invocation during application startup is not yet integrated.**
 - [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
 - [ ] Archive-aware self-contained export and stress/quota tests.
-- [ ] APP-001.2 frontend pull coordinator must wait for this durable transaction before requesting the next native batch.
+- [x] APP-001.2 frontend pull coordinator implemented in `src/services/nativePullStream.ts` and `src/services/pm3.ts`: native start/read/close replaces the old push-event listener; each next pull waits for the asynchronous raw-batch callback; persistence/observer failures and native overflow are reported as incomplete after draining; cancellation sends the native interrupt and drains queued output with a bounded drain timeout. **The callback is not yet wired to IndexedDB `appendBatch`; that is APP-001.4 integration work.** Regression tests cover persistence gating, persistence failure drain, overflow accounting, cancellation and read-error cleanup.
 
 
 ## 8. Zrychlený způsob realizace — závazný od 29. 12. 2026
@@ -534,8 +534,8 @@ Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět
 
 1. **Hotovo — nativní pull infrastruktura:** start_stream, read_stream_chunk, close_stream, bounded nativní fronta, overflow accounting a držení PM3_LOCK během příkazu. Fyzický PM5+BWM test zůstává odložen.
 2. **Hotovo — archivní základ:** appendBatch, transakční aktualizace počítadel, fail handling a idempotentní recovery API. Automatické spuštění recovery při startu aplikace zatím chybí.
-3. **Další celek — APP-001.2 frontend pull coordinator:** nahradit Tauri push event odběr přímým start/read/close pull API. Každou dávku raw bajtů předat asynchronnímu callbacku a další dávku vyžádat až po jeho dokončení. Při chybě persistence nebo overflow pokračovat v drainování nativní fronty, ale běh označit jako neúplný. Zachovat mock režim a command queue lease.
-4. **Navazující celek — integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na transakční appendBatch, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
+3. **Hotovo — APP-001.2 frontend pull coordinator:** `executeStream()` používá native start/read/close místo push eventů; raw-byte dávky předává asynchronnímu callbacku a další dávku vyžádá až po jeho dokončení. Při chybě persistence/observeru nebo overflow pokračuje v drainování a označí výsledek jako neúplný. Zachovává mock režim, command queue lease, průběžné UTF-8 dekódování a podporuje Ctrl+C interrupt při abortu s omezeným drain timeoutem. IndexedDB callback wiring zůstává součástí dalšího celku APP-001.4.
+4. **Další celek — APP-001.4 integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na transakční appendBatch, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
 5. **Navazující celek — raw-byte archiv v3:** ukládat přesné bajty včetně neplatného UTF-8, byte counters, migraci a čitelnost starých textových záznamů; zachovat UID a klíče A/B byte-exact.
 6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders; self-contained export.
 7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.

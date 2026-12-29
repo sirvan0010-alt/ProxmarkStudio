@@ -7,6 +7,7 @@ const terminalView = readFileSync(new URL('../src/views/TerminalView.vue', impor
 const macrosView = readFileSync(new URL('../src/views/MacrosView.vue', import.meta.url), 'utf8')
 const pm3Service = readFileSync(new URL('../src/services/pm3.ts', import.meta.url), 'utf8')
 const macroEngine = readFileSync(new URL('../src/services/commandCenter/macroEngine.ts', import.meta.url), 'utf8')
+const nativePullStream = readFileSync(new URL('../src/services/nativePullStream.ts', import.meta.url), 'utf8')
 
 test('macro preview keeps only the newest bounded tail, including huge chunks', () => {
   const first = appendBoundedPreview('', 'abc', 5)
@@ -43,15 +44,19 @@ test('macro UI bounds the preview but collects complete raw chunks without nativ
   assert.match(macrosView, /history\.add\([\s\S]*result,/)
 })
 
-test('native stream completion barrier precedes count validation and error propagation', () => {
-  assert.match(pm3Service, /payload\.complete && payload\.streamId === streamId/)
-  assert.match(pm3Service, /TERMINAL_STREAM_COMPLETION_TIMEOUT/)
-  assert.match(pm3Service, /TERMINAL_STREAM_COMPLETION_MISMATCH/)
-  assert.match(pm3Service, /let invocationFailed = false/)
-  assert.match(pm3Service, /if \(invocationFailed\) \{[\s\S]*?Object\.assign\(streamError, \{ outputComplete: completedChars >= 0, streamedChars: completedChars \}\)[\s\S]*?throw streamError/)
-  assert.ok(pm3Service.indexOf('completedChars = await Promise.race') < pm3Service.indexOf('if (invocationFailed) {'))
-  assert.ok(pm3Service.indexOf('if (invocationFailed) {') < pm3Service.indexOf('TERMINAL_STREAM_COMPLETION_MISMATCH'))
-  assert.match(pm3Service, /streamId,/)
+test('frontend uses native pull lifecycle with durable-batch gating and cancellation', () => {
+  assert.match(pm3Service, /consumeNativePullStream\(/)
+  assert.match(pm3Service, /start: \(value\) => invoke<string>\('plugin:proxmark3\|start_stream'/)
+  assert.match(pm3Service, /read: \(streamId\) => invoke\('plugin:proxmark3\|read_stream_chunk'/)
+  assert.match(pm3Service, /close: \(streamId\) => invoke<void>\('plugin:proxmark3\|close_stream'/)
+  assert.match(pm3Service, /interrupt: \(\) => invoke<void>\('plugin:proxmark3\|input'/)
+  assert.match(pm3Service, /signal: options\.signal/)
+  assert.match(pm3Service, /\}, options\.lease\)/)
+  assert.doesNotMatch(pm3Service, /from '@tauri-apps\/api\/event'/)
+  assert.doesNotMatch(pm3Service, /proxmark3:\/\/output/)
+  assert.match(nativePullStream, /await options\.onRawBatch\(rawChunks\)/)
+  assert.match(nativePullStream, /PULL_STREAM_ABORT_DRAIN_TIMEOUT/)
+  assert.match(nativePullStream, /PULL_STREAM_ABORTED/)
   const outputStored = macroEngine.indexOf('context.lastOutput = safeOutput')
   const postCommandAbort = "if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')"
   const postCommandAbortCheck = macroEngine.indexOf(postCommandAbort)

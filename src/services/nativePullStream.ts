@@ -11,13 +11,17 @@ export interface NativePullAdapter {
   start(command: string): Promise<string>
   read(streamId: string): Promise<NativePullRead>
   close(streamId: string): Promise<void>
+  /** Sends the native client's interrupt character without closing the stream. */
+  interrupt?(streamId: string): Promise<void>
 }
 
 export interface NativePullOptions {
   collectOutput?: boolean
   onRawBatch?: (chunks: Uint8Array[]) => Promise<void> | void
   onStarted?: () => void
+  signal?: AbortSignal
   pollIntervalMs?: number
+  abortDrainTimeoutMs?: number
 }
 
 export interface NativePullResult {
@@ -55,6 +59,9 @@ export async function consumeNativePullStream(
   const pollIntervalMs = Number.isFinite(options.pollIntervalMs)
     ? Math.max(0, Math.min(1000, Math.floor(options.pollIntervalMs!)))
     : 10
+  const abortDrainTimeoutMs = Number.isFinite(options.abortDrainTimeoutMs)
+    ? Math.max(1000, Math.min(60_000, Math.floor(options.abortDrainTimeoutMs!)))
+    : 15_000
   let streamId: string | null = null
   let output = ''
   let streamedChars = 0
@@ -64,18 +71,62 @@ export async function consumeNativePullStream(
   let persistenceError: Error | null = null
   let observerError: Error | null = null
   let primaryError: Error | null = null
+  let abortRequested = false
+  let abortDrainTimedOut = false
+  let abortDeadline = 0
+  let interruptSent = false
+  let interruptPromise: Promise<void> | null = null
+  let interruptError: Error | null = null
+
+  const sendInterrupt = () => {
+    if (!streamId || interruptSent || !abortRequested) return
+    interruptSent = true
+    if (!adapter.interrupt) {
+      interruptError = new Error('PULL_STREAM_INTERRUPT_UNAVAILABLE')
+      return
+    }
+    interruptPromise = adapter.interrupt(streamId).catch((error) => {
+      interruptError = asError(error)
+    })
+  }
+  const requestAbort = () => {
+    if (!abortRequested) {
+      abortRequested = true
+      abortDeadline = Date.now() + abortDrainTimeoutMs
+    }
+    sendInterrupt()
+  }
 
   try {
+    if (options.signal?.aborted) throw new Error('PULL_STREAM_ABORTED')
+    options.signal?.addEventListener('abort', requestAbort, { once: true })
+    if (options.signal?.aborted) requestAbort()
+
     streamId = await adapter.start(command)
+    sendInterrupt()
     try { options.onStarted?.() } catch (error) { observerError = asError(error) }
 
     while (true) {
+      if (abortRequested && Date.now() >= abortDeadline) {
+        abortDrainTimedOut = true
+        break
+      }
+
       const batch = await adapter.read(streamId)
-      if (!batch || !Array.isArray(batch.chunks) || typeof batch.producerDone !== 'boolean') {
+      if (
+        !batch ||
+        !Array.isArray(batch.chunks) ||
+        typeof batch.producerDone !== 'boolean' ||
+        typeof batch.overflow !== 'boolean' ||
+        !Number.isSafeInteger(batch.droppedBytes) ||
+        batch.droppedBytes < 0 ||
+        !(batch.commandStatus === null || Number.isInteger(batch.commandStatus)) ||
+        !(batch.error === null || typeof batch.error === 'string')
+      ) {
         throw new Error('PULL_STREAM_INVALID_RESPONSE')
       }
-      overflow ||= batch.overflow === true
-      droppedBytes = Math.max(droppedBytes, Number.isFinite(batch.droppedBytes) ? batch.droppedBytes : 0)
+      overflow ||= batch.overflow
+      droppedBytes = Math.max(droppedBytes, batch.droppedBytes)
       finalRead = batch
 
       const rawChunks: Uint8Array[] = batch.chunks.map((chunk) => {
@@ -104,8 +155,12 @@ export async function consumeNativePullStream(
       }
 
       if (batch.producerDone && batch.chunks.length === 0) break
+      if (abortRequested && Date.now() >= abortDeadline) {
+        abortDrainTimedOut = true
+        break
+      }
       if (batch.chunks.length === 0 && !batch.producerDone && pollIntervalMs > 0) {
-        await wait(pollIntervalMs)
+        await wait(Math.min(pollIntervalMs, abortRequested ? Math.max(0, abortDeadline - Date.now()) : pollIntervalMs))
       }
     }
 
@@ -123,11 +178,15 @@ export async function consumeNativePullStream(
     if (observerError) failures.push('PULL_STREAM_OBSERVER_FAILED: ' + observerError.message)
     if (overflow) failures.push('PULL_STREAM_OVERFLOW: dropped ' + droppedBytes + ' raw bytes')
     if (finalRead?.error) failures.push('PULL_STREAM_NATIVE_ERROR: ' + finalRead.error)
-    if (!finalRead || finalRead.commandStatus === null) failures.push('PULL_STREAM_COMPLETION_MISSING')
+    if (!finalRead || finalRead.commandStatus === null || !finalRead.producerDone) failures.push('PULL_STREAM_COMPLETION_MISSING')
+    if (abortRequested) failures.push('PULL_STREAM_ABORTED')
+    if (abortDrainTimedOut) failures.push('PULL_STREAM_ABORT_DRAIN_TIMEOUT')
     if (failures.length) primaryError = new Error(failures.join(' | '))
   } catch (error) {
     primaryError = asError(error)
   } finally {
+    options.signal?.removeEventListener('abort', requestAbort)
+    if (interruptPromise) await interruptPromise
     if (streamId !== null) {
       try { await adapter.close(streamId) }
       catch (error) {
@@ -138,6 +197,7 @@ export async function consumeNativePullStream(
   }
 
   if (primaryError) {
+    if (interruptError) primaryError.message += ' | PULL_STREAM_INTERRUPT_FAILED: ' + interruptError.message
     Object.assign(primaryError, {
       outputComplete: false,
       streamedChars,
