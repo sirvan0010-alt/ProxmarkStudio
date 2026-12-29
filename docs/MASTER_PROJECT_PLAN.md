@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Na HEAD `d332b5570b34fc31016b239acc989805d69a7ae4` doběhlo relevantní CI: Android/universal, Windows x64, Linux x64, Command Center, RFID protocol golden vectors, upstream parity, CodeQL, Semgrep, actionlint, zizmor, Scorecard a Dependency Review jsou úspěšné. OSV-Scanner samostatně hlásí 14 známých advisory findings v 6 balíčcích (3 critical, 2 high, 4 medium, 5 unknown); jde o evidovaný dependency debt, nikoli regresi implementace. Automatické upgrady bez triage jsou zakázány.
+- Na HEAD `c42f1fe2e9fd5630973c95baa16d459074d9a6a7` jsou Android/universal, Windows x64, Linux x64, protocol golden vectors, CodeQL, Semgrep, actionlint, zizmor, Scorecard a Dependency Review úspěšné. Parity a navazující Command Center workflow selhaly pouze kvůli čítači změněných upstream souborů (baseline 37, skutečnost 38; nově započten `DesktopTitlebar.vue`). OSV-Scanner samostatně hlásí 14 známých advisory findings v 6 balíčcích (3 critical, 2 high, 4 medium, 5 unknown); jde o evidovaný dependency debt, nikoli regresi implementace. Automatické upgrady bez triage jsou zakázány.
 
 ## 1. Závazná pravidla projektu
 
@@ -233,7 +233,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-**Stav: 9.4.1–9.4.4 software dokončeno; relevantní CI na HEAD `37e4834f0a54aee8cdeb8492646a53422b689524` zelené. 9.4.5 je implementováno v první softwarové iteraci; jeho CI a UX validace právě probíhají. 9.4.6 a 9.5 čekají. OSV Scanner zůstává samostatný známý dependency debt.**
+**Stav: 9.4.1–9.4.4 software dokončeno. 9.4.5 je implementováno; buildy Android/Windows/Linux jsou zelené, parity/Command Center čekají na opravu počtu změněných souborů (37 → 38). 9.4.6 a 9.5 čekají. OSV Scanner zůstává samostatný známý dependency debt.**
 
 - 9.4.1–9.4.3: fronta/telemetrie, parser timeoutu a obnova firmware defaults implementovány; relevantní CI ověřeno na předchozích commitech.
 - 9.4.4: samostatná route `/power-management`, firmware status přes idle-only lease, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova defaults; read-only `pm5 bwm powersave`. CI na `37e4834f` prošlo pro Android/universal, Windows/Linux x64, Command Center, RFID golden vectors, upstream parity a security. OSV Scanner zůstává samostatný dependency debt (14 nálezů v 6 balíčcích); automatický upgrade bez triage se neprovádí.
@@ -448,7 +448,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** opravit upstream parity baseline pro Power Management (EN/ZH/router), ověřit nové CI na přesném SHA, poté realizovat 9.4.5 trvalý bateriový indikátor a následně 9.4.6/9.5. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** opravit čítač upstream parity baseline z 37 na 38 (změna `DesktopTitlebar.vue` je již zdokumentována), ověřit nové CI na přesném SHA a poté dokončit 9.4.6/9.5. Fyzické ověření baterie PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 
