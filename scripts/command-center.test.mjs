@@ -50,7 +50,7 @@ compile('src/services/installationAssessment.ts', 'installationAssessment.js')
 compile('src/services/researchDeviceAdapterCore.ts', 'researchDeviceAdapterCore.js')
 compile('src/services/serializedBleWriteQueue.ts', 'serializedBleWriteQueue.js')
 compile('src/services/wirelessRecovery.ts', 'wirelessRecovery.js')
-const { runCommandExclusive, runBackgroundCommandIfIdle, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
+const { runCommandExclusive, runCommandSequenceExclusive, runBackgroundCommandIfIdle, waitForCommandIdle, isCommandQueueBusy, beginAutomation } = require(path.join(temp, 'commandQueue.js'))
 const { setAppForeground, waitForAppForeground } = require(path.join(temp, 'appLifecycle.js'))
 const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileAnalysis.js'))
 const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
@@ -1401,6 +1401,71 @@ test('command queue serializes operations and drains after a rejected task', asy
   assert.equal(await waitForCommandIdle(5), false)
   release()
   assert.equal(await waitForCommandIdle(10), true)
+})
+
+test('macro command sequence holds an exclusive lease across every step and defers terminal commands', async () => {
+  setAppForeground(true)
+  const order = []
+  let markFirstStepStarted
+  let releaseFirstStep
+  const firstStepStarted = new Promise((resolve) => { markFirstStepStarted = resolve })
+  const firstStepGate = new Promise((resolve) => { releaseFirstStep = resolve })
+
+  const macroRun = runCommandSequenceExclusive(async (lease) => {
+    order.push('macro-step-1-start')
+    await runCommandExclusive(async () => {
+      order.push('macro-step-1-end')
+      markFirstStepStarted()
+      await firstStepGate
+    }, lease)
+    order.push('macro-between-steps')
+    await runCommandExclusive(async () => { order.push('macro-step-2') }, lease)
+  })
+
+  await firstStepStarted
+  assert.equal(isCommandQueueBusy(), true)
+  const terminal = runCommandExclusive(async () => { order.push('terminal-command') })
+  let batteryCalls = 0
+  assert.equal(await runBackgroundCommandIfIdle(async () => { batteryCalls += 1 }, 0), null)
+  assert.equal(batteryCalls, 0, 'battery telemetry must not enter an active macro sequence')
+
+  releaseFirstStep()
+  await Promise.all([macroRun, terminal])
+  assert.deepEqual(order, [
+    'macro-step-1-start',
+    'macro-step-1-end',
+    'macro-between-steps',
+    'macro-step-2',
+    'terminal-command',
+  ])
+  assert.equal(isCommandQueueBusy(), false)
+  assert.equal(await waitForCommandIdle(100), true)
+})
+
+test('macro sequence releases its queue lease after failure and drains deferred commands', async () => {
+  setAppForeground(true)
+  const order = []
+  let markStepStarted
+  let releaseStep
+  const stepStarted = new Promise((resolve) => { markStepStarted = resolve })
+  const stepGate = new Promise((resolve) => { releaseStep = resolve })
+
+  const macroRun = runCommandSequenceExclusive(async (lease) => {
+    await runCommandExclusive(async () => {
+      order.push('macro-step')
+      markStepStarted()
+      await stepGate
+    }, lease)
+    throw new Error('simulated macro failure')
+  })
+  await stepStarted
+  const terminal = runCommandExclusive(async () => { order.push('terminal-after-failure') })
+  releaseStep()
+  await assert.rejects(macroRun, /simulated macro failure/)
+  await terminal
+  assert.deepEqual(order, ['macro-step', 'terminal-after-failure'])
+  assert.equal(isCommandQueueBusy(), false)
+  assert.equal(await waitForCommandIdle(100), true)
 })
 
 test('customer-issued batch reserves unique reader-scoped cards and excludes simulator identities', () => {
