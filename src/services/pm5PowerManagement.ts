@@ -26,6 +26,24 @@ export async function getPm5AutoOffStatus(): Promise<Pm5AutoOffStatus | null> {
   return runCommandSequenceExclusiveIfIdle((lease) => readStatusWithLease(lease))
 }
 
+
+/** Read auto-off and optional BWM Power Save under one idle-only native queue lease. */
+export async function getPm5PowerStatus(): Promise<Pm5PowerStatus | null> {
+  return runCommandSequenceExclusiveIfIdle((lease) => readPm5PowerStatusSequence(
+    () => readStatusWithLease(lease),
+    async () => {
+      const command = 'pm5 bwm powersave'
+      try {
+        const result = await pm3.executeWithLease(command, lease)
+        return parsePm5PowerSaveStatus(result.output, result.status)
+      } catch {
+        // Old BWM firmware or a command timeout must not hide valid auto-off data.
+        return 'unknown'
+      }
+    },
+  ))
+}
+
 /**
  * Read-before-write timeout update. The upstream SET operation implicitly
  * enables the master switch, so it is refused when that switch is currently off.
