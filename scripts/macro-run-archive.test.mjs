@@ -1,0 +1,86 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import 'fake-indexeddb/auto'
+import { createMacroRunArchive, createMacroRunArchiveQueue } from '../src/services/macroRunArchive.ts'
+
+const DB_NAME = 'proxmark-studio-macro-run-archive'
+
+function deleteDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME)
+    request.onsuccess = () => resolve()
+    request.onerror = () => reject(request.error)
+    request.onblocked = () => reject(new Error('Database deletion was blocked'))
+  })
+}
+
+test('macro archive persists metadata and exports every ordered chunk without merging runs', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'run-a', macroId: 'macro-1', macroName: 'LF diagnostics', startedAt: 1000 })
+    await archive.append('run-a', 0, 'UID: 04 A1\n', 1100)
+    await archive.append('run-a', 1, 'Key A: FFFFFFFFFFFF\n', 1200)
+    await archive.finish('run-a', 'success', 31, 1300)
+    await archive.begin({ runId: 'run-b', macroId: 'macro-2', macroName: 'HF scan', startedAt: 2000 })
+    await archive.append('run-b', 0, 'ATQA: 00 04\n', 2100)
+    await archive.finish('run-b', 'error', 12, 2200)
+
+    assert.deepEqual((await archive.list()).map((run) => run.runId), ['run-b', 'run-a'])
+    assert.equal((await archive.get('run-a')).complete, true)
+    const chunks = []
+    await archive.forEachChunk('run-a', (chunk) => chunks.push(chunk))
+    assert.deepEqual(chunks.map((chunk) => chunk.sequence), [0, 1])
+
+    const txt = await (await archive.exportBlob('run-a', 'txt')).text()
+    assert.match(txt, /UID: 04 A1/)
+    assert.match(txt, /Key A: FFFFFFFFFFFF/)
+    assert.match(txt, /complete: true/)
+    assert.doesNotMatch(txt, /ATQA:/)
+
+    const json = JSON.parse(await (await archive.exportBlob('run-a', 'json', 3000)).text())
+    assert.equal(json.schemaVersion, 1)
+    assert.equal(json.exportedAt, new Date(3000).toISOString())
+    assert.equal(json.run.runId, 'run-a')
+    assert.equal(json.output, 'UID: 04 A1\nKey A: FFFFFFFFFFFF\n')
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive marks failed persistence incomplete and remains readable', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'failed', macroId: 'm', macroName: 'Failure case' })
+    const quotaError = new DOMException('quota exceeded', 'QuotaExceededError')
+    const queue = createMacroRunArchiveQueue(async () => { throw quotaError }, 64)
+    assert.equal(queue.enqueue('original complete output'), true)
+    await assert.rejects(queue.flush(), (error) => error?.name === 'QuotaExceededError')
+    await archive.fail('failed', quotaError)
+    const metadata = await archive.get('failed')
+    assert.equal(metadata.complete, false)
+    assert.match(metadata.error, /quota exceeded/)
+    assert.equal(queue.enqueue('must not be accepted'), false)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive queue enforces its pending-memory bound without silently accepting data', async () => {
+  const written = []
+  const queue = createMacroRunArchiveQueue(async (sequence, text, capturedAt) => {
+    written.push({ sequence, text, capturedAt })
+  }, 8)
+  assert.equal(queue.enqueue('1234', 10), true)
+  assert.equal(queue.enqueue('5678', 20), true)
+  assert.equal(queue.enqueue('9', 30), false)
+  await assert.rejects(queue.flush(), /MACRO_RUN_ARCHIVE_QUEUE_OVERFLOW/)
+  assert.deepEqual(written, [
+    { sequence: 0, text: '1234', capturedAt: 10 },
+    { sequence: 1, text: '5678', capturedAt: 20 },
+  ])
+  assert.equal(queue.enqueue('later', 40), false)
+})
