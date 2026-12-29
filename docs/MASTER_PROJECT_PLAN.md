@@ -512,7 +512,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [x] Keep `append()` as a compatibility wrapper over `appendBatch()`; existing macro-history callers remain supported.
 - [x] Update active segment output counters in the same transaction as the batch.
 - [x] Add regression coverage for batch persistence, sequence-gap rejection and unchanged metadata after an aborted batch.
-- [~] Raw-byte v3 implementation and regression tests added: separate byte-exact store, raw byte/chunk counters, atomic batch writes, v3 JSON bundle export/import and v2 text-store compatibility. CI validation is pending; do not treat as complete until it passes.
+- [~] Raw-byte v3 implementation includes a separate byte-exact store, raw byte/chunk counters, atomic batch writes, v3 JSON bundle export/import, v2 text-store compatibility and independent raw sequence ranges on macro segments. The first CI run exposed two outdated v2 test fixtures and a round-trip test that reused the source IndexedDB database; the follow-up corrects those fixtures and adds segment-boundary, failure and recovery coverage. Final CI validation remains the completion gate.
 - [x] Explicit segment fail handling and idempotent recovery API: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once when `recoverInterruptedRuns()` is invoked. **Automatic invocation during application startup is not yet integrated.**
 - [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
 - [ ] Archive-aware self-contained export and stress/quota tests.

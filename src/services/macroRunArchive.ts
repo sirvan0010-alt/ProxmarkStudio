@@ -41,6 +41,9 @@ export interface MacroRunArchiveSegment {
   outputChars: number
   outputBytes?: number
   rawChunkCount?: number
+  /** Exclusive raw-byte sequence range; separate from the legacy text sequence range. */
+  rawStartSequence?: number
+  rawEndSequence?: number | null
   complete: boolean
 }
 
@@ -216,7 +219,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         const segmentRequest = segments.get([runId, stepId])
         segmentRequest.onsuccess = () => {
           if (segmentRequest.result) return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_EXISTS'), (e) => { validationError = e })
-          segments.add({ runId, stepId, startedAt, endedAt: null, startSequence: current.chunkCount, endSequence: null, outputChars: 0, outputBytes: 0, rawChunkCount: 0, complete: false } satisfies MacroRunArchiveSegment)
+          segments.add({ runId, stepId, startedAt, endedAt: null, startSequence: current.chunkCount, endSequence: null, outputChars: 0, outputBytes: 0, rawChunkCount: 0, rawStartSequence: current.rawChunkCount ?? 0, rawEndSequence: null, complete: false } satisfies MacroRunArchiveSegment)
           runs.put({ ...current, activeSegmentId: stepId } satisfies MacroRunArchiveMetadata)
         }
       }
@@ -243,7 +246,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           if (!segment || segment.complete || segment.endSequence !== null) {
             return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_STATE_MISMATCH'), (e) => { validationError = e })
           }
-          segments.put({ ...segment, endedAt, endSequence: current.chunkCount, outputChars: segment.outputChars, complete: true })
+          segments.put({ ...segment, endedAt, endSequence: current.chunkCount, outputChars: segment.outputChars, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: true })
           runs.put({ ...current, activeSegmentId: null } satisfies MacroRunArchiveMetadata)
         }
       }
@@ -546,7 +549,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         segmentRequest.onsuccess = () => {
           const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
           if (segment && !segment.complete && segment.endSequence === null) {
-            segments.put({ ...segment, endedAt, endSequence: current.chunkCount, complete: false } satisfies MacroRunArchiveSegment)
+            segments.put({ ...segment, endedAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false } satisfies MacroRunArchiveSegment)
             persistFailure()
           } else {
             persistFailure(segment ? undefined : 'MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING')
@@ -597,7 +600,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         segmentRequest.onsuccess = () => {
           const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
           if (segment && !segment.complete && segment.endSequence === null) {
-            segments.put({ ...segment, endedAt: recoveredAt, endSequence: current.chunkCount, complete: false } satisfies MacroRunArchiveSegment)
+            segments.put({ ...segment, endedAt: recoveredAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false } satisfies MacroRunArchiveSegment)
             persistRecoveredRun()
           } else {
             persistRecoveredRun(!segment)

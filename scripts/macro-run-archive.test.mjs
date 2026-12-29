@@ -85,6 +85,7 @@ test('macro archive failure closes the active segment as incomplete', async () =
     await archive.begin({ runId: 'failed-segment', macroId: 'm', macroName: 'Failed segment' })
     await archive.beginSegment('failed-segment', 'step-1', 10)
     await archive.append('failed-segment', 0, 'UID: 04 A1')
+    await archive.appendRawBatch('failed-segment', [{ sequence: 0, bytes: new Uint8Array([0x00, 0xff]) }])
     await archive.fail('failed-segment', new Error('transport lost'), 30)
 
     const run = await archive.get('failed-segment')
@@ -96,6 +97,10 @@ test('macro archive failure closes the active segment as incomplete', async () =
     assert.equal(segment.endedAt, 30)
     assert.equal(segment.endSequence, 1)
     assert.equal(segment.complete, false)
+    assert.equal(segment.rawStartSequence, 0)
+    assert.equal(segment.rawEndSequence, 1)
+    assert.equal(segment.rawChunkCount, 1)
+    assert.equal(segment.outputBytes, 2)
   } finally {
     await archive.close()
     await deleteDatabase()
@@ -109,6 +114,7 @@ test('macro archive startup recovery closes interrupted runs and is idempotent',
     await archive.begin({ runId: 'interrupted', macroId: 'm', macroName: 'Interrupted run' })
     await archive.beginSegment('interrupted', 'step-1', 10)
     await archive.append('interrupted', 0, 'Key A: FFFFFFFFFFFF')
+    await archive.appendRawBatch('interrupted', [{ sequence: 0, bytes: new Uint8Array([0x00, 0x80]) }])
 
     assert.equal(await archive.recoverInterruptedRuns(50), 1)
     assert.equal(await archive.recoverInterruptedRuns(60), 0)
@@ -123,6 +129,10 @@ test('macro archive startup recovery closes interrupted runs and is idempotent',
     assert.equal(segment.endedAt, 50)
     assert.equal(segment.endSequence, 1)
     assert.equal(segment.complete, false)
+    assert.equal(segment.rawStartSequence, 0)
+    assert.equal(segment.rawEndSequence, 1)
+    assert.equal(segment.rawChunkCount, 1)
+    assert.equal(segment.outputBytes, 2)
 
     const chunks = []
     await archive.forEachChunk('interrupted', (chunk) => chunks.push(chunk.text))
@@ -196,7 +206,7 @@ test('macro archive refuses to mark a run complete when stored chunks contain a 
   try {
     await archive.begin({ runId: 'gap-corruption', macroId: 'm', macroName: 'Gap corruption' })
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 2)
+      const request = indexedDB.open(DB_NAME, 3)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -241,7 +251,7 @@ test('macro archive detects metadata count corruption before appending', async (
   try {
     await archive.begin({ runId: 'metadata-corrupt', macroId: 'm', macroName: 'Metadata corruption' })
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 2)
+      const request = indexedDB.open(DB_NAME, 3)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -312,7 +322,7 @@ test('macro archive JSON export round-trips a surrogate pair split across chunk 
 test('raw-byte archive preserves NUL, invalid UTF-8 and high bytes through export/import', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
-  const restored = createMacroRunArchive()
+  const restored = createMacroRunArchive(new indexedDB.constructor())
   try {
     await archive.begin({ runId: 'raw-roundtrip', macroId: 'm', macroName: 'Raw bytes' })
     const expected = new Uint8Array([0x00, 0xff, 0xc3, 0x28, 0x80, 0x7f, 0x00])
@@ -335,6 +345,31 @@ test('raw-byte archive preserves NUL, invalid UTF-8 and high bytes through expor
   } finally {
     await archive.close()
     await restored.close()
+    await deleteDatabase()
+  }
+})
+
+test('raw-byte segments record an independent exclusive raw sequence range', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'raw-segments', macroId: 'm', macroName: 'Raw segment ranges' })
+    await archive.appendRawBatch('raw-segments', [{ sequence: 0, bytes: new Uint8Array([0xaa]) }])
+    await archive.beginSegment('raw-segments', 'step-1', 10)
+    await archive.appendRawBatch('raw-segments', [
+      { sequence: 1, bytes: new Uint8Array([0x00, 0xff]) },
+      { sequence: 2, bytes: new Uint8Array([0x80]) },
+    ])
+    await archive.finishSegment('raw-segments', 'step-1', 20)
+    await archive.appendRawBatch('raw-segments', [{ sequence: 3, bytes: new Uint8Array([0xbb]) }])
+    await archive.finish('raw-segments', 'success', 0, 30)
+    const [segment] = await archive.listSegments('raw-segments')
+    assert.equal(segment.rawStartSequence, 1)
+    assert.equal(segment.rawEndSequence, 3)
+    assert.equal(segment.rawChunkCount, 2)
+    assert.equal(segment.outputBytes, 3)
+  } finally {
+    await archive.close()
     await deleteDatabase()
   }
 })
