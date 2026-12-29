@@ -300,7 +300,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.5 Ověření a uzavření bodu 9
 
-**Aktuální stav k 29. 12. 2026:** Bod 9 jako celek zůstává otevřený. Následný audit na HEAD `280cad6c3cffd5ac58d49b8cad7cf9549822d50a` znovu otevřel MACRO-001 kvůli chybějící lease přes celou makro sekvenci a závodu v dokončování čítače fronty. Oprava a regresní testy jsou připraveny; commit se provede až po doběhnutí všech CI běhů předchozího HEAD. Dříve ověřené softwarové podbody PM5 Power Management zůstávají implementované, ale jejich závěrečné uzavření se znovu posoudí po auditních opravách. OSV Scanner je samostatný dependency debt a nesmí být řešen automatickými upgrady bez triage. Fyzické ověření PM5+BWM a dlouhého terminálového provozu je odloženo do bodu 15.
+**Aktuální stav k 29. 12. 2026:** 9.1 MACRO-001 je softwarově implementován a CI na HEAD `6f1ee744382a22cf6092123d91733154a930e2e4` potvrdilo Command Center/engine tests, Android/universal, Windows x64, Linux x64, RFID protocol primitives, CodeQL, GitHub Actions Workflow Security a OpenSSF Scorecard. OSV-Scanner zůstává samostatným dependency debt (známé advisory findings), bez automatických upgrade zásahů. 9.2 TERM-001 má IndexedDB archiv, omezenou frontu, TXT/JSON export a copy-all/copy-selection; doplněné testy transakčního abortu a quota výjimky čekají na CI. Reálné WebView a fyzické ověření zůstávají odloženy do bodu 15. 9.3–9.5 mají otevřené auditní opravy uvedené v tomto plánu. Bod 9 jako celek zůstává otevřený; bod 4 následuje až po jeho dokončení.
 
 
 - Testy maker včetně nested Vue proxies, import/export a evidence.

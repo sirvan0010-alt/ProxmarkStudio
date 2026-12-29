@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '../src/services/terminalLog.ts'
+import { createTerminalArchiveQueue, createTerminalLogArchive, formatTerminalLogJson, formatTerminalLogText } from '../src/services/terminalLog.ts'
 
 const DB_NAME = 'proxmark-studio-terminal-logs'
 
@@ -66,6 +66,49 @@ test('IndexedDB archive persists commands and exports full ordered TXT and JSON 
     await archive.close()
     await deleteDatabase()
   }
+})
+
+
+test('IndexedDB append transaction aborts atomically on duplicate chunk keys and the archive remains usable', async () => {
+  await deleteDatabase()
+  const archive = createTerminalLogArchive()
+  try {
+    await archive.begin({ id: 'abort-case', command: 'hf search', startedAt: 1000 })
+    await archive.append('abort-case', 0, 'original output', 1100)
+
+    await assert.rejects(
+      archive.append('abort-case', 0, 'duplicate output must not overwrite data', 1200),
+      (error) => error?.name === 'ConstraintError',
+    )
+
+    const afterAbort = await archive.list()
+    assert.equal(afterAbort.length, 1)
+    assert.equal(afterAbort[0].output, 'original output')
+    assert.equal(afterAbort[0].outputChars, 15)
+
+    await archive.append('abort-case', 1, ' after recovery', 1300)
+    await archive.finish('abort-case', 0, 1400, 30)
+    const recovered = await archive.list()
+    assert.equal(recovered[0].output, 'original output after recovery')
+    assert.equal(recovered[0].outputChars, 30)
+    assert.equal(await archive.count(), 1)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('terminal archive queue propagates QuotaExceededError and refuses later writes', async () => {
+  const quotaError = new DOMException('The storage quota was exceeded.', 'QuotaExceededError')
+  const queue = createTerminalArchiveQueue(async () => {
+    throw quotaError
+  }, 32)
+
+  assert.equal(queue.enqueue('complete raw output'), true)
+  await assert.rejects(queue.flush(), (error) => error?.name === 'QuotaExceededError')
+  assert.equal(queue.pendingChars, 0)
+  assert.equal(queue.enqueue('must not be silently accepted'), false)
+  await assert.rejects(queue.flush(), (error) => error?.name === 'QuotaExceededError')
 })
 
 test('IndexedDB archive supports empty exports and closes its database connection', async () => {
