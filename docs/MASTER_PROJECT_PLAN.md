@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Historický stav na starším HEAD `c42f1fe2e9fd5630973c95baa16d459074d9a6a7` již není aktuální. **Aktuální HEAD k 29. 12. 2026 je `94f227b3502fae68271be4601afb77da04f2a19a`.** Na tomto SHA: CodeQL, Semgrep, GitHub Actions Workflow Security, OpenSSF Scorecard a RFID protocol primitives prošly; Build workflow ještě dokončuje Android/Windows/Linux joby. Command Center má 179/180 testů: jediný neúspěch je chybná assertion `outputChars=15` u běžícího archivu (správně `status=running`, `outputChars=0`, finální počet se zapisuje při `finish()`). OSV-Scanner je uživatelským rozhodnutím určen k odstranění z CI; žádné automatické aktualizace závislostí se jako náhrada nespouštějí.
+- **Ověřený stav k 29. 12. 2026:** pracovní větev feature/wireless-workbench má HEAD `01ef661e137858cd7584e00c045af8d81b20234f`. Na tomto SHA doběhly úspěšně PR CI: Build (Android/universal, Windows x64, Linux x64), CodeQL, RFID protocol primitives, Security Analysis, GitHub Actions Workflow Security a OpenSSF Scorecard. Push CI: CodeQL, RFID protocol primitives, Security Analysis, GitHub Actions Workflow Security a OpenSSF Scorecard — vše SUCCESS. Tento stav nahrazuje starší průběžné souhrny níže; historické SHA a výsledky zůstávají pouze jako historie. OSV-Scanner je vyřazen z CI na výslovné přání uživatele; Gitleaks se nepřidává a automatické dependency updates se nespouštějí.
 
 ## 1. Závazná pravidla projektu
 
@@ -456,7 +456,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** opravit upstream parity baseline pro `package.json` (nový blob `022698e3dc39a0b660b8a474c21770462942fdb3`; změna pouze registruje testy archivu maker v CI), ponechat `changedOriginalFileCount` na 38 (soubor `package.json` je již v tomto počtu zahrnut) a zdokumentovat důvod. Poté ověřit kompletní CI na novém SHA; teprve po zelené CI pokračovat integrací APP-001. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** po ověřeném zeleném CI na HEAD `01ef661e137858cd7584e00c045af8d81b20234f` nejprve provést konsolidovanou integraci APP-001 do skutečné cesty běhu maker: napojit archiv, odstranit neomezené rawChunks/plný output z dlouhodobých stavů a zavést bounded preview + runId reference. Následující navazující celek pokryje raw-byte archiv a pull-after-persist koordinátor. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 
@@ -513,7 +513,31 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [x] Update active segment output counters in the same transaction as the batch.
 - [x] Add regression coverage for batch persistence, sequence-gap rejection and unchanged metadata after an aborted batch.
 - [ ] Raw-byte chunk representation and byte counters; legacy text chunks must remain readable.
-- [x] Explicit segment fail handling and idempotent startup recovery: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once.
+- [x] Explicit segment fail handling and idempotent recovery API: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once when `recoverInterruptedRuns()` is invoked. **Automatic invocation during application startup is not yet integrated.**
 - [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
 - [ ] Archive-aware self-contained export and stress/quota tests.
 - [ ] APP-001.2 frontend pull coordinator must wait for this durable transaction before requesting the next native batch.
+
+
+## 8. Zrychlený způsob realizace — závazný od 29. 12. 2026
+
+Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět nové funkce mimo schválený rozsah, pokud audit neprokáže konkrétní nutnost.
+
+- **Nejdřív konsolidovat, potom implementovat:** před zahájením dalšího celku zkontrolovat existující kód, testy, historii commitů a tento plán; odstranit duplicity a opravit zastaralé stavové zápisy.
+- **Větší ucelené změnové celky:** související implementaci, regresní testy, dokumentaci a aktualizaci plánu spojit do jednoho výsledného commitu. Neprovádět commit po každé drobné úpravě.
+- **Jeden aktivní celek v danou chvíli:** neparalelizovat nesouvisející body. Uvnitř celku lze provést více souvisejících oprav před jedním commitem.
+- **CI zůstává povinnou branou:** před změnou ověřit stav HEAD; po commitu ověřit relevantní PR i push workflow na přesném SHA. Při chybě stáhnout logy všech neúspěšných jobů a opravit příčinu. Žádné vypínání testů nebo obcházení parity.
+- **Stavy se nesmějí nadsazovat:** API připravené k volání není automatická integrace; test recovery metody není test startup hooku; software/CI není fyzické ověření.
+- **Přehled při každém pokračování:** hotovo / právě řešený celek / zbývá / další krok.
+
+### APP-001 — konsolidované realizační celky
+
+1. **Hotovo — nativní pull infrastruktura:** start_stream, read_stream_chunk, close_stream, bounded nativní fronta, overflow accounting a držení PM3_LOCK během příkazu. Fyzický PM5+BWM test zůstává odložen.
+2. **Hotovo — archivní základ:** appendBatch, transakční aktualizace počítadel, fail handling a idempotentní recovery API. Automatické spuštění recovery při startu aplikace zatím chybí.
+3. **Další celek — integrace do skutečného běhu maker:** napojit archiv na MacrosView/execute path; odstranit neomezené rawChunks a plný output z dlouhodobého stavu; zachovat pouze omezený náhled a reference na archiv; zajistit korektní finish/fail/abort lifecycle. Přidat testy, které prokážou, že archiv je skutečně hot path, ne izolovaná služba.
+4. **Navazující celek — raw-byte archiv v3:** ukládat přesné bajty včetně neplatného UTF-8, byte counters, migraci a čitelnost starých textových záznamů; zachovat UID a klíče A/B byte-exact.
+5. **Navazující celek — pull-after-persist koordinátor:** další nativní dávku vyžádat až po potvrzeném IndexedDB commitu předchozí dávky; při chybě dál bezpečně drainovat nativní stream a zaznamenat neúplný archiv.
+6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders; self-contained export.
+7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
+
+Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložené auditem.
