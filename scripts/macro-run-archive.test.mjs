@@ -84,3 +84,50 @@ test('macro archive queue enforces its pending-memory bound without silently acc
   ])
   assert.equal(queue.enqueue('later', 40), false)
 })
+
+test('macro archive rejects gaps, duplicate sequence numbers, and finish with mismatched output length', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'integrity', macroId: 'm', macroName: 'Integrity check' })
+    await assert.rejects(archive.append('integrity', 1, 'gap'), /SEQUENCE_MISMATCH/)
+    await archive.append('integrity', 0, 'abc')
+    await assert.rejects(archive.append('integrity', 0, 'duplicate'), /SEQUENCE_MISMATCH/)
+    await assert.rejects(archive.finish('integrity', 'success', 4), /MACRO_RUN_ARCHIVE_INCOMPLETE/)
+    assert.equal((await archive.get('integrity')).complete, false)
+    await archive.finish('integrity', 'success', 3)
+    const metadata = await archive.get('integrity')
+    assert.equal(metadata.complete, true)
+    assert.equal(metadata.chunkCount, 1)
+    assert.equal(metadata.outputChars, 3)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive refuses to mark a run complete when stored chunks contain a sequence gap', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'gap-corruption', macroId: 'm', macroName: 'Gap corruption' })
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const transaction = db.transaction('chunks', 'readwrite')
+    transaction.objectStore('chunks').add({ runId: 'gap-corruption', sequence: 2, capturedAt: 1, text: 'x' })
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve
+      transaction.onerror = () => reject(transaction.error)
+      transaction.onabort = () => reject(transaction.error)
+    })
+    db.close()
+    await assert.rejects(archive.finish('gap-corruption', 'success', 1), /SEQUENCE_GAP/)
+    assert.equal((await archive.get('gap-corruption')).complete, false)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})

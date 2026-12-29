@@ -8,6 +8,7 @@ export interface MacroRunArchiveMetadata {
   endedAt: number | null
   status: MacroRunArchiveStatus
   outputChars: number
+  chunkCount?: number
   complete: boolean
   error: string | null
 }
@@ -154,6 +155,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         endedAt: null,
         status: 'running',
         outputChars: 0,
+        chunkCount: 0,
         complete: false,
         error: null,
       } satisfies MacroRunArchiveMetadata)
@@ -163,23 +165,111 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
     async append(runId: string, sequence: number, text: string, capturedAt = Date.now()): Promise<void> {
       if (!text) return
       const db = await open()
-      const transaction = db.transaction(CHUNKS, 'readwrite')
+      const transaction = db.transaction([RUNS, CHUNKS], 'readwrite')
       const done = transactionDone(transaction)
-      transaction.objectStore(CHUNKS).add({ runId, sequence, capturedAt, text } satisfies MacroRunArchiveChunk)
-      await done
+      const runs = transaction.objectStore(RUNS)
+      const chunks = transaction.objectStore(CHUNKS)
+      let current: MacroRunArchiveMetadata | undefined
+      let existingCount = 0
+      let runReady = false
+      let countReady = false
+      let validationError: Error | null = null
+      const validateAndAppend = () => {
+        if (!runReady || !countReady) return
+        if (!current) {
+          validationError = new Error('MACRO_RUN_ARCHIVE_RUN_NOT_FOUND')
+          transaction.abort()
+          return
+        }
+        const expectedSequence = current.chunkCount ?? existingCount
+        if (sequence !== expectedSequence) {
+          validationError = new Error('MACRO_RUN_ARCHIVE_SEQUENCE_MISMATCH: expected ' + expectedSequence + ', received ' + sequence)
+          transaction.abort()
+          return
+        }
+        chunks.add({ runId, sequence, capturedAt, text } satisfies MacroRunArchiveChunk)
+        runs.put({
+          ...current,
+          chunkCount: existingCount + 1,
+          outputChars: current.outputChars + text.length,
+        } satisfies MacroRunArchiveMetadata)
+      }
+      const runRequest = runs.get(runId)
+      runRequest.onsuccess = () => {
+        current = runRequest.result as MacroRunArchiveMetadata | undefined
+        runReady = true
+        validateAndAppend()
+      }
+      const countRequest = chunks.count(IDBKeyRange.bound([runId, 0], [runId, Number.MAX_SAFE_INTEGER]))
+      countRequest.onsuccess = () => {
+        existingCount = countRequest.result
+        countReady = true
+        validateAndAppend()
+      }
+      try { await done } catch (error) { throw validationError ?? error }
     },
 
     async finish(runId: string, status: Exclude<MacroRunArchiveStatus, 'running'>, outputChars: number, endedAt = Date.now()): Promise<void> {
       const db = await open()
-      const transaction = db.transaction(RUNS, 'readwrite')
+      const transaction = db.transaction([RUNS, CHUNKS], 'readwrite')
       const done = transactionDone(transaction)
-      const store = transaction.objectStore(RUNS)
-      const request = store.get(runId)
-      request.onsuccess = () => {
-        const current = request.result as MacroRunArchiveMetadata | undefined
-        if (current) store.put({ ...current, endedAt, status, outputChars, complete: true, error: null })
+      const runs = transaction.objectStore(RUNS)
+      const chunks = transaction.objectStore(CHUNKS)
+      let current: MacroRunArchiveMetadata | undefined
+      let validationError: Error | null = null
+      const runRequest = runs.get(runId)
+      runRequest.onsuccess = () => {
+        current = runRequest.result as MacroRunArchiveMetadata | undefined
+        if (!current) {
+          validationError = new Error('MACRO_RUN_ARCHIVE_RUN_NOT_FOUND')
+          transaction.abort()
+          return
+        }
+        let expectedSequence = 0
+        let actualChars = 0
+        const range = IDBKeyRange.bound([runId, 0], [runId, Number.MAX_SAFE_INTEGER])
+        const cursorRequest = chunks.openCursor(range)
+        cursorRequest.onerror = () => { validationError = new Error('MACRO_RUN_ARCHIVE_VERIFY_FAILED'); transaction.abort() }
+        cursorRequest.onsuccess = () => {
+          const cursor = cursorRequest.result
+          if (!cursor) {
+            const recordedCount = current!.chunkCount ?? expectedSequence
+            if (recordedCount !== expectedSequence || current!.outputChars !== actualChars || outputChars !== actualChars) {
+              validationError = new Error(
+                'MACRO_RUN_ARCHIVE_INCOMPLETE: chunks=' + expectedSequence +
+                ', recordedChunks=' + recordedCount +
+                ', storedChars=' + current!.outputChars +
+                ', expectedChars=' + outputChars +
+                ', persistedChars=' + actualChars,
+              )
+              transaction.abort()
+              return
+            }
+            runs.put({
+              ...current!,
+              endedAt,
+              status,
+              outputChars: actualChars,
+              chunkCount: expectedSequence,
+              complete: true,
+              error: null,
+            } satisfies MacroRunArchiveMetadata)
+            return
+          }
+          const chunk = cursor.value as MacroRunArchiveChunk
+          if (chunk.sequence !== expectedSequence) {
+            validationError = new Error(
+              'MACRO_RUN_ARCHIVE_SEQUENCE_GAP: expected ' + expectedSequence + ', found ' + chunk.sequence,
+            )
+            transaction.abort()
+            return
+          }
+          expectedSequence += 1
+          actualChars += chunk.text.length
+          cursor.continue()
+        }
       }
-      await done
+      try { await done } catch (error) { throw validationError ?? error }
     },
 
     async fail(runId: string, error: unknown, endedAt = Date.now()): Promise<void> {
