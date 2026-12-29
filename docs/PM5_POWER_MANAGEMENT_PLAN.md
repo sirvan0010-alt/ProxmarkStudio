@@ -88,3 +88,11 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Unknown or partial firmware status blocks writes.
 - No inferred battery percentage, USB power or BWM presence.
 - No unsupported immediate power-off action.
+
+
+## 9.4.6 integration audit corrections
+
+- Timeout updates now attempt USB-unplug preservation even if the timeout command reports an error, and always perform a final `pm5 bwm idle` read-back. The observed firmware state is authoritative when an acknowledgement times out; write errors remain visible in the result.
+- If the native `hw status` response temporarily omits the Battery block after BWM was confirmed, the last real sample is retained with its original timestamp. It is not marked fresh, so the existing stale indicator remains authoritative and polling can recover on a later cycle.
+- Regression tests cover timeout-write acknowledgement failure, USB-unplug restoration failure, read-back failure, and retention of the last confirmed BWM sample.
+- Physical PM5+BWM verification remains pending until hardware is available.

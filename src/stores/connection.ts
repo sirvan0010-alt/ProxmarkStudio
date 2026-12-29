@@ -16,7 +16,7 @@ import {
   type BleDeviceInfo,
   type BleUartConfig,
 } from '@/services/ble'
-import { parseDeviceInfo, hasDeviceDetails as deviceHasDetails, type DeviceInfo } from '@/services/deviceInfo'
+import { parseDeviceInfo, retainConfirmedBattery, hasDeviceDetails as deviceHasDetails, type DeviceInfo } from '@/services/deviceInfo'
 import { errorMessage } from '@/utils/format'
 import {
   buildTcpEndpoint,
@@ -444,9 +444,10 @@ export const useConnectionStore = defineStore('connection', () => {
       if (result === null) return false
       if (!isConnected.value || generation !== connectionGeneration) return false
       const parsed = parseDeviceInfo('', result.output)
-      if (device.value) device.value = { ...device.value, battery: parsed.battery }
-      else device.value = parsed
-      if (!parsed.battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section.'
+      const retainedBattery = retainConfirmedBattery(device.value?.battery ?? null, parsed.battery)
+      if (device.value) device.value = { ...device.value, battery: retainedBattery }
+      else device.value = { ...parsed, battery: retainedBattery }
+      if (!parsed.battery) batteryRefreshError.value = 'Firmware did not report a BWM Battery section; retaining the last confirmed sample.'
       return parsed.battery !== null
     } catch (error) {
       if (generation === connectionGeneration) batteryRefreshError.value = errorMessage(error)

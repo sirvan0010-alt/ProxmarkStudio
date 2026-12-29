@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { idleMinutesToSeconds, parsePm5AutoOffStatus, parsePm5PowerSaveStatus, readPm5PowerStatusSequence } from '../src/services/pm5PowerParser.ts'
 import { restorePm5FirmwareDefaultsSequence } from '../src/services/pm5PowerDefaults.ts'
+import { updatePm5IdleTimeoutSequence } from '../src/services/pm5PowerParser.ts'
 
 const complete = [
   '[=] --- BWM auto power-off ----------------',
@@ -204,4 +205,48 @@ test('does not continue when required auto-off read fails', async () => {
     async () => { powerSaveCalled = true; return 'on' },
   ), /PM5 disconnected/)
   assert.equal(powerSaveCalled, false)
+})
+
+
+test('attempts USB-unplug preservation and read-back after timeout acknowledgement fails', async () => {
+  const calls = []
+  let reads = 0
+  const result = await updatePm5IdleTimeoutSequence(
+    status({ idleSeconds: 300, unplugEnabled: true }), 900,
+    async () => { reads += 1; return status({ idleSeconds: 900, unplugEnabled: true }) },
+    async (command) => { calls.push(command); if (command === 'pm5 bwm idle -t 900') throw new Error('timeout after send') },
+  )
+  assert.deepEqual(calls, ['pm5 bwm idle -t 900', 'pm5 bwm unplug --on'])
+  assert.equal(reads, 1)
+  assert.equal(result.status, 'applied')
+  assert.equal(result.after?.idleSeconds, 900)
+  assert.match(result.writeErrors?.[0] ?? '', /timeout after send/)
+  assert.match(result.message, /read-back confirms/i)
+})
+
+test('reads back after USB-unplug restoration fails and reports the observed partial state', async () => {
+  let reads = 0
+  const result = await updatePm5IdleTimeoutSequence(
+    status({ idleSeconds: 300, unplugEnabled: true }), 900,
+    async () => { reads += 1; return status({ idleSeconds: 900, unplugEnabled: false }) },
+    async (command) => { if (command === 'pm5 bwm unplug --on') throw new Error('unplug command rejected') },
+  )
+  assert.equal(reads, 1)
+  assert.equal(result.status, 'verification-failed')
+  assert.equal(result.after?.idleSeconds, 900)
+  assert.equal(result.after?.unplugEnabled, false)
+  assert.match(result.writeErrors?.[0] ?? '', /unplug command rejected/)
+})
+
+test('reports unverified when timeout read-back fails after both writes', async () => {
+  const calls = []
+  const result = await updatePm5IdleTimeoutSequence(
+    status({ idleSeconds: 300 }), 900,
+    async () => { throw new Error('device disconnected') },
+    async (command) => { calls.push(command) },
+  )
+  assert.deepEqual(calls, ['pm5 bwm idle -t 900', 'pm5 bwm unplug --on'])
+  assert.equal(result.status, 'verification-failed')
+  assert.equal(result.after, null)
+  assert.match(result.writeErrors?.join(' ') ?? '', /Read-back failed: device disconnected/)
 })

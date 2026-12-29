@@ -233,6 +233,12 @@ export function parseDeviceInfo(versionOutput: string, statusOutput: string, sam
   return info
 }
 
+/** Retain the last confirmed BWM sample if a later hw status omits Battery. */
+export function retainConfirmedBattery(previous: BatteryInfo | null, next: BatteryInfo | null): BatteryInfo | null {
+  if (next) return next
+  return previous?.bwmPresent === true ? previous : null
+}
+
 export function hasDeviceDetails(info: DeviceInfo | null): boolean {
   if (!info) return false
   return Boolean(

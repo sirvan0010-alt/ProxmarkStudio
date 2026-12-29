@@ -1666,8 +1666,8 @@
     {
       "path": "src/services/deviceInfo.ts",
       "upstreamBlobSha": "32a9f647ed3e1c10c3966614213b381e960f8526",
-      "currentBlobSha": "c0a5eb055945061bb0c211380e7d3efe8ff763b0",
-      "changeReason": "Parses the native hw status BWM report into a typed sample with source/protocol evidence, strict bounds and unknown Design Capacity; physical hardware verification remains false."
+      "currentBlobSha": "cbd08ba5650441f16f8ae2c86637b8b2d5b9531f",
+      "changeReason": "Parses native BWM telemetry with strict bounds and retains only previously confirmed module presence across incomplete samples; old sample timestamps remain unchanged so stale state is visible."
     },
     {
       "path": "src/services/mockBackend.ts",
@@ -1684,8 +1684,8 @@
     {
       "path": "src/stores/connection.ts",
       "upstreamBlobSha": "d76211b9ef368036ce223a1b9a33332d7412c5db",
-      "currentBlobSha": "fda938bfec5f947dddcbb4a1e68eb7bb1780139c",
-      "changeReason": "Battery refresh now reserves a single command-queue lease and executes hw status through executeWithLease to prevent nested-queue deadlock. Background refresh is skipped while foreground commands or automation leases are active and observes a 1.5-second post-command cooldown; manual refresh remains immediate. No upstream PM3 transport or command semantics changed."
+      "currentBlobSha": "1d35694ca4404a525c4556fc9dd290ecef28e317",
+      "changeReason": "Battery refresh uses the native command queue lease; incomplete hw status samples retain the last confirmed BWM sample without refreshing its timestamp, preserving stale detection and future polling."
     },
     {
       "path": "src/stores/files.ts",

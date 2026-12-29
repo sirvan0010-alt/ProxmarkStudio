@@ -489,3 +489,10 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - Semgrep: úspěšný; Scorecard 52232579109: úspěšný, skóre 7.0.
 - OSV-Scanner 52232584966/52232579007: 22 advisory matches, 3 critical a 2 high. Aktualizace opravitelných balíčků proběhne přes ručně spouštěný workflow Dependency Refresh; nepodporované upstream Rust závislosti mají časově omezené a zdůvodněné výjimky v src-tauri/osv-scanner.toml.
 - Workflow Security 52232584979/52232579005: actionlint odmítl nestandardní $/ self-reference a zizmor našel dvě cache-policy chyby; následující commit vrací GitHub standardní ./ syntax a Rust cache přepíná do read-only režimu.
+
+
+### 9.4.6 – integration audit corrections
+
+- [x] Always read back PM5 auto-off state after timeout/unplug writes, including when a write acknowledgement fails; preserve the USB-unplug setting and report errors separately from verified runtime state.
+- [x] Retain a previously confirmed BWM sample if one `hw status` response omits Battery; keep its original sample timestamp so stale detection remains accurate and polling can continue.
+- [ ] Physical PM5+BWM verification remains pending until the hardware is available.

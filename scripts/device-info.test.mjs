@@ -161,3 +161,18 @@ test('parses Design Capacity only when native hw status already includes the deb
   assert.equal(info.battery?.fullChargeMah, 473)
   assert.equal(info.battery?.healthPct, 0)
 })
+
+
+test('retains the last confirmed BWM sample when a later status omits Battery', async () => {
+  const { retainConfirmedBattery } = await import('../src/services/deviceInfo.ts')
+  const previous = parseDeviceInfo('', [
+    'Battery',
+    '  Charge.............. 83 %  3.97 V  24.3 C  discharging 48 mA',
+  ].join(String.fromCharCode(10)), 1234).battery
+  assert.ok(previous)
+  const retained = retainConfirmedBattery(previous, null)
+  assert.equal(retained, previous)
+  assert.equal(retained?.bwmPresent, true)
+  assert.equal(retained?.sampledAt, 1234)
+  assert.equal(retainConfirmedBattery(null, null), null)
+})

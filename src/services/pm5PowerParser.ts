@@ -44,6 +44,54 @@ export interface Pm5IdleUpdateResult {
   before: Pm5AutoOffStatus | null
   after: Pm5AutoOffStatus | null
   message: string
+  /** Failed command acknowledgements; final read-back remains authoritative. */
+  writeErrors?: string[]
+}
+
+/** Apply timeout and preserve USB-unplug policy; always perform final read-back. */
+export async function updatePm5IdleTimeoutSequence(
+  before: Pm5AutoOffStatus,
+  seconds: number,
+  readStatus: () => Promise<Pm5AutoOffStatus>,
+  execute: (command: string) => Promise<void>,
+): Promise<Pm5IdleUpdateResult> {
+  const writeErrors: string[] = []
+  const runWrite = async (command: string) => {
+    try { await execute(command) }
+    catch (error) { writeErrors.push(error instanceof Error ? error.message : String(error)) }
+  }
+  await runWrite(seconds === 0 ? 'pm5 bwm idle --off' : `pm5 bwm idle -t ${seconds}`)
+  await runWrite(before.unplugEnabled ? 'pm5 bwm unplug --on' : 'pm5 bwm unplug --off')
+
+  let after: Pm5AutoOffStatus
+  try { after = await readStatus() }
+  catch (error) {
+    const readError = error instanceof Error ? error.message : String(error)
+    return {
+      status: 'verification-failed', before, after: null,
+      writeErrors: [...writeErrors, `Read-back failed: ${readError}`],
+      message: 'One or more writes may have reached firmware, but the final state could not be verified.',
+    }
+  }
+
+  const verified = after.support === 'complete' && after.enabled === true &&
+    after.idleSeconds === seconds && after.unplugEnabled === before.unplugEnabled
+  if (!verified) {
+    return {
+      status: 'verification-failed', before, after, writeErrors,
+      message: writeErrors.length
+        ? `A firmware command reported an error and read-back does not match the requested state: ${writeErrors.join('; ')}`
+        : 'Read-back did not match the requested timeout and preserved USB-unplug setting.',
+    }
+  }
+  return {
+    status: 'applied', before, after, writeErrors,
+    message: writeErrors.length
+      ? `Read-back confirms the requested runtime state despite a command acknowledgement error: ${writeErrors.join('; ')}`
+      : after.persisted
+        ? 'Idle timeout and USB-unplug setting were read back successfully and are stored on the module.'
+        : 'Runtime settings were read back, but firmware reports that they are not stored on the module.',
+  }
 }
 
 /** Parse only facts printed by the upstream `pm5 bwm idle` status block. */
