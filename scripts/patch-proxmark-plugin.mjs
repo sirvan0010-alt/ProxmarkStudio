@@ -352,7 +352,7 @@ function patchStreamBridge(source) {
     "        (state.on_chunk)(&text);",
     "        state.pending.drain(..valid);",
     "    }",
-  ].join("\\n"), [
+  ].join("\n"), [
     "    // Keep at most an incomplete UTF-8 suffix (three bytes) between C reads.",
     "    // Invalid bytes are replaced for display, then consumed so malformed",
     "    // device output cannot grow the pending buffer without a bound.",
