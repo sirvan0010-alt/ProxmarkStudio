@@ -175,7 +175,7 @@ test('reports verification failure when read-back matches none of the target fie
 test('parses the upstream BWM Power Save status line', () => {
   assert.equal(parsePm5PowerSaveStatus('[+] Power save.......... on'), 'on')
   assert.equal(parsePm5PowerSaveStatus('[+] Power save.......... off'), 'off')
-  assert.equal(parsePm5PowerSaveStatus('\\u001b[32m[+] Power save.......... on\\u001b[0m'), 'on')
+  assert.equal(parsePm5PowerSaveStatus(String.fromCharCode(27) + '[32m[+] Power save.......... on' + String.fromCharCode(27) + '[0m'), 'on')
 })
 
 test('distinguishes unsupported Power Save from unknown and failed commands', () => {

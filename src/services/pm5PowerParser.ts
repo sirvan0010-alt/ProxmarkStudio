@@ -16,16 +16,16 @@ export interface Pm5PowerStatus {
   powerSave: Pm5PowerSaveState
 }
 
-/** Parse only the upstream `Power save.......... on|off` response. */
+/** Parse only the upstream Power Save status response. */
 export function parsePm5PowerSaveStatus(output: string, commandStatus = 0): Pm5PowerSaveState {
-  const clean = output.replace(/\\u001B\\[[0-?]*[ -/]*[@-~]/g, '').replace(/\\r/g, '')
+  const clean = output.replace(/\u001B\[[0-?]*[ -/]*[@-~]/g, '').replace(/\r/g, '')
   const unsupported = /unknown command|not found|unsupported command|firmware built without BWM link support|BWM did not answer the power-save command/i.test(clean)
   if (unsupported) return 'unsupported'
   if (commandStatus !== 0) return 'unknown'
-  const lines = clean.split('\\n').map((line) => line.replace(/^\\s*\\[[=+!*]\\]\\s*/, '').trim())
-  const match = lines.find((line) => /^Power save\\s*\\.{2,}\\s*(on|off)\\b/i.test(line))
+  const lines = clean.split('\n').map((line) => line.replace(/^\s*\[[=+!*]\]\s*/, '').trim())
+  const match = lines.find((line) => /^Power save\s*\.{2,}\s*(on|off)\b/i.test(line))
   if (!match) return 'unknown'
-  return /\\bon\\b/i.test(match) ? 'on' : 'off'
+  return /\bon\b/i.test(match) ? 'on' : 'off'
 }
 
 /** Preserve valid auto-off data if optional Power Save telemetry fails. */

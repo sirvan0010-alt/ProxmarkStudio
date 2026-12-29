@@ -57,7 +57,8 @@ async function refreshStatus() {
       showResult(settings.t('power.queueBusy'), 'warning')
       return
     }
-    firmwareStatus.value = result
+    firmwareStatus.value = result.autoOff
+    powerSaveStatus.value = result.powerSave
     operationMessage.value = ''
     operationKind.value = ''
   } catch (error) {
