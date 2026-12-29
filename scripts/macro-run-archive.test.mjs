@@ -112,7 +112,7 @@ test('macro archive refuses to mark a run complete when stored chunks contain a 
   try {
     await archive.begin({ runId: 'gap-corruption', macroId: 'm', macroName: 'Gap corruption' })
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME)
+      const request = indexedDB.open(DB_NAME, 2)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -126,6 +126,98 @@ test('macro archive refuses to mark a run complete when stored chunks contain a 
     db.close()
     await assert.rejects(archive.finish('gap-corruption', 'success', 1), /SEQUENCE_GAP/)
     assert.equal((await archive.get('gap-corruption')).complete, false)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+
+test('macro archive enforces terminal states and metadata consistency', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'terminal', macroId: 'm', macroName: 'Terminal state' })
+    await archive.append('terminal', 0, 'persisted')
+    await archive.finish('terminal', 'success', 'persisted'.length)
+    await assert.rejects(archive.append('terminal', 1, 'late'), /NOT_RUNNING/)
+    await assert.rejects(archive.finish('terminal', 'error', 'persisted'.length), /NOT_RUNNING/)
+    await archive.fail('terminal', new Error('late failure'))
+    assert.equal((await archive.get('terminal')).status, 'success')
+    assert.equal((await archive.get('terminal')).complete, true)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive detects metadata count corruption before appending', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'metadata-corrupt', macroId: 'm', macroName: 'Metadata corruption' })
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, 2)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const tx = db.transaction('runs', 'readwrite')
+    const run = await new Promise((resolve, reject) => {
+      const request = tx.objectStore('runs').get('metadata-corrupt')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    tx.objectStore('runs').put({ ...run, chunkCount: 7 })
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
+    })
+    db.close()
+    await assert.rejects(archive.append('metadata-corrupt', 0, 'x'), /METADATA_MISMATCH/)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive records step segments and rejects overlapping or unfinished segments', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'segments', macroId: 'm', macroName: 'Segments' })
+    await archive.beginSegment('segments', 'step-1', 10)
+    await assert.rejects(archive.beginSegment('segments', 'step-2', 11), /SEGMENT_ALREADY_ACTIVE/)
+    await archive.append('segments', 0, 'UID:')
+    await archive.append('segments', 1, ' 04 A1')
+    await archive.finishSegment('segments', 'step-1', 20)
+    await archive.beginSegment('segments', 'step-2', 21)
+    await archive.append('segments', 2, 'Key A: FFFFFFFFFFFF')
+    await archive.finishSegment('segments', 'step-2', 30)
+    await archive.finish('segments', 'success', 31, 40)
+    const segments = await archive.listSegments('segments')
+    assert.equal(segments.length, 2)
+    assert.deepEqual(segments.map(s => [s.stepId, s.startSequence, s.endSequence, s.outputChars, s.complete]), [
+      ['step-1', 0, 2, 10, true],
+      ['step-2', 2, 3, 19, true],
+    ])
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive JSON export round-trips a surrogate pair split across chunk boundaries', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'unicode-split', macroId: 'm', macroName: 'Unicode split' })
+    const emoji = '😀'
+    await archive.append('unicode-split', 0, emoji.slice(0, 1))
+    await archive.append('unicode-split', 1, emoji.slice(1))
+    await archive.finish('unicode-split', 'success', emoji.length)
+    const exported = JSON.parse(await (await archive.exportBlob('unicode-split', 'json')).text())
+    assert.equal(exported.output, emoji)
   } finally {
     await archive.close()
     await deleteDatabase()
