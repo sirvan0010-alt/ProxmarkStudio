@@ -57,8 +57,8 @@ test('macro archive appendBatch persists ordered chunks atomically and rejects s
     await archive.beginSegment('batch', 'step-1', 10)
     await archive.appendBatch('batch', [
       { sequence: 0, text: 'UID: 04 ', capturedAt: 11 },
-      { sequence: 1, text: 'A1\\n', capturedAt: 12 },
-      { sequence: 2, text: 'ATQA: 00 04\\n', capturedAt: 13 },
+      { sequence: 1, text: 'A1\n', capturedAt: 12 },
+      { sequence: 2, text: 'ATQA: 00 04\n', capturedAt: 13 },
     ])
     const metadata = await archive.get('batch')
     assert.equal(metadata.chunkCount, 3)
