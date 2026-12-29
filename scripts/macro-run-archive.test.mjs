@@ -194,7 +194,7 @@ test('macro archive records step segments and rejects overlapping or unfinished 
     await archive.beginSegment('segments', 'step-2', 21)
     await archive.append('segments', 2, 'Key A: FFFFFFFFFFFF')
     await archive.finishSegment('segments', 'step-2', 30)
-    await archive.finish('segments', 'success', 31, 40)
+    await archive.finish('segments', 'success', 29, 40)
     const segments = await archive.listSegments('segments')
     assert.equal(segments.length, 2)
     assert.deepEqual(segments.map(s => [s.stepId, s.startSequence, s.endSequence, s.outputChars, s.complete]), [
