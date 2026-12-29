@@ -229,10 +229,11 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Zajistit bezpečné uvolnění streamů a zdrojů při stopu, odchodu z obrazovky a odpojení.
 - Opravit lifecycle terminálu: příkaz drží referenci na původní xterm; po odpojení/unmountu se zruší pouze čekající spuštění a potlačí zápisy do UI, zatímco běžící nativní příkaz doběhne a úplný výstup se dál archivuje.
 - Přidat dokončovací bariéru streamu na stejném Tauri event kanálu jako chunky; kontrola `streamed_chars` proběhne až po doručení finálního markeru do JS callbacku.
-- Omezit pouze reaktivní makro preview na posledních 65 536 znaků na krok; úplný výstup, `MacroRunResult`, historie a evidence zůstávají beze změny a bez redakce.
-- Při makru nativní výstup sbírat pouze jednou ve frontendové části (native `collect_output=false`); úplné chunky ukládat do `MacroRunResult` i při chybě streamu a při přerušení po dokončení aktuálního příkazu. Náhled UI zůstává omezený.
+- Omezit pouze reaktivní makro preview na posledních 65 536 znaků na krok; úplný výstup se nesmí ztratit, zkrátit ani redigovat a bude uložen v samostatném archivu běhů maker. Historie a evidence mají držet archivní referenci, ne další kopii velkého textu.
+- Při makru nativní výstup sbírat pouze jednou ve frontendové části (native `collect_output=false`); chunky průběžně ukládat do IndexedDB archivu. `MacroRunResult`, historie, AI analýza a zakázková evidence mají používat archivní reference; úplný výstup musí být obnovitelný i při chybě streamu a při přerušení. Náhled UI zůstává omezený.
 - Makra musí zachovat sekvenční běh a nesmí spouštět souběžné RFID příkazy.
 - Přidat regresní test dlouhého rychlého výstupu a ověřit chyby importu/exportu.
+- **Implementační stav APP-001 (29. 12. 2026):** commit `490de29fb3fdfce8416eec8f21a2e775f81df670` přidal samostatnou službu `src/services/macroRunArchive.ts` (DB oddělená od terminálových logů), metadata běhů, ukládání chunků, pořadové čtení, TXT/JSON export a omezenou frontu s explicitním overflow chováním. Tři nové testy archivu prošly; v hlavní Command Center sadě prošlo 183/183 testů. CI zatím selhalo pouze v upstream parity baseline kvůli neaktualizovanému otisku `package.json`; Build a RFID parity joby skončily kvůli stejnému selhání. Android/universal, Windows x64, Linux x64, CodeQL, Semgrep, Workflow Security a Scorecard prošly. **Služba zatím není napojena na `MacrosView.vue`/MacroEngine; `rawChunks`, historie, AI, capture a plannerObservation zůstávají otevřené.**
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
@@ -300,7 +301,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.5 Ověření a uzavření bodu 9
 
-**Aktuální stav k 29. 12. 2026 (HEAD `94f227b3502fae68271be4601afb77da04f2a19a`):** 9.1 MACRO-001 je implementován a jeho CI brána byla zelená. 9.2 TERM-001 má IndexedDB archiv, omezenou frontu, TXT/JSON export, copy-all/copy-selection a testy quota/transaction abort. Na aktuálním PR CI prošly CodeQL, RFID protocol primitives, Semgrep, GitHub Actions Workflow Security a OpenSSF Scorecard. Build workflow stále dokončuje Android/universal, Windows x64 a Linux x64. Command Center má 179/180 testů; jediná chyba je testovací assertion: běžící archiv správně uchovává `outputChars=0` a stav `running` až do `finish()`, nikoli 15 znaků. Oprava testu je připravena bez commitu. OSV Scanner se odstraňuje z CI na výslovné rozhodnutí uživatele; automatické upgrady závislostí se nespouštějí. Reálné WebView a fyzické ověření zůstávají odloženy do bodu 15. 9.3–9.5 mají otevřené auditní opravy uvedené v tomto plánu. Bod 9 jako celek zůstává otevřený; bod 4 následuje až po jeho dokončení.
+**Aktuální stav k 29. 12. 2026 (HEAD `490de29fb3fdfce8416eec8f21a2e775f81df670`):** 9.1 MACRO-001 a 9.2 TERM-001 zůstávají softwarově implementované; 9.3 APP-001 právě začal. Samostatný IndexedDB archiv běhů maker a tři jeho testy jsou přidány. Command Center/engine testy: 183/183 prošly. Build selhal pouze v upstream parity baseline kvůli zastaralému otisku `package.json`; stejná chyba způsobila selhání RFID parity jobů. Android/universal, Windows x64, Linux x64, CodeQL, Semgrep, GitHub Actions Workflow Security a OpenSSF Scorecard prošly. Oprava parity baseline a zdokumentování změny jsou dalším krokem; do té doby není CI zelené a další aplikační commit není povolen. APP-001 zatím není integrován do `MacrosView.vue`, MacroEngine, historie, AI analýzy, capture/evidence ani `plannerObservation`. OSV Scanner je vyřazen z CI; automatické upgrady závislostí se nespouštějí. Fyzické PM5+BWM ověření zůstává odloženo do bodu 15. Bod 9 zůstává otevřený a bod 4 nezačíná před jeho dokončením.
 
 
 - Testy maker včetně nested Vue proxies, import/export a evidence.
@@ -454,7 +455,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** opravit čítač upstream parity baseline z 37 na 38 (změna `DesktopTitlebar.vue` je již zdokumentována), ověřit nové CI na přesném SHA a poté dokončit 9.4.6/9.5. Fyzické ověření baterie PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** opravit upstream parity baseline pro `package.json` (nový blob `022698e3dc39a0b660b8a474c21770462942fdb3`; změna pouze registruje testy archivu maker v CI), zvýšit `changedOriginalFileCount` na 39 a zdokumentovat důvod. Poté ověřit kompletní CI na novém SHA; teprve po zelené CI pokračovat integrací APP-001. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 

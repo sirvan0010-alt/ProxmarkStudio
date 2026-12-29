@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 38,
+  "changedOriginalFileCount": 39,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "868f657a06762ec125d66f5bd129c094ba500677",
-      "changeReason": "Add battery-indicator boundary/freshness regression tests to the device-info CI suite."
+      "currentBlobSha": "022698e3dc39a0b660b8a474c21770462942fdb3",
+      "changeReason": "Add the macro-run archive regression suite to the Command Center CI test command. This is a test-only script registration; it introduces no runtime dependency or application behavior change."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
