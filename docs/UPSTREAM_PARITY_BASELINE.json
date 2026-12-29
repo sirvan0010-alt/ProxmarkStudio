@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "9397868ce0365b8b55bac71ef2329c6700babcd8",
-      "changeReason": "Register PM5 power-management parser, minute-to-second validation and timeout regression tests in the existing device-info CI suite; no upstream runtime or command semantics changed."
+      "currentBlobSha": "868f657a06762ec125d66f5bd129c094ba500677",
+      "changeReason": "Add battery-indicator boundary/freshness regression tests to the device-info CI suite."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
@@ -1552,8 +1552,8 @@
     {
       "path": "src/App.vue",
       "upstreamBlobSha": "667a4af6fa2650b6d0877d5abd4c962470b1e8b5",
-      "currentBlobSha": "607804ecff6c119e8c94202ff71b9d0a55416368",
-      "changeReason": "Fork UI integration."
+      "currentBlobSha": "0bc3c52de9c2684869106f3a72db099f35f072fe",
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
     },
     {
       "path": "src/components/AppShell.vue",
@@ -1570,14 +1570,14 @@
     {
       "path": "src/components/DesktopTitlebar.vue",
       "upstreamBlobSha": "b6f4fbad5ad8ed47bde5cb4ca8da5ac9c83c7d55",
-      "currentBlobSha": "b6f4fbad5ad8ed47bde5cb4ca8da5ac9c83c7d55",
-      "changeReason": null
+      "currentBlobSha": "3e729744d1c516cfe7640f8c1560db1fb13e969e",
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
     },
     {
       "path": "src/components/MobileHeader.vue",
       "upstreamBlobSha": "a209e55e267275321492e22ac5245558671c0017",
-      "currentBlobSha": "aaec28392c32d9c12ff70fc077e6267d8d247a45",
-      "changeReason": "Show the Smart Antenna page title on mobile."
+      "currentBlobSha": "77bcda4edeb7900ef64cee1b75d4ff29da292c5a",
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
     },
     {
       "path": "src/components/Modal.vue",
@@ -1594,8 +1594,8 @@
     {
       "path": "src/components/Sidebar.vue",
       "upstreamBlobSha": "8a3387ce8ad2d69686ed98d8eb5031a2e066cb94",
-      "currentBlobSha": "e64e65a0c82529d276d93d8725ef836799a2adef",
-      "changeReason": "Add the PM5 Power Management route to primary navigation while preserving existing Smart Antenna navigation."
+      "currentBlobSha": "3734ff2014d4a9725c4a32797d3581ec4f23557d",
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
     },
     {
       "path": "src/components/TabBar.vue",
@@ -1781,7 +1781,7 @@
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
       "currentBlobSha": "2eec053feeb8d5cde75e9ad527b38b13c03fdb3f",
-      "changeReason": "Integrate the shared persistent BWM battery indicator into the terminal header while preserving the existing mobile action visibility rules."
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
     },
     {
       "path": "tsconfig.json",

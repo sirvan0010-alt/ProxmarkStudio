@@ -27,7 +27,7 @@ watchEffect(() => {
 })
 
 function refreshBatteryIfVisible() {
-  if (document.visibilityState === 'visible' && connection.isConnected) {
+  if (document.visibilityState === 'visible' && connection.isConnected && connection.device?.battery?.bwmPresent === true) {
     void connection.refreshBattery({ background: true })
   }
 }

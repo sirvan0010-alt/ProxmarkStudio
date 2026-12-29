@@ -60,7 +60,7 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Physical validation remains deferred.
 
 ### 9.4.5 — Persistent battery indicator
-- First implementation added: shared `BatteryIndicator.vue` is mounted in desktop titlebar, mobile header and terminal toolbar. It reads the existing connection-store `BatteryInfo` object only; no new transport or battery store.
+- First implementation added: shared `BatteryIndicator.vue` is mounted in desktop titlebar, mobile header, wide/tablet sidebar and terminal toolbar. It reads the existing connection-store `BatteryInfo` object only; no new transport or battery store.
 - App-level polling is centralized at 15-second intervals, on visible/foreground app only, and uses `refreshBattery({ background: true })`; the queue lease returns without waiting whenever RFID work, a stream or macro automation is active. The Battery page no longer starts a second polling loop.
 - SOC traffic-light mapping and stale-sample handling have dedicated boundary tests. Build/test CI is pending; no hardware validation has been claimed.
 - Always-visible top-right indicator on every route, including terminal and mobile.

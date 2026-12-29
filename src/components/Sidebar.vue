@@ -29,6 +29,7 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import BrandMark from './BrandMark.vue'
+import BatteryIndicator from './BatteryIndicator.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useConnectionStore } from '@/stores/connection'
 import { usePlatformStore } from '@/stores/platform'
@@ -132,6 +133,7 @@ function openRepository() {
         <span class="brand__name">Proxmark Studio</span>
         <span class="brand__sub">{{ settings.t('shell.tagline') }}</span>
       </div>
+      <BatteryIndicator class="brand__battery" />
     </header>
 
     <nav class="nav" :aria-label="settings.t('nav.main')">
@@ -240,12 +242,16 @@ function openRepository() {
   z-index: 10;
 }
 
+:global(html.frameless) .brand__battery { display:none; }
+
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 6px 8px 18px;
 }
+
+.brand__battery { margin-left:auto; }
 
 .brand__text {
   display: flex;
