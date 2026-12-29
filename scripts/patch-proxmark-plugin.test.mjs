@@ -171,7 +171,8 @@ test("stream bridge supports optional collection and reports delivered character
   const fixture = [
     "struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Vec<u8>,","}",
     "    state.collected.extend_from_slice(bytes);","    state.pending.extend_from_slice(bytes);",
-    "        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        (state.on_chunk)(&text);",
+    "    let valid = match std::str::from_utf8(&state.pending) {","        Ok(_) => state.pending.len(),","        Err(error) => error.valid_up_to(),","    };","    if valid > 0 {",
+    "        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        (state.on_chunk)(&text);","        state.pending.drain(..valid);","    }",
     "pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();",
     "        on_chunk,","        pending: Vec::new(),","        collected: Vec::new(),","    };",
     "        let text = String::from_utf8_lossy(&state.pending).into_owned();","        (state.on_chunk)(&text);",
@@ -183,6 +184,9 @@ test("stream bridge supports optional collection and reports delivered character
   assert.match(patched, /collected: collect_output\.then\(Vec::new\)/);
   assert.match(patched, /if let Some\(collected\) = state\.collected\.as_mut\(\)/);
   assert.match(patched, /streamed_chars: state\.streamed_chars/);
+  assert.match(patched, /error\.error_len\(\)/);
+  assert.match(patched, /Keep at most an incomplete UTF-8 suffix/);
+  assert.match(patched, /loop \{/);
   assert.match(patched, /streamed_chars: 0/);
 });
 

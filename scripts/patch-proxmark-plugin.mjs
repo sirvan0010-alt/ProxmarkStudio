@@ -342,7 +342,52 @@ fn ensure_open_unlocked(home: Option<&Path>) -> Result<(), Error> {
 function patchStreamBridge(source) {
   source = replaceOnce(source, ["struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Vec<u8>,","}"].join("\n"), ["// PM3X_TERM001_BOUNDED_STREAM_OUTPUT: collect full output only for callers that request it.","struct StreamState<F> {","    on_chunk: F,","    pending: Vec<u8>,","    collected: Option<Vec<u8>>,","    streamed_chars: usize,","}"].join("\n"), "optional stream collection state");
   source = replaceOnce(source, ["    state.collected.extend_from_slice(bytes);","    state.pending.extend_from_slice(bytes);"].join("\n"), ["    if let Some(collected) = state.collected.as_mut() {","        collected.extend_from_slice(bytes);","    }","    state.pending.extend_from_slice(bytes);"].join("\n"), "optional stream collection");
-  source = replaceOnce(source, ["        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        (state.on_chunk)(&text);"].join("\n"), ["        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();","        state.streamed_chars += text.chars().count();","        (state.on_chunk)(&text);"].join("\n"), "stream character accounting");
+  source = replaceOnce(source, [
+    "    let valid = match std::str::from_utf8(&state.pending) {",
+    "        Ok(_) => state.pending.len(),",
+    "        Err(error) => error.valid_up_to(),",
+    "    };",
+    "    if valid > 0 {",
+    "        let text = String::from_utf8_lossy(&state.pending[..valid]).into_owned();",
+    "        (state.on_chunk)(&text);",
+    "        state.pending.drain(..valid);",
+    "    }",
+  ].join("\\n"), [
+    "    // Keep at most an incomplete UTF-8 suffix (three bytes) between C reads.",
+    "    // Invalid bytes are replaced for display, then consumed so malformed",
+    "    // device output cannot grow the pending buffer without a bound.",
+    "    loop {",
+    "        match std::str::from_utf8(&state.pending) {",
+    "            Ok(_) => {",
+    "                if state.pending.is_empty() { break; }",
+    "                let text = std::str::from_utf8(&state.pending).expect(\"validated UTF-8 stream prefix\").to_owned();",
+    "                state.streamed_chars += text.chars().count();",
+    "                (state.on_chunk)(&text);",
+    "                state.pending.clear();",
+    "                break;",
+    "            }",
+    "            Err(error) => {",
+    "                let valid = error.valid_up_to();",
+    "                if valid > 0 {",
+    "                    let text = std::str::from_utf8(&state.pending[..valid]).expect(\"validated UTF-8 stream prefix\").to_owned();",
+    "                    state.streamed_chars += text.chars().count();",
+    "                    (state.on_chunk)(&text);",
+    "                    state.pending.drain(..valid);",
+    "                    continue;",
+    "                }",
+    "                if let Some(invalid_len) = error.error_len() {",
+    "                    let text = String::from_utf8_lossy(&state.pending[..invalid_len]).into_owned();",
+    "                    state.streamed_chars += text.chars().count();",
+    "                    (state.on_chunk)(&text);",
+    "                    state.pending.drain(..invalid_len);",
+    "                    continue;",
+    "                }",
+    "                // A valid but incomplete multibyte sequence; wait for next read.",
+    "                break;",
+    "            }",
+    "        }",
+    "    }",
+  ].join("\\n"), "bounded UTF-8 stream decoder");
   source = replaceOnce(source, ["pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();"].join("\n"), ["pub fn execute_stream<F>(","    command: &str,","    home: Option<&Path>,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    execute_stream_with_options(command, home, true, on_chunk)","}","","/// Stream output with optional full-output collection. Existing callers retain","/// complete-output behavior by default; the terminal archives each chunk in IndexedDB.","pub fn execute_stream_with_options<F>(","    command: &str,","    home: Option<&Path>,","    collect_output: bool,","    on_chunk: F,",") -> Result<CommandOutput, Error>","where","    F: FnMut(&str) + Send,","{","    let started = Instant::now();"].join("\n"), "stream collection option");
   source = replaceOnce(source, ["        on_chunk,","        pending: Vec::new(),","        collected: Vec::new(),","    };"].join("\n"), ["        on_chunk,","        pending: Vec::new(),","        collected: collect_output.then(Vec::new),","        streamed_chars: 0,","    };"].join("\n"), "optional collection initialization");
   source = replaceOnce(source, ["        let text = String::from_utf8_lossy(&state.pending).into_owned();","        (state.on_chunk)(&text);"].join("\n"), ["        let text = String::from_utf8_lossy(&state.pending).into_owned();","        state.streamed_chars += text.chars().count();","        (state.on_chunk)(&text);"].join("\n"), "trailing stream character accounting");
