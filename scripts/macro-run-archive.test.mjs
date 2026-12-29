@@ -49,6 +49,35 @@ test('macro archive persists metadata and exports every ordered chunk without me
   }
 })
 
+test('macro archive appendBatch persists ordered chunks atomically and rejects sequence gaps', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'batch', macroId: 'm', macroName: 'Batch append' })
+    await archive.beginSegment('batch', 'step-1', 10)
+    await archive.appendBatch('batch', [
+      { sequence: 0, text: 'UID: 04 ', capturedAt: 11 },
+      { sequence: 1, text: 'A1\\n', capturedAt: 12 },
+      { sequence: 2, text: 'ATQA: 00 04\\n', capturedAt: 13 },
+    ])
+    const metadata = await archive.get('batch')
+    assert.equal(metadata.chunkCount, 3)
+    assert.equal(metadata.outputChars, 23)
+    assert.equal((await archive.listSegments('batch'))[0].outputChars, 23)
+    await assert.rejects(archive.appendBatch('batch', [
+      { sequence: 3, text: 'valid prefix' },
+      { sequence: 5, text: 'gap' },
+    ]), /BATCH_SEQUENCE_MISMATCH/)
+    assert.equal((await archive.get('batch')).chunkCount, 3)
+    await archive.finishSegment('batch', 'step-1', 20)
+    await archive.finish('batch', 'success', 23, 21)
+    assert.equal((await archive.get('batch')).complete, true)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('macro archive marks failed persistence incomplete and remains readable', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
