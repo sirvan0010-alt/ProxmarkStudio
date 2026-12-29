@@ -10,7 +10,6 @@ const router = useRouter()
 const connection = useConnectionStore()
 const settings = useSettingsStore()
 const now = ref(Date.now())
-let refreshTimer: number | null = null
 let clockTimer: number | null = null
 const battery = computed(() => connection.device?.battery ?? null)
 const sampleAgeSeconds = computed(() => battery.value ? Math.max(0, Math.floor((now.value - battery.value.sampledAt) / 1000)) : null)
@@ -41,24 +40,16 @@ const faultLabel = computed(() => {
   return battery.value.chargerFaults.length ? battery.value.chargerFaults.join(', ') : settings.t('battery.noFaults')
 })
 const lastUpdated = computed(() => battery.value ? new Date(battery.value.sampledAt).toLocaleTimeString() : '—')
-function refreshIfVisible() {
-  if (document.visibilityState === 'visible' && connection.isConnected) void connection.refreshBattery({ background: true })
-}
 function goBack() {
   if (window.history.length > 1) router.back()
   else void router.replace('/')
 }
 onMounted(() => {
   now.value = Date.now()
-  refreshIfVisible()
-  refreshTimer = window.setInterval(refreshIfVisible, 15000)
   clockTimer = window.setInterval(() => { now.value = Date.now() }, 1000)
-  document.addEventListener('visibilitychange', refreshIfVisible)
 })
 onUnmounted(() => {
-  if (refreshTimer !== null) window.clearInterval(refreshTimer)
   if (clockTimer !== null) window.clearInterval(clockTimer)
-  document.removeEventListener('visibilitychange', refreshIfVisible)
 })
 </script>
 

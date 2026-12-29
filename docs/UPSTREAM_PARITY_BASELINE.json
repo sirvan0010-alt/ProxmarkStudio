@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "53c3a039f5bbeda5e3b6ee118367545ea284b48a",
-      "changeReason": "Bind async writes to the original terminal instance; abort queued execution on disconnect/unmount; clear pending display-only buffers on disconnect; keep archiving active native streams."
+      "currentBlobSha": "2eec053feeb8d5cde75e9ad527b38b13c03fdb3f",
+      "changeReason": "Integrate the shared persistent BWM battery indicator into the terminal header while preserving the existing mobile action visibility rules."
     },
     {
       "path": "tsconfig.json",

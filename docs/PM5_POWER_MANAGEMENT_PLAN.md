@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `029c9b02d6d71fd0ec0e506289f33fa95dfe744a`  
-**Status:** 9.4.1–9.4.4 complete in software; relevant CI on `d332b5570b34fc31016b239acc989805d69a7ae4` is green for Android/universal, Windows x64, Linux x64, Command Center, protocol golden vectors, upstream parity and security checks. OSV Scanner remains separate known dependency advisory debt (14 findings across 6 packages); no automatic dependency upgrades without triage. 9.4.5–9.4.6 pending.
+**Status:** 9.4.1–9.4.4 complete in software; relevant CI on `37e4834f0a54aee8cdeb8492646a53422b689524` is green for Android/universal, Windows x64, Linux x64, Command Center, protocol golden vectors, upstream parity and security checks. OSV Scanner remains separate known dependency advisory debt (14 findings across 6 packages); no automatic dependency upgrades without triage. 9.4.5 first software iteration implemented; its CI and UI validation are pending. 9.4.6 pending.
 
 ## Verified firmware defaults
 
@@ -60,6 +60,9 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Physical validation remains deferred.
 
 ### 9.4.5 — Persistent battery indicator
+- First implementation added: shared `BatteryIndicator.vue` is mounted in desktop titlebar, mobile header and terminal toolbar. It reads the existing connection-store `BatteryInfo` object only; no new transport or battery store.
+- App-level polling is centralized at 15-second intervals, on visible/foreground app only, and uses `refreshBattery({ background: true })`; the queue lease returns without waiting whenever RFID work, a stream or macro automation is active. The Battery page no longer starts a second polling loop.
+- SOC traffic-light mapping and stale-sample handling have dedicated boundary tests. Build/test CI is pending; no hardware validation has been claimed.
 - Always-visible top-right indicator on every route, including terminal and mobile.
 - Visual reference: [MrBoogus Proxmark5 Android Client screenshots](https://github.com/MrBoogus/Proxmark5_Android_Client#screenshots), specifically its compact battery capsule in the top bar. Use the same information hierarchy, not a copied implementation.
 - Reuse the existing BWM telemetry parser in `src/services/deviceInfo.ts`: `socPct`, `voltageMv`, `currentMa`, `chargeState` and `tempC10` are parsed from native `hw status`. BWM provides SOC, voltage and current; temperature is shown only when the firmware reports it.

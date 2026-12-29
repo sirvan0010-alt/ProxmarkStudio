@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router'
 import { ChevronRight, Terminal } from 'lucide-vue-next'
 import BrandMark from './BrandMark.vue'
+import BatteryIndicator from './BatteryIndicator.vue'
 import { useConnectionStore } from '@/stores/connection'
 import { useSettingsStore } from '@/stores/settings'
 import { usePlatformStore } from '@/stores/platform'
@@ -35,6 +36,7 @@ const statusLabel = () => {
     </RouterLink>
 
     <div class="mobile-header__actions">
+      <BatteryIndicator />
       <RouterLink
         v-if="connection.isConnected"
         to="/terminal"

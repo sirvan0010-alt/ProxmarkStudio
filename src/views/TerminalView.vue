@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import BrandMark from '@/components/BrandMark.vue'
+import BatteryIndicator from '@/components/BatteryIndicator.vue'
 import { useConnectionStore } from '@/stores/connection'
 import { useSettingsStore } from '@/stores/settings'
 import { useToastStore } from '@/stores/toast'
@@ -843,6 +844,7 @@ onUnmounted(() => {
       </div>
 
       <div class="terminal-actions">
+        <BatteryIndicator class="terminal-battery-indicator" />
         <button class="icon-btn icon-btn--bordered" :title="settings.t('terminal.reconnect')" :disabled="reconnecting" @click="reconnect">
           <RefreshCw :size="16" :class="{ spinning: reconnecting }" />
         </button>
@@ -1238,7 +1240,7 @@ onUnmounted(() => {
     display: none;
   }
 
-  .terminal-actions .icon-btn:nth-child(2) {
+  .terminal-actions .icon-btn:nth-child(3) {
     display: none;
   }
 
@@ -1274,4 +1276,5 @@ onUnmounted(() => {
     width: 100%;
   }
 }
+:global(html.frameless) .terminal-battery-indicator { display: none; }
 </style>
