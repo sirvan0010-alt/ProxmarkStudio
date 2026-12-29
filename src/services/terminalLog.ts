@@ -32,7 +32,9 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve()
     transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'))
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'))
+    // Request errors bubble to the transaction before IndexedDB performs its default abort.
+    // Wait for onabort so callers receive the final transaction error (including quota failures).
+    transaction.onerror = () => undefined
   })
 }
 
