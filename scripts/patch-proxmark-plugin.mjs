@@ -12,6 +12,7 @@ const EXPECTED = {
   "proxmark3/client/src/comms.c": "88e8b748b7217a0aa4c85f852c61e079a368f6a9",
   "proxmark3/client/src/comms.h": "3d24240b92fd54cbecc553752e235c77df11c60a",
   "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
+  "src/lib.rs": "a059d76a921d89086184265322c6f5ea5a2cfc64",
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
@@ -21,6 +22,7 @@ const MARKERS = {
   "proxmark3/client/src/comms.c": ["PM3X_PHASE6_P0_THREAD_START", 2],
   "proxmark3/client/src/comms.h": ["PM3X_PHASE6_P0_RECONNECT_API", 1],
   "proxmark3/client/src/proxmark3.c": ["PM3X_PHASE6_P0_RECONNECT_RESULT", 1],
+  "src/lib.rs": ["PM3X_APP001_PULL_STREAM_REGISTRATION", 1],
 };
 
 function gitBlobSha1(bytes) {
@@ -397,7 +399,7 @@ function patchStreamBridge(source) {
 }
 
 function patchStreamCommand(source) {
-  source = replaceOnce(source, ["/// Executes one client command and forwards its output as it is produced","/// through the \`proxmark3://output\` event.  The final, complete output is also","/// returned.  Commands are serialised, so only one stream runs at a time."].join("\n"), ["/// Executes one client command and forwards its output in bounded event batches.","/// A final same-channel marker confirms all chunks reached the frontend callback."].join("\n"), "stream command documentation");
+  source = replaceOnce(source, ["/// Executes one client command and forwards its output as it is produced","/// through the `proxmark3://output` event.  The final, complete output is also","/// returned.  Commands are serialised, so only one stream runs at a time."].join("\n"), ["/// Executes one client command and forwards its output in bounded event batches.","/// A final same-channel marker confirms all chunks reached the frontend callback."].join("\n"), "stream command documentation");
   source = replaceOnce(source, ["pub async fn execute_stream<R: Runtime>(","    app: AppHandle<R>,","    command: String,",") -> Result<CommandOutput, Error> {","    let home = home_dir().cloned();","    tauri::async_runtime::spawn_blocking(move || {","        let emitter = app.clone();","        bridge::execute_stream(&command, home.as_deref(), move |chunk| {","            let _ = emitter.emit(\"proxmark3://output\", OutputChunk { chunk: chunk.to_string() });","        })","    })","    .await","    .map_err(|error| Error::Join(error.to_string()))?","}"].join("\n"), ["pub async fn execute_stream<R: Runtime>(","    app: AppHandle<R>,","    command: String,","    collect_output: Option<bool>,","    stream_id: Option<String>,",") -> Result<CommandOutput, Error> {","    #[derive(Clone, Serialize)]","    #[serde(rename_all = \"camelCase\")]","    struct StreamCompleteEvent {","        stream_id: String,","        streamed_chars: Option<usize>,","        complete: bool,","    }","    let home = home_dir().cloned();","    tauri::async_runtime::spawn_blocking(move || {","        let emitter = app.clone();","        let mut pending = String::new();","        let mut last_emit = std::time::Instant::now();","        let mut emit_failed = false;","        let mut emitted_chars = 0usize;","        // PM3X_TERM001_STREAM_BATCHING: coalesce bursts and cap normal event batches.","        let result = bridge::execute_stream_with_options(","            &command,","            home.as_deref(),","            collect_output.unwrap_or(true),","            |chunk| {","                if emit_failed { return; }","                pending.push_str(chunk);","                if pending.len() >= 16 * 1024 || last_emit.elapsed() >= std::time::Duration::from_millis(16) {","                    let payload = std::mem::take(&mut pending);","                    let payload_chars = payload.chars().count();","                    if emitter.emit(\"proxmark3://output\", OutputChunk { chunk: payload }).is_err() {","                        emit_failed = true;","                        pending.clear();","                    } else {","                        emitted_chars += payload_chars;","                    }","                    last_emit = std::time::Instant::now();","                }","            },","        );","        if !pending.is_empty() && !emit_failed {","            let payload_chars = pending.chars().count();","            if emitter.emit(\"proxmark3://output\", OutputChunk { chunk: pending }).is_err() {","                emit_failed = true;","            } else {","                emitted_chars += payload_chars;","            }","        }","        let mut delivery_failed = emit_failed;","        if let Some(stream_id) = stream_id {","            let streamed_chars = if delivery_failed { None } else { Some(emitted_chars) };","            if emitter.emit(\"proxmark3://output\", StreamCompleteEvent { stream_id, streamed_chars, complete: true }).is_err() {","                delivery_failed = true;","            }","        }","        if delivery_failed {","            return Err(Error::client(\"TERMINAL_STREAM_EVENT_DELIVERY_FAILED: output or completion event could not be delivered; archive may be incomplete\"));","        }","        result","    })","    .await","    .map_err(|error| Error::Join(error.to_string()))?","}"].join("\n"), "stream command batching, emitted count and completion barrier");
   return source;
 }
@@ -405,6 +407,254 @@ function patchStreamCommand(source) {
 function patchCommandOutputModel(source) {
   return replaceOnce(source, ["    /// Wall clock duration of the call.","    pub duration_ms: u64,"].join("\n"), ["    /// Wall clock duration of the call.","    pub duration_ms: u64,","    // PM3X_TERM001_STREAM_COUNT: compare native callback output with delivered UI chunks.","    pub streamed_chars: usize,"].join("\n"), "stream completeness counter");
 }
+
+function patchPullStreamBridge(source) {
+  source = replaceOnce(source,
+    "use std::sync::{Mutex, MutexGuard};",
+    "use std::sync::{Arc, Mutex, MutexGuard};\nuse std::sync::atomic::{AtomicBool, AtomicU64, Ordering};\nuse std::sync::mpsc::{SyncSender, TrySendError};",
+    "pull stream bounded queue imports");
+  source = replaceOnce(source, "fn status_unlocked() -> SessionInfo {", String.raw`// PM3X_APP001_PULL_STREAM: raw-byte callback never waits for frontend or storage.
+struct PullStreamCallbackState {
+    sender: SyncSender<Vec<u8>>,
+    overflow: Arc<AtomicBool>,
+    dropped_bytes: Arc<AtomicU64>,
+}
+
+extern "C" fn pull_stream_trampoline(
+    userdata: *mut c_void,
+    data: *const c_char,
+    len: usize,
+) {
+    if userdata.is_null() || data.is_null() || len == 0 {
+        return;
+    }
+    // SAFETY: execute_stream_pull keeps this state alive until the C reader joins.
+    let state = unsafe { &*(userdata as *const PullStreamCallbackState) };
+    // SAFETY: the C bridge guarantees a readable buffer of len bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(data as *const u8, len) };
+    if state.overflow.load(Ordering::Acquire) {
+        state.dropped_bytes.fetch_add(len as u64, Ordering::Relaxed);
+        return;
+    }
+
+    let mut accepted = 0usize;
+    for part in bytes.chunks(4096) {
+        match state.sender.try_send(part.to_vec()) {
+            Ok(()) => accepted += part.len(),
+            Err(TrySendError::Full(_)) | Err(TrySendError::Disconnected(_)) => {
+                state.overflow.store(true, Ordering::Release);
+                state.dropped_bytes.fetch_add((bytes.len() - accepted) as u64, Ordering::Relaxed);
+                break;
+            }
+        }
+    }
+}
+
+/// Executes a native command and writes original bytes to a bounded pull queue.
+/// PM3_LOCK is held for the complete C command; the callback only try_sends.
+pub fn execute_stream_pull<F>(
+    command: &str,
+    home: Option<&Path>,
+    sender: SyncSender<Vec<u8>>,
+    overflow: Arc<AtomicBool>,
+    dropped_bytes: Arc<AtomicU64>,
+    on_started: F,
+) -> Result<i32, Error>
+where
+    F: FnOnce(),
+{
+    let command_c = cstring(command)?;
+    let _guard = lock();
+    ensure_open_unlocked(home)?;
+    on_started();
+
+    let mut state = PullStreamCallbackState { sender, overflow, dropped_bytes };
+    let status = unsafe {
+        pm3x_execute_stream(
+            command_c.as_ptr(),
+            Some(pull_stream_trampoline),
+            &mut state as *mut PullStreamCallbackState as *mut c_void,
+        )
+    };
+    if status == PM3X_E_NOT_OPEN {
+        return Err(Error::NotOpen);
+    }
+    if status < 0 {
+        let detail = last_error();
+        return Err(Error::client(if detail.is_empty() {
+            format!("command failed with status {status}")
+        } else {
+            detail
+        }));
+    }
+    Ok(status)
+}
+
+fn status_unlocked() -> SessionInfo {`, "pull stream native bridge");
+  return source;
+}
+
+
+function patchPullStreamCommands(source) {
+  source = replaceOnce(source,
+    "use tauri::{AppHandle, Emitter, Runtime};",
+    "use tauri::{AppHandle, Emitter, Runtime, State};\nuse std::collections::HashMap;\nuse std::sync::{mpsc, Arc, Mutex};\nuse std::sync::atomic::{AtomicBool, AtomicU64, Ordering};",
+    "pull stream command imports");
+  source = replaceOnce(source, String.raw`pub struct OutputChunk {
+    pub chunk: String,
+}`, String.raw`pub struct OutputChunk {
+    pub chunk: String,
+}
+
+// PM3X_APP001_PULL_STREAM: one bounded native queue per active command.
+const PULL_QUEUE_CHUNKS: usize = 16;
+const PULL_BATCH_CHUNKS: usize = 4;
+static NEXT_PULL_STREAM_ID: AtomicU64 = AtomicU64::new(1);
+
+struct NativePullStream {
+    receiver: Mutex<mpsc::Receiver<Vec<u8>>>,
+    overflow: Arc<AtomicBool>,
+    dropped_bytes: Arc<AtomicU64>,
+    producer_done: AtomicBool,
+    completion: Mutex<Option<Result<i32, String>>>,
+}
+
+#[derive(Clone, Default)]
+pub struct StreamRegistry {
+    streams: Arc<Mutex<HashMap<String, Arc<NativePullStream>>>>,
+}
+
+impl StreamRegistry {
+    fn insert(&self, id: String, stream: Arc<NativePullStream>) {
+        self.streams.lock().unwrap_or_else(|p| p.into_inner()).insert(id, stream);
+    }
+    fn get(&self, id: &str) -> Option<Arc<NativePullStream>> {
+        self.streams.lock().unwrap_or_else(|p| p.into_inner()).get(id).cloned()
+    }
+    fn remove(&self, id: &str) -> bool {
+        self.streams.lock().unwrap_or_else(|p| p.into_inner()).remove(id).is_some()
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PullStreamRead {
+    pub chunks: Vec<Vec<u8>>,
+    pub producer_done: bool,
+    pub overflow: bool,
+    pub dropped_bytes: u64,
+    pub command_status: Option<i32>,
+    pub error: Option<String>,
+}`, "pull stream registry and response types");
+
+  source = replaceOnce(source, "/// Current session state.", String.raw`/// Starts a native pull stream. The producer holds PM3_LOCK until the C
+/// command and its reader thread have completely drained.
+#[tauri::command]
+pub async fn start_stream(
+    command: String,
+    registry: State<'_, StreamRegistry>,
+) -> Result<String, Error> {
+    let registry = registry.inner().clone();
+    let stream_id = format!("pm3-pull-{}", NEXT_PULL_STREAM_ID.fetch_add(1, Ordering::Relaxed));
+    let (sender, receiver) = mpsc::sync_channel(PULL_QUEUE_CHUNKS);
+    let overflow = Arc::new(AtomicBool::new(false));
+    let dropped_bytes = Arc::new(AtomicU64::new(0));
+    let stream = Arc::new(NativePullStream {
+        receiver: Mutex::new(receiver),
+        overflow: Arc::clone(&overflow),
+        dropped_bytes: Arc::clone(&dropped_bytes),
+        producer_done: AtomicBool::new(false),
+        completion: Mutex::new(None),
+    });
+    registry.insert(stream_id.clone(), Arc::clone(&stream));
+
+    let home = home_dir().cloned();
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut ready_tx = Some(ready_tx);
+        let result = bridge::execute_stream_pull(
+            &command, home.as_deref(), sender, overflow, dropped_bytes,
+            || {
+                if let Some(tx) = ready_tx.take() { let _ = tx.send(Ok(())); }
+            },
+        );
+        if let Some(tx) = ready_tx.take() {
+            let message = result.as_ref().err().map(|error| error.to_string())
+                .unwrap_or_else(|| "native pull stream ended before startup acknowledgement".to_string());
+            let _ = tx.send(Err(message));
+        }
+        let completion = result.map_err(|error| error.to_string());
+        *stream.completion.lock().unwrap_or_else(|p| p.into_inner()) = Some(completion);
+        stream.producer_done.store(true, Ordering::Release);
+    });
+
+    let ready = tauri::async_runtime::spawn_blocking(move || ready_rx.recv())
+        .await.map_err(|error| Error::Join(error.to_string()))?;
+    match ready {
+        Ok(Ok(())) => Ok(stream_id),
+        Ok(Err(message)) => { registry.remove(&stream_id); Err(Error::client(message)) }
+        Err(_) => {
+            registry.remove(&stream_id);
+            Err(Error::client("native pull stream worker ended before startup acknowledgement"))
+        }
+    }
+}
+
+/// Returns up to four raw-byte chunks without blocking the async runtime.
+/// The frontend commits this batch before requesting the next one.
+#[tauri::command]
+pub fn read_stream_chunk(
+    stream_id: String,
+    registry: State<'_, StreamRegistry>,
+) -> Result<PullStreamRead, Error> {
+    let stream = registry.get(&stream_id).ok_or_else(|| Error::client("PULL_STREAM_NOT_FOUND"))?;
+    let receiver = stream.receiver.lock().unwrap_or_else(|p| p.into_inner());
+    let mut chunks = Vec::with_capacity(PULL_BATCH_CHUNKS);
+    for _ in 0..PULL_BATCH_CHUNKS {
+        match receiver.try_recv() {
+            Ok(chunk) => chunks.push(chunk),
+            Err(mpsc::TryRecvError::Empty) | Err(mpsc::TryRecvError::Disconnected) => break,
+        }
+    }
+    drop(receiver);
+    let completion = stream.completion.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    Ok(PullStreamRead {
+        chunks,
+        producer_done: stream.producer_done.load(Ordering::Acquire),
+        overflow: stream.overflow.load(Ordering::Acquire),
+        dropped_bytes: stream.dropped_bytes.load(Ordering::Relaxed),
+        command_status: completion.as_ref().and_then(|r| r.as_ref().ok().copied()),
+        error: completion.and_then(Result::err),
+    })
+}
+
+/// Removes a stream. An abandoned active producer still drains the C pipe;
+/// its queue is bounded and subsequent bytes are counted as dropped.
+#[tauri::command]
+pub fn close_stream(
+    stream_id: String,
+    registry: State<'_, StreamRegistry>,
+) -> Result<(), Error> {
+    if registry.remove(&stream_id) { Ok(()) }
+    else { Err(Error::client("PULL_STREAM_NOT_FOUND")) }
+}
+
+/// Current session state.`, "pull stream Tauri commands");
+  return source;
+}
+
+function patchPullStreamLib(source) {
+  source = replaceOnce(source,
+    "            commands::input,",
+    "            commands::input,\n            commands::start_stream,\n            commands::read_stream_chunk,\n            commands::close_stream,",
+    "pull stream command registration");
+  source = replaceOnce(source,
+    "        .setup(|app, _api| {\n            let sandboxed",
+    "        .setup(|app, _api| {\n            // PM3X_APP001_PULL_STREAM_REGISTRATION: shared bounded stream registry.\n            app.manage(commands::StreamRegistry::default());\n            let sandboxed",
+    "pull stream registry setup");
+  return source;
+}
+
 function applyOne(pluginDir, relative, transform) {
   const file = path.join(pluginDir, relative);
   const bytes = fs.readFileSync(file);
@@ -448,6 +698,34 @@ function applyOne(pluginDir, relative, transform) {
         (!text.includes("PM3X_TERM001_STREAM_COUNT") ||
          !text.includes("pub streamed_chars: usize"))) {
       throw new Error("Command output does not expose a stream completeness counter");
+    }
+    if (relative === "src/bridge.rs" &&
+        (!text.includes("PM3X_APP001_PULL_STREAM") ||
+         !text.includes("pub fn execute_stream_pull") ||
+         !text.includes("state.sender.try_send(part.to_vec())") ||
+         !text.includes("bytes.chunks(4096)") ||
+         !text.includes("state.dropped_bytes.fetch_add"))) {
+      throw new Error("Native pull stream is not raw-byte, bounded, and non-blocking on capacity");
+    }
+    if (relative === "src/commands.rs" &&
+        (!text.includes("PM3X_APP001_PULL_STREAM") ||
+         !text.includes("mpsc::sync_channel(PULL_QUEUE_CHUNKS)") ||
+         !text.includes("PULL_QUEUE_CHUNKS: usize = 16") ||
+         !text.includes("PULL_BATCH_CHUNKS: usize = 4") ||
+         !text.includes("pub async fn start_stream") ||
+         !text.includes("pub fn read_stream_chunk") ||
+         !text.includes("pub fn close_stream") ||
+         !text.includes("receiver.try_recv()") ||
+         !text.includes("producer_done.store(true, Ordering::Release)"))) {
+      throw new Error("Native pull stream lifecycle, bounded queue, or batch read API is incomplete");
+    }
+    if (relative === "src/lib.rs" &&
+        (!text.includes("PM3X_APP001_PULL_STREAM_REGISTRATION") ||
+         !text.includes("commands::start_stream") ||
+         !text.includes("commands::read_stream_chunk") ||
+         !text.includes("commands::close_stream") ||
+         !text.includes("app.manage(commands::StreamRegistry::default())"))) {
+      throw new Error("Native pull stream commands or registry are not registered");
     }
     if (relative === "src/bridge.rs") {
       const disconnect = text.match(/pub fn disconnect\(\)[\s\S]*?\n}\n/);
@@ -512,16 +790,17 @@ function main() {
     throw new Error("Refusing to patch an unexpected tauri-plugin-proxmark3 crate");
   }
   applyOne(pluginDir, "shim/pm3_bridge.c", patchBridgeC);
-  applyOne(pluginDir, "src/bridge.rs", (source) => patchStreamBridge(patchBridgeRs(source)));
-  applyOne(pluginDir, "src/commands.rs", patchStreamCommand);
+  applyOne(pluginDir, "src/bridge.rs", (source) => patchPullStreamBridge(patchStreamBridge(patchBridgeRs(source))));
+  applyOne(pluginDir, "src/commands.rs", (source) => patchPullStreamCommands(patchStreamCommand(source)));
   applyOne(pluginDir, "src/models.rs", patchCommandOutputModel);
+  applyOne(pluginDir, "src/lib.rs", patchPullStreamLib);
   applyOne(pluginDir, "proxmark3/client/src/comms.c", patchComms);
   applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
   applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
-  console.log("Pinned Proxmark3 plugin P0 + TERM-001 stream overlays applied and verified.");
+  console.log("Pinned Proxmark3 plugin P0 + TERM-001 + APP-001.1 pull-stream overlays applied and verified.");
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main();
 }
 
-export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };
+export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };

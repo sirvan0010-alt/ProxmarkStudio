@@ -11,6 +11,9 @@ import {
   patchStreamBridge,
   patchStreamCommand,
   patchCommandOutputModel,
+  patchPullStreamBridge,
+  patchPullStreamCommands,
+  patchPullStreamLib,
   replaceOnce,
 } from "./patch-proxmark-plugin.mjs";
 
@@ -214,4 +217,54 @@ test("Tauri stream command batches events and keeps full collection enabled by d
 test("CommandOutput exposes a stream completeness counter", () => {
   const patched = patchCommandOutputModel("    /// Wall clock duration of the call.\n    pub duration_ms: u64,");
   assert.match(patched, /pub streamed_chars: usize/);
+});
+
+
+test("APP-001.1 native pull bridge forwards raw bytes through a bounded non-blocking queue", () => {
+  const fixture = [
+    "use std::sync::{Mutex, MutexGuard};",
+    "fn status_unlocked() -> SessionInfo {",
+  ].join("\n");
+  const patched = patchPullStreamBridge(fixture);
+  assert.match(patched, /use std::sync::\{Arc, Mutex, MutexGuard\}/);
+  assert.match(patched, /use std::sync::atomic::\{AtomicBool, AtomicU64, Ordering\}/);
+  assert.match(patched, /bytes\.chunks\(4096\)/);
+  assert.match(patched, /state\.sender\.try_send\(part\.to_vec\(\)\)/);
+  assert.match(patched, /state\.dropped_bytes\.fetch_add/);
+  assert.match(patched, /ensure_open_unlocked\(home\)\?;\s*on_started\(\);/);
+});
+
+test("APP-001.1 commands expose bounded start/read/close lifecycle", () => {
+  const fixture = [
+    "use tauri::{AppHandle, Emitter, Runtime};",
+    "pub struct OutputChunk {",
+    "    pub chunk: String,",
+    "}",
+    "/// Current session state.",
+  ].join("\n");
+  const patched = patchPullStreamCommands(fixture);
+  assert.match(patched, /PULL_QUEUE_CHUNKS: usize = 16/);
+  assert.match(patched, /PULL_BATCH_CHUNKS: usize = 4/);
+  assert.match(patched, /mpsc::sync_channel\(PULL_QUEUE_CHUNKS\)/);
+  assert.match(patched, /pub async fn start_stream/);
+  assert.match(patched, /pub fn read_stream_chunk/);
+  assert.match(patched, /pub fn close_stream/);
+  assert.match(patched, /receiver\.try_recv\(\)/);
+  assert.match(patched, /producer_done\.store\(true, Ordering::Release\)/);
+  assert.match(patched, /bridge::execute_stream_pull/);
+  assert.match(patched, /ready_rx\.recv\(\)/);
+});
+
+test("APP-001.1 registers native pull commands and manages one stream registry", () => {
+  const fixture = [
+    "            commands::input,",
+    "        .setup(|app, _api| {",
+    "            let sandboxed",
+  ].join("\n");
+  const patched = patchPullStreamLib(fixture);
+  assert.match(patched, /commands::start_stream/);
+  assert.match(patched, /commands::read_stream_chunk/);
+  assert.match(patched, /commands::close_stream/);
+  assert.match(patched, /app\.manage\(commands::StreamRegistry::default\(\)\)/);
+  assert.match(patched, /PM3X_APP001_PULL_STREAM_REGISTRATION/);
 });
