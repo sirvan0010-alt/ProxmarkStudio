@@ -513,6 +513,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [x] Update active segment output counters in the same transaction as the batch.
 - [x] Add regression coverage for batch persistence, sequence-gap rejection and unchanged metadata after an aborted batch.
 - [ ] Raw-byte chunk representation and byte counters; legacy text chunks must remain readable.
-- [ ] Explicit segment abort/fail handling and startup recovery of interrupted runs.
+- [x] Explicit segment fail handling and idempotent startup recovery: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once.
+- [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
 - [ ] Archive-aware self-contained export and stress/quota tests.
 - [ ] APP-001.2 frontend pull coordinator must wait for this durable transaction before requesting the next native batch.

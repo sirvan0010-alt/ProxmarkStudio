@@ -350,18 +350,95 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
 
     async fail(runId: string, error: unknown, endedAt = Date.now()): Promise<void> {
       const db = await open()
-      const transaction = db.transaction(RUNS, 'readwrite')
+      const transaction = db.transaction([RUNS, SEGMENTS], 'readwrite')
       const done = transactionDone(transaction)
-      const store = transaction.objectStore(RUNS)
+      const runs = transaction.objectStore(RUNS)
+      const segments = transaction.objectStore(SEGMENTS)
       let validationError: Error | null = null
-      const request = store.get(runId)
+      const request = runs.get(runId)
       request.onsuccess = () => {
         const current = request.result as MacroRunArchiveMetadata | undefined
         if (!current) return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RUN_NOT_FOUND'), (e) => { validationError = e })
         if (current.status !== 'running' || current.complete) return
-        store.put({ ...current, endedAt, status: 'error', complete: false, activeSegmentId: null, error: error instanceof Error ? error.message : String(error) } satisfies MacroRunArchiveMetadata)
+        const persistFailure = (segmentError?: string) => {
+          runs.put({
+            ...current,
+            endedAt,
+            status: 'error',
+            complete: false,
+            activeSegmentId: null,
+            error: [error instanceof Error ? error.message : String(error), segmentError].filter(Boolean).join(' | '),
+          } satisfies MacroRunArchiveMetadata)
+        }
+        if (!current.activeSegmentId) {
+          persistFailure()
+          return
+        }
+        const segmentRequest = segments.get([runId, current.activeSegmentId])
+        segmentRequest.onsuccess = () => {
+          const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
+          if (segment && !segment.complete && segment.endSequence === null) {
+            segments.put({ ...segment, endedAt, endSequence: current.chunkCount, complete: false } satisfies MacroRunArchiveSegment)
+            persistFailure()
+          } else {
+            persistFailure(segment ? undefined : 'MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING')
+          }
+        }
+        segmentRequest.onerror = () => abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_RECOVERY_FAILED'), (e) => { validationError = e })
       }
       try { await done } catch (cause) { throw validationError ?? cause }
+    },
+
+    async recoverInterruptedRuns(recoveredAt = Date.now()): Promise<number> {
+      const db = await open()
+      const transaction = db.transaction([RUNS, SEGMENTS], 'readwrite')
+      const done = transactionDone(transaction)
+      const runs = transaction.objectStore(RUNS)
+      const segments = transaction.objectStore(SEGMENTS)
+      let recoveredCount = 0
+      let validationError: Error | null = null
+      const request = runs.openCursor()
+      request.onerror = () => abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RECOVERY_CURSOR_FAILED'), (e) => { validationError = e })
+      request.onsuccess = () => {
+        const cursor = request.result
+        if (!cursor) return
+        const current = cursor.value as MacroRunArchiveMetadata
+        if (current.status !== 'running' || current.complete) {
+          cursor.continue()
+          return
+        }
+        const persistRecoveredRun = (segmentMissing = false) => {
+          cursor.update({
+            ...current,
+            endedAt: recoveredAt,
+            status: 'error',
+            complete: false,
+            activeSegmentId: null,
+            error: segmentMissing
+              ? 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION | MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING'
+              : 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION',
+          } satisfies MacroRunArchiveMetadata)
+          recoveredCount += 1
+          cursor.continue()
+        }
+        if (!current.activeSegmentId) {
+          persistRecoveredRun()
+          return
+        }
+        const segmentRequest = segments.get([current.runId, current.activeSegmentId])
+        segmentRequest.onsuccess = () => {
+          const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
+          if (segment && !segment.complete && segment.endSequence === null) {
+            segments.put({ ...segment, endedAt: recoveredAt, endSequence: current.chunkCount, complete: false } satisfies MacroRunArchiveSegment)
+            persistRecoveredRun()
+          } else {
+            persistRecoveredRun(!segment)
+          }
+        }
+        segmentRequest.onerror = () => abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RECOVERY_SEGMENT_FAILED'), (e) => { validationError = e })
+      }
+      try { await done } catch (cause) { throw validationError ?? cause }
+      return recoveredCount
     },
 
     async get(runId: string): Promise<MacroRunArchiveMetadata | null> {

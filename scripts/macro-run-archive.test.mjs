@@ -78,6 +78,61 @@ test('macro archive appendBatch persists ordered chunks atomically and rejects s
   }
 })
 
+test('macro archive failure closes the active segment as incomplete', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'failed-segment', macroId: 'm', macroName: 'Failed segment' })
+    await archive.beginSegment('failed-segment', 'step-1', 10)
+    await archive.append('failed-segment', 0, 'UID: 04 A1')
+    await archive.fail('failed-segment', new Error('transport lost'), 30)
+
+    const run = await archive.get('failed-segment')
+    const [segment] = await archive.listSegments('failed-segment')
+    assert.equal(run.status, 'error')
+    assert.equal(run.complete, false)
+    assert.equal(run.activeSegmentId, null)
+    assert.match(run.error, /transport lost/)
+    assert.equal(segment.endedAt, 30)
+    assert.equal(segment.endSequence, 1)
+    assert.equal(segment.complete, false)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive startup recovery closes interrupted runs and is idempotent', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'interrupted', macroId: 'm', macroName: 'Interrupted run' })
+    await archive.beginSegment('interrupted', 'step-1', 10)
+    await archive.append('interrupted', 0, 'Key A: FFFFFFFFFFFF')
+
+    assert.equal(await archive.recoverInterruptedRuns(50), 1)
+    assert.equal(await archive.recoverInterruptedRuns(60), 0)
+
+    const run = await archive.get('interrupted')
+    const [segment] = await archive.listSegments('interrupted')
+    assert.equal(run.status, 'error')
+    assert.equal(run.complete, false)
+    assert.equal(run.endedAt, 50)
+    assert.equal(run.activeSegmentId, null)
+    assert.match(run.error, /UNEXPECTED_TERMINATION/)
+    assert.equal(segment.endedAt, 50)
+    assert.equal(segment.endSequence, 1)
+    assert.equal(segment.complete, false)
+
+    const chunks = []
+    await archive.forEachChunk('interrupted', (chunk) => chunks.push(chunk.text))
+    assert.deepEqual(chunks, ['Key A: FFFFFFFFFFFF'])
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('macro archive marks failed persistence incomplete and remains readable', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
