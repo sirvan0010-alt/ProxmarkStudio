@@ -1403,6 +1403,19 @@ test('command queue serializes operations and drains after a rejected task', asy
   assert.equal(await waitForCommandIdle(10), true)
 })
 
+test('command promises settle only after pending queue accounting is complete', async () => {
+  setAppForeground(true)
+  await runCommandExclusive(async () => undefined)
+  assert.equal(isCommandQueueBusy(), false, 'successful command must include its pending cleanup')
+
+  await assert.rejects(
+    runCommandExclusive(async () => { throw new Error('expected command failure') }),
+    /expected command failure/,
+  )
+  assert.equal(isCommandQueueBusy(), false, 'failed command must include its pending cleanup')
+  assert.equal(await waitForCommandIdle(10), true)
+})
+
 test('macro command sequence holds an exclusive lease across every step and defers terminal commands', async () => {
   setAppForeground(true)
   const order = []

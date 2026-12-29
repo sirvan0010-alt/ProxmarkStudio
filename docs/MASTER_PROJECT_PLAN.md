@@ -198,6 +198,9 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Zachovat názvy, kroky, pořadí, podmínky, větvení, UID, klíče A/B a metadata evidence.
 - Import nesmí ztratit technické hodnoty ani volitelnou polohu.
 - Chybný import musí skončit srozumitelnou chybou a nesmí poškodit původní makro.
+- **Auditní oprava 29. 12. 2026:** každé reálné makro rezervuje nativní příkazový stream jedinou runCommandSequenceExclusive() lease po celou dobu sekvence, včetně prodlev, dotazů technikovi a podmíněných větví. Každý executeStream() krok předává stejnou lease; běžné terminálové příkazy zůstávají za makrem ve frontě a background telemetrie se při aktivní sekvenci přeskočí. Přerušení aktivního nativního příkazu nadále používá existující sendInput() kanál.
+- **Oprava queue lifecycle:** vrácený Promise běžného příkazu i celé sekvence se dokončí až po snížení pending a vyhodnocení idle waiterů, a to při úspěchu i chybě. Tím se odstraní závod, kdy příkaz již skončil, ale fronta se ještě krátce hlásila jako obsazená. Regresní test ověřuje obě větve.
+- **Akceptace:** sekvence makra se nesmí prokládat terminálovým příkazem ani bateriovou telemetrií; po úspěchu, chybě i zrušení se lease uvolní a odložené příkazy bezpečně pokračují. Nový CI běh musí potvrdit přesný commit opravy.
 
 #### 9.2 TERM-001 — terminál
 
@@ -297,7 +300,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.5 Ověření a uzavření bodu 9
 
-**Aktuální stav k 29. 12. 2026:** Softwarové uzavření bodu 9 je dokončeno na HEAD `5905c1f45da55ae9df8bad027ac81ccca66977e7`. CI: 25 success, 2 failure (oba OSV Scanner – push a PR), 4 skipped, 0 pending. Android/universal, Windows/Linux x64, Command Center/engine, RFID golden vectors, upstream parity, CodeQL, Semgrep, actionlint, zizmor a Scorecard prošly. OSV hlásí 15 advisories v 7 balíčcích (3 Critical, 2 High, 5 Medium, 5 Unknown); tento dependency debt je samostatný a není regresí bodu 9. Fyzické ověření PM5+BWM a dlouhého terminálového provozu je výslovně odloženo do bodu 15; žádné fyzické ověření se netvrdí.
+**Aktuální stav k 29. 12. 2026:** Bod 9 jako celek zůstává otevřený. Následný audit na HEAD `280cad6c3cffd5ac58d49b8cad7cf9549822d50a` znovu otevřel MACRO-001 kvůli chybějící lease přes celou makro sekvenci a závodu v dokončování čítače fronty. Oprava a regresní testy jsou připraveny; commit se provede až po doběhnutí všech CI běhů předchozího HEAD. Dříve ověřené softwarové podbody PM5 Power Management zůstávají implementované, ale jejich závěrečné uzavření se znovu posoudí po auditních opravách. OSV Scanner je samostatný dependency debt a nesmí být řešen automatickými upgrady bez triage. Fyzické ověření PM5+BWM a dlouhého terminálového provozu je odloženo do bodu 15.
 
 
 - Testy maker včetně nested Vue proxies, import/export a evidence.

@@ -18,6 +18,16 @@ export function isCommandQueueBusy(): boolean {
   return pending > 0 || activeAutomations > 0
 }
 
+function finishQueuedCommand(): void {
+  lastCommandCompletedAt = Date.now()
+  pending = Math.max(0, pending - 1)
+  if (pending === 0 && activeAutomations === 0) {
+    const waiters = idleWaiters
+    idleWaiters = []
+    waiters.forEach((resolve) => resolve())
+  }
+}
+
 /** Marks a multi-command macro as one indivisible operation for shutdown purposes. */
 export function beginAutomation(): () => void {
   activeAutomations += 1
@@ -48,16 +58,20 @@ export function runCommandExclusive<T>(task: () => Promise<T>, lease?: CommandQu
     }
     return task()
   })
-  tail = run.then(() => undefined, () => undefined).finally(() => {
-    lastCommandCompletedAt = Date.now()
-    pending = Math.max(0, pending - 1)
-    if (pending === 0 && activeAutomations === 0) {
-      const waiters = idleWaiters
-      idleWaiters = []
-      waiters.forEach((resolve) => resolve())
-    }
-  })
-  return run
+  const settled = run.then(
+    (value) => {
+      finishQueuedCommand()
+      return value
+    },
+    (error) => {
+      finishQueuedCommand()
+      throw error
+    },
+  )
+  // Include queue bookkeeping in the returned promise. Callers must never
+  // observe a completed command while pending still reports it as active.
+  tail = settled.then(() => undefined, () => undefined)
+  return settled
 }
 
 /**
@@ -83,16 +97,19 @@ export function runCommandSequenceExclusive<T>(
       activeLeases.delete(lease)
     }
   })
-  tail = run.then(() => undefined, () => undefined).finally(() => {
-    lastCommandCompletedAt = Date.now()
-    pending = Math.max(0, pending - 1)
-    if (pending === 0 && activeAutomations === 0) {
-      const waiters = idleWaiters
-      idleWaiters = []
-      waiters.forEach((resolve) => resolve())
-    }
-  })
-  return run
+  const settled = run.then(
+    (value) => {
+      finishQueuedCommand()
+      return value
+    },
+    (error) => {
+      finishQueuedCommand()
+      throw error
+    },
+  )
+  // Keep the reservation until both the task and its accounting have settled.
+  tail = settled.then(() => undefined, () => undefined)
+  return settled
 }
 
 /**

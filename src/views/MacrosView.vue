@@ -433,7 +433,7 @@ async function run(dryRun: boolean) {
   const startedAt = new Date().toISOString()
   const releaseAutomation = dryRun ? () => undefined : beginAutomation()
   try {
-    const result = await executeMacro(macro, {
+    const execute = (lease?: CommandQueueLease) => executeMacro(macro, {
       dryRun,
       signal: runController.signal,
       executeCommand: async (command, onChunk) => withNativeCommandActivity(
@@ -450,6 +450,7 @@ async function run(dryRun: boolean) {
               signal: runController.signal,
               onStarted,
               collectOutput: false,
+              lease,
             })
             return {
               ...result,
@@ -514,6 +515,12 @@ async function run(dryRun: boolean) {
         runEvents.value.push(displayEvent)
       },
     })
+    // Reserve the native Proxmark stream for the complete macro, including
+    // delays, operator prompts and nested condition branches. Every command
+    // step carries the same lease; terminal commands queue behind the macro.
+    const result = dryRun
+      ? await execute()
+      : await runCommandSequenceExclusive((lease) => execute(lease), runController.signal)
     const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
     runStatus.value = macroStopDeliveryError ? `${resultStatus} · ${macroStopDeliveryError}` : resultStatus
     try {
