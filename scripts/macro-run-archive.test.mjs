@@ -307,3 +307,110 @@ test('macro archive JSON export round-trips a surrogate pair split across chunk 
     await deleteDatabase()
   }
 })
+
+
+test('raw-byte archive preserves NUL, invalid UTF-8 and high bytes through export/import', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  const restored = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'raw-roundtrip', macroId: 'm', macroName: 'Raw bytes' })
+    const expected = new Uint8Array([0x00, 0xff, 0xc3, 0x28, 0x80, 0x7f, 0x00])
+    await archive.appendRawBatch('raw-roundtrip', [
+      { sequence: 0, bytes: expected.slice(0, 3), capturedAt: 10 },
+      { sequence: 1, bytes: expected.slice(3), capturedAt: 11 },
+    ])
+    await archive.finish('raw-roundtrip', 'success', 0)
+    const actual = []
+    await archive.forEachRawChunk('raw-roundtrip', (chunk) => actual.push(...chunk.bytes))
+    assert.deepEqual(actual, [...expected])
+    const bundle = await (await archive.exportBundle('raw-roundtrip', 1234)).text()
+    await restored.importBundle(bundle)
+    const restoredBytes = []
+    await restored.forEachRawChunk('raw-roundtrip', (chunk) => restoredBytes.push(...chunk.bytes))
+    assert.deepEqual(restoredBytes, [...expected])
+    const metadata = await restored.get('raw-roundtrip')
+    assert.equal(metadata.outputBytes, expected.byteLength)
+    assert.equal(metadata.rawChunkCount, 2)
+  } finally {
+    await archive.close()
+    await restored.close()
+    await deleteDatabase()
+  }
+})
+
+test('raw-byte archive rejects sequence gaps atomically and detects metadata mismatch', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'raw-integrity', macroId: 'm', macroName: 'Raw integrity' })
+    await assert.rejects(archive.appendRawBatch('raw-integrity', [
+      { sequence: 0, bytes: new Uint8Array([1]) },
+      { sequence: 2, bytes: new Uint8Array([2]) },
+    ]), /RAW_BATCH_SEQUENCE_MISMATCH/)
+    assert.equal((await archive.get('raw-integrity')).rawChunkCount, 0)
+    await archive.appendRawBatch('raw-integrity', [{ sequence: 0, bytes: new Uint8Array([0, 255]) }])
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, 3)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    const tx = db.transaction('runs', 'readwrite')
+    const run = await new Promise((resolve, reject) => {
+      const request = tx.objectStore('runs').get('raw-integrity')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    tx.objectStore('runs').put({ ...run, outputBytes: 99 })
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve
+      tx.onerror = () => reject(tx.error)
+      tx.onabort = () => reject(tx.error)
+    })
+    db.close()
+    await assert.rejects(archive.finish('raw-integrity', 'success', 0), /RAW_INCOMPLETE/)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('v2 archive database upgrades to v3 without changing legacy text records', async () => {
+  await deleteDatabase()
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 2)
+    request.onupgradeneeded = () => {
+      const database = request.result
+      database.createObjectStore('runs', { keyPath: 'runId' }).createIndex('byStartedAt', 'startedAt', { unique: false })
+      database.createObjectStore('chunks', { keyPath: ['runId', 'sequence'] })
+      const segments = database.createObjectStore('segments', { keyPath: ['runId', 'stepId'] })
+      segments.createIndex('byRun', 'runId', { unique: false })
+    }
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  const tx = db.transaction(['runs', 'chunks'], 'readwrite')
+  tx.objectStore('runs').add({ runId: 'legacy-v2', macroId: 'm', macroName: 'Legacy', startedAt: 1,
+    endedAt: 2, status: 'success', outputChars: 3, chunkCount: 1, complete: true, error: null })
+  tx.objectStore('chunks').add({ runId: 'legacy-v2', sequence: 0, capturedAt: 2, text: 'abc' })
+  await new Promise((resolve, reject) => {
+    tx.oncomplete = resolve
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error)
+  })
+  db.close()
+  const archive = createMacroRunArchive()
+  try {
+    const legacy = await archive.get('legacy-v2')
+    assert.equal(legacy.outputChars, 3)
+    const chunks = []
+    await archive.forEachChunk('legacy-v2', (chunk) => chunks.push(chunk.text))
+    assert.deepEqual(chunks, ['abc'])
+    await archive.begin({ runId: 'new-v3', macroId: 'm', macroName: 'New' })
+    await archive.appendRawBatch('new-v3', [{ sequence: 0, bytes: new Uint8Array([0xff]) }])
+    assert.equal((await archive.get('new-v3')).outputBytes, 1)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})

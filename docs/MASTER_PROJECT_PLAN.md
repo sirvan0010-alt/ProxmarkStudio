@@ -456,7 +456,7 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** dokončit APP-001.4 integrací archivu do skutečného běhu maker: napojit `onRawBatch` na transakční `appendBatch`, zavést run/segment lifecycle, odstranit neomezené `rawChunks` a plné výstupy z dlouhodobých stavů a zachovat bounded preview + archive references. APP-001.2 frontend pull coordinator je implementován: další native batch čeká na dokončení asynchronního callbacku; callback zatím není připojen k IndexedDB, což patří do následujícího celku. Následující samostatný celek pokryje raw-byte archiv v3 a navazující streamový MacroEngine/historii. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** raw-byte archiv v3; teprve po jeho ověření napojit APP-001.4 na nativní raw-batch stream. Raw bytes se nesmějí převádět na text před uložením. APP-001.2 frontend pull coordinator je implementován, jeho callback zatím není připojen k IndexedDB. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
 
 ## 6. CI a pravidla commitů
 
@@ -506,13 +506,13 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [ ] Physical PM5+BWM verification remains pending until the hardware is available.
 
 
-### APP-001.3 — Archive v3 groundwork (29. 12. 2026)
+### APP-001.3 — Archive v2 groundwork + raw-byte v3 (30. 12. 2026)
 
 - [x] Add `appendBatch()`: validates contiguous sequence numbers and persists a whole text batch inside one IndexedDB read/write transaction.
 - [x] Keep `append()` as a compatibility wrapper over `appendBatch()`; existing macro-history callers remain supported.
 - [x] Update active segment output counters in the same transaction as the batch.
 - [x] Add regression coverage for batch persistence, sequence-gap rejection and unchanged metadata after an aborted batch.
-- [ ] Raw-byte chunk representation and byte counters; legacy text chunks must remain readable.
+- [~] Raw-byte v3 implementation and regression tests added: separate byte-exact store, raw byte/chunk counters, atomic batch writes, v3 JSON bundle export/import and v2 text-store compatibility. CI validation is pending; do not treat as complete until it passes.
 - [x] Explicit segment fail handling and idempotent recovery API: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once when `recoverInterruptedRuns()` is invoked. **Automatic invocation during application startup is not yet integrated.**
 - [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
 - [ ] Archive-aware self-contained export and stress/quota tests.
@@ -535,9 +535,9 @@ Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět
 1. **Hotovo — nativní pull infrastruktura:** start_stream, read_stream_chunk, close_stream, bounded nativní fronta, overflow accounting a držení PM3_LOCK během příkazu. Fyzický PM5+BWM test zůstává odložen.
 2. **Hotovo — archivní základ:** appendBatch, transakční aktualizace počítadel, fail handling a idempotentní recovery API. Automatické spuštění recovery při startu aplikace zatím chybí.
 3. **Hotovo — APP-001.2 frontend pull coordinator:** `executeStream()` používá native start/read/close místo push eventů; raw-byte dávky předává asynchronnímu callbacku a další dávku vyžádá až po jeho dokončení. Při chybě persistence/observeru nebo overflow pokračuje v drainování a označí výsledek jako neúplný. Zachovává mock režim, command queue lease, průběžné UTF-8 dekódování a podporuje Ctrl+C interrupt při abortu s omezeným drain timeoutem. IndexedDB callback wiring zůstává součástí dalšího celku APP-001.4.
-4. **Další celek — APP-001.4 integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na transakční appendBatch, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
-5. **Navazující celek — raw-byte archiv v3:** ukládat přesné bajty včetně neplatného UTF-8, byte counters, migraci a čitelnost starých textových záznamů; zachovat UID a klíče A/B byte-exact.
-6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders; self-contained export.
+4. **Právě na řadě — raw-byte archiv v3:** ukládat přesné bajty včetně NUL a neplatného UTF-8 do samostatného IndexedDB store; byte counters, transakční batch zápis, čitelnost legacy textových záznamů a self-contained export/import.
+5. **Navazující celek — APP-001.4 integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na raw-byte archiv, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
+6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders.
 7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
 
 Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložené auditem.
