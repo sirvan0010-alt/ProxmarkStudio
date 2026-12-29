@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- Na HEAD `4b8f3dbb7b7e6476034c5a5872475e5b4ffaf6b0` jsou Build CI, RFID CI, CodeQL a Scorecard úspěšné. Semgrep a Dependency Review také prošly. Actionlint prošel; zizmor zatím hlásí dvě opravitelné věci (self-repository syntax a ad-hoc instalaci balíčků v refresh workflow), které se nyní opravují. OSV-Scanner správně blokuje 14 známých advisory matches ve 6 balíčcích (3 critical, 2 high); dalších 9 záznamů je časově omezeně a zdůvodněně vyňato. Závislosti je nutné aktualizovat a znovu sestavit, nikoli nálezy ignorovat.
+- Na HEAD `d332b5570b34fc31016b239acc989805d69a7ae4` doběhlo relevantní CI: Android/universal, Windows x64, Linux x64, Command Center, RFID protocol golden vectors, upstream parity, CodeQL, Semgrep, actionlint, zizmor, Scorecard a Dependency Review jsou úspěšné. OSV-Scanner samostatně hlásí 14 známých advisory findings v 6 balíčcích (3 critical, 2 high, 4 medium, 5 unknown); jde o evidovaný dependency debt, nikoli regresi implementace. Automatické upgrady bez triage jsou zakázány.
 
 ## 1. Závazná pravidla projektu
 
@@ -233,10 +233,10 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-**Stav: 9.4.1–9.4.3 software/CI dokončeno; 9.4.4 implementováno. Android, Windows a Linux buildy jsou zelené; aktuální selhání Command Center a RFID parity je způsobeno pouze zastaralým upstream parity baseline pro EN/ZH/router. Po jeho opravě musí proběhnout nové CI. OSV Scanner zůstává samostatný známý advisory debt. 9.4.5–9.4.6 zbývá.**
+**Stav: 9.4.1–9.4.4 software dokončeno; relevantní CI na HEAD `d332b5570b34fc31016b239acc989805d69a7ae4` zelené. OSV Scanner zůstává samostatný známý dependency debt. 9.4.5–9.4.6 zbývá.**
 
 - 9.4.1–9.4.3: fronta/telemetrie, parser timeoutu a obnova firmware defaults implementovány; relevantní CI na SHA `309662e4e534a76b004daad2c24233a1b85db352` prošlo (Android/universal, Windows/Linux x64, Command Center, protokol, parity a security; OSV Scanner zůstává samostatný advisory debt).
-- 9.4.4: implementována samostatná route `/power-management`, firmware status read přes idle-only exclusive lease, status karty, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova firmware defaults. Doplněno read-only `pm5 bwm powersave` v téže lease; neznámý/nepodporovaný stav neblokuje zobrazení auto-off. Android/universal, Windows x64 a Linux x64 buildy jsou zelené. RFID protocol golden vectors také prošly; Command Center a upstream parity regresní joby blokuje pouze neaktualizovaný baseline otisk EN/ZH/router. Po baseline opravě vyžadováno kompletní nové CI. OSV Scanner je separátní dependency debt.
+- 9.4.4: implementována samostatná route `/power-management`, firmware status read přes idle-only exclusive lease, status karty, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova firmware defaults. Doplněno read-only `pm5 bwm powersave` v téže lease; neznámý/nepodporovaný stav neblokuje zobrazení auto-off. Na HEAD `d332b5570b34fc31016b239acc989805d69a7ae4` prošly Android/universal, Windows x64, Linux x64, Command Center, RFID protocol golden vectors, upstream parity a bezpečnostní kontroly. OSV Scanner je separátní dependency debt (14 nálezů v 6 balíčcích); automatický upgrade bez triage se neprovádí.
 - Samostatná stránka Power Management a bezpečné nastavení BWM idle auto-off.
 - Časové hodnoty se v UI zobrazují v minutách/hodinách; sekundy se používají pouze v interním převodu na firmware CLI.
 - Přidat akci **Výchozí firmware**, která obnoví výchozí hodnoty PM5 firmware: hlavní auto-off povolen, idle timeout vypnutý (0 s), USB unplug auto-off zapnutý. Jde o výchozí hodnoty definované firmwarem `armsrc/appmain.c`: `g_autooff_enabled=true`, `PM5_AUTOOFF_IDLE_MS=0`, `g_autooff_unplug=true`.
@@ -247,7 +247,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 - Sekvence read → confirm → write → read-back musí držet jedinou command-queue lease; žádné vnořené `pm3.execute()` uvnitř rezervované fronty.
 - Zobrazovat pouze skutečně dostupnou telemetrii. Neznámé USB/BLE/BWM hodnoty se nesmějí odvozovat z pouhého stavu transportu.
 - Žádné tlačítko okamžitého vypnutí PM5: veřejný bezpečný příkaz nebyl potvrzen. Rozlišovat vypnutí, standby a odpojení aplikace.
-- Trvalý bateriový indikátor bude vpravo nahoře na všech obrazovkách včetně terminálu; zobrazí skutečné procento, stav nabíjení a zastaralost/neznámý stav. Kliknutí otevře Battery stránku. Telemetrie se aktualizuje jen při volné frontě a s cooldownem; RFID operace nesmí být přerušena.
+- Trvalý bateriový indikátor bude vpravo nahoře na všech obrazovkách včetně terminálu; zobrazí skutečné procento, stav nabíjení a zastaralost/neznámý stav. Kliknutí otevře Battery stránku. Telemetrie se aktualizuje jen při volné frontě a s cooldownem; RFID operace nesmí být přerušena. Upstream BWM `hw status` poskytuje SOC v %, napětí, proud v mA a podle dostupnosti také teplotu a kapacitní údaje; parser `src/services/deviceInfo.ts` již zpracovává `socPct`, `voltageMv`, `currentMa` a `tempC10`. 9.4.5 proto propojuje existující ověřený parser s globálním UX, nevytváří nový parser ani odhadované hodnoty. Proud zachovává znaménko: kladný při nabíjení, záporný při vybíjení.
 
 ##### 9.4.1 — Queue foundation a bezpečné čtení telemetrie
 - Přidat idle-only a background multi-command sequence reservation s lease.
@@ -278,9 +278,14 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 ##### 9.4.5 — Trvalý bateriový indikátor
 - Globální komponenta vpravo nahoře, viditelná ve všech routách včetně terminálu a mobilního rozhraní.
-- Zobrazit procento pouze z reálné telemetrie; bez dat zobrazit neutrální neznámý stav, zastaralá data viditelně odlišit.
+- Zobrazit procento pouze z reálné telemetrie; bez dat zobrazit neutrální neznámý stav, zastaralá data viditelně odlišit. Zdrojem jsou existující `BatteryInfo.socPct`, `voltageMv`, `currentMa`, `chargeState` a `tempC10` z parseru `src/services/deviceInfo.ts` a nativního `hw status`; žádné dopočítávání SOC z napětí.
 - Kliknutím otevřít Battery stránku; přístupnost přes aria-label/title.
 - Použít stávající connection store a nativní PM3 transport; žádný nový transport ani samostatný battery store.
+- Desktop: kapsle s ikonou baterie a procenty; po rozkliknutí napětí, proud v mA, stav nabíjení a teplota, pokud ji firmware skutečně hlásí. Mobilní zobrazení zachová ikonu a procenta; detailní hodnoty budou po rozkliknutí.
+- Semafor SOC: zelená 50–100 %, oranžová 20–49 %, červená 10–19 %, kritická červená 0–9 %. Chybějící SOC má neutrální unknown stav; nikdy se nesmí nahradit hodnotou odvozenou z napětí.
+- Rozlišovat charging / pre-charge / discharging / complete / idle / unknown; zachovat znaménko proudu z parseru.
+- Background polling pozastavit nebo přeskočit při RFID příkazu, streamu, makru či jiné aktivní queue automatizaci. Použít pouze stávající idle-only background lease a cooldown; žádné čekání za RFID příkazem.
+- Všechny chybějící jednotlivé hodnoty zobrazit jako `—`; fyzické ověření skutečných údajů zůstává deferred do bodu 15.
 - Background aktualizace pouze při volné frontě a po cooldownu; nevyvolávat dotaz během RFID příkazu/makra/streamu.
 - **Akceptace:** všechny routy, mobil/desktop/terminál, unknown/stale/connected/disconnected, žádné překrytí ovládacích prvků.
 

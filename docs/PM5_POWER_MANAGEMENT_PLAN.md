@@ -4,7 +4,7 @@
 **Branch:** `feature/wireless-workbench`  
 **Scope:** Master Plan 9.4  
 **Upstream reference:** RfidResearchGroup/proxmark3, `029c9b02d6d71fd0ec0e506289f33fa95dfe744a`  
-**Status:** 9.4.1–9.4.3 complete in software/CI; 9.4.4 implemented. Android/universal, Windows x64 and Linux x64 builds are green; Command Center and upstream parity checks are blocked only by stale EN/ZH/router parity baseline entries. Baseline correction and a full CI rerun are required before closing 9.4.4. OSV Scanner remains separate known dependency advisory debt; 9.4.5–9.4.6 pending.
+**Status:** 9.4.1–9.4.4 complete in software; relevant CI on `d332b5570b34fc31016b239acc989805d69a7ae4` is green for Android/universal, Windows x64, Linux x64, Command Center, protocol golden vectors, upstream parity and security checks. OSV Scanner remains separate known dependency advisory debt (14 findings across 6 packages); no automatic dependency upgrades without triage. 9.4.5–9.4.6 pending.
 
 ## Verified firmware defaults
 
@@ -62,13 +62,16 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 ### 9.4.5 — Persistent battery indicator
 - Always-visible top-right indicator on every route, including terminal and mobile.
 - Visual reference: [MrBoogus Proxmark5 Android Client screenshots](https://github.com/MrBoogus/Proxmark5_Android_Client#screenshots), specifically its compact battery capsule in the top bar. Use the same information hierarchy, not a copied implementation.
-- Desktop capsule: battery icon, percentage, voltage and current when those values are actually reported by firmware.
-- Narrow mobile layout: icon and percentage remain visible; voltage/current are available after opening the indicator.
-- Below 20% show a clear low-battery warning; stale telemetry must be visibly marked and unknown values must never be fabricated.
+- Reuse the existing BWM telemetry parser in `src/services/deviceInfo.ts`: `socPct`, `voltageMv`, `currentMa`, `chargeState` and `tempC10` are parsed from native `hw status`. BWM provides SOC, voltage and current; temperature is shown only when the firmware reports it.
+- Desktop capsule: battery icon and percentage; on expand show voltage, signed current in mA, charge state and temperature only when reported.
+- Narrow mobile layout: icon and percentage remain visible; detailed values are available after opening the indicator.
+- SOC color thresholds: green 50–100%, orange 20–49%, red 10–19%, critical red 0–9%. Missing SOC uses a neutral unknown state; never infer SOC from voltage.
+- Distinguish charging, pre-charge, discharging, complete, idle and unknown. Preserve current sign from the parser (positive charge / negative discharge).
+- Missing individual telemetry values display `—`; stale samples are visibly marked and never presented as live.
 - Clicking the indicator opens the Battery page.
-- Reuse the connection store and native PM3 transport.
-- Real telemetry only; unknown and stale states remain explicit.
-- Background refresh is opportunistic and never interrupts queued RFID work.
+- Reuse the connection store and native PM3 transport; no second transport and no separate battery store.
+- Background polling is opportunistic and skips whenever the native queue, RFID stream or macro automation is active. It must not wait behind or interrupt RFID work.
+- Physical telemetry verification remains deferred until the PM5+BWM hardware is available.
 
 ### 9.4.6 — Integration and closure
 - Android/universal, Windows x64, Linux x64, Command Center, queue, device-info and protocol parity CI.
