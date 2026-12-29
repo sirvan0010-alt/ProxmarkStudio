@@ -77,8 +77,10 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - Physical telemetry verification remains deferred until the PM5+BWM hardware is available.
 
 ### 9.4.6 — Integration and closure
-- Android/universal, Windows x64, Linux x64, Command Center, queue, device-info and protocol parity CI.
-- Security workflow review; OSV dependency advisories triaged separately.
+- **Software complete on 29 Dec 2026**, HEAD `5905c1f45da55ae9df8bad027ac81ccca66977e7`.
+- Android/universal, Windows x64, Linux x64, Command Center, queue, device-info, protocol golden vectors and upstream parity all passed.
+- CodeQL (Rust, C/C++, JS/TS, Actions), Semgrep, actionlint, zizmor and Scorecard passed.
+- OSV Scanner is the only failed workflow (push and PR): 15 advisories across 7 packages (3 Critical, 2 High, 5 Medium, 5 Unknown). No automatic dependency upgrades were made; triage is tracked separately.
 - Physical timeout/power/current validation remains deferred to Master Plan 15.
 
 ## Safety invariants
@@ -96,3 +98,12 @@ The current upstream CLI has no single atomic factory-reset command. `pm5 bwm id
 - If the native `hw status` response temporarily omits the Battery block after BWM was confirmed, the last real sample is retained with its original timestamp. It is not marked fresh, so the existing stale indicator remains authoritative and polling can recover on a later cycle.
 - Regression tests cover timeout-write acknowledgement failure, USB-unplug restoration failure, read-back failure, and retention of the last confirmed BWM sample.
 - Physical PM5+BWM verification remains pending until hardware is available.
+
+
+## 9.5 software integration closeout — 29 Dec 2026
+
+- Software acceptance is complete on HEAD `5905c1f45da55ae9df8bad027ac81ccca66977e7`.
+- CI completed: 25 successful checks, 2 OSV Scanner failures (push + PR), 4 skipped, 0 pending.
+- Android/universal, Windows/Linux x64, Command Center/engine, upstream parity, RFID golden vectors and security checks passed.
+- The only outstanding CI debt is OSV: 15 advisories in 7 packages (3 Critical, 2 High, 5 Medium, 5 Unknown). No unreviewed upgrades were applied.
+- Physical PM5+BWM measurements and long-duration hardware/terminal validation remain deferred to Master Plan 15.
