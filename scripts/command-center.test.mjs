@@ -22,6 +22,7 @@ function compile(relativePath, outputName) {
   fs.writeFileSync(outputPath, result.outputText)
 }
 
+compile('src/services/nativePullStream.ts', 'nativePullStream.js')
 compile('src/services/appLifecycle.ts', 'appLifecycle.js')
 compile('src/services/commandQueue.ts', 'commandQueue.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
@@ -57,6 +58,7 @@ const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceA
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
+const { consumeNativePullStream } = require(path.join(temp, 'nativePullStream.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { clonePlainData } = require(path.join(temp, 'commandCenter/plainData.js'))
 const { requestNativeCommandInterrupt, withNativeCommandActivity } = require(path.join(temp, 'nativeCommandInterrupt.js'))
@@ -2289,4 +2291,78 @@ test('macro engine retains completed native output when cancellation arrives aft
   assert.equal(result.status, 'cancelled')
   assert.equal(result.context.lastOutput, rawOutput)
   assert.equal(result.context.lastResult?.output, rawOutput)
+})
+
+
+test('native pull waits for durable raw-batch handling before requesting the next batch', async () => {
+  const encoded = Array.from(new TextEncoder().encode('A😀B'))
+  const reads = [
+    { chunks: [encoded.slice(0, 3)], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null },
+    { chunks: [encoded.slice(3)], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null },
+    { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null },
+  ]
+  let readCount = 0
+  let persistedBatches = 0
+  let closed = false
+  const result = await consumeNativePullStream({
+    start: async () => 'pull-test',
+    read: async () => {
+      if (readCount > 0) assert.equal(persistedBatches, readCount, 'next read must wait for previous batch persistence')
+      return reads[readCount++]
+    },
+    close: async () => { closed = true },
+  }, 'hw status', () => {}, {
+    onRawBatch: async (chunks) => {
+      await new Promise((resolve) => setTimeout(resolve, 2))
+      assert.ok(chunks.every((chunk) => chunk instanceof Uint8Array))
+      persistedBatches += 1
+    },
+  })
+  assert.equal(result.output, 'A😀B')
+  assert.equal(result.streamedChars, 3)
+  assert.equal(result.outputComplete, true)
+  assert.equal(readCount, 3)
+  assert.equal(persistedBatches, 2)
+  assert.equal(closed, true)
+})
+
+test('native pull drains the producer after a persistence callback fails', async () => {
+  let reads = 0
+  let closed = false
+  await assert.rejects(
+    consumeNativePullStream({
+      start: async () => 'pull-failure',
+      read: async () => {
+        reads += 1
+        if (reads === 1) return { chunks: [[65]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null }
+        if (reads === 2) return { chunks: [[66]], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null }
+        return { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null }
+      },
+      close: async () => { closed = true },
+    }, 'hw status', () => {}, {
+      onRawBatch: async () => { throw new Error('IndexedDB write failed') },
+    }),
+    (error) => error.outputComplete === false && /IndexedDB write failed/.test(error.message),
+  )
+  assert.equal(reads, 3, 'native output must still be drained after archive persistence fails')
+  assert.equal(closed, true)
+})
+
+test('native pull drains queued chunks and reports native overflow as incomplete output', async () => {
+  let reads = 0
+  let received = ''
+  await assert.rejects(
+    consumeNativePullStream({
+      start: async () => 'pull-overflow',
+      read: async () => {
+        reads += 1
+        if (reads === 1) return { chunks: [[79, 75]], producerDone: false, overflow: true, droppedBytes: 17, commandStatus: null, error: null }
+        return { chunks: [], producerDone: true, overflow: true, droppedBytes: 17, commandStatus: 0, error: null }
+      },
+      close: async () => {},
+    }, 'hw status', (chunk) => { received += chunk }),
+    (error) => error.outputComplete === false && error.droppedBytes === 17 && /overflow/i.test(error.message),
+  )
+  assert.equal(received, 'OK')
+  assert.equal(reads, 2)
 })

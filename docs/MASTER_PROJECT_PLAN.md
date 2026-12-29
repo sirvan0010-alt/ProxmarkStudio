@@ -7,7 +7,7 @@
 - Pull request: [#4](https://github.com/sirvan0010-alt/ProxmarkStudio/pull/4) — ponechat otevřený jako Draft.
 - Upstream: [RfidResearchGroup/proxmark3](https://github.com/RfidResearchGroup/proxmark3)
 - Nativní plugin: `xianglin1998/tauri-plugin-proxmark3` v0.2.9.
-- **Ověřený stav k 29. 12. 2026:** pracovní větev feature/wireless-workbench má HEAD `01ef661e137858cd7584e00c045af8d81b20234f`. Na tomto SHA doběhly úspěšně PR CI: Build (Android/universal, Windows x64, Linux x64), CodeQL, RFID protocol primitives, Security Analysis, GitHub Actions Workflow Security a OpenSSF Scorecard. Push CI: CodeQL, RFID protocol primitives, Security Analysis, GitHub Actions Workflow Security a OpenSSF Scorecard — vše SUCCESS. Tento stav nahrazuje starší průběžné souhrny níže; historické SHA a výsledky zůstávají pouze jako historie. OSV-Scanner je vyřazen z CI na výslovné přání uživatele; Gitleaks se nepřidává a automatické dependency updates se nespouštějí.
+- **Ověřený stav k 29. 12. 2026:** pracovní větev feature/wireless-workbench má HEAD `e18c4e21a02ab87428d62a831ed85c6b0f5a5017`. PR CI run `52617467602` (Build) dokončil úspěšně engine tests, Android universal, Linux x64 a Windows x64. Souběžné PR kontroly `52617467869` (RFID protocol primitives), `52617467640` (GitHub Actions Workflow Security), `52617467595` (Security Analysis) a `52617467766` (CodeQL Security Analysis) jsou SUCCESS. Tento stav nahrazuje starší průběžné souhrny níže; historické SHA a výsledky zůstávají pouze jako historie. OSV-Scanner je vyřazen z CI na výslovné přání uživatele; Gitleaks se nepřidává a automatické dependency updates se nespouštějí.
 
 ## 1. Závazná pravidla projektu
 
@@ -534,9 +534,9 @@ Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět
 
 1. **Hotovo — nativní pull infrastruktura:** start_stream, read_stream_chunk, close_stream, bounded nativní fronta, overflow accounting a držení PM3_LOCK během příkazu. Fyzický PM5+BWM test zůstává odložen.
 2. **Hotovo — archivní základ:** appendBatch, transakční aktualizace počítadel, fail handling a idempotentní recovery API. Automatické spuštění recovery při startu aplikace zatím chybí.
-3. **Další celek — integrace do skutečného běhu maker:** napojit archiv na MacrosView/execute path; odstranit neomezené rawChunks a plný output z dlouhodobého stavu; zachovat pouze omezený náhled a reference na archiv; zajistit korektní finish/fail/abort lifecycle. Přidat testy, které prokážou, že archiv je skutečně hot path, ne izolovaná služba.
-4. **Navazující celek — raw-byte archiv v3:** ukládat přesné bajty včetně neplatného UTF-8, byte counters, migraci a čitelnost starých textových záznamů; zachovat UID a klíče A/B byte-exact.
-5. **Navazující celek — pull-after-persist koordinátor:** další nativní dávku vyžádat až po potvrzeném IndexedDB commitu předchozí dávky; při chybě dál bezpečně drainovat nativní stream a zaznamenat neúplný archiv.
+3. **Další celek — APP-001.2 frontend pull coordinator:** nahradit Tauri push event odběr přímým start/read/close pull API. Každou dávku raw bajtů předat asynchronnímu callbacku a další dávku vyžádat až po jeho dokončení. Při chybě persistence nebo overflow pokračovat v drainování nativní fronty, ale běh označit jako neúplný. Zachovat mock režim a command queue lease.
+4. **Navazující celek — integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na transakční appendBatch, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
+5. **Navazující celek — raw-byte archiv v3:** ukládat přesné bajty včetně neplatného UTF-8, byte counters, migraci a čitelnost starých textových záznamů; zachovat UID a klíče A/B byte-exact.
 6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders; self-contained export.
 7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
 

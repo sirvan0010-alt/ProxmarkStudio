@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
 import { mockSetConnected } from './mockBackend'
 import { stripAnsi } from '@/utils/ansi'
 import { runCommandExclusive, runAfterCommandQueueIdle, type CommandQueueLease } from './commandQueue'
+import { consumeNativePullStream } from './nativePullStream'
 
 export interface SessionInfo {
   open: boolean
@@ -19,13 +19,7 @@ export interface CommandOutput {
   streamedChars?: number
   outputComplete?: boolean
   errorMessage?: string
-}
-
-interface OutputChunk {
-  chunk?: string
-  streamId?: string
-  streamedChars?: number | null
-  complete?: boolean
+  droppedBytes?: number
 }
 
 export interface ExecuteStreamOptions {
@@ -33,6 +27,8 @@ export interface ExecuteStreamOptions {
   signal?: AbortSignal
   lease?: CommandQueueLease
   collectOutput?: boolean
+  /** Called with each native raw-byte batch; the next pull waits for this callback to finish. */
+  onRawBatch?: (chunks: Uint8Array[]) => Promise<void> | void
 }
 
 export const MOCK_CLIENT_VERSION = 'Iceman/HEAD/v4.23346-227-gd596fe6b0'
@@ -189,95 +185,49 @@ export async function executeStream(
   options: ExecuteStreamOptions = {},
 ): Promise<CommandOutput> {
   return runCommandExclusive(async () => {
-  if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
-  if (!isTauri) {
-    if (!mockSession.open) throw new Error('No Proxmark3 session is open')
-    options.onStarted?.()
-    const started = performance.now()
-    const raw = mockOutput(command)
-    let collected = ''
-    let streamedChars = 0
-    const chunks = mockChunks(raw)
-    for (const [index, chunk] of chunks.entries()) {
-      await delay(index === 0 ? 80 : 55)
-      if (options.collectOutput !== false) collected += chunk
-      streamedChars += Array.from(chunk).length
-      onChunk(chunk)
-    }
-    return {
-      status: raw.startsWith('[!]') ? 1 : 0,
-      output: stripAnsi(collected),
-      durationMs: Math.round(performance.now() - started),
-      streamedChars,
-    }
-  }
-
-  const streamId = globalThis.crypto?.randomUUID?.() ??
-    `pm3-stream-${Date.now()}-${Math.random().toString(36).slice(2)}`
-  let resolveStreamComplete: ((streamedChars: number) => void) | null = null
-  const streamComplete = new Promise<number>((resolve) => {
-    resolveStreamComplete = resolve
-  })
-  const unlisten = await listen<OutputChunk>('proxmark3://output', (event) => {
-    const payload = event.payload
-    if (payload.complete && payload.streamId === streamId) {
-      resolveStreamComplete?.(typeof payload.streamedChars === 'number' ? payload.streamedChars : -1)
-      return
-    }
-    if (payload.chunk) onChunk(payload.chunk)
-  })
-  let completionTimer: ReturnType<typeof setTimeout> | null = null
-  try {
     if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
-    options.onStarted?.()
-    let result: CommandOutput | null = null
-    let invocationFailed = false
-    let invocationError: unknown
-    try {
-      result = await invoke<CommandOutput>('plugin:proxmark3|execute_stream', {
-        command,
-        collectOutput: options.collectOutput ?? true,
-        streamId,
-      })
-    } catch (error) {
-      invocationFailed = true
-      invocationError = error
-    }
-    // Drain every earlier output callback even when the native command returns an error.
-    let completedChars: number
-    try {
-      completedChars = await Promise.race([
-        streamComplete,
-        new Promise<number>((_, reject) => {
-          completionTimer = setTimeout(
-            () => reject(new Error('TERMINAL_STREAM_COMPLETION_TIMEOUT: native completion marker was not delivered')),
-            10_000,
-          )
-        }),
-      ])
-    } catch (completionError) {
-      if (invocationFailed) {
-        const streamError = invocationError instanceof Error ? invocationError : new Error(String(invocationError))
-        Object.assign(streamError, { outputComplete: false, streamedChars: -1 })
-        throw streamError
+    if (!isTauri) {
+      if (!mockSession.open) throw new Error('No Proxmark3 session is open')
+      options.onStarted?.()
+      const started = performance.now()
+      const raw = mockOutput(command)
+      let collected = ''
+      let streamedChars = 0
+      let callbackError: unknown = null
+      const chunks = mockChunks(raw)
+      for (const [index, chunk] of chunks.entries()) {
+        await delay(index === 0 ? 80 : 55)
+        if (options.onRawBatch && !callbackError) {
+          try { await options.onRawBatch([new TextEncoder().encode(chunk)]) }
+          catch (error) { callbackError = error }
+        }
+        if (options.collectOutput !== false) collected += chunk
+        streamedChars += Array.from(chunk).length
+        try { onChunk(chunk) } catch (error) { callbackError ??= error }
       }
-      throw completionError
+      if (callbackError) {
+        const error = callbackError instanceof Error ? callbackError : new Error(String(callbackError))
+        Object.assign(error, { outputComplete: false, streamedChars, output: stripAnsi(collected) })
+        throw error
+      }
+      return {
+        status: raw.startsWith('[!]') ? 1 : 0,
+        output: stripAnsi(collected),
+        durationMs: Math.round(performance.now() - started),
+        streamedChars,
+        outputComplete: true,
+      }
     }
-    if (invocationFailed) {
-      const streamError = invocationError instanceof Error ? invocationError : new Error(String(invocationError))
-      Object.assign(streamError, { outputComplete: completedChars >= 0, streamedChars: completedChars })
-      throw streamError
-    }
-    if (!result) throw new Error('TERMINAL_STREAM_RESULT_MISSING: native command returned no result')
-    if (completedChars < 0 ||
-        (typeof result.streamedChars === 'number' && completedChars !== result.streamedChars)) {
-      throw new Error('TERMINAL_STREAM_COMPLETION_MISMATCH: native stream counts do not match')
-    }
-    return result
-  } finally {
-    if (completionTimer !== null) clearTimeout(completionTimer)
-    unlisten()
-  }
+
+    return consumeNativePullStream({
+      start: (value) => invoke<string>('plugin:proxmark3|start_stream', { command: value }),
+      read: (streamId) => invoke('plugin:proxmark3|read_stream_chunk', { streamId }),
+      close: (streamId) => invoke<void>('plugin:proxmark3|close_stream', { streamId }),
+    }, command, onChunk, {
+      collectOutput: options.collectOutput,
+      onRawBatch: options.onRawBatch,
+      onStarted: options.onStarted,
+    })
   }, options.lease)
 }
 
