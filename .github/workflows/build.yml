@@ -665,3 +665,58 @@ jobs:
       APP_ID: ${{ secrets.APP_ID }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
       RELEASE_TRIGGER_HMAC_KEY: ${{ secrets.RELEASE_TRIGGER_HMAC_KEY }}
+
+  ci-summary:
+    name: CI / required checks summary
+    if: always()
+    needs:
+      - classify-changes
+      - command-center-tests
+      - rfid-tests
+      - application-typecheck
+      - native-tests
+      - prepare_desktop_matrix
+      - desktop
+      - android
+      - release
+      - sign-request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test CI summary evaluator
+        run: node --test scripts/ci-summary.test.mjs
+      - name: Evaluate required CI results
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
+          CI_CLASSIFY_RESULT: ${{ needs.classify-changes.result }}
+          CI_FULL_CI: ${{ needs.classify-changes.outputs.full_ci }}
+          CI_UI: ${{ needs.classify-changes.outputs.ui }}
+          CI_RFID: ${{ needs.classify-changes.outputs.rfid }}
+          CI_BLE: ${{ needs.classify-changes.outputs.ble }}
+          CI_TRANSPORT: ${{ needs.classify-changes.outputs.transport }}
+          CI_MACROS: ${{ needs.classify-changes.outputs.macros }}
+          CI_NATIVE: ${{ needs.classify-changes.outputs.native }}
+          CI_ANDROID_BUILD: ${{ needs.classify-changes.outputs.android_build }}
+          CI_WINDOWS_BUILD: ${{ needs.classify-changes.outputs.windows_build }}
+          CI_LINUX_BUILD: ${{ needs.classify-changes.outputs.linux_build }}
+          CI_RESULT_COMMAND_CENTER: ${{ needs.command-center-tests.result }}
+          CI_RESULT_RFID: ${{ needs.rfid-tests.result }}
+          CI_RESULT_TYPECHECK: ${{ needs.application-typecheck.result }}
+          CI_RESULT_NATIVE: ${{ needs.native-tests.result }}
+          CI_RESULT_DESKTOP_MATRIX: ${{ needs.prepare_desktop_matrix.result }}
+          CI_RESULT_DESKTOP: ${{ needs.desktop.result }}
+          CI_RESULT_ANDROID: ${{ needs.android.result }}
+          CI_RESULT_RELEASE: ${{ needs.release.result }}
+          CI_RESULT_SIGN_REQUEST: ${{ needs.sign-request.result }}
+        run: node scripts/ci-summary.mjs

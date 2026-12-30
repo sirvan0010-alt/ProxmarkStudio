@@ -636,12 +636,20 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Čistě Android změny spustí Android; platformně specifické Windows/Linux změny pouze odpovídající desktopový cíl.
 - [x] UI a dokumentační změny nespouštějí platformní buildy. Neznámé testovací skripty a nejednoznačné cesty zůstávají fail-closed do Full CI.
 - [x] Ruční spuštění a release tagy vynucují Full CI, aby release vždy obsahoval všechny tři platformní artefakty.
-- [x] Přidány regresní testy pro samostatné cíle a společné závislosti; ověření výsledků čeká na CI nového SHA.
+- [x] Přidány regresní testy pro samostatné cíle a společné závislosti; kompletní CI GREEN na SHA `027030ed032d643b2616d0137ed607d794cbf92c` (Build 52770896602, CodeQL 52770896367, Security Analysis 52770896363, Workflow Security 52770896435, Scorecard 52770882296).
+
+
+### Bod 17.5 — CI ověření (30. 12. 2026)
+
+- HEAD `027030ed032d643b2616d0137ed607d794cbf92c` byl potvrzen na větvi `feature/wireless-workbench` i jako head Draft PR #4.
+- Build run 52770896602: classifier, desktop matrix, TypeScript, Command Center/BLE/transport, Rust, RFID, Android, Windows x64 a Linux x64 — vše úspěšné.
+- CodeQL run 52770896367, Security Analysis 52770896363, Workflow Security 52770896435 a OpenSSF Scorecard 52770882296 — vše úspěšné.
+- Bod 17.5 je uzavřen jako GREEN; Android, Windows a Linux byly skutečně sestaveny.
 
 #### 17.6 — Full CI a povinný výsledek
-- [ ] Zachovat Full CI pro workflow/CI změny, neznámé změny, závěrečné ověření většího celku, ruční spuštění a release tagy.
-- [ ] Přidat závěrečný souhrnný job, který vyhodnotí všechny vybrané kontroly; skipped job je přijatelný jen tehdy, pokud jej klasifikátor výslovně označil jako nerelevantní.
-- [ ] Žádný neúspěšný nebo zrušený vybraný job nesmí vytvořit zelený souhrnný výsledek.
+- [x] Zachovat Full CI pro workflow/CI změny, neznámé změny, ruční spuštění a release tagy; klasifikátor při neúplných nebo neplatných výstupech vynutí bezpečný Full CI.
+- [x] Přidat `CI / required checks summary` s `if: always()`, který vyhodnotí výsledek klasifikátoru, testovací sady, platformní buildy i podmíněné release/signing joby. Skipped je přijatelné pouze u nevybraného jobu.
+- [x] Neúspěšný, zrušený nebo neočekávaně přeskočený vybraný job způsobí neúspěšný souhrn; selhání i nevybraného jobu se také nezamlčí. Přidány jednotkové testy pro Full CI, selektivní běhy, release, signing a fail-closed scénáře.
 
 #### 17.7 — ověření a uzavření
 - [ ] Otestovat klasifikátor na reprezentativních změnách každé oblasti, společných závislostech, workflow změnách, neznámých cestách a prázdném/poškozeném diffu.
