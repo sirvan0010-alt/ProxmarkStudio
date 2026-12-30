@@ -331,7 +331,7 @@ test('macro archive persists raw bytes and decoded text atomically in one stream
       { sequence: 1, bytes: new Uint8Array([0x44, 0x3a, 0x20, 0xff]) },
     ], [
       { sequence: 0, text: 'UI' },
-      { sequence: 1, text: 'D: \\uFFFD' },
+      { sequence: 1, text: 'D: \uFFFD' },
     ])
 
     const run = await archive.get('atomic-stream')
@@ -348,7 +348,7 @@ test('macro archive persists raw bytes and decoded text atomically in one stream
     const raw = []
     await archive.forEachChunk('atomic-stream', chunk => text.push(chunk.text))
     await archive.forEachRawChunk('atomic-stream', chunk => raw.push([...chunk.bytes]))
-    assert.deepEqual(text, ['UI', 'D: \\uFFFD'])
+    assert.deepEqual(text, ['UI', 'D: \uFFFD'])
     assert.deepEqual(raw, [[0x55, 0x49], [0x44, 0x3a, 0x20, 0xff]])
 
     // A gap in either sequence space rejects the whole combined batch before

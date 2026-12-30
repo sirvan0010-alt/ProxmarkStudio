@@ -456,7 +456,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       const textLastRequest = textStore.openCursor(IDBKeyRange.bound([runId, 0], [runId, Number.MAX_SAFE_INTEGER]), 'prev')
       textLastRequest.onsuccess = () => { textLast = textLastRequest.result ? (textLastRequest.result.value as MacroRunArchiveChunk).sequence : null; textLastReady = true; append() }
       const rawLastRequest = rawStore.openCursor(IDBKeyRange.bound([runId, 0], [runId, Number.MAX_SAFE_INTEGER]), 'prev')
-      rawLastRequest.onsuccess = () => { textLast = textLast; rawLast = rawLastRequest.result ? (rawLastRequest.result.value as MacroRunArchiveRawChunk).sequence : null; rawLastReady = true; append() }
+      rawLastRequest.onsuccess = () => { rawLast = rawLastRequest.result ? (rawLastRequest.result.value as MacroRunArchiveRawChunk).sequence : null; rawLastReady = true; append() }
 
       try { await done } catch (error) { throw validationError ?? error }
     },
