@@ -699,3 +699,10 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - Validace zachovává kompatibilitu starých záznamů bez reference a odmítá prázdné, nadměrně dlouhé nebo nepodporované reference. JSON export/import Work Orders referenci zachovává jako běžné metadata.
 - Přidány regresní testy referenčního formátu; TypeScript/build a celý CI musí ověřit UI i integraci na novém SHA.
 - Reálná WebView quota/lifecycle a velké Android export/import testy zůstávají samostatnými completion gates. Fyzické PM5+BWM ověření se neprohlašuje.
+
+
+#### APP-001.5 — oprava CI harnessu (30. 12. 2026)
+
+- [x] Diagnostika Build runu `52807609005`: jediný selhávající testovací proces `scripts/command-center.test.mjs` nedokázal načíst novou přímou závislost `workOrderArchiveReference.ts`, protože testovací harness transpileuje služby do dočasného adresáře, ale tuto novou závislost do něj nekopíroval. Samotné nové testy archivní reference prošly (2/2); ostatních 47 testů v sadě také.
+- [x] Oprava harnessu: před kompilací `workOrders.ts` nyní kompiluje i jeho přímou závislost do odpovídající cesty v dočasném adresáři. Žádný test ani kontrola nebyly odstraněny nebo oslabeny.
+- [ ] Znovu ověřit celý CI na opravném SHA; APP-001.5 se nepovažuje za CI uzavřený, dokud není kompletní výsledek GREEN.
