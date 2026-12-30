@@ -605,12 +605,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Potvrdit kompletní CI GREEN na opravném SHA; do té doby bod 17.2 neuzavírat.
 
 #### 17.3 — oddělené testovací sady
-- [ ] RFID: protokolové primitivy, trace, manifesty, golden fixtures, profily a anotace.
-- [ ] BLE: GATT stav, UART write queue, close/drain, reconnect a související Android lifecycle.
-- [ ] Transport: command queue, USB/serial, native pull, stream backpressure, interrupt, drain a transport invariants.
-- [ ] Makra: MacroEngine, větvení, capture, archiv, historie, terminál a Work Orders.
-- [ ] Nativní jádro: Rust/C/C++ a Tauri bridge testy dostupné v repozitáři.
-- [ ] Společné testy se spustí jen jednou; změna více oblastí vybere sjednocení odpovídajících sad.
+- [x] Oddělit RFID trace/manifest/golden/profile/annotation/source-registry testy do vlastního podmíněného jobu.
+- [x] Oddělit Phase 6 transport invariants a společnou Command Center/macro integrační sadu od RFID protokolové sady.
+- [x] Oddělit aplikační TypeScript type-check do samostatného jobu, spouštěného pro aplikační oblasti.
+- [x] Oddělit nativní Rust resource test od desktop build matrix; zachovat checksum ověření pluginu před Cargo testem.
+- [x] Použít výstupy fail-closed classifieru pro výběr relevantních testovacích jobů; Full CI spouští všechny sady.
+- [x] Zachovat všechny dosavadní testovací příkazy a jejich kontrolní obsah; žádné testy nebyly odstraněny ani oslabeny.
+- [~] Monolitický `scripts/command-center.test.mjs` stále obsahuje makra, BLE, transport i další integrační scénáře. Proto se celý běh spouští při změně kterékoli z těchto oblastí; jeho jemnější rozdělení vyžaduje bezpečné oddělení testů a zůstává navazující úkol, nikoli předstírané selektivní spuštění.
+- [ ] Ověřit rozdělení na přesném SHA v CI, včetně Full CI a skip podmínek.
+- [ ] Navazující bod 17.4 odstraní duplicitní běhy mezi Build a samostatným RFID workflow.
 
 #### 17.4 — odstranění duplicitních běhů
 - [ ] RFID testy budou mít jediného vlastníka v centrálním CI; samostatný RFID workflow se změní na volatelnou reusable workflow nebo ekvivalent bez vlastního paralelního push/PR triggeru.

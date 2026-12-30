@@ -86,7 +86,14 @@ jobs:
           node scripts/ci-change-classifier.mjs --paths "$changed_paths"
 
   command-center-tests:
-    name: Command Center / engine tests
+    name: Command Center / BLE / transport suite
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.macros == 'true' ||
+      needs.classify-changes.outputs.ble == 'true' ||
+      needs.classify-changes.outputs.transport == 'true' ||
+      needs.classify-changes.outputs.rfid == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out
@@ -106,24 +113,105 @@ jobs:
         run: node --test scripts/patch-proxmark-plugin.test.mjs
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Test Phase 6 Android transport invariants
+      # This existing integration suite contains macro, BLE, transport and
+      # operator-facing cases in one test file. Keep it intact and run it for
+      # every affected domain until those tests are safely split by ownership.
+      - name: Test Phase 6 transport invariants
         run: pnpm test:transport-phase6
-      - name: Test macro engine
+      - name: Test Command Center and macro integration
         run: pnpm test:command-center
-      - name: Test native Proxmark trace import/export
+
+  rfid-tests:
+    name: RFID / trace / manifest test suite
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.rfid == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Run native Proxmark trace import/export tests
         run: pnpm test:proxmark-trace
-      - name: Test RFID protocol primitives
+      - name: Run protocol golden tests
         run: pnpm test:protocol-primitives
-      - name: Test RFID run manifest JSON Schema
+      - name: Run RFID run manifest JSON Schema tests
         run: pnpm test:run-manifest-schema
-      - name: Test RFID run manifest P0
+      - name: Run RFID run manifest P0 tests
         run: pnpm test:run-manifest-p0
-      - name: Test RFID golden fixtures
+      - name: Run RFID golden fixtures
         run: pnpm test:rfid-golden
-      - name: Test RFID protocol profile registry
+      - name: Run RFID protocol profile tests
         run: pnpm test:protocol-profiles
-      - name: Test upstream source registry
+      - name: Run read-only trace annotation tests
+        run: pnpm test:trace-annotations
+      - name: Run upstream source registry tests
         run: pnpm test:source-registry
+      - name: Capture informational RFID performance baseline
+        run: pnpm bench:rfid
+
+  application-typecheck:
+    name: Application / TypeScript type-check
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.ui == 'true' ||
+      needs.classify-changes.outputs.rfid == 'true' ||
+      needs.classify-changes.outputs.ble == 'true' ||
+      needs.classify-changes.outputs.transport == 'true' ||
+      needs.classify-changes.outputs.macros == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Type-check application
+        run: pnpm exec vue-tsc --noEmit
+
+  native-tests:
+    name: Native / Rust unit tests
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Prepare checksum-verified Proxmark3 plugin
+        run: bash scripts/setup-plugin.sh
+      - name: Test pinned client commit resolver
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests
 
   prepare_desktop_matrix:
     name: Prepare desktop build matrix
@@ -234,11 +322,6 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: bash scripts/setup-plugin.sh
-
-      - name: Test pinned client commit resolver
-        if: matrix.name == 'linux-x64'
-        shell: bash
-        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests
 
       - name: Build
         shell: bash
