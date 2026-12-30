@@ -1,5 +1,6 @@
 import { backupStorageSnapshot } from './storageMigration'
 import { assertLocalStorageBudget, DEFAULT_LOCAL_STORAGE_BUDGET_BYTES } from './storageBudget'
+import { isWorkOrderArchiveReference, type WorkOrderArchiveReference } from './workOrderArchiveReference'
 
 export type WorkOrderStatus = 'draft' | 'in-progress' | 'review' | 'completed' | 'archived'
 export type EvidenceKind = 'photo-reference' | 'configuration' | 'protocol-observation' | 'test-result' | 'document' | 'note'
@@ -7,7 +8,7 @@ export interface CustomerRecord { id:string; name:string; contactName:string; em
 export interface SiteRecord { id:string; customerId:string; name:string; address:string; notes:string }
 export interface DoorRecord { id:string; siteId:string; name:string; location:string; expectedBehavior:string }
 export interface ReaderRecord { id:string; doorId:string; manufacturer:string; model:string; serialNumber:string; firmware:string; technology:string; controllerId:string; notes:string }
-export interface EvidenceRecord { id:string; workOrderId:string; readerId:string; doorId:string; kind:EvidenceKind; title:string; description:string; source:string; location?:string; sourceCommand?:string; rawOutput?:string; containsSensitiveRfidData?:boolean; createdAt:string }
+export interface EvidenceRecord { id:string; workOrderId:string; readerId:string; doorId:string; kind:EvidenceKind; title:string; description:string; source:string; location?:string; sourceCommand?:string; rawOutput?:string; archiveRef?:WorkOrderArchiveReference; containsSensitiveRfidData?:boolean; createdAt:string }
 export interface WorkOrderRecord { id:string; number:string; customerId:string; siteId:string; status:WorkOrderStatus; title:string; scope:string; createdAt:string; updatedAt:string }
 export interface WorkOrderWorkspace { schemaVersion:1; customers:CustomerRecord[]; sites:SiteRecord[]; doors:DoorRecord[]; readers:ReaderRecord[]; workOrders:WorkOrderRecord[]; evidence:EvidenceRecord[]; updatedAt:string }
 export const WORK_ORDERS_STORAGE_KEY = 'pm3-studio.work-orders.v1'
@@ -44,6 +45,7 @@ export function validateWorkOrderWorkspace(value:unknown):string[]{
  for(const item of rows('evidence')){
   checkText(item,['workOrderId','readerId','doorId','title','description','source','createdAt'])
   for(const field of ['location','sourceCommand','rawOutput'])if(field in item&&item[field]!==undefined&&(typeof item[field]!=='string'||(item[field] as string).length>WORK_ORDER_LIMITS.text))errors.push('Neplatné nebo příliš dlouhé textové pole '+field+'.')
+  if('archiveRef' in item&&item.archiveRef!==undefined&&!isWorkOrderArchiveReference(item.archiveRef))errors.push('Neplatný odkaz na archiv běhu maker.')
   if('containsSensitiveRfidData' in item&&item.containsSensitiveRfidData!==undefined&&typeof item.containsSensitiveRfidData!=='boolean')errors.push('Neplatný příznak citlivých RFID údajů.')
   if(!['photo-reference','configuration','protocol-observation','test-result','document','note'].includes(String(item.kind)))errors.push('Neplatný typ důkazu.')
  }

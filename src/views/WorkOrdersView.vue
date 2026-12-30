@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { macroRunArchive, type MacroRunArchiveMetadata } from '@/services/macroRunArchive'
+import { createWorkOrderArchiveReference } from '@/services/workOrderArchiveReference'
 import {
   createCustomer, createSiteRecord, createDoorRecord, createReaderRecord,
   createWorkOrder, createEvidenceRecord, createWorkOrderWorkspace,
@@ -41,12 +43,34 @@ const evidenceKind = ref<EvidenceKind>('note')
 const evidenceReaderId = ref('')
 const evidenceDoorId = ref('')
 const statusMessage = ref('')
+const archiveRuns = ref<MacroRunArchiveMetadata[]>([])
+const selectedArchiveRunId = ref('')
+const archiveLoading = ref(false)
 
 const sitesForCustomer = computed(() => workspace.value.sites.filter((item) => item.customerId === selectedCustomerId.value))
 const doorsForSite = computed(() => workspace.value.doors.filter((item) => item.siteId === selectedSiteId.value))
 const evidenceReaders = computed(() => evidenceDoorId.value ? workspace.value.readers.filter((item) => item.doorId === evidenceDoorId.value) : workspace.value.readers)
 watch(selectedCustomerId, (id) => { if (!workspace.value.sites.some((site) => site.id === selectedSiteId.value && site.customerId === id)) selectedSiteId.value = '' })
 watch(selectedSiteId, (id) => { if (!workspace.value.doors.some((door) => door.id === selectedDoorId.value && door.siteId === id)) selectedDoorId.value = '' })
+
+async function refreshMacroArchives() {
+  archiveLoading.value = true
+  try {
+    archiveRuns.value = (await macroRunArchive.list()).filter((run) => run.status !== 'running')
+  } catch (error) {
+    statusMessage.value = 'Seznam archivů maker se nepodařilo načíst. ' + (error instanceof Error ? error.message : String(error))
+  } finally {
+    archiveLoading.value = false
+  }
+}
+onMounted(() => { void refreshMacroArchives() })
+function archiveRunLabel(run: MacroRunArchiveMetadata) {
+  return run.macroName + ' · ' + new Date(run.startedAt).toLocaleString() + ' · ' + run.status + (run.complete ? '' : ' · neúplný archiv')
+}
+function archiveReferenceLabel(runId: string) {
+  const run = archiveRuns.value.find((item) => item.runId === runId)
+  return run ? archiveRunLabel(run) : 'Archiv není v tomto zařízení dostupný; odkaz zůstal zachován.'
+}
 
 function persist() {
   try {
@@ -92,11 +116,39 @@ function addWorkOrder() {
   workspace.value.workOrders.push(item); selectedWorkOrderId.value = item.id
   workOrderTitle.value = ''; workOrderScope.value = ''; persist()
 }
-function addEvidence() {
+async function addEvidence() {
   if (loadError.value) { statusMessage.value = 'Ukládání je zablokováno. Nejprve prověř nebo obnov původní data.'; return }
   if (!selectedWorkOrderId.value || !evidenceTitle.value.trim()) return
-  workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim(), location: evidenceLocation.value.trim() || undefined }))
-  evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; evidenceLocation.value = ''; persist()
+  try {
+    let archiveRef: ReturnType<typeof createWorkOrderArchiveReference> | undefined
+    if (selectedArchiveRunId.value) {
+      const archivedRun = await macroRunArchive.get(selectedArchiveRunId.value)
+      if (!archivedRun || archivedRun.status === 'running') throw new Error('Vybraný archiv již není dostupný nebo běh ještě neskončil. Obnov seznam archivů.')
+      archiveRef = createWorkOrderArchiveReference(archivedRun.runId)
+    }
+    workspace.value.evidence.push(createEvidenceRecord({ workOrderId: selectedWorkOrderId.value, readerId: evidenceReaderId.value, doorId: evidenceDoorId.value, kind: evidenceKind.value, title: evidenceTitle.value.trim(), description: evidenceDescription.value.trim(), source: evidenceSource.value.trim(), location: evidenceLocation.value.trim() || undefined, ...(archiveRef ? { archiveRef } : {}) }))
+    evidenceTitle.value = ''; evidenceDescription.value = ''; evidenceSource.value = ''; evidenceLocation.value = ''; selectedArchiveRunId.value = ''
+    persist()
+  } catch (error) {
+    statusMessage.value = 'Archiv se nepodařilo připojit k důkazu. ' + (error instanceof Error ? error.message : String(error))
+  }
+}
+async function exportEvidenceArchive(runId: string) {
+  try {
+    const archivedRun = await macroRunArchive.get(runId)
+    if (!archivedRun) throw new Error('Archiv tohoto běhu není v tomto zařízení dostupný.')
+    const blob = await macroRunArchive.exportBlob(runId, 'txt')
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'proxmarkstudio-macro-' + runId + '.txt'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    statusMessage.value = 'Archiv se nepodařilo exportovat. ' + (error instanceof Error ? error.message : String(error))
+  }
 }
 function clearEvidenceLocation(evidenceId: string) {
   const item = workspace.value.evidence.find((entry) => entry.id === evidenceId)
@@ -227,12 +279,15 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
         <label>Popis<textarea v-model="evidenceDescription" rows="5" maxlength="1000000" /></label>
         <label>Poloha (volitelné)<input v-model="evidenceLocation" maxlength="1000000" placeholder="Adresa, místnost, stanoviště nebo GPS souřadnice" /></label>
         <label>Zdroj / původ<input v-model="evidenceSource" maxlength="300" /></label>
+        <label>Archiv běhu maker (volitelné)<select v-model="selectedArchiveRunId"><option value="">Bez připojeného archivu</option><option v-for="run in archiveRuns" :key="run.runId" :value="run.runId">{{ archiveRunLabel(run) }}</option></select></label>
+        <button type="button" class="secondary" :disabled="archiveLoading" @click="refreshMacroArchives">{{ archiveLoading ? 'Načítám…' : 'Obnovit seznam archivů' }}</button>
         <button type="submit" :disabled="!!loadError || !selectedWorkOrderId || !evidenceTitle.trim()">Přidat důkaz</button>
       </form>
       <ul><li v-for="item in workspace.evidence" :key="item.id" class="evidence-item">
         <strong>{{ item.title }}</strong><span>{{ item.kind }} · {{ item.source }}</span>
         <label>Poloha (samostatná metadata)<input v-model="item.location" maxlength="1000000" placeholder="Poloha neuvedena" @change="persist" /></label>
         <button v-if="item.location" type="button" class="secondary" @click="clearEvidenceLocation(item.id)">Smazat polohu</button>
+        <div v-if="item.archiveRef" class="archive-reference"><span>Archiv běhu maker: {{ archiveReferenceLabel(item.archiveRef.runId) }}</span><button type="button" class="secondary" @click="exportEvidenceArchive(item.archiveRef.runId)">Stáhnout úplný archiv</button></div>
         <small v-if="item.containsSensitiveRfidData" class="sensitive-note">Obsahuje citlivé RFID údaje (UID / klíče).</small>
         <details v-if="item.sourceCommand !== undefined || item.rawOutput !== undefined"><summary>Úplný nativní záznam</summary>
           <strong>Zdrojový příkaz</strong><pre>{{ item.sourceCommand ?? '' }}</pre>
@@ -250,6 +305,7 @@ function doorNameOf(id: string) { return workspace.value.doors.find((item) => it
 .page-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
 .page-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .evidence-item{gap:8px}
+.archive-reference{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.85rem}
 .evidence-item pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:var(--bg-secondary);padding:8px;border-radius:6px}
 .sensitive-note{color:var(--status-warning,#b7791f)}
 h1{font-size:1.45rem;margin:0 0 6px}h2{font-size:1.05rem;margin:0 0 14px}

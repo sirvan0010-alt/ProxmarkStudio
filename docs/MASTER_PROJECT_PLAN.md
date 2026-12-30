@@ -688,3 +688,14 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Build run `52779405943`: classifier, Rust unit tests, TypeScript, Command Center/BLE/transport, RFID protocol tests, Android universal, Windows x64, Linux x64 a `CI / required checks summary` — vše `success`. Release assets a signing request byly správně `skipped`, protože nešlo o release/tag běh.
 - [x] CodeQL run `52779405584` (C/C++, Rust, Actions, JavaScript/TypeScript), Workflow Security run `52779405550` (actionlint, zizmor), Security Analysis run `52779405733` (Dependency Review, Semgrep) a OpenSSF Scorecard run `52779396348` — všechny joby `success`.
 - [x] Bod 17.7 a celý bod 17 jsou uzavřeny jako CI GREEN. Toto potvrzuje automatizované softwarové testy a buildy; fyzické PM5+BWM ověření zůstává oddělené v bodu 15.
+
+
+### APP-001.5 — Work Orders: archivní reference mimo capture cestu (30. 12. 2026)
+
+- Work Orders nyní umožňuje samostatně vybrat již dokončený běh maker z IndexedDB a připojit jeho `runId` jako verzovanou archivní referenci k důkazu. Tím lze připojit i běh, který nevznikl přes Macro Capture.
+- Evidence ukládá pouze `{ runId, schemaVersion }`; úplný nativní výstup se nekopíruje do localStorage zakázek. Původní UID, klíče A/B a další technická data zůstávají v původním archivu bez redakce.
+- Seznam nezobrazuje právě běžící makra. Neúplné/error archivy lze připojit, ale jejich stav je výslovně označen; samotná reference netvrdí, že je archiv úplný.
+- U důkazu je dostupný export úplného TXT archivu. Pokud byl archiv odstraněn z lokální IndexedDB nebo evidence importována na jiné zařízení, reference zůstane zachována a UI oznámí, že lokální obsah není dostupný.
+- Validace zachovává kompatibilitu starých záznamů bez reference a odmítá prázdné, nadměrně dlouhé nebo nepodporované reference. JSON export/import Work Orders referenci zachovává jako běžné metadata.
+- Přidány regresní testy referenčního formátu; TypeScript/build a celý CI musí ověřit UI i integraci na novém SHA.
+- Reálná WebView quota/lifecycle a velké Android export/import testy zůstávají samostatnými completion gates. Fyzické PM5+BWM ověření se neprohlašuje.
