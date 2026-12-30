@@ -318,11 +318,21 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
 
 
     async appendRawBatch(runId: string, batch: Array<{ sequence: number; bytes: Uint8Array; capturedAt?: number }>): Promise<void> {
-      const items = batch.filter((item) => item.bytes.byteLength > 0)
-      if (!items.length) return
-      if (items.some((item, index) => !(item.bytes instanceof Uint8Array) || !Number.isSafeInteger(item.sequence) || (index > 0 && item.sequence !== items[index - 1].sequence + 1))) {
-        throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_SEQUENCE_MISMATCH')
+      if (!Array.isArray(batch)) throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_INVALID')
+      if (batch.length === 0) return
+      // Validate before reading byteLength; malformed input must fail deterministically.
+      if (batch.some((item, index) => !item || !(item.bytes instanceof Uint8Array) ||
+        !Number.isSafeInteger(item.sequence) || item.sequence < 0 ||
+        (item.capturedAt !== undefined && !Number.isFinite(item.capturedAt)) ||
+        (index > 0 && item.sequence !== batch[index - 1].sequence + 1))) {
+        throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_INVALID')
       }
+      // Preserve empty chunks too: their sequence is part of the persisted stream.
+      const items = batch.map((item) => ({
+        sequence: item.sequence,
+        capturedAt: item.capturedAt,
+        bytes: new Uint8Array(item.bytes),
+      }))
       const db = await open()
       const tx = db.transaction(['runs', 'rawChunks', 'segments'], 'readwrite')
       const done = transactionDone(tx)

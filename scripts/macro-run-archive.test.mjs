@@ -349,6 +349,38 @@ test('raw-byte archive preserves NUL, invalid UTF-8 and high bytes through expor
   }
 })
 
+test('raw-byte append validates malformed input before access and preserves empty chunk sequence', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'raw-empty', macroId: 'm', macroName: 'Empty raw chunk' })
+    await assert.rejects(
+      archive.appendRawBatch('raw-empty', [{ sequence: 0, bytes: null }]),
+      /RAW_BATCH_INVALID/,
+    )
+    await archive.appendRawBatch('raw-empty', [
+      { sequence: 0, bytes: new Uint8Array(0) },
+      { sequence: 1, bytes: new Uint8Array([0x00, 0xff]) },
+    ])
+    const metadata = await archive.get('raw-empty')
+    assert.equal(metadata.rawChunkCount, 2)
+    assert.equal(metadata.outputBytes, 2)
+    const chunks = []
+    await archive.forEachRawChunk('raw-empty', (chunk) => chunks.push({
+      sequence: chunk.sequence,
+      bytes: [...chunk.bytes],
+    }))
+    assert.deepEqual(chunks, [
+      { sequence: 0, bytes: [] },
+      { sequence: 1, bytes: [0x00, 0xff] },
+    ])
+    await archive.finish('raw-empty', 'success', 0)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('raw-byte segments record an independent exclusive raw sequence range', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
