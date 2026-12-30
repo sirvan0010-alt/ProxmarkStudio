@@ -1,6 +1,6 @@
 # ProxmarkStudio — hlavní plán projektu
 
-> Autoritativní pracovní plán bodů 0–16; bod 16 je průřezová bezpečnostní a kvalitativní vrstva. Stav implementace, CI a fyzického ověření se eviduje odděleně. Plán respektuje pořadí schválené uživatelem: **bod 3 → kompletně bod 9 → bod 4 → další body podle priority**.
+> Autoritativní pracovní plán bodů 0–17; bod 16 je průřezová bezpečnostní a kvalitativní vrstva. Stav implementace, CI a fyzického ověření se eviduje odděleně. Plán respektuje pořadí schválené uživatelem: **bod 3 → kompletně bod 9 → bod 4 → další body podle priority**.
 
 - Repozitář: [sirvan0010-alt/ProxmarkStudio](https://github.com/sirvan0010-alt/ProxmarkStudio)
 - Pracovní větev: `feature/wireless-workbench`
@@ -35,7 +35,7 @@
 
 Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
-## 3. Hlavní přehled bodů 0–16
+## 3. Hlavní přehled bodů 0–17
 
 | # | Oblast | Stav | Poznámka / pořadí |
 |---:|---|---|---|
@@ -56,6 +56,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 14 | UX / Documentation / Release | PLANNED | Lokalizace, nápověda, kompatibilita a balíčky |
 | 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |
 | 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
+| 17 | Selektivní GitHub Actions / CI optimalizace | IN PROGRESS | Oprava parity baseline, modulové testy, odstranění duplicit a podmíněné platformní buildy bez oslabení kontrol |
 
 ## 4. Podrobný rozsah bodů
 
@@ -575,3 +576,55 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 - Existing byte-exact round-trip and 1 MiB stress tests cover the serialized bundle contract; CI must validate this implementation on the new commit.
 
 - Follow-up audit tightened this further: every imported run must have an end timestamp because `status: running` is already rejected. An error/cancelled run cannot be imported as terminal while still carrying a null end time, even if its `complete` flag is false.
+
+
+### Bod 17 — Selektivní GitHub Actions / CI optimalizace
+
+Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantní testovací sady a platformní buildy. Kompletní CI zůstává povinné pro změny workflow/CI infrastruktury, neznámé nebo nejednoznačné změny, dokončování větších celků a vydání. Žádné testy ani bezpečnostní kontroly se nesmějí vypnout nebo označit za úspěšné bez skutečného provedení.
+
+#### 17.0 — aktuální audit a technický návrh
+- [x] Znovu ověřit aktuální HEAD větve `feature/wireless-workbench` a otevřený Draft PR #4.
+- [x] Projít současné workflow Build, RFID protocol primitives, CodeQL, Security Analysis, Workflow Security, Scorecard, Dependency Refresh a sign-request.
+- [x] Potvrdit duplicity: Build PR spouští Command Center a RFID testy současně s RFID workflow; RFID workflow znovu provádí command-center/parity testy; `test:command-center` samo volá `test:operator-parity`; feature-branch push a PR spouštějí paralelní běhy CodeQL, Security Analysis a Workflow Security.
+- [x] Potvrdit, že aktuální test `native pull persists decoded text atomically with raw bytes, including UTF-8 split and decoder flush` na HEAD d7b399b prochází. Aktuální selhání je zastaralý blob SHA v upstream parity baseline pro `src/services/pm3.ts`, nikoliv tento native-pull test.
+- [x] Navrhnout jeden fail-closed klasifikátor změněných cest, oddělené testovací oblasti, podmíněné platformní buildy a závěrečný souhrnný CI job.
+
+#### 17.1 — oprava existující CI chyby
+- [~] Aktualizovat `docs/UPSTREAM_PARITY_BASELINE.json` pro aktuální blob `src/services/pm3.ts` a zaznamenat přesný důvod změny. Počet změněných původních souborů zůstává 38.
+- [ ] Po opravě ověřit všechny relevantní push/PR workflow a všechny platformní buildy na přesném novém SHA; bod uzavřít pouze při kompletním GREEN.
+
+#### 17.2 — centrální klasifikátor změn
+- [ ] Přidat testovaný Node.js klasifikátor změněných souborů bez další externí GitHub Action.
+- [ ] Rozlišit UI, RFID, BLE, transport, makra, nativní jádro, dokumentaci, CI konfiguraci a platformně specifické soubory.
+- [ ] Při neznámé cestě, neúplném diffu nebo chybě klasifikace bezpečně přejít na Full CI.
+- [ ] Změny workflow, klasifikátoru, package/lockfile, Cargo manifestů a společné nativní konfigurace spustí rozšířenou kontrolu.
+
+#### 17.3 — oddělené testovací sady
+- [ ] RFID: protokolové primitivy, trace, manifesty, golden fixtures, profily a anotace.
+- [ ] BLE: GATT stav, UART write queue, close/drain, reconnect a související Android lifecycle.
+- [ ] Transport: command queue, USB/serial, native pull, stream backpressure, interrupt, drain a transport invariants.
+- [ ] Makra: MacroEngine, větvení, capture, archiv, historie, terminál a Work Orders.
+- [ ] Nativní jádro: Rust/C/C++ a Tauri bridge testy dostupné v repozitáři.
+- [ ] Společné testy se spustí jen jednou; změna více oblastí vybere sjednocení odpovídajících sad.
+
+#### 17.4 — odstranění duplicitních běhů
+- [ ] RFID testy budou mít jediného vlastníka v centrálním CI; samostatný RFID workflow se změní na volatelnou reusable workflow nebo ekvivalent bez vlastního paralelního push/PR triggeru.
+- [ ] Oddělit upstream parity kontrolu od běžného Command Center test scriptu, aby neběžela dvakrát.
+- [ ] Pro vývojovou větev odstranit duplicitní feature-branch push běhy tam, kde PR workflow kontroluje tentýž SHA; zachovat main, PR, plánované a ručně vyžádané bezpečnostní kontroly.
+- [ ] Zachovat CodeQL, Semgrep, Scorecard, actionlint a zizmor. OSV Scanner a Gitleaks nepřidávat; automatické dependency updates nezavádět.
+
+#### 17.5 — podmíněné platformní buildy
+- [ ] Android, Windows a Linux sestavovat samostatně podle skutečného dopadu změny.
+- [ ] Změny společného nativního kódu a společných závislostí spustí všechny tři platformy.
+- [ ] Čistě Android změny spustí Android; platformně specifické Windows/Linux změny pouze odpovídající cíl.
+- [ ] UI, dokumentace a samotné testovací skripty nebudou automaticky spouštět všechny platformní buildy, pokud klasifikátor neprokáže závislost.
+
+#### 17.6 — Full CI a povinný výsledek
+- [ ] Zachovat Full CI pro workflow/CI změny, neznámé změny, závěrečné ověření většího celku, ruční spuštění a release tagy.
+- [ ] Přidat závěrečný souhrnný job, který vyhodnotí všechny vybrané kontroly; skipped job je přijatelný jen tehdy, pokud jej klasifikátor výslovně označil jako nerelevantní.
+- [ ] Žádný neúspěšný nebo zrušený vybraný job nesmí vytvořit zelený souhrnný výsledek.
+
+#### 17.7 — ověření a uzavření
+- [ ] Otestovat klasifikátor na reprezentativních změnách každé oblasti, společných závislostech, workflow změnách, neznámých cestách a prázdném/poškozeném diffu.
+- [ ] Ověřit, že běžná drobná změna nespustí nepotřebné platformní buildy a že Full CI spustí všechny požadované kontroly.
+- [ ] Aktualizovat tento jediný hlavní plán, ověřit všechny kontroly na přesném SHA a teprve poté bod 17 uzavřít.

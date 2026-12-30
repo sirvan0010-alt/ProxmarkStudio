@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "14a64539bfb22909a81621515bdc97474f767ea5",
-      "changeReason": "Use the native bounded pull-stream lifecycle for Tauri commands, gate subsequent pulls on asynchronous raw-batch handling, preserve queue leases, and interrupt/drain on cancellation."
+      "currentBlobSha": "d78b29c505d4af7eafd747097054ebec5152ad68",
+      "changeReason": "Use the native bounded pull-stream lifecycle for Tauri commands, gate subsequent pulls on asynchronous raw-batch handling, preserve queue leases, and interrupt/drain on cancellation. Add an awaited atomic raw-byte plus decoded-text batch callback, including final TextDecoder flush, while retaining the legacy raw-only callback for compatibility."
     },
     {
       "path": "src/stores/connection.ts",
