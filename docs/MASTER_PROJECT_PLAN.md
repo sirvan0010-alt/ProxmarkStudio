@@ -662,4 +662,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Odstranit `push.paths` filtr z Build workflow. Klasifikátor nyní rozhoduje i pro všechny změny na `main`; žádná podporovaná cesta nemůže být vynechána už při triggeru. Přidán regresní test, který zakazuje návrat tohoto filtru.
 - [x] Po prvním CI běhu na SHA `fc744b7837e54e46ebcac760dd8633c9c0e20c2b` opravit návaznou upstream parity evidenci: test správně zachytil nový blob `.github/workflows/build.yml` `97d410f03bfc9d1919e36b151401f13f588e16fa`; baseline nyní obsahuje tento přesný otisk a důvod odstranění `push.paths`. Test nebyl oslaben ani změněn.
 - [x] Zachovat všechny testy, bezpečnostní kontroly a fail-closed chování; žádná kontrola nebyla vypnuta ani oslabena.
-- [ ] Dokončit kompletní CI na finálním SHA po auditu; bod 17 uzavřít teprve po GREEN výsledku Build, CodeQL, Workflow Security, Security Analysis a OpenSSF Scorecard.
+- [x] Dokončit kompletní CI na finálním SHA `aec9f69b7a1c9e05b7cae4e0ab36ad738b6acec3`; Build, CodeQL, Workflow Security, Security Analysis a OpenSSF Scorecard dokončily úspěšně včetně povinného `CI / required checks summary`.
+
+
+### Bod 17.7 — finální CI ověření a uzavření (30. 12. 2026)
+
+- [x] Branch `feature/wireless-workbench` i head Draft PR #4 byly ověřeny na stejném SHA `aec9f69b7a1c9e05b7cae4e0ab36ad738b6acec3`.
+- [x] Build run `52779405943`: classifier, Rust unit tests, TypeScript, Command Center/BLE/transport, RFID protocol tests, Android universal, Windows x64, Linux x64 a `CI / required checks summary` — vše `success`. Release assets a signing request byly správně `skipped`, protože nešlo o release/tag běh.
+- [x] CodeQL run `52779405584` (C/C++, Rust, Actions, JavaScript/TypeScript), Workflow Security run `52779405550` (actionlint, zizmor), Security Analysis run `52779405733` (Dependency Review, Semgrep) a OpenSSF Scorecard run `52779396348` — všechny joby `success`.
+- [x] Bod 17.7 a celý bod 17 jsou uzavřeny jako CI GREEN. Toto potvrzuje automatizované softwarové testy a buildy; fyzické PM5+BWM ověření zůstává oddělené v bodu 15.
