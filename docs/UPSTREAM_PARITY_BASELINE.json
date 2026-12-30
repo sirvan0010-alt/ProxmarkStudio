@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 38,
+  "changedOriginalFileCount": 39,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -1636,8 +1636,8 @@
     {
       "path": "src/main.ts",
       "upstreamBlobSha": "6f2e52d509216ee41c0ce092f24c8d70d47fd96c",
-      "currentBlobSha": "6f2e52d509216ee41c0ce092f24c8d70d47fd96c",
-      "changeReason": null
+      "currentBlobSha": "44fe19ae52b402dcbdba0c90c4ac66dae9ef4796",
+      "changeReason": "APP-001.4: import and await startup recovery of interrupted macro-run archives before mounting the UI, so a failed recovery can be surfaced and new macro execution remains fail-closed."
     },
     {
       "path": "src/router.ts",
