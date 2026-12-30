@@ -602,7 +602,7 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Pokrýt klasifikátor osmi Node.js testy včetně kombinovaných oblastí a všech fail-closed případů.
 - [x] Opravit návaznou kontrolu upstream parity: zaznamenat aktuální blob `build.yml` a zdůvodnit přidaný klasifikátor.
 - [x] Opravit Zizmor nález použitím GitHub self-repository syntaxe pro reusable signing workflow.
-- [ ] Potvrdit kompletní CI GREEN na opravném SHA; do té doby bod 17.2 neuzavírat.
+- [x] Potvrdit kompletní CI GREEN na přesném SHA `f0900fcafc38d1202e69655c2e7bfa1cc18368e9`; Build, Android/Linux/Windows, RFID, aplikační testy a bezpečnostní kontroly dokončily GREEN.
 
 #### 17.3 — oddělené testovací sady
 - [x] Oddělit RFID trace/manifest/golden/profile/annotation/source-registry testy do vlastního podmíněného jobu.
@@ -612,14 +612,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Použít výstupy fail-closed classifieru pro výběr relevantních testovacích jobů; Full CI spouští všechny sady.
 - [x] Zachovat všechny dosavadní testovací příkazy a jejich kontrolní obsah; žádné testy nebyly odstraněny ani oslabeny.
 - [~] Monolitický `scripts/command-center.test.mjs` stále obsahuje makra, BLE, transport i další integrační scénáře. Proto se celý běh spouští při změně kterékoli z těchto oblastí; jeho jemnější rozdělení vyžaduje bezpečné oddělení testů a zůstává navazující úkol, nikoli předstírané selektivní spuštění.
-- [ ] Ověřit rozdělení na přesném SHA v CI, včetně Full CI a skip podmínek.
-- [ ] Navazující bod 17.4 odstraní duplicitní běhy mezi Build a samostatným RFID workflow.
+- [x] Ověřit rozdělení na přesném SHA `f0900fcafc38d1202e69655c2e7bfa1cc18368e9`; classifier, všechny testovací sady, Android/Linux/Windows a bezpečnostní workflow dokončily GREEN.
+- [x] Navazující bod 17.4 odstranil duplicitní běhy mezi Build a samostatným RFID workflow.
 
 #### 17.4 — odstranění duplicitních běhů
-- [ ] RFID testy budou mít jediného vlastníka v centrálním CI; samostatný RFID workflow se změní na volatelnou reusable workflow nebo ekvivalent bez vlastního paralelního push/PR triggeru.
-- [ ] Oddělit upstream parity kontrolu od běžného Command Center test scriptu, aby neběžela dvakrát.
-- [ ] Pro vývojovou větev odstranit duplicitní feature-branch push běhy tam, kde PR workflow kontroluje tentýž SHA; zachovat main, PR, plánované a ručně vyžádané bezpečnostní kontroly.
-- [ ] Zachovat CodeQL, Semgrep, Scorecard, actionlint a zizmor. OSV Scanner a Gitleaks nepřidávat; automatické dependency updates nezavádět.
+- [x] RFID testy mají jediného vlastníka v centrálním Build CI; `.github/workflows/rfid-primitives.yml` je nyní pouze reusable workflow přes `workflow_call`, bez vlastních push/PR triggerů. Build jej volá podmíněně podle fail-closed classifieru.
+- [x] Odstranit druhý běh Command Center/upstream parity z RFID workflow. Parity se spouští jednou přes `pnpm test:command-center`; TypeScript type-check vlastní Build workflow. RFID reusable sada zachovává všechny RFID testy a doplňuje source-registry test, který dříve běžel pouze v Build.
+- [x] Odstranit feature-branch push duplicity CodeQL, Semgrep a workflow-security; PR kontroly zůstávají. Main push, PR, plánované a ruční bezpečnostní běhy zůstávají zachované. Scorecard ponechat i pro feature push, protože nemá samostatný PR trigger a jeho kontrola by jinak na této větvi chyběla.
+- [x] Zachovat CodeQL, Semgrep, Scorecard, actionlint a zizmor. OSV Scanner a Gitleaks nepřidávat; automatické dependency updates nezavádět.
+- [ ] Ověřit reusable workflow, přesné pokrytí testů, bezpečnostní triggery a parity baseline na novém SHA v kompletním CI.
 
 #### 17.5 — podmíněné platformní buildy
 - [ ] Android, Windows a Linux sestavovat samostatně podle skutečného dopadu změny.

@@ -122,44 +122,10 @@ jobs:
         run: pnpm test:command-center
 
   rfid-tests:
-    name: RFID / trace / manifest test suite
+    name: RFID protocol tests (reusable workflow)
     needs: classify-changes
     if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.rfid == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-        with:
-          persist-credentials: false
-      - name: Set up pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
-        with:
-          version: 9
-      - name: Set up Node.js
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
-        with:
-          node-version: 22
-          package-manager-cache: false
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Run native Proxmark trace import/export tests
-        run: pnpm test:proxmark-trace
-      - name: Run protocol golden tests
-        run: pnpm test:protocol-primitives
-      - name: Run RFID run manifest JSON Schema tests
-        run: pnpm test:run-manifest-schema
-      - name: Run RFID run manifest P0 tests
-        run: pnpm test:run-manifest-p0
-      - name: Run RFID golden fixtures
-        run: pnpm test:rfid-golden
-      - name: Run RFID protocol profile tests
-        run: pnpm test:protocol-profiles
-      - name: Run read-only trace annotation tests
-        run: pnpm test:trace-annotations
-      - name: Run upstream source registry tests
-        run: pnpm test:source-registry
-      - name: Capture informational RFID performance baseline
-        run: pnpm bench:rfid
+    uses: ./.github/workflows/rfid-primitives.yml
 
   application-typecheck:
     name: Application / TypeScript type-check
