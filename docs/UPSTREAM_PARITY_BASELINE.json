@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "022698e3dc39a0b660b8a474c21770462942fdb3",
-      "changeReason": "Add the macro-run archive regression suite to the Command Center CI test command. This is a test-only script registration; it introduces no runtime dependency or application behavior change."
+      "currentBlobSha": "766b152c3dc10305b41f869452372d425b6f3d25",
+      "changeReason": "Register the Work Orders archive-reference regression test in the Command Center test command. This is test-only CI coverage; it adds no runtime dependency and changes no application behavior."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
