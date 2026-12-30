@@ -404,18 +404,42 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
     async exportBundle(runId: string, exportedAt = Date.now()): Promise<Blob> {
       const run = await this.get(runId)
       if (!run) throw new Error('MACRO_RUN_ARCHIVE_NOT_FOUND')
-      const textChunks: Array<{ sequence: number; capturedAt: number; text: string }> = []
-      const rawChunks: Array<{ sequence: number; capturedAt: number; base64: string }> = []
       const segments = await this.listSegments(runId)
-      await forEachChunk(runId, (chunk) => textChunks.push({ sequence: chunk.sequence, capturedAt: chunk.capturedAt, text: chunk.text }))
+      // Build JSON as Blob parts one persisted chunk at a time. This avoids
+      // materializing textChunks/rawChunks arrays and a second full JSON string.
+      // Blob parts still occupy memory until the caller consumes the Blob.
+      const parts: BlobPart[] = [
+        '{"schemaVersion":3,"exportedAt":',
+        JSON.stringify(new Date(exportedAt).toISOString()),
+        ',"run":',
+        JSON.stringify(run),
+        ',"segments":',
+        JSON.stringify(segments),
+        ',"textChunks":[',
+      ]
+      let firstTextChunk = true
+      await forEachChunk(runId, (chunk) => {
+        parts.push(
+          (firstTextChunk ? '' : ',') +
+          JSON.stringify({ sequence: chunk.sequence, capturedAt: chunk.capturedAt, text: chunk.text }),
+        )
+        firstTextChunk = false
+      })
+      parts.push('],"rawChunks":[')
+      let firstRawChunk = true
       await this.forEachRawChunk(runId, (chunk) => {
         let binary = ''
         for (let offset = 0; offset < chunk.bytes.length; offset += 0x8000) {
           binary += String.fromCharCode(...chunk.bytes.subarray(offset, Math.min(offset + 0x8000, chunk.bytes.length)))
         }
-        rawChunks.push({ sequence: chunk.sequence, capturedAt: chunk.capturedAt, base64: btoa(binary) })
+        parts.push(
+          (firstRawChunk ? '' : ',') +
+          JSON.stringify({ sequence: chunk.sequence, capturedAt: chunk.capturedAt, base64: btoa(binary) }),
+        )
+        firstRawChunk = false
       })
-      return new Blob([JSON.stringify({ schemaVersion: 3, exportedAt: new Date(exportedAt).toISOString(), run, segments, textChunks, rawChunks })], { type: 'application/json;charset=utf-8' })
+      parts.push(']}')
+      return new Blob(parts, { type: 'application/json;charset=utf-8' })
     },
 
     async importBundle(bundle: string | object): Promise<string> {

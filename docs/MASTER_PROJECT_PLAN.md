@@ -564,4 +564,12 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 - Raw-byte aggregate totals are required to remain safe integers.
 - Added regression tests for missing/retrograde run and segment timestamps and missing segment end sequence. The 1 MiB byte-exact stress round-trip remains covered.
 - Quota caveat: the existing QuotaExceededError test injects an append failure into the bounded queue. It does not simulate browser IndexedDB quota exhaustion. Do not mark the quota gate complete until a real IndexedDB transaction-abort/quota simulation is available.
+- Export now serializes text/raw chunks into Blob parts one cursor item at a time, avoiding full in-memory chunk arrays plus a second complete JSON string. This reduces transient duplicate allocations but is not constant-memory: Blob parts remain resident until consumed, and import still parses the complete JSON bundle.
 - No physical PM5+BWM verification is claimed.
+
+
+### Raw-byte archive export memory follow-up — 30. 12. 2026
+
+- `exportBundle()` now walks IndexedDB cursors and appends one serialized chunk at a time to Blob parts instead of first building full `textChunks` and `rawChunks` arrays and then a second complete JSON string.
+- This reduces transient duplicate allocations for large exports. It is not constant-memory: Blob parts remain resident until consumed, and `importBundle()` still parses the complete JSON bundle. A future streaming import/export API would be a separate interface change.
+- Existing byte-exact round-trip and 1 MiB stress tests cover the serialized bundle contract; CI must validate this implementation on the new commit.
