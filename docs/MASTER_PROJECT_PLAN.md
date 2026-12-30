@@ -616,7 +616,7 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Navazující bod 17.4 odstranil duplicitní běhy mezi Build a samostatným RFID workflow.
 
 #### 17.4 — odstranění duplicitních běhů
-- [x] RFID testy mají jediného vlastníka v centrálním Build CI; `.github/workflows/rfid-primitives.yml` je nyní pouze reusable workflow přes `workflow_call`, bez vlastních push/PR triggerů. Build jej volá podmíněně podle fail-closed classifieru.
+- [x] RFID testy mají jediného vlastníka v centrálním Build CI; `.github/workflows/rfid-primitives.yml` je nyní pouze reusable workflow přes `workflow_call`, bez vlastních push/PR triggerů. Build jej volá podmíněně podle fail-closed classifieru a používá neměnný SHA odkaz.
 - [x] Odstranit druhý běh Command Center/upstream parity z RFID workflow. Parity se spouští jednou přes `pnpm test:command-center`; TypeScript type-check vlastní Build workflow. RFID reusable sada zachovává všechny RFID testy a doplňuje source-registry test, který dříve běžel pouze v Build.
 - [x] Odstranit feature-branch push duplicity CodeQL, Semgrep a workflow-security; PR kontroly zůstávají. Main push, PR, plánované a ruční bezpečnostní běhy zůstávají zachované. Scorecard ponechat i pro feature push, protože nemá samostatný PR trigger a jeho kontrola by jinak na této větvi chyběla.
 - [x] Zachovat CodeQL, Semgrep, Scorecard, actionlint a zizmor. OSV Scanner a Gitleaks nepřidávat; automatické dependency updates nezavádět.

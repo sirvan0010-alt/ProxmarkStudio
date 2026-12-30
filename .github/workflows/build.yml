@@ -125,7 +125,7 @@ jobs:
     name: RFID protocol tests (reusable workflow)
     needs: classify-changes
     if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.rfid == 'true'
-    uses: $/.github/workflows/rfid-primitives.yml
+    uses: sirvan0010-alt/ProxmarkStudio/.github/workflows/rfid-primitives.yml@d6176b5f5291fad543eafeea0bc5c2b73e88e032
 
   application-typecheck:
     name: Application / TypeScript type-check

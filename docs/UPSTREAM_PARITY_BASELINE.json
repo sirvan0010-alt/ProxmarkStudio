@@ -28,7 +28,7 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "76e523658ecd8e9fa7b3e6b5f87eddea7022499b",
+      "currentBlobSha": "4fe427d27310f4ae109d2418d7bd08effaf0058e",
       "changeReason": "Pin GitHub Actions by immutable SHA, read-only Rust cache, safe secret handling, Android/Windows/Linux matrix, fail-closed classifier, pinned reusable signing and RFID workflow references, split conditional test jobs, dedicated native Rust tests, and single-owner reusable RFID test execution."
     },
     {
