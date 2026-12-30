@@ -443,7 +443,10 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       if (run.status === 'running' || run.activeSegmentId ||
         typeof run.macroId !== 'string' || typeof run.macroName !== 'string' ||
         !Number.isFinite(run.startedAt) ||
-        !['success', 'error', 'cancelled', 'simulated'].includes(run.status) ||
+        (run.endedAt !== null && !Number.isFinite(run.endedAt)) ||
+        typeof run.complete !== 'boolean' ||
+        (run.error !== null && typeof run.error !== 'string') ||
+        !(<MacroRunArchiveStatus[]>['success', 'error', 'cancelled', 'simulated']).includes(run.status) ||
         !Number.isSafeInteger(run.chunkCount) || run.chunkCount !== parsed.textChunks.length ||
         !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) !== parsed.rawChunks.length ||
         !Number.isSafeInteger(run.outputChars) ||
