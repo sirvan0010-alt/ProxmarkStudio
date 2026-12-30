@@ -5,18 +5,8 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'plugins/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - '.github/workflows/**'
-      - '.github/CODEOWNERS'
-      - 'docs/UPSTREAM_PARITY_BASELINE.json'
-      - 'docs/AI_CHANGE_GUARDRAILS.md'
+    # Always invoke the fail-closed classifier on main pushes. A paths filter
+    # here could silently bypass CI for a path the classifier already knows.
     tags:
       - 'v*'
   pull_request:

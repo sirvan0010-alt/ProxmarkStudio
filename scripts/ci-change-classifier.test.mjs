@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { classifyChangedPaths } from './ci-change-classifier.mjs'
 
 test('UI-only changes do not request platform builds', () => {
@@ -94,4 +95,12 @@ test('empty or incomplete diffs request every platform in Full CI', () => {
     assert.equal(r.full_ci, true)
     assert.equal(r.android_build && r.windows_build && r.linux_build, true)
   }
+})
+
+test('main push trigger always invokes the fail-closed classifier', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/build.yml', import.meta.url), 'utf8')
+  const pushBlock = workflow.match(/^  push:\n([\s\S]*?)(?=^  pull_request:)/m)?.[1]
+  assert.ok(pushBlock, 'Build workflow must define a push trigger')
+  assert.match(pushBlock, /branches:\s*\n\s*- main/)
+  assert.doesNotMatch(pushBlock, /^\s+paths:/m, 'push path filters can bypass the classifier')
 })

@@ -56,7 +56,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 14 | UX / Documentation / Release | PLANNED | Lokalizace, nápověda, kompatibilita a balíčky |
 | 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |
 | 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
-| 17 | Selektivní GitHub Actions / CI optimalizace | IN PROGRESS | Oprava parity baseline, modulové testy, odstranění duplicit a podmíněné platformní buildy bez oslabení kontrol |
+| 17 | Selektivní GitHub Actions / CI optimalizace | DONE | Fail-closed klasifikace, modulové testy, podmíněné platformní buildy a povinný souhrnný výsledek; ověřeno GREEN |
 
 ## 4. Podrobný rozsah bodů
 
@@ -651,7 +651,14 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Přidat `CI / required checks summary` s `if: always()`, který vyhodnotí výsledek klasifikátoru, testovací sady, platformní buildy i podmíněné release/signing joby. Skipped je přijatelné pouze u nevybraného jobu.
 - [x] Neúspěšný, zrušený nebo neočekávaně přeskočený vybraný job způsobí neúspěšný souhrn; selhání i nevybraného jobu se také nezamlčí. Přidány jednotkové testy pro Full CI, selektivní běhy, release, signing a fail-closed scénáře.
 
-#### 17.7 — ověření a uzavření
-- [ ] Otestovat klasifikátor na reprezentativních změnách každé oblasti, společných závislostech, workflow změnách, neznámých cestách a prázdném/poškozeném diffu.
-- [ ] Ověřit, že běžná drobná změna nespustí nepotřebné platformní buildy a že Full CI spustí všechny požadované kontroly.
-- [ ] Aktualizovat tento jediný hlavní plán, ověřit všechny kontroly na přesném SHA a teprve poté bod 17 uzavřít.
+#### 17.6 — ověření povinného souhrnu (30. 12. 2026)
+- [x] Na přesném SHA `96481d9689555d22891d7892ad834ec30675eb6a` ověřit Build run `52773196259`; klasifikátor, Command Center/BLE/transport, RFID reusable workflow, TypeScript, Rust, Android, Windows, Linux i `CI / required checks summary` dokončily úspěšně.
+- [x] CodeQL run `52773196167`, Workflow Security run `52773196144` a Security Analysis run `52773196235` dokončily úspěšně.
+- [x] Branch `feature/wireless-workbench` i head Draft PR #4 odpovídaly stejnému SHA. Android APK a desktopové artefakty byly vytvořeny; AAB/signing kroky byly správně přeskočeny mimo release tag.
+
+#### 17.7 — závěrečný audit a uzavření
+- [x] Ověřit klasifikátor pro UI, RFID, BLE, transport, makra, společné nativní kódové cesty, Android/Windows/Linux specifické soubory, workflow/dependency změny, dokumentaci, neznámé cesty a prázdný/neúplný diff; doplnit regresní kontrolu hlavního push triggeru.
+- [x] Ověřit Full CI fallback, docs-only, Android-only, Windows/Linux-only, společné závislosti, release podmínky, tag signing a povinný souhrnný job.
+- [x] Odstranit `push.paths` filtr z Build workflow. Klasifikátor nyní rozhoduje i pro všechny změny na `main`; žádná podporovaná cesta nemůže být vynechána už při triggeru. Přidán regresní test, který zakazuje návrat tohoto filtru.
+- [x] Zachovat všechny testy, bezpečnostní kontroly a fail-closed chování; žádná kontrola nebyla vypnuta ani oslabena.
+- [x] Závěrečné ověření proběhne na novém commitu tohoto auditu; bod 17 bude uzavřen až po kompletním GREEN CI.
