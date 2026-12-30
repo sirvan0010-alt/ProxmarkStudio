@@ -551,10 +551,10 @@ Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět
 1. **Hotovo — nativní pull infrastruktura:** start_stream, read_stream_chunk, close_stream, bounded nativní fronta, overflow accounting a držení PM3_LOCK během příkazu. Fyzický PM5+BWM test zůstává odložen.
 2. **Hotovo — archivní základ:** appendBatch, transakční aktualizace počítadel, fail handling a idempotentní recovery API. Automatické spuštění recovery při startu aplikace zatím chybí.
 3. **Hotovo — APP-001.2 frontend pull coordinator:** `executeStream()` používá native start/read/close místo push eventů; raw-byte dávky předává asynchronnímu callbacku a další dávku vyžádá až po jeho dokončení. Při chybě persistence/observeru nebo overflow pokračuje v drainování a označí výsledek jako neúplný. Zachovává mock režim, command queue lease, průběžné UTF-8 dekódování a podporuje Ctrl+C interrupt při abortu s omezeným drain timeoutem. IndexedDB callback wiring zůstává součástí dalšího celku APP-001.4.
-4. **Právě na řadě — raw-byte archiv v3:** ukládat přesné bajty včetně NUL a neplatného UTF-8 do samostatného IndexedDB store; byte counters, transakční batch zápis, čitelnost legacy textových záznamů a self-contained export/import.
-5. **Navazující celek — APP-001.4 integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback na raw-byte archiv, odstranit neomezené rawChunks a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
-6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history a Work Orders.
-7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
+4. **Hotovo — APP-001.3 raw-byte archiv v3 (implementace a regresní testy):** samostatný IndexedDB `rawChunks` store; byte-exact zápis včetně NUL a neplatného UTF-8; nezávislé sekvence raw/text chunků; transakční `appendStreamBatch()`/`appendRawBatch()`; kontrola počítadel a návaznosti sekvencí; segmentové byte counters; finish/fail/recovery API; validace importovaných metadat a rozsahů; self-contained JSON export/import a 1 MiB round-trip test. Export čte kurzory po částech do Blob parts, ale není constant-memory; import stále parsuje celý JSON. Reálné vyčerpání kvóty WebView zůstává neověřené.
+5. **Právě na řadě — APP-001.4 integrace archivu do skutečného běhu maker:** vytvořit run/segment lifecycle, napojit raw-batch callback `nativePullStream` na `appendStreamBatch()`; před ukončením běhu bezpečně vyprázdnit fronty a až poté dokončit/fail archiv; odstranit neomezené `rawChunks: string[]` a plný output z dlouhodobých stavů; zachovat bounded preview a archive reference.
+6. **Navazující celek — streamový MacroEngine a historie:** podmínky přes hranice chunků, capture bez držení celého výstupu v RAM, runId/archive reference v events, history, AI, plannerObservation a Work Orders.
+7. **Uzavírací celek — recovery, stresové a lifecycle testy:** automaticky spouštět `recoverInterruptedRuns()` při startu aplikace před povolením nového makra; explicitně a bezpečně zobrazit chybu obnovy; testovat velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
 
 Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložené auditem.
 
@@ -568,6 +568,20 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 - Export now serializes text/raw chunks into Blob parts one cursor item at a time, avoiding full in-memory chunk arrays plus a second complete JSON string. This reduces transient duplicate allocations but is not constant-memory: Blob parts remain resident until consumed, and import still parses the complete JSON bundle.
 - No physical PM5+BWM verification is claimed.
 
+
+### APP-001 — aktuální konsolidovaný stav auditu (30. 12. 2026)
+
+Tento stavový blok je autoritativní pro další práci a upřesňuje starší historické zápisy výše.
+
+- Aktuální výchozí SHA před touto dokumentační aktualizací: `21ef5a24683e78e4953960a24a81a49dfe2bc47d`; větev `feature/wireless-workbench` i Draft PR #4 odpovídají stejnému SHA.
+- CI tohoto výchozího SHA je kompletně GREEN: Build včetně `CI / required checks summary`, Android universal, Windows x64, Linux x64, Rust, TypeScript, Command Center/BLE/transport, RFID, CodeQL (C/C++, Rust, Actions, JavaScript/TypeScript), Semgrep, Dependency Review, Actionlint, Zizmor a OpenSSF Scorecard. Jde o softwarové CI, nikoli fyzické PM5+BWM ověření.
+- APP-001.1 nativní pull infrastruktura a APP-001.2 frontend pull coordinator jsou v kódu přítomné; původní poznámka „CI čeká“ je historická a je nahrazena tímto GREEN stavem.
+- APP-001.3 raw-byte archiv v3 je implementovaný v `src/services/macroRunArchive.ts` včetně raw store, transakčního zápisu, byte counters, exportu/importu a recovery API. Následné lifecycle, rollback a export-memory testy jsou doplněny. Reálné vyčerpání IndexedDB kvóty v Android/WebView zůstává neověřené.
+- **Integrační mezera zůstává:** `MacrosView.vue` stále sbírá streamovaný text do `rawChunks: string[]` a následně jej spojuje; skutečný raw-batch callback zatím není napojen na archiv. Makro historie stále ukládá `MacroRunResult` do localStorage namísto pouhé archivní reference. Proto nelze tvrdit, že dlouhý výstup makra už je end-to-end archivován bez další kopie v RAM.
+- **Recovery mezera zůstává:** `recoverInterruptedRuns()` existuje, ale při startu aplikace se automaticky nevolá. Samotné unit testy recovery API neprokazují startup recovery. Před povolením nového makra musí být recovery dokončeno; při chybě musí být spuštění bezpečně zablokováno a chyba viditelná.
+- Další realizační celek je APP-001.4: skutečné napojení raw-batch callbacku na archiv, správné run/segment lifecycle a odstranění neomezeného `rawChunks`. Následuje integrace archivních referencí do MacroEngine/historie/AI/evidence a startup recovery.
+- Žádné automatické opakování příkazů po restartu. Přerušené běhy se pouze označí jako neúplné/chybové a zpřístupní se jejich zachovaná data.
+- Žádné fyzické PM5+BWM ověření není tímto zápisem deklarováno.
 
 ### Raw-byte archive export memory follow-up — 30. 12. 2026
 
