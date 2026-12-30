@@ -474,11 +474,54 @@ test('raw-byte archive import rejects inconsistent metadata and segment ranges a
       archive.importBundle({ ...base, rawChunks: [{ sequence: 0, capturedAt: 2, base64: '***' }] }),
       /INVALID_BUNDLE_BASE64/,
     )
-    assert.equal(await archive.get('tampered-import'), undefined)
+    assert.equal(await archive.get('tampered-import'), null)
     await archive.importBundle(base)
     assert.equal((await archive.get('tampered-import')).outputBytes, 2)
   } finally {
     await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('raw-byte archive round-trips a 1 MiB stream in bounded 16 KiB chunks', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  const restored = createMacroRunArchive(new indexedDB.constructor())
+  try {
+    await archive.begin({ runId: 'raw-stress', macroId: 'm', macroName: '1 MiB raw stress' })
+    const chunkSize = 16 * 1024
+    const chunkCount = 64
+    const expectedChunks = Array.from({ length: chunkCount }, (_, sequence) => {
+      const bytes = new Uint8Array(chunkSize)
+      for (let offset = 0; offset < bytes.length; offset += 1) {
+        bytes[offset] = (sequence * 31 + offset * 17) & 0xff
+      }
+      return bytes
+    })
+    for (let offset = 0; offset < chunkCount; offset += 8) {
+      await archive.appendRawBatch('raw-stress', expectedChunks.slice(offset, offset + 8)
+        .map((bytes, index) => ({ sequence: offset + index, bytes })))
+    }
+    await archive.finish('raw-stress', 'success', 0)
+    const metadata = await archive.get('raw-stress')
+    assert.equal(metadata.rawChunkCount, chunkCount)
+    assert.equal(metadata.outputBytes, chunkSize * chunkCount)
+
+    const bundle = await (await archive.exportBundle('raw-stress', 5678)).text()
+    await restored.importBundle(bundle)
+    const restoredChunks = []
+    await restored.forEachRawChunk('raw-stress', (chunk) => restoredChunks.push(chunk))
+    assert.equal(restoredChunks.length, chunkCount)
+    for (let index = 0; index < chunkCount; index += 1) {
+      assert.equal(restoredChunks[index].sequence, index)
+      assert.deepEqual(restoredChunks[index].bytes, expectedChunks[index])
+    }
+    const restoredMetadata = await restored.get('raw-stress')
+    assert.equal(restoredMetadata.outputBytes, 1024 * 1024)
+    assert.equal(restoredMetadata.rawChunkCount, 64)
+  } finally {
+    await archive.close()
+    await restored.close()
     await deleteDatabase()
   }
 })

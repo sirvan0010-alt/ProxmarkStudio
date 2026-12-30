@@ -516,6 +516,13 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 
 ### APP-001.3 — Archive v2 groundwork + raw-byte v3 (30. 12. 2026)
 
+### Raw-byte v3 CI follow-up — HEAD 4095e9fc982bd7a1420d6600809753d744572abc
+
+- Build run 52682817670 completed: Android/universal, Windows x64 and Linux x64 builds passed. Command Center / engine tests failed on one incorrect assertion: `get()` returns `null`, not `undefined`, for a missing run. This is a test expectation correction; no production defect was indicated by that failure.
+- The raw-byte v3 closeout remains open. Next change tightens imported run/segment counter and type validation, rejects overlapping segment ranges, corrects the missing-record assertion, and adds a byte-exact 1 MiB export/import regression test using 64 × 16 KiB chunks.
+- IndexedDB quota exhaustion is not yet simulated; do not claim quota behavior has been verified. No physical PM5+BWM verification is claimed.
+
+
 - [x] Add `appendBatch()`: validates contiguous sequence numbers and persists a whole text batch inside one IndexedDB read/write transaction.
 - [x] Keep `append()` as a compatibility wrapper over `appendBatch()`; existing macro-history callers remain supported.
 - [x] Update active segment output counters in the same transaction as the batch.

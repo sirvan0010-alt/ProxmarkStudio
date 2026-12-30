@@ -440,6 +440,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           !Number.isFinite(chunk.capturedAt))) {
         throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEQUENCE')
       }
+      const importedTextChars = parsed.textChunks.reduce((sum, chunk) => sum + chunk.text.length, 0)
       if (run.status === 'running' || run.activeSegmentId ||
         typeof run.macroId !== 'string' || typeof run.macroName !== 'string' ||
         !Number.isFinite(run.startedAt) ||
@@ -447,11 +448,12 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         typeof run.complete !== 'boolean' ||
         (run.error !== null && typeof run.error !== 'string') ||
         !(['success', 'error', 'cancelled', 'simulated'] as MacroRunArchiveStatus[]).includes(run.status) ||
-        !Number.isSafeInteger(run.chunkCount) || run.chunkCount !== parsed.textChunks.length ||
-        !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) !== parsed.rawChunks.length ||
-        !Number.isSafeInteger(run.outputChars) ||
-        run.outputChars !== parsed.textChunks.reduce((sum, chunk) => sum + chunk.text.length, 0) ||
-        !Number.isSafeInteger(run.outputBytes ?? 0)) {
+        !Number.isSafeInteger(run.chunkCount) || run.chunkCount < 0 || run.chunkCount !== parsed.textChunks.length ||
+        !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) < 0 ||
+        (run.rawChunkCount ?? 0) !== parsed.rawChunks.length ||
+        !Number.isSafeInteger(run.outputChars) || run.outputChars < 0 ||
+        !Number.isSafeInteger(importedTextChars) || run.outputChars !== importedTextChars ||
+        !Number.isSafeInteger(run.outputBytes ?? 0) || (run.outputBytes ?? 0) < 0) {
         throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_METADATA')
       }
       const rawChunks = parsed.rawChunks.map((chunk) => {
@@ -467,12 +469,21 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_METADATA')
       }
       const stepIds = new Set<string>()
+      const textRanges: Array<[number, number]> = []
+      const rawRanges: Array<[number, number]> = []
       for (const segment of parsed.segments) {
         if (!segment || segment.runId !== run.runId || typeof segment.stepId !== 'string' ||
           !segment.stepId || stepIds.has(segment.stepId) ||
           !Number.isFinite(segment.startedAt) ||
           (segment.endedAt !== null && !Number.isFinite(segment.endedAt)) ||
+          typeof segment.complete !== 'boolean' ||
+          (segment.complete && (segment.endedAt === null || segment.endSequence === null)) ||
           !Number.isSafeInteger(segment.startSequence) || segment.startSequence < 0 ||
+          segment.startSequence > parsed.textChunks.length ||
+          !Number.isSafeInteger(segment.outputChars) || segment.outputChars < 0 ||
+          !Number.isSafeInteger(segment.outputBytes ?? 0) || (segment.outputBytes ?? 0) < 0 ||
+          (segment.rawChunkCount !== undefined &&
+            (!Number.isSafeInteger(segment.rawChunkCount) || segment.rawChunkCount < 0)) ||
           (segment.endSequence !== null && (!Number.isSafeInteger(segment.endSequence) ||
             segment.endSequence < segment.startSequence || segment.endSequence > parsed.textChunks.length))) {
           throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
@@ -489,16 +500,25 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           const segmentChars = parsed.textChunks
             .filter((chunk) => chunk.sequence >= segment.startSequence && chunk.sequence < segment.endSequence!)
             .reduce((sum, chunk) => sum + chunk.text.length, 0)
-          if (segmentChars !== segment.outputChars) {
+          if (!Number.isSafeInteger(segmentChars) || segmentChars !== segment.outputChars) {
             throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
           }
+          if (segment.endSequence > segment.startSequence) textRanges.push([segment.startSequence, segment.endSequence])
         }
         const segmentBytes = rawChunks
           .filter((chunk) => chunk.sequence >= rawStart && chunk.sequence < rawEnd)
           .reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0)
-        if (segmentBytes !== (segment.outputBytes ?? 0)) {
+        if (!Number.isSafeInteger(segmentBytes) || segmentBytes !== (segment.outputBytes ?? 0)) {
           throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
         }
+        if (rawEnd > rawStart) rawRanges.push([rawStart, rawEnd])
+      }
+      const hasOverlappingRanges = (ranges: Array<[number, number]>) => {
+        ranges.sort((left, right) => left[0] - right[0] || left[1] - right[1])
+        return ranges.some((range, index) => index > 0 && range[0] < ranges[index - 1][1])
+      }
+      if (hasOverlappingRanges(textRanges) || hasOverlappingRanges(rawRanges)) {
+        throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
       }
       const db = await open()
       const tx = db.transaction([RUNS, CHUNKS, 'rawChunks', SEGMENTS], 'readwrite')
