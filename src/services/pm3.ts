@@ -29,6 +29,8 @@ export interface ExecuteStreamOptions {
   collectOutput?: boolean
   /** Called with each native raw-byte batch; the next pull waits for this callback to finish. */
   onRawBatch?: (chunks: Uint8Array[]) => Promise<void> | void
+  /** Atomically persists raw bytes and their decoded text; preferred over onRawBatch. */
+  onStreamBatch?: (rawChunks: Uint8Array[], decodedTextChunks: string[]) => Promise<void> | void
 }
 
 export const MOCK_CLIENT_VERSION = 'Iceman/HEAD/v4.23346-227-gd596fe6b0'
@@ -205,9 +207,12 @@ export async function executeStream(
           aborted = true
           break
         }
-        if (options.onRawBatch && !persistenceError) {
-          try { await options.onRawBatch([new TextEncoder().encode(chunk)]) }
-          catch (error) { persistenceError = error instanceof Error ? error : new Error(String(error)) }
+        const rawChunk = new TextEncoder().encode(chunk)
+        if (!persistenceError) {
+          try {
+            if (options.onStreamBatch) await options.onStreamBatch([rawChunk], [chunk])
+            else if (options.onRawBatch) await options.onRawBatch([rawChunk])
+          } catch (error) { persistenceError = error instanceof Error ? error : new Error(String(error)) }
         }
         if (options.collectOutput !== false) collected += chunk
         streamedChars += Array.from(chunk).length
@@ -244,6 +249,7 @@ export async function executeStream(
     }, command, onChunk, {
       collectOutput: options.collectOutput,
       onRawBatch: options.onRawBatch,
+      onStreamBatch: options.onStreamBatch,
       onStarted: options.onStarted,
       signal: options.signal,
     })

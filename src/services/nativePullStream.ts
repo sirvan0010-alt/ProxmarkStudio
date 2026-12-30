@@ -18,6 +18,8 @@ export interface NativePullAdapter {
 export interface NativePullOptions {
   collectOutput?: boolean
   onRawBatch?: (chunks: Uint8Array[]) => Promise<void> | void
+  /** Called after decoding each batch; raw bytes and decoded text are committed together. */
+  onStreamBatch?: (rawChunks: Uint8Array[], decodedTextChunks: string[]) => Promise<void> | void
   onStarted?: () => void
   signal?: AbortSignal
   pollIntervalMs?: number
@@ -136,21 +138,30 @@ export async function consumeNativePullStream(
         return Uint8Array.from(chunk)
       })
 
-      if (rawChunks.length && options.onRawBatch && !persistenceError) {
+      const decodedTextChunks: string[] = []
+      for (const rawChunk of rawChunks) {
+        const decoded = decoder.decode(rawChunk, { stream: true })
+        if (!decoded) continue
+        decodedTextChunks.push(decoded)
+        if (collectOutput) output += decoded
+        streamedChars += Array.from(decoded).length
+      }
+
+      if (!persistenceError) {
         try {
-          await options.onRawBatch(rawChunks)
+          if (options.onStreamBatch) {
+            await options.onStreamBatch(rawChunks, decodedTextChunks)
+          } else if (rawChunks.length && options.onRawBatch) {
+            await options.onRawBatch(rawChunks)
+          }
         } catch (error) {
           persistenceError = asError(error)
         }
       }
 
-      for (const rawChunk of rawChunks) {
-        const decoded = decoder.decode(rawChunk, { stream: true })
-        if (!decoded) continue
-        if (collectOutput) output += decoded
-        streamedChars += Array.from(decoded).length
-        if (!observerError) {
-          try { onChunk(decoded) } catch (error) { observerError = asError(error) }
+      if (!observerError) {
+        for (const decoded of decodedTextChunks) {
+          try { onChunk(decoded) } catch (error) { observerError = asError(error); break }
         }
       }
 
@@ -168,6 +179,10 @@ export async function consumeNativePullStream(
     if (tail) {
       if (collectOutput) output += tail
       streamedChars += Array.from(tail).length
+      if (!persistenceError && options.onStreamBatch) {
+        try { await options.onStreamBatch([], [tail]) }
+        catch (error) { persistenceError = asError(error) }
+      }
       if (!observerError) {
         try { onChunk(tail) } catch (error) { observerError = asError(error) }
       }

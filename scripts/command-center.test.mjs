@@ -2326,6 +2326,36 @@ test('native pull waits for durable raw-batch handling before requesting the nex
   assert.equal(closed, true)
 })
 
+test('native pull persists decoded text atomically with raw bytes, including UTF-8 split and decoder flush', async () => {
+  const batches = []
+  const reads = [
+    { chunks: [[0xF0, 0x9F]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null },
+    { chunks: [[0x98, 0x80, 0xE2]], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null },
+    { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null },
+  ]
+  let readCount = 0
+  const result = await consumeNativePullStream({
+    start: async () => 'pull-stream-batch',
+    read: async () => reads[readCount++],
+    close: async () => {},
+  }, 'hw status', () => {}, {
+    collectOutput: false,
+    onStreamBatch: async (rawChunks, decodedTextChunks) => {
+      batches.push({
+        raw: rawChunks.map((chunk) => Array.from(chunk)),
+        text: decodedTextChunks,
+      })
+    },
+  })
+  assert.equal(result.output, '')
+  assert.equal(result.streamedChars, 2)
+  assert.deepEqual(batches, [
+    { raw: [[0xF0, 0x9F]], text: [] },
+    { raw: [[0x98, 0x80, 0xE2]], text: ['😀'] },
+    { raw: [], text: ['�'] },
+  ])
+})
+
 test('native pull drains the producer after a persistence callback fails', async () => {
   let reads = 0
   let closed = false
