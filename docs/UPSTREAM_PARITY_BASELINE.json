@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "fd9518b78fa883aa1100ee33dc4e03d81630f281",
-      "changeReason": "Pin GitHub Actions by immutable SHA, use read-only Rust cache, pass secrets safely, maintain Android/Windows/Linux matrix, add fail-closed change classifier, and use a valid relative reusable-workflow path."
+      "currentBlobSha": "f2cfb9c4b93170bddbbd50ee92f0093e34c40edb",
+      "changeReason": "Pin GitHub Actions by immutable SHA, use read-only Rust cache, pass secrets safely, maintain Android/Windows/Linux matrix, add fail-closed change classifier, and pin the reusable signing workflow to this repository commit."
     },
     {
       "path": ".github/workflows/sign-request.yml",
