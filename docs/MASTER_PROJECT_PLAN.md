@@ -56,7 +56,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 14 | UX / Documentation / Release | PLANNED | Lokalizace, nápověda, kompatibilita a balíčky |
 | 15 | Physical PM5+BWM validation | DEFERRED | Až bude hardware k dispozici |
 | 16 | Continuous RFID Security & Quality Assurance | PARTIALLY ENABLED | Průřezové security CI; fuzz/HIL navazují po přípravě harnessu a hardware |
-| 17 | Selektivní GitHub Actions / CI optimalizace | DONE | Fail-closed klasifikace, modulové testy, podmíněné platformní buildy a povinný souhrnný výsledek; ověřeno GREEN |
+| 17 | Selektivní GitHub Actions / CI optimalizace | IN PROGRESS | Fail-closed klasifikace, modulové testy, podmíněné platformní buildy a povinný souhrnný výsledek; ověřeno GREEN |
 
 ## 4. Podrobný rozsah bodů
 
@@ -661,4 +661,4 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Ověřit Full CI fallback, docs-only, Android-only, Windows/Linux-only, společné závislosti, release podmínky, tag signing a povinný souhrnný job.
 - [x] Odstranit `push.paths` filtr z Build workflow. Klasifikátor nyní rozhoduje i pro všechny změny na `main`; žádná podporovaná cesta nemůže být vynechána už při triggeru. Přidán regresní test, který zakazuje návrat tohoto filtru.
 - [x] Zachovat všechny testy, bezpečnostní kontroly a fail-closed chování; žádná kontrola nebyla vypnuta ani oslabena.
-- [x] Závěrečné ověření proběhne na novém commitu tohoto auditu; bod 17 bude uzavřen až po kompletním GREEN CI.
+- [ ] Dokončit kompletní CI na finálním SHA po auditu; bod 17 uzavřít teprve po GREEN výsledku Build, CodeQL, Workflow Security, Security Analysis a OpenSSF Scorecard.
