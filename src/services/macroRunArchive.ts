@@ -446,7 +446,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         (run.endedAt !== null && !Number.isFinite(run.endedAt)) ||
         typeof run.complete !== 'boolean' ||
         (run.error !== null && typeof run.error !== 'string') ||
-        !(<MacroRunArchiveStatus[]>['success', 'error', 'cancelled', 'simulated']).includes(run.status) ||
+        !(['success', 'error', 'cancelled', 'simulated'] as MacroRunArchiveStatus[]).includes(run.status) ||
         !Number.isSafeInteger(run.chunkCount) || run.chunkCount !== parsed.textChunks.length ||
         !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) !== parsed.rawChunks.length ||
         !Number.isSafeInteger(run.outputChars) ||

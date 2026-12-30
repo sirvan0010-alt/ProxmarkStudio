@@ -506,6 +506,14 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [ ] Physical PM5+BWM verification remains pending until the hardware is available.
 
 
+### CI follow-up — HEAD 94776794d965c4e98dc88a6bf94e5408c526685b
+
+- Build run 52680692187: Linux x64, Windows x64 and Android/universal builds passed; Command Center / engine tests failed in `scripts/macro-run-archive.test.mjs`.
+- Exact cause from the failed job log: Node.js 22.24.0 type-strip mode rejects angle-bracket TypeScript assertions (`<T>expr`) with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. The failing expression was only the runtime status allow-list type assertion in `src/services/macroRunArchive.ts`; the other 185/186 tests passed.
+- Corrective change: use the supported `expr as MacroRunArchiveStatus[]` syntax. This is a parser compatibility correction, not a change to archive validation semantics.
+- Android/universal, Windows x64, Linux x64, CodeQL, RFID protocol primitives, Workflow Security and Security Analysis passed on this SHA. The failed test job must pass on the follow-up SHA before raw-byte v3 can be considered complete.
+- No physical PM5+BWM verification is claimed.
+
 ### APP-001.3 — Archive v2 groundwork + raw-byte v3 (30. 12. 2026)
 
 - [x] Add `appendBatch()`: validates contiguous sequence numbers and persists a whole text batch inside one IndexedDB read/write transaction.
