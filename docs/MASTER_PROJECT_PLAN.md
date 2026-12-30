@@ -600,6 +600,9 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Změny workflow, klasifikátoru, package/lockfile, Cargo manifestů a společné nativní konfigurace spustí rozšířenou kontrolu.
 - [x] Přidat do Build workflow klasifikační job, který předává výsledky jako job outputs; zatím je nepoužívá k přeskočení buildů ani testů.
 - [x] Pokrýt klasifikátor osmi Node.js testy včetně kombinovaných oblastí a všech fail-closed případů.
+- [x] Opravit návaznou kontrolu upstream parity: zaznamenat aktuální blob `build.yml` a zdůvodnit přidaný klasifikátor.
+- [x] Opravit Zizmor nález použitím GitHub self-repository syntaxe pro reusable signing workflow.
+- [ ] Potvrdit kompletní CI GREEN na opravném SHA; do té doby bod 17.2 neuzavírat.
 
 #### 17.3 — oddělené testovací sady
 - [ ] RFID: protokolové primitivy, trace, manifesty, golden fixtures, profily a anotace.

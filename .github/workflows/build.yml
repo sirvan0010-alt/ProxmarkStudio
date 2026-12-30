@@ -573,7 +573,7 @@ jobs:
     name: Request signed Android assets
     needs: release
     if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/sign-request.yml
+    uses: $/.github/workflows/sign-request.yml
     with:
       tag: ${{ github.ref_name }}
     secrets:
