@@ -319,6 +319,58 @@ test('macro archive JSON export round-trips a surrogate pair split across chunk 
 })
 
 
+
+test('macro archive persists raw bytes and decoded text atomically in one stream batch', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'atomic-stream', macroId: 'm', macroName: 'Atomic stream' })
+    await archive.beginSegment('atomic-stream', 'step-1', 10)
+    await archive.appendStreamBatch('atomic-stream', [
+      { sequence: 0, bytes: new Uint8Array([0x55, 0x49]) },
+      { sequence: 1, bytes: new Uint8Array([0x44, 0x3a, 0x20, 0xff]) },
+    ], [
+      { sequence: 0, text: 'UI' },
+      { sequence: 1, text: 'D: \\uFFFD' },
+    ])
+
+    const run = await archive.get('atomic-stream')
+    assert.equal(run.chunkCount, 2)
+    assert.equal(run.outputChars, 6)
+    assert.equal(run.rawChunkCount, 2)
+    assert.equal(run.outputBytes, 6)
+    const [segment] = await archive.listSegments('atomic-stream')
+    assert.equal(segment.outputChars, 6)
+    assert.equal(segment.rawChunkCount, 2)
+    assert.equal(segment.outputBytes, 6)
+
+    const text = []
+    const raw = []
+    await archive.forEachChunk('atomic-stream', chunk => text.push(chunk.text))
+    await archive.forEachRawChunk('atomic-stream', chunk => raw.push([...chunk.bytes]))
+    assert.deepEqual(text, ['UI', 'D: \\uFFFD'])
+    assert.deepEqual(raw, [[0x55, 0x49], [0x44, 0x3a, 0x20, 0xff]])
+
+    // A gap in either sequence space rejects the whole combined batch before
+    // either representation can advance independently.
+    await assert.rejects(archive.appendStreamBatch('atomic-stream', [
+      { sequence: 2, bytes: new Uint8Array([0x41]) },
+    ], [
+      { sequence: 3, text: 'A' },
+    ]), /STREAM_SEQUENCE_MISMATCH/)
+    const unchanged = await archive.get('atomic-stream')
+    assert.equal(unchanged.chunkCount, 2)
+    assert.equal(unchanged.rawChunkCount, 2)
+    assert.equal(unchanged.outputChars, 6)
+    assert.equal(unchanged.outputBytes, 6)
+    await archive.finishSegment('atomic-stream', 'step-1', 20)
+    await archive.finish('atomic-stream', 'success', 6, 21)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('raw-byte archive preserves NUL, invalid UTF-8 and high bytes through export/import', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
