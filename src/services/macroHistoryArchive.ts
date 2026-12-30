@@ -7,7 +7,7 @@ export interface MacroHistoryArchiveReader {
 }
 
 /** Resolve full command output lazily; history retains only previews and an archive reference. */
-export async function buildMacroHistoryPlannerOutput(
+export async function buildMacroHistoryArchiveText(
   entry: MacroHistoryEntry,
   archive: MacroHistoryArchiveReader,
 ): Promise<string> {
@@ -20,7 +20,7 @@ export async function buildMacroHistoryPlannerOutput(
   }
 
   const run = await archive.get(archiveRef.runId)
-  if (!run) throw new Error('Archiv tohoto běhu maker nebyl nalezen; AI analýza byla zastavena.')
+  if (!run) throw new Error('Archiv tohoto běhu maker nebyl nalezen; načtení bylo zastaveno.')
   const segments = await archive.listSegments(archiveRef.runId)
   const output: string[] = []
   if (!run.complete) output.push('[UPOZORNĚNÍ: Archiv běhu není úplný; dostupné výstupy nemusí obsahovat celý průběh.]')

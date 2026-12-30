@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { usePlannerObservationStore } from '@/stores/plannerObservation'
 import { macroRunArchive } from '@/services/macroRunArchive'
-import { buildMacroHistoryPlannerOutput } from '@/services/macroHistoryArchive'
+import { buildMacroHistoryArchiveText } from '@/services/macroHistoryArchive'
 import { useRouter } from 'vue-router'
 
 const history = useMacroHistoryStore()
@@ -12,6 +12,29 @@ const router = useRouter()
 const analyzingRunId = ref('')
 const analysisError = ref('')
 const analysisErrorRunId = ref('')
+const expandedArchiveRunId = ref('')
+const archiveTextByRun = ref<Record<string, string>>({})
+const archiveLoadingRunId = ref('')
+const archiveErrorByRun = ref<Record<string, string>>({})
+
+async function loadArchive(entry: typeof history.entries[number]) {
+  const runId = entry.result.runId
+  if (expandedArchiveRunId.value === runId) {
+    expandedArchiveRunId.value = ''
+    return
+  }
+  expandedArchiveRunId.value = runId
+  if (Object.prototype.hasOwnProperty.call(archiveTextByRun.value, runId)) return
+  archiveLoadingRunId.value = runId
+  delete archiveErrorByRun.value[runId]
+  try {
+    archiveTextByRun.value[runId] = await buildMacroHistoryArchiveText(entry, macroRunArchive)
+  } catch (error) {
+    archiveErrorByRun.value[runId] = error instanceof Error ? error.message : String(error)
+  } finally {
+    archiveLoadingRunId.value = ''
+  }
+}
 
 async function sendToPlanner(entry: typeof history.entries[number]) {
   if (analyzingRunId.value) return
@@ -19,7 +42,7 @@ async function sendToPlanner(entry: typeof history.entries[number]) {
   analysisError.value = ''
   analysisErrorRunId.value = ''
   try {
-    const outputs = await buildMacroHistoryPlannerOutput(entry, macroRunArchive)
+    const outputs = await buildMacroHistoryArchiveText(entry, macroRunArchive)
     if (!outputs) {
       analysisError.value = 'V tomto běhu není dostupný žádný výstup příkazu k analýze.'
       analysisErrorRunId.value = entry.result.runId
@@ -68,10 +91,20 @@ function statusLabel(status: string) {
         <span class="badge" :class="entry.result.status === 'success' ? 'badge--accent' : 'badge--neutral'">{{ statusLabel(entry.result.status) }}</span>
       </header>
       <div class="panel-body">
-        <button class="btn btn--outline btn--sm" :disabled="!!analyzingRunId || !entry.result.events.some((event) => Boolean(event.output) || Boolean(entry.result.archiveRef))" @click="sendToPlanner(entry)">
-          {{ analyzingRunId === entry.result.runId ? 'Načítám úplný archiv…' : 'Analyzovat výstup v AI' }}
-        </button>
+        <div class="history-page__actions">
+          <button class="btn btn--outline btn--sm" :disabled="!!analyzingRunId || !entry.result.events.some((event) => Boolean(event.output) || Boolean(entry.result.archiveRef))" @click="sendToPlanner(entry)">
+            {{ analyzingRunId === entry.result.runId ? 'Načítám úplný archiv…' : 'Analyzovat výstup v AI' }}
+          </button>
+          <button v-if="entry.result.archiveRef || entry.result.events.some((event) => Boolean(event.output))" class="btn btn--outline btn--sm" :disabled="!!archiveLoadingRunId && archiveLoadingRunId !== entry.result.runId" @click="loadArchive(entry)">
+            {{ archiveLoadingRunId === entry.result.runId ? 'Načítám archiv…' : expandedArchiveRunId === entry.result.runId ? 'Skrýt úplný archiv' : 'Otevřít úplný archiv' }}
+          </button>
+        </div>
         <p v-if="analysisErrorRunId === entry.result.runId" class="history-page__error" role="alert">{{ analysisError }}</p>
+        <p v-if="archiveErrorByRun[entry.result.runId]" class="history-page__error" role="alert">{{ archiveErrorByRun[entry.result.runId] }}</p>
+        <section v-if="expandedArchiveRunId === entry.result.runId" class="history-page__archive" aria-label="Úplný archiv běhu">
+          <p v-if="archiveLoadingRunId === entry.result.runId" class="muted">Načítám úplný výstup z místního archivu…</p>
+          <pre v-else-if="archiveTextByRun[entry.result.runId]">{{ archiveTextByRun[entry.result.runId] }}</pre>
+        </section>
         <p v-if="entry.result.error" class="history-page__error">{{ entry.result.error }}</p>
         <details>
           <summary>Průběh · {{ entry.result.events.length }} událostí</summary>
@@ -91,7 +124,10 @@ function statusLabel(status: string) {
 .history-page { display: flex; flex-direction: column; gap: 12px; }
 .history-page__empty { padding: 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .history-page__entry .panel-head p { margin: 5px 0 0; font-size: 10px; }
+.history-page__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .history-page__error { color: var(--danger); white-space: pre-wrap; font-size: 12px; }
+.history-page__archive { max-height: 60vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+.history-page__archive pre, .history-page__event pre { color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .history-page__event { display: grid; grid-template-columns: 1fr auto; gap: 5px 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 12px; }
 .history-page__event small, .history-page__event pre { grid-column: 1 / -1; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
 summary { cursor: pointer; color: var(--accent); font-size: 12px; padding: 8px 0; }

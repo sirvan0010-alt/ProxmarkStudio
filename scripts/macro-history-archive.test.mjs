@@ -16,7 +16,7 @@ const compiled = ts.transpileModule(source, {
 })
 const modulePath = path.join(temp, 'macroHistoryArchive.js')
 fs.writeFileSync(modulePath, compiled.outputText)
-const { buildMacroHistoryPlannerOutput } = require(modulePath)
+const { buildMacroHistoryArchiveText } = require(modulePath)
 
 function entry(overrides = {}) {
   return {
@@ -30,43 +30,43 @@ function entry(overrides = {}) {
   }
 }
 
-test('planner receives complete archived segment instead of bounded history preview', async () => {
+test('history viewer and planner receive complete archived segment instead of bounded preview', async () => {
   const archive = {
     get: async () => ({ complete: true }),
     listSegments: async () => [{ stepId: 'step-1', complete: true }],
     readSegmentText: async () => 'UID: 04 A1\n' + 'FULL OUTPUT '.repeat(100),
   }
-  const output = await buildMacroHistoryPlannerOutput(entry(), archive)
+  const output = await buildMacroHistoryArchiveText(entry(), archive)
   assert.match(output, /UID: 04 A1/)
   assert.match(output, /FULL OUTPUT/)
   assert.doesNotMatch(output, /short preview/)
 })
 
-test('planner clearly labels incomplete archives and only-preview fallback', async () => {
+test('incomplete archive and unavailable segments are explicitly labeled as previews', async () => {
   const archive = {
     get: async () => ({ complete: false }),
     listSegments: async () => [{ stepId: 'step-1', complete: false }],
     readSegmentText: async () => { throw new Error('must not read incomplete segment') },
   }
-  const output = await buildMacroHistoryPlannerOutput(entry(), archive)
+  const output = await buildMacroHistoryArchiveText(entry(), archive)
   assert.match(output, /Archiv běhu není úplný/)
   assert.match(output, /POUZE OMEZENÝ NÁHLED/)
   assert.match(output, /short preview/)
 })
 
-test('planner refuses to analyze a missing referenced archive', async () => {
+test('history viewer refuses to silently substitute a missing referenced archive', async () => {
   await assert.rejects(
-    buildMacroHistoryPlannerOutput(entry(), {
+    buildMacroHistoryArchiveText(entry(), {
       get: async () => null, listSegments: async () => [], readSegmentText: async () => '',
     }),
     /Archiv tohoto běhu maker nebyl nalezen/,
   )
 })
 
-test('legacy history without archive reference continues to use its stored output', async () => {
+test('legacy history without archive reference continues to show its stored output', async () => {
   const legacy = entry()
   delete legacy.result.archiveRef
-  const output = await buildMacroHistoryPlannerOutput(legacy, {
+  const output = await buildMacroHistoryArchiveText(legacy, {
     get: async () => null, listSegments: async () => [], readSegmentText: async () => '',
   })
   assert.match(output, /short preview/)
