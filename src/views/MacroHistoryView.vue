@@ -1,22 +1,39 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
 import { usePlannerObservationStore } from '@/stores/plannerObservation'
+import { macroRunArchive } from '@/services/macroRunArchive'
+import { buildMacroHistoryPlannerOutput } from '@/services/macroHistoryArchive'
 import { useRouter } from 'vue-router'
 
 const history = useMacroHistoryStore()
 const plannerObservation = usePlannerObservationStore()
 const router = useRouter()
+const analyzingRunId = ref('')
+const analysisError = ref('')
+const analysisErrorRunId = ref('')
 
-
-function sendToPlanner(entry: typeof history.entries[number]) {
-  const outputs = entry.result.events
-    .filter((event) => Boolean(event.output))
-    .map((event) => '[' + event.title + '] ' + (event.detail ?? '') + '\n' + event.output)
-    .join('\n\n')
-  if (!outputs) return
-  const goal = 'Navazující diagnostika po makru „' + entry.macroName + '“. Vyhodnoť skutečné odpovědi zařízení a navrhni další ověřený diagnostický krok.'
-  plannerObservation.setObservation(goal, 'Makro: ' + entry.macroName, outputs)
-  router.push('/command-center')
+async function sendToPlanner(entry: typeof history.entries[number]) {
+  if (analyzingRunId.value) return
+  analyzingRunId.value = entry.result.runId
+  analysisError.value = ''
+  analysisErrorRunId.value = ''
+  try {
+    const outputs = await buildMacroHistoryPlannerOutput(entry, macroRunArchive)
+    if (!outputs) {
+      analysisError.value = 'V tomto běhu není dostupný žádný výstup příkazu k analýze.'
+      analysisErrorRunId.value = entry.result.runId
+      return
+    }
+    const goal = 'Navazující diagnostika po makru „' + entry.macroName + '“. Vyhodnoť skutečné odpovědi zařízení a navrhni další ověřený diagnostický krok.'
+    plannerObservation.setObservation(goal, 'Makro: ' + entry.macroName, outputs)
+    await router.push('/command-center')
+  } catch (error) {
+    analysisError.value = error instanceof Error ? error.message : String(error)
+    analysisErrorRunId.value = entry.result.runId
+  } finally {
+    analyzingRunId.value = ''
+  }
 }
 
 function statusLabel(status: string) {
@@ -51,7 +68,10 @@ function statusLabel(status: string) {
         <span class="badge" :class="entry.result.status === 'success' ? 'badge--accent' : 'badge--neutral'">{{ statusLabel(entry.result.status) }}</span>
       </header>
       <div class="panel-body">
-        <button class="btn btn--outline btn--sm" :disabled="!entry.result.events.some((event) => Boolean(event.output))" @click="sendToPlanner(entry)">Analyzovat výstup v AI</button>
+        <button class="btn btn--outline btn--sm" :disabled="!!analyzingRunId || !entry.result.events.some((event) => Boolean(event.output) || Boolean(entry.result.archiveRef))" @click="sendToPlanner(entry)">
+          {{ analyzingRunId === entry.result.runId ? 'Načítám úplný archiv…' : 'Analyzovat výstup v AI' }}
+        </button>
+        <p v-if="analysisErrorRunId === entry.result.runId" class="history-page__error" role="alert">{{ analysisError }}</p>
         <p v-if="entry.result.error" class="history-page__error">{{ entry.result.error }}</p>
         <details>
           <summary>Průběh · {{ entry.result.events.length }} událostí</summary>
