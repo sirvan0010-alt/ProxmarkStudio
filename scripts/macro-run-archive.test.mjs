@@ -408,6 +408,7 @@ test('raw-byte segments record an independent exclusive raw sequence range', asy
 
 test('raw-byte archive rolls back chunks and metadata when its IndexedDB transaction is externally aborted', async () => {
   await deleteDatabase()
+  let abortNextRawAppend = true
   const abortingFactory = {
     open(...args) {
       const request = indexedDB.open(...args)
@@ -447,8 +448,9 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
                             return (...putArgs) => {
                               const result = Reflect.apply(storeTarget.put, storeTarget, putArgs)
                               // Only abort the transaction that has already queued raw chunks.
-                              if (state.rawWritesQueued && !state.abortScheduled) {
+                              if (state.rawWritesQueued && !state.abortScheduled && abortNextRawAppend) {
                                 state.abortScheduled = true
+                                abortNextRawAppend = false
                                 queueMicrotask(() => {
                                   try { txTarget.abort() } catch { /* transaction may already be inactive */ }
                                 })
