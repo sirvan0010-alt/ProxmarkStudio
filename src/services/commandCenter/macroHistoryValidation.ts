@@ -49,6 +49,10 @@ function isObservation(value: unknown): boolean {
 function isRunContext(value: unknown): boolean {
   if (!isRecord(value) || !isRecord(value.variables) ||
       !isText(value.lastOutput, Number.MAX_SAFE_INTEGER) || !isText(value.lastCommand, Number.MAX_SAFE_INTEGER) ||
+      (value.lastOutputStepId !== undefined && !isText(value.lastOutputStepId, 100, false)) ||
+      (value.variableArchiveRefs !== undefined && (!isRecord(value.variableArchiveRefs) ||
+        Object.entries(value.variableArchiveRefs).some(([key, item]) =>
+          !isText(key, 80, false) || RESERVED_OBJECT_KEYS.has(key.toLowerCase()) || !isText(item, 100, false)))) ||
       !Array.isArray(value.observations)) return false
   const variableEntries = Object.entries(value.variables)
   if (variableEntries.some(([key, item]) =>
@@ -81,6 +85,8 @@ export function isMacroHistoryEntry(value: unknown): value is MacroHistoryEntry 
   return isText(result.runId, 200, false) &&
     typeof result.status === 'string' && RUN_STATES.has(result.status) &&
     isRunContext(result.context) &&
+    (result.archiveRef === undefined || (isRecord(result.archiveRef) &&
+      isText(result.archiveRef.runId, 200, false) && result.archiveRef.schemaVersion === 1)) &&
     Array.isArray(result.events) &&
     result.events.every(isRunEvent) &&
     (result.error === undefined || isText(result.error, Number.MAX_SAFE_INTEGER))

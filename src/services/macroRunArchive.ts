@@ -897,6 +897,32 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       return values.sort((a, b) => a.startSequence - b.startSequence)
     },
 
+    /** Materialize one command's text only when a macro condition/capture needs it. */
+    async readSegmentText(runId: string, stepId: string): Promise<string> {
+      const segment = (await this.listSegments(runId)).find((item) => item.stepId === stepId)
+      if (!segment || !segment.complete || segment.endSequence === null) {
+        throw new Error('MACRO_RUN_ARCHIVE_SEGMENT_NOT_COMPLETE')
+      }
+      if (segment.endSequence === segment.startSequence) {
+        if (segment.outputChars !== 0) throw new Error('MACRO_RUN_ARCHIVE_SEGMENT_METADATA_MISMATCH')
+        return ''
+      }
+      const parts: string[] = []
+      let expectedSequence = segment.startSequence
+      let outputChars = 0
+      await forEachChunk(runId, (chunk) => {
+        if (chunk.sequence < segment.startSequence || chunk.sequence >= segment.endSequence!) return
+        if (chunk.sequence !== expectedSequence) throw new Error('MACRO_RUN_ARCHIVE_SEGMENT_SEQUENCE_GAP')
+        expectedSequence += 1
+        outputChars += chunk.text.length
+        parts.push(chunk.text)
+      })
+      if (expectedSequence !== segment.endSequence || outputChars !== segment.outputChars) {
+        throw new Error('MACRO_RUN_ARCHIVE_SEGMENT_METADATA_MISMATCH')
+      }
+      return parts.join('')
+    },
+
     forEachChunk,
 
     async exportBlob(runId: string, format: 'txt' | 'json', exportedAt = Date.now()): Promise<Blob> {
@@ -925,4 +951,16 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       if (current) (await current).close()
     },
   }
+}
+
+
+/** Shared archive instance. Macro execution must pass startup recovery before creating a new run. */
+export const macroRunArchive = createMacroRunArchive()
+let macroRunArchiveRecovery: Promise<number> | null = null
+
+export function ensureMacroRunArchiveRecovered(): Promise<number> {
+  if (!macroRunArchiveRecovery) {
+    macroRunArchiveRecovery = macroRunArchive.recoverInterruptedRuns()
+  }
+  return macroRunArchiveRecovery
 }

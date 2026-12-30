@@ -2256,6 +2256,50 @@ test('terminal TXT export marks interrupted commands instead of inventing a resu
   assert.match(text, /nedokončeno/)
 })
 
+test('macro engine resolves full archived command output on demand while retaining only the preview in history state', async () => {
+  const fullOutput = 'short preview\\n' + 'x'.repeat(12000) + '\\nMAGIC-MARKER'
+  const calls = []
+  const result = await executeMacro(macro([
+    command('archive-command', 'hf search'),
+    { id: 'archive-save', type: 'set-variable', title: 'Save archived output', name: 'saved', source: 'last-output', value: '' },
+    {
+      id: 'archive-condition', type: 'condition', title: 'Archived condition',
+      source: 'last-output', operator: 'contains', value: 'MAGIC-MARKER',
+      whenTrue: [output('archive-hit')], whenFalse: [output('archive-miss')],
+    },
+    {
+      id: 'archive-variable-condition', type: 'condition', title: 'Archived variable condition',
+      source: 'variable', variable: 'saved', operator: 'contains', value: 'MAGIC-MARKER',
+      whenTrue: [output('archive-variable-hit')], whenFalse: [output('archive-variable-miss')],
+    },
+    {
+      id: 'archive-capture', type: 'capture', title: 'Capture archived output',
+      observationTitle: 'Archived evidence',
+    },
+  ]), {
+    ...baseOptions(calls),
+    runId: 'archive-run-1',
+    readCommandOutput: async (stepId) => {
+      assert.equal(stepId, 'archive-command')
+      return fullOutput
+    },
+    executeCommand: async () => ({
+      status: 0, output: 'short preview', durationMs: 1, outputComplete: true,
+    }),
+    onCapture: async (observation) => {
+      assert.equal(observation.rawOutput, fullOutput)
+    },
+  })
+  assert.equal(result.status, 'success')
+  assert.equal(result.context.lastOutput, 'short preview')
+  assert.equal(result.context.lastResult.output, 'short preview')
+  assert.equal(result.context.observations[0].rawOutput, 'short preview')
+  assert.equal(result.archiveRef.runId, 'archive-run-1')
+  assert.ok(result.events.some((event) => event.stepId === 'archive-hit' && event.state === 'success'))
+  assert.ok(result.events.some((event) => event.stepId === 'archive-variable-hit' && event.state === 'success'))
+  assert.ok(!result.events.some((event) => event.output === fullOutput))
+})
+
 test('macro engine preserves complete partial native output when stream delivery fails', async () => {
   const rawOutput = 'UID: 04A1B2C3\nKey A: FFFFFFFFFFFF'
   const result = await executeMacro(macro([command('stream-error', 'hf mf chk')]), {

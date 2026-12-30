@@ -16,6 +16,7 @@ import { classifyRfidSearchResult, containsIso14443A, containsIso14443ABasicInfo
 import { createEvidenceRecord, createWorkOrderWorkspace, loadWorkOrderWorkspace, saveWorkOrderWorkspace, type WorkOrderWorkspace } from '@/services/workOrders'
 import type { CapturedObservation } from '@/services/commandCenter/types'
 import { appendBoundedPreview, MAX_MACRO_OUTPUT_PREVIEW_CHARS } from '@/services/terminalStability'
+import { ensureMacroRunArchiveRecovered, macroRunArchive } from '@/services/macroRunArchive'
 
 const connection = useConnectionStore()
 const store = useMacrosStore()
@@ -421,6 +422,7 @@ async function run(dryRun: boolean) {
     runStatus.value = 'Nelze spustit: nejdříve vyberte pracovní zakázku pro zachycená pozorování.'
     return
   }
+
   running.value = true
   macroStopDeliveryError = ''
   macroNativeCommandActive = false
@@ -431,43 +433,100 @@ async function run(dryRun: boolean) {
   const runController = new AbortController()
   controller = runController
   const startedAt = new Date().toISOString()
+  const runId = dryRun ? undefined : (globalThis.crypto?.randomUUID?.() ?? ('macro-run-' + Date.now() + '-' + Math.random().toString(36).slice(2)))
   const releaseAutomation = dryRun ? () => undefined : beginAutomation()
+  let archiveStarted = false
+  let archiveFinalized = false
+  let archiveFailed = false
+  let rawSequence = 0
+  let textSequence = 0
+
   try {
+    if (!dryRun && runId) {
+      // Recovery is a fail-closed gate: no new macro can start if interrupted
+      // runs cannot be reconciled with the persistent archive.
+      await ensureMacroRunArchiveRecovered()
+      await macroRunArchive.begin({
+        runId,
+        macroId: macro.id,
+        macroName: macro.name,
+        startedAt: Date.parse(startedAt),
+      })
+      archiveStarted = true
+    }
+
     const execute = (lease?: CommandQueueLease) => executeMacro(macro, {
       dryRun,
+      runId,
       signal: runController.signal,
-      executeCommand: async (command, onChunk) => withNativeCommandActivity(
+      readCommandOutput: !dryRun && runId
+        ? (stepId) => macroRunArchive.readSegmentText(runId, stepId)
+        : undefined,
+      executeCommand: async (command, onChunk, stepId) => withNativeCommandActivity(
         async (onStarted) => {
-          const startedAt = Date.now()
-          const rawChunks: string[] = []
-          let streamedChars = 0
+          const commandStartedAt = Date.now()
+          let outputPreview = ''
           try {
+            if (!dryRun && runId && stepId) {
+              await macroRunArchive.beginSegment(runId, stepId, commandStartedAt)
+            }
             const result = await executeStream(command, (chunk) => {
-              rawChunks.push(chunk)
-              streamedChars += chunk.length
+              outputPreview = appendBoundedPreview(
+                outputPreview,
+                chunk,
+                MAX_MACRO_OUTPUT_PREVIEW_CHARS,
+              ).text
               onChunk(chunk)
             }, {
               signal: runController.signal,
               onStarted,
               collectOutput: false,
               lease,
+              onStreamBatch: !dryRun && runId
+                ? async (rawChunks, decodedTextChunks) => {
+                    const capturedAt = Date.now()
+                    const rawBatch = rawChunks.map((bytes) => ({
+                      sequence: rawSequence++,
+                      bytes,
+                      capturedAt,
+                    }))
+                    const textBatch = decodedTextChunks.map((text) => ({
+                      sequence: textSequence++,
+                      text,
+                      capturedAt,
+                    }))
+                    await macroRunArchive.appendStreamBatch(runId, rawBatch, textBatch)
+                  }
+                : undefined,
             })
+            if (!dryRun && runId && stepId) {
+              await macroRunArchive.finishSegment(runId, stepId)
+            }
             return {
               ...result,
-              output: rawChunks.join(''),
-              streamedChars: result.streamedChars ?? streamedChars,
-              outputComplete: true,
+              output: outputPreview,
+              outputComplete: result.outputComplete !== false,
             }
           } catch (error) {
+            archiveFailed = !dryRun
+            if (!dryRun && runId && archiveStarted && !archiveFinalized) {
+              try {
+                await macroRunArchive.fail(runId, error)
+                archiveFinalized = true
+              } catch (archiveError) {
+                macroStopDeliveryError = 'Archiv makra se nepodařilo bezpečně uzavřít: ' +
+                  (archiveError instanceof Error ? archiveError.message : String(archiveError))
+              }
+            }
             const streamError = error && typeof error === 'object'
-              ? error as { outputComplete?: boolean; streamedChars?: number }
+              ? error as { streamedChars?: number }
               : undefined
             return {
               status: 1,
-              output: rawChunks.join(''),
-              durationMs: Date.now() - startedAt,
-              streamedChars: typeof streamError?.streamedChars === 'number' ? streamError.streamedChars : streamedChars,
-              outputComplete: streamError?.outputComplete === true,
+              output: outputPreview,
+              durationMs: Date.now() - commandStartedAt,
+              streamedChars: typeof streamError?.streamedChars === 'number' ? streamError.streamedChars : 0,
+              outputComplete: false,
               errorMessage: error instanceof Error ? error.message : String(error),
             }
           }
@@ -510,19 +569,32 @@ async function run(dryRun: boolean) {
           Boolean(runOutputTruncatedByStep.value[stepId]) || preview.truncated
       },
       onEvent: (event) => {
-        // Full output remains in MacroRunResult/history, not the reactive UI event list.
-        const { output: _rawOutput, ...displayEvent } = event
+        // MacroRunResult contains bounded previews; full stream data lives in IndexedDB.
+        const { output: _preview, ...displayEvent } = event
         runEvents.value.push(displayEvent)
       },
     })
+
     // Reserve the native Proxmark stream for the complete macro, including
-    // delays, operator prompts and nested condition branches. Every command
-    // step carries the same lease; terminal commands queue behind the macro.
+    // delays, operator prompts and nested condition branches.
     const result = dryRun
       ? await execute()
       : await runCommandSequenceExclusive((lease) => execute(lease), runController.signal)
-    const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : `Chyba: ${result.error ?? 'neznámá'}`
-    runStatus.value = macroStopDeliveryError ? `${resultStatus} · ${macroStopDeliveryError}` : resultStatus
+
+    if (archiveStarted && runId && !archiveFinalized) {
+      const metadata = await macroRunArchive.get(runId)
+      if (!metadata) throw new Error('Archiv makra po dokončení běhu chybí.')
+      if (archiveFailed || result.status === 'error') {
+        await macroRunArchive.fail(runId, result.error ?? 'Makro skončilo chybou.')
+      } else {
+        const archiveStatus = result.status === 'cancelled' ? 'cancelled' : 'success'
+        await macroRunArchive.finish(runId, archiveStatus, metadata.outputChars)
+      }
+      archiveFinalized = true
+    }
+
+    const resultStatus = result.status === 'success' ? 'Dokončeno' : result.status === 'simulated' ? 'Simulace dokončena' : result.status === 'cancelled' ? 'Zastaveno' : 'Chyba: ' + (result.error ?? 'neznámá')
+    runStatus.value = macroStopDeliveryError ? resultStatus + ' · ' + macroStopDeliveryError : resultStatus
     try {
       history.add({
         macroId: macro.id,
@@ -535,7 +607,18 @@ async function run(dryRun: boolean) {
       runStatus.value += ' · Výsledek běhu se nepodařilo uložit do historie: ' + (historyError instanceof Error ? historyError.message : String(historyError))
     }
   } catch (error) {
-    runStatus.value = error instanceof Error ? error.message : String(error)
+    if (archiveStarted && runId && !archiveFinalized) {
+      try {
+        await macroRunArchive.fail(runId, error)
+        archiveFinalized = true
+      } catch (archiveError) {
+        runStatus.value = 'Běh skončil chybou a archiv zůstal neuzavřený: ' +
+          (archiveError instanceof Error ? archiveError.message : String(archiveError))
+      }
+    }
+    if (!runStatus.value.startsWith('Běh skončil chybou a archiv')) {
+      runStatus.value = error instanceof Error ? error.message : String(error)
+    }
   } finally {
     releaseAutomation()
     controller = null
@@ -543,7 +626,6 @@ async function run(dryRun: boolean) {
     running.value = false
   }
 }
-
 function deleteMacro() {
   const macro = selectedMacro.value
   if (!macro || !window.confirm(`Smazat makro „${macro.name}“?`)) return

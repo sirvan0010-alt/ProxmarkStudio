@@ -23,11 +23,19 @@ function createVariableMap(source: Record<string, string> = {}): Record<string, 
   return Object.assign(Object.create(null) as Record<string, string>, source)
 }
 
-function checkCondition(step: Extract<MacroStep, { type: 'condition' }>, context: MacroRunContext): boolean {
+async function checkCondition(
+  step: Extract<MacroStep, { type: 'condition' }>,
+  context: MacroRunContext,
+  options: MacroExecutionOptions,
+): Promise<boolean> {
   const variableName = step.variable ?? ''
   const source = step.source === 'last-output'
-    ? context.lastOutput
-    : Object.prototype.hasOwnProperty.call(context.variables, variableName) ? context.variables[variableName] : ''
+    ? (options.readCommandOutput && context.lastOutputStepId
+      ? await options.readCommandOutput(context.lastOutputStepId)
+      : context.lastOutput)
+    : (options.readCommandOutput && context.variableArchiveRefs?.[variableName]
+      ? await options.readCommandOutput(context.variableArchiveRefs[variableName])
+      : Object.prototype.hasOwnProperty.call(context.variables, variableName) ? context.variables[variableName] : '')
   switch (step.operator) {
     case 'contains': return source.includes(step.value ?? '')
     case 'equals': return source.trim() === (step.value ?? '').trim()
@@ -58,9 +66,10 @@ export async function executeMacro(
   options: MacroExecutionOptions,
 ): Promise<MacroRunResult> {
   assertValidMacro(macro)
-  const runId = makeRunId()
+  const runId = options.runId ?? makeRunId()
   const events: MacroRunEvent[] = []
-  const context: MacroRunContext = { variables: createVariableMap(), lastOutput: '', lastCommand: '', lastResult: null, observations: [] }
+  const context: MacroRunContext = { variables: createVariableMap(), lastOutput: '', lastOutputStepId: undefined, variableArchiveRefs: createVariableMap(), lastCommand: '', lastResult: null, observations: [] }
+  const archiveRef = options.readCommandOutput ? { runId, schemaVersion: 1 as const } : undefined
   const requestedMaxSteps = options.maxSteps ?? MACRO_MAX_STEPS
   const maxSteps = Number.isFinite(requestedMaxSteps)
     ? Math.min(Math.max(Math.floor(requestedMaxSteps), 1), MACRO_MAX_STEPS)
@@ -104,13 +113,14 @@ export async function executeMacro(
               if (!chunk) return
               receivedStreamData = true
               try { options.onCommandChunk?.(step.id, chunk) } catch { /* observer failure is non-fatal */ }
-            })
+            }, step.id)
             if (!receivedStreamData && result.output) {
               try { options.onCommandChunk?.(step.id, result.output) } catch { /* observer failure is non-fatal */ }
             }
             const safeOutput = result.output
             const safeResult = result
             context.lastCommand = step.command
+            context.lastOutputStepId = step.id
             context.lastResult = safeResult
             context.lastOutput = safeOutput
             if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno po dokončení aktuálního příkazu.')
@@ -142,6 +152,8 @@ export async function executeMacro(
               const branchBaseline = {
                 variables: createVariableMap(context.variables),
                 lastOutput: context.lastOutput,
+                lastOutputStepId: context.lastOutputStepId,
+                variableArchiveRefs: createVariableMap(context.variableArchiveRefs),
                 lastCommand: context.lastCommand,
                 lastResult: context.lastResult,
                 observations: [...context.observations],
@@ -149,6 +161,8 @@ export async function executeMacro(
               const restoreBranchBaseline = () => {
                 context.variables = createVariableMap(branchBaseline.variables)
                 context.lastOutput = branchBaseline.lastOutput
+                context.lastOutputStepId = branchBaseline.lastOutputStepId
+                context.variableArchiveRefs = createVariableMap(branchBaseline.variableArchiveRefs)
                 context.lastCommand = branchBaseline.lastCommand
                 context.lastResult = branchBaseline.lastResult
                 context.observations = [...branchBaseline.observations]
@@ -163,15 +177,23 @@ export async function executeMacro(
               }
               break
             }
-            const passed = checkCondition(step, context)
+            const passed = await checkCondition(step, context, options)
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: passed ? 'Podmínka splněna – větev ANO.' : 'Podmínka nesplněna – větev NE.', durationMs: Date.now() - started })
             await runSteps(passed ? step.whenTrue : step.whenFalse)
             break
           }
-          case 'set-variable':
-            context.variables[step.name] = (step.source === 'last-output' ? context.lastOutput : step.value)
+          case 'set-variable': {
+            context.variableArchiveRefs ??= createVariableMap()
+            if (step.source === 'last-output' && options.readCommandOutput && context.lastOutputStepId) {
+              context.variables[step.name] = context.lastOutput
+              context.variableArchiveRefs[step.name] = context.lastOutputStepId
+            } else {
+              context.variables[step.name] = (step.source === 'last-output' ? context.lastOutput : step.value)
+              delete context.variableArchiveRefs[step.name]
+            }
             emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: step.name, durationMs: Date.now() - started })
             break
+          }
           case 'ask': {
             if (options.dryRun) {
               emit({ stepId: step.id, stepType: step.type, state: 'skipped', title: step.title, detail: 'Simulace: odpověď technika se nevyžaduje.' })
@@ -194,7 +216,9 @@ export async function executeMacro(
             if (!context.lastOutput.trim()) throw new Error('Není k dispozici výstup příkazu pro záznam pozorování.')
             // Preserve the complete native response. Capture is an operator-requested
             // research record, not a redacted summary or a synthetic interpretation.
-            const source = context.lastOutput
+            const source = options.readCommandOutput && context.lastOutputStepId
+              ? await options.readCommandOutput(context.lastOutputStepId)
+              : context.lastOutput
             const protocol = /\bISO\s*14443(?:-[A-Z])?\b/i.test(source) ? 'ISO 14443'
               : /\bISO\s*15693\b/i.test(source) ? 'ISO 15693'
               : /\bHID\s+Prox\b/i.test(source) ? 'HID Prox'
@@ -209,8 +233,10 @@ export async function executeMacro(
             // Persist first. A failed/missing persistence callback must never produce
             // a successful capture event or an in-memory observation that looks saved.
             await options.onCapture(observation)
-            context.observations.push(observation)
-            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Textově heuristicky rozpoznáno: ${protocol}; ${outcome}. Nejde o ověřený protokolový důkaz; kompletní nativní výstup je zachován.`, output: source })
+            // The full output is persisted in work-order evidence and the run archive.
+            // Keep only the already-bounded preview in the long-lived macro result.
+            context.observations.push({ ...observation, rawOutput: context.lastOutput })
+            emit({ stepId: step.id, stepType: step.type, state: 'success', title: step.title, detail: `Textově heuristicky rozpoznáno: ${protocol}; ${outcome}. Nejde o ověřený protokolový důkaz; kompletní nativní výstup je zachován v evidenci a archivu.`, output: context.lastOutput })
             break
           }
           case 'output':
@@ -228,9 +254,9 @@ export async function executeMacro(
   try {
     await runSteps(macro.steps)
     if (isAborted(options.signal)) throw new Error('Makro bylo přerušeno.')
-    return { runId, status: options.dryRun ? 'simulated' : 'success', context, events }
+    return { runId, status: options.dryRun ? 'simulated' : 'success', context, events, ...(archiveRef ? { archiveRef } : {}) }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, error: (message).slice(0, MAX_ERROR_CHARS) }
+    return { runId, status: isAborted(options.signal) ? 'cancelled' : 'error', context, events, ...(archiveRef ? { archiveRef } : {}), error: (message).slice(0, MAX_ERROR_CHARS) }
   }
 }

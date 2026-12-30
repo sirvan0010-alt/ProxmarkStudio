@@ -70,6 +70,7 @@ test('macro archive appendBatch persists ordered chunks atomically and rejects s
     ]), /BATCH_SEQUENCE_MISMATCH/)
     assert.equal((await archive.get('batch')).chunkCount, 3)
     await archive.finishSegment('batch', 'step-1', 20)
+    assert.equal(await archive.readSegmentText('batch', 'step-1'), 'UID: 04 A1\nATQA: 00 04\n')
     await archive.finish('batch', 'success', 23, 21)
     assert.equal((await archive.get('batch')).complete, true)
   } finally {
