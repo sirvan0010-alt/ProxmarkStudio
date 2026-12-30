@@ -424,6 +424,7 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
               }
               return (...txArgs) => {
                 const transaction = Reflect.apply(dbTarget.transaction, dbTarget, txArgs)
+                const state = { rawWritesQueued: false, abortScheduled: false }
                 return new Proxy(transaction, {
                   get(txTarget, txProperty) {
                     if (txProperty !== 'objectStore') {
@@ -432,16 +433,26 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
                     }
                     return (storeName) => {
                       const store = txTarget.objectStore(storeName)
-                      if (storeName !== 'runs') return store
+                      if (storeName !== 'rawChunks' && storeName !== 'runs') return store
                       return new Proxy(store, {
                         get(storeTarget, storeProperty) {
-                          if (storeProperty === 'put') {
+                          if (storeName === 'rawChunks' && storeProperty === 'add') {
+                            return (...addArgs) => {
+                              const result = Reflect.apply(storeTarget.add, storeTarget, addArgs)
+                              state.rawWritesQueued = true
+                              return result
+                            }
+                          }
+                          if (storeName === 'runs' && storeProperty === 'put') {
                             return (...putArgs) => {
                               const result = Reflect.apply(storeTarget.put, storeTarget, putArgs)
-                              // Abort only after appendRawBatch has queued both chunk and metadata writes.
-                              queueMicrotask(() => {
-                                try { txTarget.abort() } catch { /* transaction may already be inactive */ }
-                              })
+                              // Only abort the transaction that has already queued raw chunks.
+                              if (state.rawWritesQueued && !state.abortScheduled) {
+                                state.abortScheduled = true
+                                queueMicrotask(() => {
+                                  try { txTarget.abort() } catch { /* transaction may already be inactive */ }
+                                })
+                              }
                               return result
                             }
                           }
