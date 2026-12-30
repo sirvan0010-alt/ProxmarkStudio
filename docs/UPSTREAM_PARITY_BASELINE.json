@@ -29,7 +29,7 @@
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
       "currentBlobSha": "fd9518b78fa883aa1100ee33dc4e03d81630f281",
-      "changeReason": "Pin GitHub Actions by immutable commit SHA; make Rust caches read-only; remove shell interpolation of matrix values; explicitly pass only required reusable-workflow secrets; preserve supported Android/Windows/Linux matrix. Add fail-closed CI change classification and its tests, including full-history diff detection and explicit job outputs. Use GitHub's dedicated self-repository syntax for the reusable signing workflow."
+      "changeReason": "Pin GitHub Actions by immutable SHA, use read-only Rust cache, pass secrets safely, maintain Android/Windows/Linux matrix, add fail-closed change classifier, and use a valid relative reusable-workflow path."
     },
     {
       "path": ".github/workflows/sign-request.yml",
