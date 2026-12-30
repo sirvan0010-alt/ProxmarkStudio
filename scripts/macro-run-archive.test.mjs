@@ -406,6 +406,89 @@ test('raw-byte segments record an independent exclusive raw sequence range', asy
   }
 })
 
+test('raw-byte archive rolls back chunks and metadata when its IndexedDB transaction is externally aborted', async () => {
+  await deleteDatabase()
+  const abortingFactory = {
+    open(...args) {
+      const request = indexedDB.open(...args)
+      return new Proxy(request, {
+        get(target, property) {
+          if (property !== 'result') return Reflect.get(target, property, target)
+          const database = target.result
+          if (!database || typeof database.transaction !== 'function') return database
+          return new Proxy(database, {
+            get(dbTarget, dbProperty) {
+              if (dbProperty !== 'transaction') {
+                const value = Reflect.get(dbTarget, dbProperty, dbTarget)
+                return typeof value === 'function' ? value.bind(dbTarget) : value
+              }
+              return (...txArgs) => {
+                const transaction = Reflect.apply(dbTarget.transaction, dbTarget, txArgs)
+                return new Proxy(transaction, {
+                  get(txTarget, txProperty) {
+                    if (txProperty !== 'objectStore') {
+                      const value = Reflect.get(txTarget, txProperty, txTarget)
+                      return typeof value === 'function' ? value.bind(txTarget) : value
+                    }
+                    return (storeName) => {
+                      const store = txTarget.objectStore(storeName)
+                      if (storeName !== 'runs') return store
+                      return new Proxy(store, {
+                        get(storeTarget, storeProperty) {
+                          if (storeProperty === 'put') {
+                            return (...putArgs) => {
+                              const result = Reflect.apply(storeTarget.put, storeTarget, putArgs)
+                              // Abort only after appendRawBatch has queued both chunk and metadata writes.
+                              queueMicrotask(() => {
+                                try { txTarget.abort() } catch { /* transaction may already be inactive */ }
+                              })
+                              return result
+                            }
+                          }
+                          const value = Reflect.get(storeTarget, storeProperty, storeTarget)
+                          return typeof value === 'function' ? value.bind(storeTarget) : value
+                        },
+                      })
+                    }
+                  },
+                })
+              }
+            },
+          })
+        },
+      })
+    },
+  }
+
+  const archive = createMacroRunArchive(abortingFactory)
+  try {
+    await archive.begin({ runId: 'raw-abort', macroId: 'm', macroName: 'Abort rollback' })
+    await assert.rejects(archive.appendRawBatch('raw-abort', [
+      { sequence: 0, bytes: new Uint8Array([0, 255, 1, 128]) },
+      { sequence: 1, bytes: new Uint8Array([2, 3]) },
+    ]))
+
+    const afterAbort = await archive.get('raw-abort')
+    assert.equal(afterAbort.rawChunkCount, 0)
+    assert.equal(afterAbort.outputBytes, 0)
+    const persistedAfterAbort = []
+    await archive.forEachRawChunk('raw-abort', (chunk) => persistedAfterAbort.push(chunk))
+    assert.deepEqual(persistedAfterAbort, [])
+
+    // The database remains usable, and the next valid sequence can be persisted.
+    await archive.appendRawBatch('raw-abort', [{ sequence: 0, bytes: new Uint8Array([7, 0, 255]) }])
+    const afterRecovery = await archive.get('raw-abort')
+    assert.equal(afterRecovery.rawChunkCount, 1)
+    assert.equal(afterRecovery.outputBytes, 3)
+    const persistedAfterRecovery = []
+    await archive.forEachRawChunk('raw-abort', (chunk) => persistedAfterRecovery.push([...chunk.bytes]))
+    assert.deepEqual(persistedAfterRecovery, [[7, 0, 255]])
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('raw-byte archive rejects sequence gaps atomically and detects metadata mismatch', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
