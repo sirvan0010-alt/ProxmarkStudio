@@ -442,6 +442,47 @@ test('raw-byte archive rejects sequence gaps atomically and detects metadata mis
   }
 })
 
+test('raw-byte archive import rejects inconsistent metadata and segment ranges atomically', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    const base = {
+      schemaVersion: 3,
+      run: {
+        runId: 'tampered-import', macroId: 'm', macroName: 'Tampered',
+        startedAt: 1, endedAt: 2, status: 'success', outputChars: 3,
+        outputBytes: 2, rawChunkCount: 1, chunkCount: 1,
+        complete: true, error: null, activeSegmentId: null,
+      },
+      textChunks: [{ sequence: 0, capturedAt: 2, text: 'abc' }],
+      rawChunks: [{ sequence: 0, capturedAt: 2, base64: 'AP8=' }],
+      segments: [{
+        runId: 'tampered-import', stepId: 'step-1', startedAt: 1, endedAt: 2,
+        startSequence: 0, endSequence: 1, outputChars: 3, outputBytes: 2,
+        rawChunkCount: 1, rawStartSequence: 0, rawEndSequence: 1, complete: true,
+      }],
+    }
+    await assert.rejects(
+      archive.importBundle({ ...base, run: { ...base.run, outputBytes: 99 } }),
+      /INVALID_BUNDLE_METADATA/,
+    )
+    await assert.rejects(
+      archive.importBundle({ ...base, segments: [{ ...base.segments[0], rawEndSequence: 4 }] }),
+      /INVALID_BUNDLE_SEGMENT/,
+    )
+    await assert.rejects(
+      archive.importBundle({ ...base, rawChunks: [{ sequence: 0, capturedAt: 2, base64: '***' }] }),
+      /INVALID_BUNDLE_BASE64/,
+    )
+    assert.equal(await archive.get('tampered-import'), undefined)
+    await archive.importBundle(base)
+    assert.equal((await archive.get('tampered-import')).outputBytes, 2)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('v2 archive database upgrades to v3 without changing legacy text records', async () => {
   await deleteDatabase()
   const db = await new Promise((resolve, reject) => {

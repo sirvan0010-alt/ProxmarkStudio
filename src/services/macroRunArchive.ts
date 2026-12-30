@@ -321,11 +321,13 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       if (!Array.isArray(batch)) throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_INVALID')
       if (batch.length === 0) return
       // Validate before reading byteLength; malformed input must fail deterministically.
-      if (batch.some((item, index) => !item || !(item.bytes instanceof Uint8Array) ||
+      if (batch.some((item) => !item || !(item.bytes instanceof Uint8Array) ||
         !Number.isSafeInteger(item.sequence) || item.sequence < 0 ||
-        (item.capturedAt !== undefined && !Number.isFinite(item.capturedAt)) ||
-        (index > 0 && item.sequence !== batch[index - 1].sequence + 1))) {
+        (item.capturedAt !== undefined && !Number.isFinite(item.capturedAt)))) {
         throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_INVALID')
+      }
+      if (batch.some((item, index) => index > 0 && item.sequence !== batch[index - 1].sequence + 1)) {
+        throw new Error('MACRO_RUN_ARCHIVE_RAW_BATCH_SEQUENCE_MISMATCH')
       }
       // Preserve empty chunks too: their sequence is part of the persisted stream.
       const items = batch.map((item) => ({
@@ -432,15 +434,69 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       const validSequence = (items: Array<{ sequence: number }>) =>
         items.every((item, index) => Number.isSafeInteger(item.sequence) && item.sequence === index)
       if (!validSequence(parsed.textChunks) || !validSequence(parsed.rawChunks) ||
-        parsed.textChunks.some((chunk) => typeof chunk.text !== 'string')) {
+        parsed.textChunks.some((chunk) => !chunk || typeof chunk.text !== 'string' ||
+          !Number.isFinite(chunk.capturedAt)) ||
+        parsed.rawChunks.some((chunk) => !chunk || typeof chunk.base64 !== 'string' ||
+          !Number.isFinite(chunk.capturedAt))) {
         throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEQUENCE')
       }
+      if (run.status === 'running' || run.activeSegmentId ||
+        typeof run.macroId !== 'string' || typeof run.macroName !== 'string' ||
+        !Number.isFinite(run.startedAt) ||
+        !['success', 'error', 'cancelled', 'simulated'].includes(run.status) ||
+        !Number.isSafeInteger(run.chunkCount) || run.chunkCount !== parsed.textChunks.length ||
+        !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) !== parsed.rawChunks.length ||
+        !Number.isSafeInteger(run.outputChars) ||
+        run.outputChars !== parsed.textChunks.reduce((sum, chunk) => sum + chunk.text.length, 0) ||
+        !Number.isSafeInteger(run.outputBytes ?? 0)) {
+        throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_METADATA')
+      }
       const rawChunks = parsed.rawChunks.map((chunk) => {
-        const binary = atob(chunk.base64)
+        let binary: string
+        try { binary = atob(chunk.base64) } catch { throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_BASE64') }
+        if (btoa(binary) !== chunk.base64) throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_BASE64')
         const bytes = new Uint8Array(binary.length)
         for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
         return { runId: run.runId, sequence: chunk.sequence, capturedAt: chunk.capturedAt, bytes }
       })
+      const rawByteCount = rawChunks.reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0)
+      if ((run.outputBytes ?? 0) !== rawByteCount) {
+        throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_METADATA')
+      }
+      const stepIds = new Set<string>()
+      for (const segment of parsed.segments) {
+        if (!segment || segment.runId !== run.runId || typeof segment.stepId !== 'string' ||
+          !segment.stepId || stepIds.has(segment.stepId) ||
+          !Number.isFinite(segment.startedAt) ||
+          (segment.endedAt !== null && !Number.isFinite(segment.endedAt)) ||
+          !Number.isSafeInteger(segment.startSequence) || segment.startSequence < 0 ||
+          (segment.endSequence !== null && (!Number.isSafeInteger(segment.endSequence) ||
+            segment.endSequence < segment.startSequence || segment.endSequence > parsed.textChunks.length))) {
+          throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
+        }
+        stepIds.add(segment.stepId)
+        const rawStart = segment.rawStartSequence ?? 0
+        const rawEnd = segment.rawEndSequence ?? rawStart
+        if (!Number.isSafeInteger(rawStart) || !Number.isSafeInteger(rawEnd) ||
+          rawStart < 0 || rawEnd < rawStart || rawEnd > rawChunks.length ||
+          (segment.rawChunkCount !== undefined && segment.rawChunkCount !== rawEnd - rawStart)) {
+          throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
+        }
+        if (segment.endSequence !== null) {
+          const segmentChars = parsed.textChunks
+            .filter((chunk) => chunk.sequence >= segment.startSequence && chunk.sequence < segment.endSequence!)
+            .reduce((sum, chunk) => sum + chunk.text.length, 0)
+          if (segmentChars !== segment.outputChars) {
+            throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
+          }
+        }
+        const segmentBytes = rawChunks
+          .filter((chunk) => chunk.sequence >= rawStart && chunk.sequence < rawEnd)
+          .reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0)
+        if (segmentBytes !== (segment.outputBytes ?? 0)) {
+          throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_SEGMENT')
+        }
+      }
       const db = await open()
       const tx = db.transaction([RUNS, CHUNKS, 'rawChunks', SEGMENTS], 'readwrite')
       const done = transactionDone(tx)
