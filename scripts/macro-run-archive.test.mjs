@@ -434,7 +434,7 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
                     }
                     return (storeName) => {
                       const store = txTarget.objectStore(storeName)
-                      if (storeName !== 'rawChunks' && storeName !== 'runs') return store
+                      if (storeName !== 'rawChunks' && storeName !== 'runs' && storeName !== 'segments') return store
                       return new Proxy(store, {
                         get(storeTarget, storeProperty) {
                           if (storeName === 'rawChunks' && storeProperty === 'add') {
@@ -444,10 +444,10 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
                               return result
                             }
                           }
-                          if (storeName === 'runs' && storeProperty === 'put') {
+                          if (storeName === 'segments' && storeProperty === 'put') {
                             return (...putArgs) => {
                               const result = Reflect.apply(storeTarget.put, storeTarget, putArgs)
-                              // Only abort the transaction that has already queued raw chunks.
+                              // Abort only after chunks, run counters, and segment counters are queued.
                               if (state.rawWritesQueued && !state.abortScheduled && abortNextRawAppend) {
                                 state.abortScheduled = true
                                 abortNextRawAppend = false
@@ -476,6 +476,7 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
   const archive = createMacroRunArchive(abortingFactory)
   try {
     await archive.begin({ runId: 'raw-abort', macroId: 'm', macroName: 'Abort rollback' })
+    await archive.beginSegment('raw-abort', 'step-1', 10)
     await assert.rejects(archive.appendRawBatch('raw-abort', [
       { sequence: 0, bytes: new Uint8Array([0, 255, 1, 128]) },
       { sequence: 1, bytes: new Uint8Array([2, 3]) },
@@ -484,6 +485,10 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
     const afterAbort = await archive.get('raw-abort')
     assert.equal(afterAbort.rawChunkCount, 0)
     assert.equal(afterAbort.outputBytes, 0)
+    const [segmentAfterAbort] = await archive.listSegments('raw-abort')
+    assert.equal(segmentAfterAbort.rawChunkCount, 0)
+    assert.equal(segmentAfterAbort.outputBytes, 0)
+    assert.equal(segmentAfterAbort.rawEndSequence, null)
     const persistedAfterAbort = []
     await archive.forEachRawChunk('raw-abort', (chunk) => persistedAfterAbort.push(chunk))
     assert.deepEqual(persistedAfterAbort, [])
@@ -493,9 +498,17 @@ test('raw-byte archive rolls back chunks and metadata when its IndexedDB transac
     const afterRecovery = await archive.get('raw-abort')
     assert.equal(afterRecovery.rawChunkCount, 1)
     assert.equal(afterRecovery.outputBytes, 3)
+    const [segmentAfterRecovery] = await archive.listSegments('raw-abort')
+    assert.equal(segmentAfterRecovery.rawChunkCount, 1)
+    assert.equal(segmentAfterRecovery.outputBytes, 3)
+    assert.equal(segmentAfterRecovery.rawEndSequence, null)
     const persistedAfterRecovery = []
     await archive.forEachRawChunk('raw-abort', (chunk) => persistedAfterRecovery.push([...chunk.bytes]))
     assert.deepEqual(persistedAfterRecovery, [[7, 0, 255]])
+    await archive.finishSegment('raw-abort', 'step-1', 20)
+    const [finishedSegment] = await archive.listSegments('raw-abort')
+    assert.equal(finishedSegment.rawEndSequence, 1)
+    assert.equal(finishedSegment.complete, true)
   } finally {
     await archive.close()
     await deleteDatabase()
