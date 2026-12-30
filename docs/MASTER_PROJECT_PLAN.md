@@ -578,6 +578,14 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 - Follow-up audit tightened this further: every imported run must have an end timestamp because `status: running` is already rejected. An error/cancelled run cannot be imported as terminal while still carrying a null end time, even if its `complete` flag is false.
 
 
+
+### Bod 17.4 — CI ověření (30. 12. 2026)
+
+- HEAD `c00bdd959faa2d3e7020c6208c59713b7eeae47b` byl potvrzen na větvi `feature/wireless-workbench` i jako head Draft PR #4.
+- Build run 52767326614: classifier, matrix preparation, Android/universal, Windows x64, Linux x64, Rust unit tests, TypeScript type-check, Command Center/BLE/transport a RFID reusable workflow — vše úspěšné.
+- Workflow Security run 52767326272 (actionlint, zizmor), Security Analysis run 52767326425 (Dependency Review, Semgrep), CodeQL run 52767326297 (Actions, Rust, JavaScript/TypeScript, C/C++) a Scorecard run 52767313194 — vše úspěšné.
+- Bod 17.4 je uzavřen; žádné testy ani bezpečnostní kontroly nebyly vypnuty.
+
 ### Bod 17 — Selektivní GitHub Actions / CI optimalizace
 
 Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantní testovací sady a platformní buildy. Kompletní CI zůstává povinné pro změny workflow/CI infrastruktury, neznámé nebo nejednoznačné změny, dokončování větších celků a vydání. Žádné testy ani bezpečnostní kontroly se nesmějí vypnout nebo označit za úspěšné bez skutečného provedení.
@@ -620,13 +628,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Odstranit druhý běh Command Center/upstream parity z RFID workflow. Parity se spouští jednou přes `pnpm test:command-center`; TypeScript type-check vlastní Build workflow. RFID reusable sada zachovává všechny RFID testy a doplňuje source-registry test, který dříve běžel pouze v Build.
 - [x] Odstranit feature-branch push duplicity CodeQL, Semgrep a workflow-security; PR kontroly zůstávají. Main push, PR, plánované a ruční bezpečnostní běhy zůstávají zachované. Scorecard ponechat i pro feature push, protože nemá samostatný PR trigger a jeho kontrola by jinak na této větvi chyběla.
 - [x] Zachovat CodeQL, Semgrep, Scorecard, actionlint a zizmor. OSV Scanner a Gitleaks nepřidávat; automatické dependency updates nezavádět.
-- [ ] Ověřit reusable workflow, přesné pokrytí testů, bezpečnostní triggery a parity baseline na novém SHA v kompletním CI.
+- [x] Ověřit reusable workflow, přesné pokrytí testů, bezpečnostní triggery a parity baseline na SHA `c00bdd959faa2d3e7020c6208c59713b7eeae47b`; Build, RFID, Android/Windows/Linux a bezpečnostní workflow dokončily GREEN.
 
 #### 17.5 — podmíněné platformní buildy
-- [ ] Android, Windows a Linux sestavovat samostatně podle skutečného dopadu změny.
-- [ ] Změny společného nativního kódu a společných závislostí spustí všechny tři platformy.
-- [ ] Čistě Android změny spustí Android; platformně specifické Windows/Linux změny pouze odpovídající cíl.
-- [ ] UI, dokumentace a samotné testovací skripty nebudou automaticky spouštět všechny platformní buildy, pokud klasifikátor neprokáže závislost.
+- [x] Android, Windows a Linux sestavovat samostatně podle výstupů fail-closed klasifikátoru; Android job má vlastní podmínku a desktop matrix přijímá samostatné Windows/Linux přepínače.
+- [x] Změny společného nativního kódu, pluginů a společných závislostí zůstávají Full CI a spustí všechny tři platformy.
+- [x] Čistě Android změny spustí Android; platformně specifické Windows/Linux změny pouze odpovídající desktopový cíl.
+- [x] UI a dokumentační změny nespouštějí platformní buildy. Neznámé testovací skripty a nejednoznačné cesty zůstávají fail-closed do Full CI.
+- [x] Ruční spuštění a release tagy vynucují Full CI, aby release vždy obsahoval všechny tři platformní artefakty.
+- [x] Přidány regresní testy pro samostatné cíle a společné závislosti; ověření výsledků čeká na CI nového SHA.
 
 #### 17.6 — Full CI a povinný výsledek
 - [ ] Zachovat Full CI pro workflow/CI změny, neznámé změny, závěrečné ověření většího celku, ruční spuštění a release tagy.

@@ -56,3 +56,42 @@ test('unknown, empty, incomplete and unsafe diffs fail closed', () => {
   assert.equal(classifyChangedPaths(['src/views/App.vue'], false).full_ci, true)
   assert.equal(classifyChangedPaths(['../outside']).full_ci, true)
 })
+
+test('Windows-only generated files select Windows only', () => {
+  const r = classifyChangedPaths(['src-tauri/windows/installer.wxs'])
+  assert.equal(r.windows_build, true)
+  assert.equal(r.android_build || r.linux_build || r.full_ci, false)
+})
+
+test('Linux-only generated files select Linux only', () => {
+  const r = classifyChangedPaths(['src-tauri/linux/appimage.yml'])
+  assert.equal(r.linux_build, true)
+  assert.equal(r.android_build || r.windows_build || r.full_ci, false)
+})
+
+test('Android-only generated files select Android only', () => {
+  const r = classifyChangedPaths(['src-tauri/gen/android/app/build.gradle'])
+  assert.equal(r.android_build, true)
+  assert.equal(r.windows_build || r.linux_build || r.full_ci, false)
+})
+
+test('shared dependencies and native code select every supported platform', () => {
+  for (const p of ['package.json', 'pnpm-lock.yaml', 'src-tauri/src/lib.rs', 'plugins/proxmark/CMakeLists.txt']) {
+    const r = classifyChangedPaths([p])
+    assert.equal(r.full_ci, true, p)
+    assert.equal(r.android_build && r.windows_build && r.linux_build, true, p)
+  }
+})
+
+test('manual runs and release tags can explicitly force Full CI', () => {
+  const r = classifyChangedPaths(['docs/release-notes.md'], true, true)
+  assert.equal(r.full_ci, true)
+  assert.equal(r.android_build && r.windows_build && r.linux_build, true)
+})
+
+test('empty or incomplete diffs request every platform in Full CI', () => {
+  for (const r of [classifyChangedPaths([]), classifyChangedPaths(['src/views/App.vue'], false)]) {
+    assert.equal(r.full_ci, true)
+    assert.equal(r.android_build && r.windows_build && r.linux_build, true)
+  }
+})

@@ -28,10 +28,11 @@ const platforms = {
   linux: (p) => /^src-tauri\/linux\//.test(p) || /^linux\//.test(p),
 }
 
-export function classifyChangedPaths(paths, complete = true) {
+export function classifyChangedPaths(paths, complete = true, forceFull = false) {
   const result = Object.fromEntries(keys.map((key) => [key, false]))
-  if (!complete || !Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== 'string' || !p.trim())) {
+  if (forceFull || !complete || !Array.isArray(paths) || paths.length === 0 || paths.some((p) => typeof p !== 'string' || !p.trim())) {
     result.full_ci = true
+    for (const key of keys) if (key !== 'docs_only') result[key] = true
     return result
   }
 
@@ -86,7 +87,7 @@ if (process.argv[1] && process.argv[1].endsWith('/ci-change-classifier.mjs')) {
     if (index < 0 || typeof process.argv[index + 1] !== 'string' || process.argv[index + 1].length === 0) {
       throw new Error('Changed paths missing; Full CI required.')
     }
-    const result = classifyChangedPaths(process.argv[index + 1].split('\n').filter(Boolean))
+    const result = classifyChangedPaths(process.argv[index + 1].split('\n').filter(Boolean), true, process.argv.includes('--force-full'))
     writeOutputs(result)
     process.stdout.write(JSON.stringify(result) + '\n')
   } catch (error) {

@@ -71,6 +71,7 @@ jobs:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_HEAD: ${{ github.sha }}
+          CI_REF: ${{ github.ref }}
         run: |
           set -euo pipefail
           changed_paths=""
@@ -83,7 +84,11 @@ jobs:
               changed_paths="$(git diff --name-only --no-renames "$PUSH_BEFORE" "$PUSH_HEAD" 2>/dev/null || true)"
             fi
           fi
-          node scripts/ci-change-classifier.mjs --paths "$changed_paths"
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$CI_REF" == refs/tags/v* ]]; then
+            node scripts/ci-change-classifier.mjs --paths "$changed_paths" --force-full
+          else
+            node scripts/ci-change-classifier.mjs --paths "$changed_paths"
+          fi
 
   command-center-tests:
     name: Command Center / BLE / transport suite
@@ -198,6 +203,11 @@ jobs:
 
   prepare_desktop_matrix:
     name: Prepare desktop build matrix
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.windows_build == 'true' ||
+      needs.classify-changes.outputs.linux_build == 'true'
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.matrix.outputs.matrix }}
@@ -208,13 +218,20 @@ jobs:
           persist-credentials: false
       - name: Test release-aware desktop matrix
         run: node --test scripts/desktop-build-matrix.test.mjs
-      - name: Select targets for this ref
+      - name: Select targets for this ref and classified changes
         id: matrix
+        env:
+          BUILD_WINDOWS: ${{ needs.classify-changes.outputs.windows_build }}
+          BUILD_LINUX: ${{ needs.classify-changes.outputs.linux_build }}
         run: echo "matrix=$(node scripts/desktop-build-matrix.mjs)" >> "$GITHUB_OUTPUT"
 
   desktop:
     name: Desktop / ${{ matrix.name }}
-    needs: prepare_desktop_matrix
+    needs: [classify-changes, prepare_desktop_matrix]
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.windows_build == 'true' ||
+      needs.classify-changes.outputs.linux_build == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -343,6 +360,8 @@ jobs:
 
   android:
     name: Android / universal
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.android_build == 'true'
     runs-on: ubuntu-26.04
     steps:
       - name: Check out

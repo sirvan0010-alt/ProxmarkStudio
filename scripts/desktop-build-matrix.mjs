@@ -40,5 +40,10 @@ const targets = [
   },
 ];
 
-const include = targets;
+const buildWindows = process.env.BUILD_WINDOWS === 'true';
+const buildLinux = process.env.BUILD_LINUX === 'true';
+const include = targets.filter((target) =>
+  (target.name.startsWith('windows-') && buildWindows) ||
+  (target.name.startsWith('linux-') && buildLinux),
+);
 process.stdout.write(JSON.stringify({ include }));
