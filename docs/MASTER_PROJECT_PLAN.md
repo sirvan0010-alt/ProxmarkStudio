@@ -527,10 +527,10 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 - [x] Keep `append()` as a compatibility wrapper over `appendBatch()`; existing macro-history callers remain supported.
 - [x] Update active segment output counters in the same transaction as the batch.
 - [x] Add regression coverage for batch persistence, sequence-gap rejection and unchanged metadata after an aborted batch.
-- [~] Raw-byte v3 implementation includes a separate byte-exact store, raw byte/chunk counters, atomic batch writes, v3 JSON bundle export/import, v2 text-store compatibility and independent raw sequence ranges on macro segments. The earlier v2 fixture, isolated round-trip and validation-error precedence issues are corrected. The current branch CI passed on `808e4846adff8c4134c7bb0eaf522a7c9618422e`. Follow-up hardening validates raw batch items before reading their fields, distinguishes malformed input from sequence gaps and preserves zero-length chunks in the sequence. Bundle import validates run counters, byte totals, canonical Base64, segment identity/ranges and segment output totals before opening a write transaction; regression tests cover tampered metadata, segment ranges and Base64. Remaining completion gates: stress/quota coverage and CI on the final v3 commit.
+- [~] Raw-byte v3 implementation includes a separate byte-exact store, raw byte/chunk counters, atomic batch writes, v3 JSON bundle export/import, v2 text-store compatibility and independent raw sequence ranges on macro segments. Bundle import validates run counters, byte totals, canonical Base64, segment identity/ranges, lifecycle timestamps and segment output totals before opening a write transaction. Regression coverage includes tampered metadata, invalid ranges, Base64, terminal lifecycle metadata and a byte-exact 1 MiB export/import round-trip (64 × 16 KiB chunks). CI is green on `5028754cc98aa4f6101490c4653a797ae3caf0f0`; this follow-up adds the lifecycle guards. Real IndexedDB quota exhaustion is still not simulated and remains a completion gate.
 - [x] Explicit segment fail handling and idempotent recovery API: failed runs close their active segment with the last persisted sequence while keeping both run and segment incomplete; interrupted `running` records are marked as errors and recovered exactly once when `recoverInterruptedRuns()` is invoked. **Automatic invocation during application startup is not yet integrated.**
 - [ ] Explicit cancellation-specific segment status/reason and recovery stress tests.
-- [ ] Archive-aware self-contained export and stress/quota tests.
+- [x] Archive-aware self-contained JSON bundle export/import and byte-exact 1 MiB stress round-trip (64 × 16 KiB chunks). [ ] Real IndexedDB quota-exhaustion behavior remains unverified; the current queue test injects a QuotaExceededError at the append boundary and is not a browser/WebView quota simulation.
 - [x] APP-001.2 frontend pull coordinator implemented in `src/services/nativePullStream.ts` and `src/services/pm3.ts`: native start/read/close replaces the old push-event listener; each next pull waits for the asynchronous raw-batch callback; persistence/observer failures and native overflow are reported as incomplete after draining; cancellation sends the native interrupt and drains queued output with a bounded drain timeout. **The callback is not yet wired to IndexedDB `appendBatch`; that is APP-001.4 integration work.** Regression tests cover persistence gating, persistence failure drain, overflow accounting, cancellation and read-error cleanup.
 
 
@@ -556,3 +556,12 @@ Cílem je zkrátit dobu realizace bez snížení technické kvality. Nezavádět
 7. **Uzavírací celek — stresové a lifecycle testy:** velké výstupy, overflow, quota, abort, restart/recovery, souběh, cancel a export. Teprve poté uzavřít APP-001 a celý bod 9, pokud jsou hotové i TERM-001 a PM5 Power Management softwarové části.
 
 Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložené auditem.
+
+### Raw-byte v3 lifecycle validation follow-up — 30. 12. 2026
+
+- Import now rejects completed runs without an end timestamp and rejects run/segment end timestamps earlier than their start timestamps.
+- Imported terminal segments must have an end timestamp and an exclusive text end sequence; incomplete segments remain valid when they were closed by the existing failure/recovery path.
+- Raw-byte aggregate totals are required to remain safe integers.
+- Added regression tests for missing/retrograde run and segment timestamps and missing segment end sequence. The 1 MiB byte-exact stress round-trip remains covered.
+- Quota caveat: the existing QuotaExceededError test injects an append failure into the bounded queue. It does not simulate browser IndexedDB quota exhaustion. Do not mark the quota gate complete until a real IndexedDB transaction-abort/quota simulation is available.
+- No physical PM5+BWM verification is claimed.

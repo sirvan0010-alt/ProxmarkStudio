@@ -483,6 +483,56 @@ test('raw-byte archive import rejects inconsistent metadata and segment ranges a
   }
 })
 
+test('raw-byte archive import rejects terminal runs and segments with impossible lifecycle metadata', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  try {
+    const base = {
+      schemaVersion: 3,
+      run: {
+        runId: 'lifecycle-import', macroId: 'm', macroName: 'Lifecycle validation',
+        startedAt: 10, endedAt: 20, status: 'success', outputChars: 0,
+        outputBytes: 0, rawChunkCount: 0, chunkCount: 0,
+        complete: true, error: null, activeSegmentId: null,
+      },
+      textChunks: [],
+      rawChunks: [],
+      segments: [],
+    }
+    await assert.rejects(
+      archive.importBundle({ ...base, run: { ...base.run, endedAt: null } }),
+      /INVALID_BUNDLE_METADATA/,
+    )
+    await assert.rejects(
+      archive.importBundle({ ...base, run: { ...base.run, endedAt: 9 } }),
+      /INVALID_BUNDLE_METADATA/,
+    )
+    const segment = {
+      runId: 'lifecycle-import', stepId: 'step-1', startedAt: 11, endedAt: 19,
+      startSequence: 0, endSequence: 0, outputChars: 0, outputBytes: 0,
+      rawChunkCount: 0, rawStartSequence: 0, rawEndSequence: 0, complete: false,
+    }
+    await assert.rejects(
+      archive.importBundle({ ...base, segments: [{ ...segment, endedAt: null }] }),
+      /INVALID_BUNDLE_SEGMENT/,
+    )
+    await assert.rejects(
+      archive.importBundle({ ...base, segments: [{ ...segment, endedAt: 10 }] }),
+      /INVALID_BUNDLE_SEGMENT/,
+    )
+    await assert.rejects(
+      archive.importBundle({ ...base, segments: [{ ...segment, endSequence: null }] }),
+      /INVALID_BUNDLE_SEGMENT/,
+    )
+    assert.equal(await archive.get('lifecycle-import'), null)
+    await archive.importBundle(base)
+    assert.equal((await archive.get('lifecycle-import')).complete, true)
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('raw-byte archive round-trips a 1 MiB stream in bounded 16 KiB chunks', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()

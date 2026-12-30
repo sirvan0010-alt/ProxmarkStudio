@@ -444,8 +444,9 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       if (run.status === 'running' || run.activeSegmentId ||
         typeof run.macroId !== 'string' || typeof run.macroName !== 'string' ||
         !Number.isFinite(run.startedAt) ||
-        (run.endedAt !== null && !Number.isFinite(run.endedAt)) ||
+        (run.endedAt !== null && (!Number.isFinite(run.endedAt) || run.endedAt < run.startedAt)) ||
         typeof run.complete !== 'boolean' ||
+        (run.complete && run.endedAt === null) ||
         (run.error !== null && typeof run.error !== 'string') ||
         !(['success', 'error', 'cancelled', 'simulated'] as MacroRunArchiveStatus[]).includes(run.status) ||
         !Number.isSafeInteger(run.chunkCount) || run.chunkCount < 0 || run.chunkCount !== parsed.textChunks.length ||
@@ -465,7 +466,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         return { runId: run.runId, sequence: chunk.sequence, capturedAt: chunk.capturedAt, bytes }
       })
       const rawByteCount = rawChunks.reduce((sum, chunk) => sum + chunk.bytes.byteLength, 0)
-      if ((run.outputBytes ?? 0) !== rawByteCount) {
+      if (!Number.isSafeInteger(rawByteCount) || (run.outputBytes ?? 0) !== rawByteCount) {
         throw new Error('MACRO_RUN_ARCHIVE_INVALID_BUNDLE_METADATA')
       }
       const stepIds = new Set<string>()
@@ -475,9 +476,9 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         if (!segment || segment.runId !== run.runId || typeof segment.stepId !== 'string' ||
           !segment.stepId || stepIds.has(segment.stepId) ||
           !Number.isFinite(segment.startedAt) ||
-          (segment.endedAt !== null && !Number.isFinite(segment.endedAt)) ||
+          segment.endedAt === null || !Number.isFinite(segment.endedAt) || segment.endedAt < segment.startedAt ||
           typeof segment.complete !== 'boolean' ||
-          (segment.complete && (segment.endedAt === null || segment.endSequence === null)) ||
+          segment.endSequence === null ||
           !Number.isSafeInteger(segment.startSequence) || segment.startSequence < 0 ||
           segment.startSequence > parsed.textChunks.length ||
           !Number.isSafeInteger(segment.outputChars) || segment.outputChars < 0 ||
