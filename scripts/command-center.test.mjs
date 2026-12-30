@@ -2334,21 +2334,29 @@ test('native pull persists decoded text atomically with raw bytes, including UTF
     { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 0, error: null },
   ]
   let readCount = 0
+  let persistedBatches = 0
   const result = await consumeNativePullStream({
     start: async () => 'pull-stream-batch',
-    read: async () => reads[readCount++],
+    read: async () => {
+      if (readCount > 0) assert.equal(persistedBatches, readCount, 'next read must wait for atomic raw/text persistence')
+      return reads[readCount++]
+    },
     close: async () => {},
   }, 'hw status', () => {}, {
     collectOutput: false,
     onStreamBatch: async (rawChunks, decodedTextChunks) => {
+      await new Promise((resolve) => setTimeout(resolve, 2))
       batches.push({
         raw: rawChunks.map((chunk) => Array.from(chunk)),
         text: decodedTextChunks,
       })
+      persistedBatches += 1
     },
   })
   assert.equal(result.output, '')
   assert.equal(result.streamedChars, 2)
+  assert.equal(readCount, 3)
+  assert.equal(persistedBatches, 3)
   assert.deepEqual(batches, [
     { raw: [[0xF0, 0x9F]], text: [] },
     { raw: [[0x98, 0x80, 0xE2]], text: ['😀'] },
@@ -2370,7 +2378,11 @@ test('native pull drains the producer after a persistence callback fails', async
       },
       close: async () => { closed = true },
     }, 'hw status', () => {}, {
-      onRawBatch: async () => { throw new Error('IndexedDB write failed') },
+      onStreamBatch: async (rawChunks, decodedTextChunks) => {
+        assert.equal(rawChunks.length, 1)
+        assert.deepEqual(decodedTextChunks, ['A'])
+        throw new Error('IndexedDB write failed')
+      },
     }),
     (error) => error.outputComplete === false && /IndexedDB write failed/.test(error.message),
   )

@@ -147,7 +147,7 @@ export async function consumeNativePullStream(
         streamedChars += Array.from(decoded).length
       }
 
-      if (!persistenceError) {
+      if (!persistenceError && (rawChunks.length > 0 || decodedTextChunks.length > 0)) {
         try {
           if (options.onStreamBatch) {
             await options.onStreamBatch(rawChunks, decodedTextChunks)
