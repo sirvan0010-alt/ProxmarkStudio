@@ -14,6 +14,100 @@ function deleteDatabase() {
   })
 }
 
+
+test('macro archive upgrades v3 databases with an emergency failure reserve without losing records', async () => {
+  await deleteDatabase()
+  const request = indexedDB.open(DB_NAME, 3)
+  request.onupgradeneeded = () => {
+    const db = request.result
+    const runs = db.createObjectStore('runs', { keyPath: 'runId' })
+    runs.createIndex('byStartedAt', 'startedAt', { unique: false })
+    db.createObjectStore('chunks', { keyPath: ['runId', 'sequence'] })
+    db.createObjectStore('rawChunks', { keyPath: ['runId', 'sequence'] })
+    const segments = db.createObjectStore('segments', { keyPath: ['runId', 'stepId'] })
+    segments.createIndex('byRun', 'runId', { unique: false })
+  }
+  const oldDb = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  const seed = oldDb.transaction('runs', 'readwrite')
+  seed.objectStore('runs').add({
+    runId: 'legacy-v3', macroId: 'legacy', macroName: 'Legacy v3', startedAt: 1,
+    endedAt: 2, status: 'success', outputChars: 0, outputBytes: 0,
+    rawChunkCount: 0, chunkCount: 0, complete: true, error: null, activeSegmentId: null,
+  })
+  seed.objectStore('runs').add({
+    runId: 'legacy-running-v3', macroId: 'legacy', macroName: 'Interrupted legacy v3', startedAt: 2,
+    endedAt: null, status: 'running', outputChars: 0, outputBytes: 0,
+    rawChunkCount: 0, chunkCount: 0, complete: false, error: null, activeSegmentId: 'step-1',
+  })
+  seed.objectStore('segments').add({
+    runId: 'legacy-running-v3', stepId: 'step-1', startedAt: 2, endedAt: null,
+    startSequence: 0, endSequence: null, outputChars: 0, outputBytes: 0,
+    rawChunkCount: 0, rawStartSequence: 0, rawEndSequence: null, complete: false,
+  })
+  await new Promise((resolve, reject) => {
+    seed.oncomplete = resolve
+    seed.onabort = () => reject(seed.error)
+    seed.onerror = () => reject(seed.error)
+  })
+  oldDb.close()
+
+  const archive = createMacroRunArchive()
+  try {
+    assert.equal((await archive.get('legacy-v3')).status, 'success')
+    const legacyReserve = await new Promise((resolve, reject) => {
+      const openRequest = indexedDB.open(DB_NAME, 4)
+      openRequest.onsuccess = () => {
+        const db = openRequest.result
+        const tx = db.transaction('failureReserves', 'readonly')
+        const get = tx.objectStore('failureReserves').get('legacy-running-v3')
+        get.onsuccess = () => { resolve(get.result); db.close() }
+        get.onerror = () => { reject(get.error); db.close() }
+      }
+      openRequest.onerror = () => reject(openRequest.error)
+    })
+    assert.equal(legacyReserve.bytes.byteLength, 64 * 1024)
+    assert.equal(await archive.recoverInterruptedRuns(3), 1)
+    assert.equal((await archive.get('legacy-running-v3')).status, 'error')
+    await archive.begin({ runId: 'new-v4', macroId: 'm', macroName: 'Emergency reserve' })
+    const upgraded = await new Promise((resolve, reject) => {
+      const openRequest = indexedDB.open(DB_NAME, 4)
+      openRequest.onsuccess = () => resolve(openRequest.result)
+      openRequest.onerror = () => reject(openRequest.error)
+    })
+    assert.equal(upgraded.objectStoreNames.contains('failureReserves'), true)
+    const reserve = await new Promise((resolve, reject) => {
+      const tx = upgraded.transaction('failureReserves', 'readonly')
+      const get = tx.objectStore('failureReserves').get('new-v4')
+      get.onsuccess = () => resolve(get.result)
+      get.onerror = () => reject(get.error)
+    })
+    assert.equal(reserve.bytes.byteLength, 64 * 1024)
+    upgraded.close()
+    await archive.fail('new-v4', new Error('test failure'), 3)
+    const afterFailure = await new Promise((resolve, reject) => {
+      const openRequest = indexedDB.open(DB_NAME, 4)
+      openRequest.onsuccess = () => resolve(openRequest.result)
+      openRequest.onerror = () => reject(openRequest.error)
+    })
+    const released = await new Promise((resolve, reject) => {
+      const tx = afterFailure.transaction('failureReserves', 'readonly')
+      const get = tx.objectStore('failureReserves').get('new-v4')
+      get.onsuccess = () => resolve(get.result)
+      get.onerror = () => reject(get.error)
+    })
+    assert.equal(released, undefined)
+    afterFailure.close()
+    assert.equal((await archive.get('legacy-v3')).status, 'success')
+    assert.equal((await archive.get('new-v4')).status, 'error')
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
 test('macro archive persists metadata and exports every ordered chunk without merging runs', async () => {
   await deleteDatabase()
   const archive = createMacroRunArchive()
@@ -207,7 +301,7 @@ test('macro archive refuses to mark a run complete when stored chunks contain a 
   try {
     await archive.begin({ runId: 'gap-corruption', macroId: 'm', macroName: 'Gap corruption' })
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 3)
+      const request = indexedDB.open(DB_NAME, 4)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -252,7 +346,7 @@ test('macro archive detects metadata count corruption before appending', async (
   try {
     await archive.begin({ runId: 'metadata-corrupt', macroId: 'm', macroName: 'Metadata corruption' })
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 3)
+      const request = indexedDB.open(DB_NAME, 4)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })
@@ -580,7 +674,7 @@ test('raw-byte archive rejects sequence gaps atomically and detects metadata mis
     assert.equal((await archive.get('raw-integrity')).rawChunkCount, 0)
     await archive.appendRawBatch('raw-integrity', [{ sequence: 0, bytes: new Uint8Array([0, 255]) }])
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 3)
+      const request = indexedDB.open(DB_NAME, 4)
       request.onsuccess = () => resolve(request.result)
       request.onerror = () => reject(request.error)
     })

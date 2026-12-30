@@ -709,3 +709,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Android universal, Windows x64, Linux x64, TypeScript, Rust a RFID protocol testy v tomto běhu dokončily úspěšně; CodeQL, Semgrep, Dependency Review, actionlint, zizmor a Scorecard rovněž úspěšné. Povinný souhrn CI správně selhal kvůli upstream parity testu.
 - [x] Opravit pouze auditní baseline: aktualizovat přesný blob SHA `package.json` a zdůvodnit přidání regresního testu Work Orders. Počet změněných původních souborů zůstává 39; žádný test ani kontrola nebyly vypnuty nebo oslabeny.
 - [x] Znovu ověřit celý CI na opravném SHA `3dccd2935f41284ee38395a7da47e30feed064a0`: Build run `52814698350` dokončil Android universal, Windows x64, Linux x64, Rust, TypeScript, Command Center/BLE/transport, RFID golden vectors a povinný souhrn úspěšně. CodeQL run `52814698141`, Security Analysis `52814698246`, Workflow Security `52814698206` a OpenSSF Scorecard `52814686666` dokončily úspěšně. Celkem 20 relevantních check-runs `success`; dva release/signing joby byly správně `skipped` mimo release. Větev i Draft PR #4 odpovídají tomuto SHA. APP-001.5 je tímto softwarově a CI uzavřen; reálná WebView quota/lifecycle a velké Android export/import testy zůstávají samostatnou completion gate bodu 9, fyzické PM5+BWM ověření bodem 15.
+
+
+### APP-001 — skutečný Android WebView quota/lifecycle test (30. 12. 2026)
+
+- IndexedDB schéma se zvýšilo z verze 3 na verzi 4 a při zahájení běhu rezervuje 64 KiB v odděleném object store `failureReserves`.
+- Při úspěšném dokončení, explicitním selhání nebo startup recovery se rezerva odstraní ve stejné atomické transakci jako aktualizace metadat. Při `QuotaExceededError` se tak uvolní místo pro trvalý záznam neúplného běhu; pokud rezervu nelze při zahájení vytvořit, běh se bezpečně nezahájí.
+- Přidán Android instrumentační test, který načte skutečný produkční `macroRunArchive.ts` do Android WebView, zaplní IndexedDB na stejném originu až do skutečného `QuotaExceededError`, ověří odmítnutí další dávky, uložení stavu error/incomplete pomocí rezervy a zachování již uložených dat po znovuotevření archivu v novém WebView.
+- Android CI nově spouští test na emulátoru s omezenou /data partition; samotný APK build není vydáván za provedení WebView testu.
+- Unit testy doplňují migraci v3→v4, přítomnost 64 KiB rezervy a její uvolnění při selhání. CI na tomto commitu musí potvrdit instrumentační běh; do té doby zůstává WebView quota/lifecycle gate otevřená.
+- Fyzické ověření na uživatelově telefonu a export/import velkých archivů zůstávají samostatné kroky. Fyzické PM5+BWM ověření se neprohlašuje.

@@ -30,6 +30,7 @@ android {
         // (API 36) or higher since 2026-08-31; a lower target is rejected on
         // upload ("Target SDK of artifact is too low").
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
@@ -85,6 +86,21 @@ rust {
     rootDirRel = "../../../"
 }
 
+val generatedMacroArchiveTestAssets = layout.buildDirectory.dir("generated/androidTest/assets")
+val generateMacroArchiveWebViewTestBundle = tasks.register<Exec>("generateMacroArchiveWebViewTestBundle") {
+    val repositoryRoot = rootProject.projectDir.resolve("../../..").canonicalFile
+    val outputFile = generatedMacroArchiveTestAssets.get().file("macro-run-archive.js").asFile
+    workingDir(repositoryRoot)
+    commandLine("node", "scripts/build-macro-archive-webview-test-bundle.mjs", outputFile.absolutePath)
+    inputs.file(repositoryRoot.resolve("src/services/macroRunArchive.ts"))
+    inputs.file(repositoryRoot.resolve("scripts/build-macro-archive-webview-test-bundle.mjs"))
+    outputs.file(outputFile)
+}
+android.sourceSets.getByName("androidTest").assets.srcDir(generatedMacroArchiveTestAssets)
+tasks.named("preBuild").configure {
+    dependsOn(generateMacroArchiveWebViewTestBundle)
+}
+
 dependencies {
     implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.appcompat:appcompat:1.7.1")
@@ -92,6 +108,8 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test:core:1.5.0")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
 }

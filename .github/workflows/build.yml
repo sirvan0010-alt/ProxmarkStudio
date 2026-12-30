@@ -373,6 +373,8 @@ jobs:
             platforms;android-36
             build-tools;36.0.0
             ndk;27.2.12479018
+            emulator
+            system-images;android-35;google_apis;x86_64
 
       - name: Set up pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
@@ -451,6 +453,30 @@ jobs:
           done
           cd src-tauri/gen/android
           retry ./gradlew ":app:$PACKAGE_TASK" -x "$RUST_TASK" --no-daemon
+
+
+      - name: Run real Android WebView IndexedDB quota and lifecycle test
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "no" | avdmanager create avd --force -n macro-quota-test -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+          emulator -avd macro-quota-test \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 2048 -partition-size 512 &
+          adb wait-for-device
+          for attempt in $(seq 1 90); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          cd src-tauri/gen/android
+          ./gradlew :app:connectedUniversalDebugAndroidTest -x rustBuildUniversalDebug --no-daemon
 
       # Google Play only accepts an .aab for applications created after August
       # 2021, so tagged builds also produce an Android App Bundle.  It is a

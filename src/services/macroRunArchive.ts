@@ -48,7 +48,19 @@ export interface MacroRunArchiveSegment {
 }
 
 const DB_NAME = 'proxmark-studio-macro-run-archive'
-const DB_VERSION = 3
+const DB_VERSION = 4
+const FAILURE_RESERVES = 'failureReserves'
+const FAILURE_RESERVE_BYTES = 64 * 1024
+
+function createFailureReserve(runId: string) {
+  const bytes = new Uint8Array(FAILURE_RESERVE_BYTES)
+  if (globalThis.crypto?.getRandomValues) {
+    globalThis.crypto.getRandomValues(bytes)
+  } else {
+    for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256)
+  }
+  return { runId, bytes }
+}
 const RUNS = 'runs'
 const CHUNKS = 'chunks'
 const SEGMENTS = 'segments'
@@ -131,11 +143,24 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
     if (database) return database
     database = new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DB_NAME, DB_VERSION)
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = (event) => {
         const db = request.result
         if (!db.objectStoreNames.contains(RUNS)) db.createObjectStore(RUNS, { keyPath: 'runId' })
         if (!db.objectStoreNames.contains(CHUNKS)) db.createObjectStore(CHUNKS, { keyPath: ['runId', 'sequence'] })
         if (!db.objectStoreNames.contains('rawChunks')) db.createObjectStore('rawChunks', { keyPath: ['runId', 'sequence'] })
+        if (!db.objectStoreNames.contains(FAILURE_RESERVES)) db.createObjectStore(FAILURE_RESERVES, { keyPath: 'runId' })
+        if (event.oldVersion < 4) {
+          const runs = request.transaction!.objectStore(RUNS)
+          const reserves = request.transaction!.objectStore(FAILURE_RESERVES)
+          const cursorRequest = runs.openCursor()
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result
+            if (!cursor) return
+            const run = cursor.value as MacroRunArchiveMetadata
+            if (run.status === 'running' && !run.complete) reserves.put(createFailureReserve(run.runId))
+            cursor.continue()
+          }
+        }
         if (!db.objectStoreNames.contains(SEGMENTS)) {
           const segments = db.createObjectStore(SEGMENTS, { keyPath: ['runId', 'stepId'] })
           segments.createIndex('byRun', 'runId', { unique: false })
@@ -183,8 +208,9 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
   return {
     async begin(input: { runId: string; macroId: string; macroName: string; startedAt?: number }): Promise<void> {
       const db = await open()
-      const transaction = db.transaction(RUNS, 'readwrite')
+      const transaction = db.transaction([RUNS, FAILURE_RESERVES], 'readwrite')
       const done = transactionDone(transaction)
+      transaction.objectStore(FAILURE_RESERVES).add(createFailureReserve(input.runId))
       transaction.objectStore(RUNS).add({
         runId: input.runId,
         macroId: input.macroId,
@@ -718,11 +744,12 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
 
     async finish(runId: string, status: Exclude<MacroRunArchiveStatus, 'running'>, outputChars: number, endedAt = Date.now()): Promise<void> {
       const db = await open()
-      const transaction = db.transaction([RUNS, CHUNKS, 'rawChunks'], 'readwrite')
+      const transaction = db.transaction([RUNS, CHUNKS, 'rawChunks', FAILURE_RESERVES], 'readwrite')
       const done = transactionDone(transaction)
       const runs = transaction.objectStore(RUNS)
       const chunks = transaction.objectStore(CHUNKS)
       const rawChunks = transaction.objectStore('rawChunks')
+      const failureReserves = transaction.objectStore(FAILURE_RESERVES)
       let current: MacroRunArchiveMetadata | undefined
       let validationError: Error | null = null
       let textDone = false
@@ -741,6 +768,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         if (recordedRawCount !== expectedRawSequence || recordedRawBytes !== actualRawBytes) {
           return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RAW_INCOMPLETE: storedChunks=' + expectedRawSequence + ', recordedChunks=' + recordedRawCount + ', storedBytes=' + actualRawBytes + ', recordedBytes=' + recordedRawBytes), (e) => { validationError ??= e })
         }
+        failureReserves.delete(runId)
         runs.put({ ...current, endedAt, status, outputChars: actualChars, chunkCount: expectedTextSequence,
           outputBytes: actualRawBytes, rawChunkCount: expectedRawSequence, complete: true, error: null } satisfies MacroRunArchiveMetadata)
       }
@@ -779,16 +807,20 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
 
     async fail(runId: string, error: unknown, endedAt = Date.now()): Promise<void> {
       const db = await open()
-      const transaction = db.transaction([RUNS, SEGMENTS], 'readwrite')
+      const transaction = db.transaction([RUNS, SEGMENTS, FAILURE_RESERVES], 'readwrite')
       const done = transactionDone(transaction)
       const runs = transaction.objectStore(RUNS)
       const segments = transaction.objectStore(SEGMENTS)
+      const failureReserves = transaction.objectStore(FAILURE_RESERVES)
       let validationError: Error | null = null
       const request = runs.get(runId)
       request.onsuccess = () => {
         const current = request.result as MacroRunArchiveMetadata | undefined
         if (!current) return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RUN_NOT_FOUND'), (e) => { validationError ??= e })
         if (current.status !== 'running' || current.complete) return
+        // Queue the reserve deletion before any segment/run metadata writes so
+        // the transaction frees quota before it needs to persist the failure.
+        failureReserves.delete(runId)
         const persistFailure = (segmentError?: string) => {
           runs.put({
             ...current,
@@ -820,10 +852,11 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
 
     async recoverInterruptedRuns(recoveredAt = Date.now()): Promise<number> {
       const db = await open()
-      const transaction = db.transaction([RUNS, SEGMENTS], 'readwrite')
+      const transaction = db.transaction([RUNS, SEGMENTS, FAILURE_RESERVES], 'readwrite')
       const done = transactionDone(transaction)
       const runs = transaction.objectStore(RUNS)
       const segments = transaction.objectStore(SEGMENTS)
+      const failureReserves = transaction.objectStore(FAILURE_RESERVES)
       let recoveredCount = 0
       let validationError: Error | null = null
       const request = runs.openCursor()
@@ -836,6 +869,8 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           cursor.continue()
           return
         }
+        // Free reserved quota before updating the segment or run cursor.
+        failureReserves.delete(current.runId)
         const persistRecoveredRun = (segmentMissing = false) => {
           cursor.update({
             ...current,
