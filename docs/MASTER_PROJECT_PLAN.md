@@ -559,7 +559,7 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 
 ### Raw-byte v3 lifecycle validation follow-up — 30. 12. 2026
 
-- Import now rejects completed runs without an end timestamp and rejects run/segment end timestamps earlier than their start timestamps.
+- Import now rejects terminal runs without an end timestamp (regardless of the `complete` flag) and rejects run/segment end timestamps earlier than their start timestamps.
 - Imported terminal segments must have an end timestamp and an exclusive text end sequence; incomplete segments remain valid when they were closed by the existing failure/recovery path.
 - Raw-byte aggregate totals are required to remain safe integers.
 - Added regression tests for missing/retrograde run and segment timestamps and missing segment end sequence. The 1 MiB byte-exact stress round-trip remains covered.
@@ -573,3 +573,5 @@ Pořadí celků se nesmí měnit bez konkrétní technické závislosti doložen
 - `exportBundle()` now walks IndexedDB cursors and appends one serialized chunk at a time to Blob parts instead of first building full `textChunks` and `rawChunks` arrays and then a second complete JSON string.
 - This reduces transient duplicate allocations for large exports. It is not constant-memory: Blob parts remain resident until consumed, and `importBundle()` still parses the complete JSON bundle. A future streaming import/export API would be a separate interface change.
 - Existing byte-exact round-trip and 1 MiB stress tests cover the serialized bundle contract; CI must validate this implementation on the new commit.
+
+- Follow-up audit tightened this further: every imported run must have an end timestamp because `status: running` is already rejected. An error/cancelled run cannot be imported as terminal while still carrying a null end time, even if its `complete` flag is false.

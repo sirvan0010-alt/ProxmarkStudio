@@ -507,6 +507,10 @@ test('raw-byte archive import rejects terminal runs and segments with impossible
       archive.importBundle({ ...base, run: { ...base.run, endedAt: 9 } }),
       /INVALID_BUNDLE_METADATA/,
     )
+    await assert.rejects(
+      archive.importBundle({ ...base, run: { ...base.run, complete: false, endedAt: null } }),
+      /INVALID_BUNDLE_METADATA/,
+    )
     const segment = {
       runId: 'lifecycle-import', stepId: 'step-1', startedAt: 11, endedAt: 19,
       startSequence: 0, endSequence: 0, outputChars: 0, outputBytes: 0,
