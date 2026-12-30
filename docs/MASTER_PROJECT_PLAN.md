@@ -660,5 +660,6 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Ověřit klasifikátor pro UI, RFID, BLE, transport, makra, společné nativní kódové cesty, Android/Windows/Linux specifické soubory, workflow/dependency změny, dokumentaci, neznámé cesty a prázdný/neúplný diff; doplnit regresní kontrolu hlavního push triggeru.
 - [x] Ověřit Full CI fallback, docs-only, Android-only, Windows/Linux-only, společné závislosti, release podmínky, tag signing a povinný souhrnný job.
 - [x] Odstranit `push.paths` filtr z Build workflow. Klasifikátor nyní rozhoduje i pro všechny změny na `main`; žádná podporovaná cesta nemůže být vynechána už při triggeru. Přidán regresní test, který zakazuje návrat tohoto filtru.
+- [x] Po prvním CI běhu na SHA `fc744b7837e54e46ebcac760dd8633c9c0e20c2b` opravit návaznou upstream parity evidenci: test správně zachytil nový blob `.github/workflows/build.yml` `97d410f03bfc9d1919e36b151401f13f588e16fa`; baseline nyní obsahuje tento přesný otisk a důvod odstranění `push.paths`. Test nebyl oslaben ani změněn.
 - [x] Zachovat všechny testy, bezpečnostní kontroly a fail-closed chování; žádná kontrola nebyla vypnuta ani oslabena.
 - [ ] Dokončit kompletní CI na finálním SHA po auditu; bod 17 uzavřít teprve po GREEN výsledku Build, CodeQL, Workflow Security, Security Analysis a OpenSSF Scorecard.

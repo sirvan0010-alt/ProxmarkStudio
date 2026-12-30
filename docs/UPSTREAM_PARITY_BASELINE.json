@@ -28,8 +28,8 @@
     {
       "path": ".github/workflows/build.yml",
       "upstreamBlobSha": "e9cfbb8609ea917366c1383cfd9fa0b06e729e2e",
-      "currentBlobSha": "c6a3190d7a145c1ef806ce869042fa4c649762b0",
-      "changeReason": "Pin GitHub Actions by immutable SHA, read-only Rust cache, safe secret handling, fail-closed classifier, pinned reusable signing and RFID workflow references, split conditional test jobs, dedicated native Rust tests, single-owner reusable RFID test execution, fail-closed per-platform Android/Windows/Linux build selection, and an always-running required-check summary that rejects missing, failed, cancelled, or unexpectedly skipped jobs."
+      "currentBlobSha": "97d410f03bfc9d1919e36b151401f13f588e16fa",
+      "changeReason": "Pin GitHub Actions by immutable SHA, read-only Rust cache, safe secret handling, fail-closed classifier, pinned reusable signing and RFID workflow references, split conditional test jobs, dedicated native Rust tests, single-owner reusable RFID test execution, fail-closed per-platform Android/Windows/Linux build selection, and an always-running required-check summary that rejects missing, failed, cancelled, or unexpectedly skipped jobs. Remove the main push.paths trigger filter so every main push reaches the fail-closed classifier; this prevents supported or newly classified paths from bypassing CI before classification."
     },
     {
       "path": ".github/workflows/sign-request.yml",
