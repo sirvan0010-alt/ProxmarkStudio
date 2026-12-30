@@ -591,13 +591,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 
 #### 17.1 — oprava existující CI chyby
 - [~] Aktualizovat `docs/UPSTREAM_PARITY_BASELINE.json` pro aktuální blob `src/services/pm3.ts` a zaznamenat přesný důvod změny. Počet změněných původních souborů zůstává 38.
-- [ ] Po opravě ověřit všechny relevantní push/PR workflow a všechny platformní buildy na přesném novém SHA; bod uzavřít pouze při kompletním GREEN.
+- [x] Na přesném SHA `b37118521c0fc7fd67b09096404adb8d536952d4` ověřit PR Build (Android, Windows, Linux), RFID PR workflow a bezpečnostní push/PR workflow; všechny dokončily GREEN.
 
 #### 17.2 — centrální klasifikátor změn
-- [ ] Přidat testovaný Node.js klasifikátor změněných souborů bez další externí GitHub Action.
-- [ ] Rozlišit UI, RFID, BLE, transport, makra, nativní jádro, dokumentaci, CI konfiguraci a platformně specifické soubory.
-- [ ] Při neznámé cestě, neúplném diffu nebo chybě klasifikace bezpečně přejít na Full CI.
-- [ ] Změny workflow, klasifikátoru, package/lockfile, Cargo manifestů a společné nativní konfigurace spustí rozšířenou kontrolu.
+- [x] Přidat testovaný Node.js klasifikátor změněných souborů bez další externí GitHub Action (`scripts/ci-change-classifier.mjs`).
+- [x] Rozlišit UI, RFID, BLE, transport, makra, nativní jádro, dokumentaci, CI konfiguraci a platformně specifické soubory.
+- [x] Při neznámé cestě, neúplném diffu, prázdném diffu nebo chybě klasifikace bezpečně přejít na Full CI.
+- [x] Změny workflow, klasifikátoru, package/lockfile, Cargo manifestů a společné nativní konfigurace spustí rozšířenou kontrolu.
+- [x] Přidat do Build workflow klasifikační job, který předává výsledky jako job outputs; zatím je nepoužívá k přeskočení buildů ani testů.
+- [x] Pokrýt klasifikátor osmi Node.js testy včetně kombinovaných oblastí a všech fail-closed případů.
 
 #### 17.3 — oddělené testovací sady
 - [ ] RFID: protokolové primitivy, trace, manifesty, golden fixtures, profily a anotace.

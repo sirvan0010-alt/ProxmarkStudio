@@ -33,6 +33,58 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+
+  classify-changes:
+    name: CI change classifier / fail-closed
+    runs-on: ubuntu-latest
+    outputs:
+      full_ci: ${{ steps.classify.outputs.full_ci }}
+      ui: ${{ steps.classify.outputs.ui }}
+      rfid: ${{ steps.classify.outputs.rfid }}
+      ble: ${{ steps.classify.outputs.ble }}
+      transport: ${{ steps.classify.outputs.transport }}
+      macros: ${{ steps.classify.outputs.macros }}
+      native: ${{ steps.classify.outputs.native }}
+      android_build: ${{ steps.classify.outputs.android_build }}
+      windows_build: ${{ steps.classify.outputs.windows_build }}
+      linux_build: ${{ steps.classify.outputs.linux_build }}
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - name: Check out full history for a complete diff
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test fail-closed classifier
+        run: node --test scripts/ci-change-classifier.test.mjs
+      - name: Classify changed paths
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          changed_paths=""
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE" && -n "$PR_HEAD" ]]; then
+            if git cat-file -e "$PR_BASE^{commit}" 2>/dev/null && git cat-file -e "$PR_HEAD^{commit}" 2>/dev/null; then
+              changed_paths="$(git diff --name-only --no-renames "$PR_BASE...$PR_HEAD" 2>/dev/null || true)"
+            fi
+          elif [[ "$EVENT_NAME" == "push" && -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+            if git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null && git cat-file -e "$PUSH_HEAD^{commit}" 2>/dev/null; then
+              changed_paths="$(git diff --name-only --no-renames "$PUSH_BEFORE" "$PUSH_HEAD" 2>/dev/null || true)"
+            fi
+          fi
+          node scripts/ci-change-classifier.mjs --paths "$changed_paths"
+
   command-center-tests:
     name: Command Center / engine tests
     runs-on: ubuntu-latest
