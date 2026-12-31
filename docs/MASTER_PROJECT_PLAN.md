@@ -757,3 +757,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Před startem Android emulátoru explicitně ověřit existenci `/dev/kvm`, udělit na jednorázovém GitHub runneru čtení/zápis a ověřit obě oprávnění. Pokud zařízení neexistuje, job má skončit s konkrétní chybou, ne čekat na ADB.
 - [ ] Rozšířit diagnostický stack aktivního Node async prostředku tak, aby obsahoval i volající rámce; podle dalšího výpisu určit a opravit skutečný zdroj Timeoutu. Nepoužívat `--test-force-exit`, neodstraňovat testy a neměnit jejich očekávání.
 - [ ] APP-001 zůstává otevřený do skutečného úspěšného Android WebView quota/lifecycle instrumentačního testu, čistého ukončení Command Center a následného ověření obnovy po zániku Android procesu.
+
+
+### APP-001 — oprava umístění Android KVM oprávnění a vyhodnocení Node diagnostiky (31. 12. 2026)
+
+- [x] Build run `52955325127` na SHA `04787cc62d74189027ea62d5d0ede01fa4a42bc7` skončil jako `failure`; Android APK se sestavilo, ale emulátor selhal na `/dev/kvm`. Kontrola KVM sice prošla, ale byla omylem vložena do jobu Command Center, nikoli do Android jobu. Android job proto nikdy neprovedl udělení oprávnění.
+- [x] Přesunout KVM kontrolu a oprávnění do Android jobu bezprostředně po checkoutu a před spuštění emulátoru; odstranit chybně umístěný krok z Command Center jobu. Krok ověřuje skutečná read/write oprávnění stejného uživatele, který spouští emulator.
+- [x] Upřesnit Node diagnostiku: aktivní-resource mapa z `async_hooks` stále obsahovala krátký testovací Timeout z `setTimeout(..., 2)`, ale `process.getActiveResourcesInfo()` v okamžiku snapshotu hlásilo pouze `PipeWrap`. Událost `destroy` se může zpozdit až do garbage collection, takže samotná mapa není důkazem aktivního timeru. Tento timer se proto nepovažuje za potvrzenou příčinu visícího procesu.
+- [ ] Nový Build musí potvrdit, že KVM oprávnění projde přímo v Android jobu, emulátor nabootuje a skutečný WebView quota/lifecycle instrumentační test doběhne.
+- [ ] Command Center musí doběhnout s přirozeným ukončením procesu. Pokud znovu zůstane viset, pokračovat diagnostikou child procesů, workerů, otevřených handles a spuštění jednotlivých testových souborů; nepoužívat force-exit a neoslabovat testy.
+- [ ] APP-001 zůstává otevřený do úspěšného Android WebView quota/lifecycle testu, čistého ukončení Command Center a následného ověření recovery po zániku Android procesu.
