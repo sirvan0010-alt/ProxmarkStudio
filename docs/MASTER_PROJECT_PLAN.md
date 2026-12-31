@@ -811,3 +811,11 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Oprava rozšiřuje scope seedovací transakce na `['runs', 'segments']`. Test zůstává plně aktivní, jeho očekávání se nemění a není použito vynucené ukončení.
 - [ ] Nový CI běh musí potvrdit úspěšnou migraci v3→v4, úplné dokončení všech šesti izolovaných testovacích souborů a přirozené ukončení Node procesu.
 - [ ] Android `/data` kapacita a reálný WebView quota/lifecycle test stále čekají na dokončení aktuálního Build běhu; APP-001 zůstává otevřený.
+
+
+### APP-001 — aktualizace parity baseline pro izolovaný test runner (31. 12. 2026)
+
+- [x] Oprava IndexedDB migrace z předchozího commitu byla potvrzena: všech šest izolovaných testovacích souborů nyní úspěšně dokončilo běh, včetně migrace v3→v4.
+- [x] Nový CI běh odhalil navazující, samostatnou chybu: `test:command-center` po izolovaných testech spouští `test:operator-parity`, ale změna `package.json` nebyla zapsána do `docs/UPSTREAM_PARITY_BASELINE.json`. Kontrola správně odmítla nezdokumentovanou změnu upstream souboru.
+- [x] Aktualizována položka `package.json` v parity baseline na aktuální blob SHA a popsán přesný důvod změny. Žádné testy ani kontroly nejsou vypnuty.
+- [ ] Nový CI běh musí potvrdit úspěch upstream parity, kompletní Command Center job a Android WebView quota/lifecycle test.

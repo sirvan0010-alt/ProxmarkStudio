@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "766b152c3dc10305b41f869452372d425b6f3d25",
-      "changeReason": "Register the Work Orders archive-reference regression test in the Command Center test command. This is test-only CI coverage; it adds no runtime dependency and changes no application behavior."
+      "currentBlobSha": "841cb8fe85243ffee9775f47c01b7570aa4b34d2",
+      "changeReason": "Add a deterministic isolated sequential Command Center test runner with per-file timeout; retain all six existing test files and run operator parity after they pass. This isolates failures and identifies the exact non-exiting suite without force-exit or skipped tests."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
