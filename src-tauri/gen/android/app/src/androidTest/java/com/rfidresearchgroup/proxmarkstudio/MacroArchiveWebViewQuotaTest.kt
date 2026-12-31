@@ -82,7 +82,11 @@ class MacroArchiveWebViewQuotaTest {
                   throw error;
                 }
               }
-              if (!quotaHit) throw new Error('WebView quota was not reached within the 448 MiB safety budget');
+              if (!quotaHit) {
+                const estimate = await navigator.storage.estimate().catch(error => ({ estimateError: String(error) }));
+                throw new Error('WebView quota was not reached within the 448 MiB safety budget; ' +
+                  'filledBytes=' + filledBytes + '; storageEstimate=' + JSON.stringify(estimate));
+              }
 
               let quotaError = null;
               let sequence = 1;

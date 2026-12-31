@@ -487,9 +487,18 @@ jobs:
           test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
           avdmanager list avd
           emulator -list-avds | grep -Fxq macro-quota-test
+          # -partition-size controls the system partition, not /data. Bound the
+          # user-data filesystem directly so Chromium/WebView has a reproducible
+          # storage ceiling for the IndexedDB quota regression test.
+          AVD_CONFIG="$ANDROID_AVD_HOME/macro-quota-test.avd/config.ini"
+          test -f "$AVD_CONFIG"
+          sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
+          printf '\ndisk.dataPartition.size=512M\n' >> "$AVD_CONFIG"
+          grep -Fx 'disk.dataPartition.size=512M' "$AVD_CONFIG"
           emulator -avd macro-quota-test \
+            -wipe-data \
             -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 2048 -partition-size 512 \
+            -gpu swiftshader_indirect -memory 2048 \
             > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup_emulator() {
@@ -511,6 +520,15 @@ jobs:
             cat "$RUNNER_TEMP/macro-quota-emulator.log"
             exit 1
           fi
+          data_partition_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $2 }')"
+          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 400000 || data_partition_kb > 600000 )); then
+            echo "::error::Expected a roughly 512 MiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
+            adb shell df -k /data || true
+            cat "$RUNNER_TEMP/macro-quota-emulator.log"
+            exit 1
+          fi
+          echo "Verified /data capacity: $data_partition_kb KiB"
+          adb shell df -k /data
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0

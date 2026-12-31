@@ -767,3 +767,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Build musí potvrdit, že KVM oprávnění projde přímo v Android jobu, emulátor nabootuje a skutečný WebView quota/lifecycle instrumentační test doběhne.
 - [ ] Command Center musí doběhnout s přirozeným ukončením procesu. Pokud znovu zůstane viset, pokračovat diagnostikou child procesů, workerů, otevřených handles a spuštění jednotlivých testových souborů; nepoužívat force-exit a neoslabovat testy.
 - [ ] APP-001 zůstává otevřený do úspěšného Android WebView quota/lifecycle testu, čistého ukončení Command Center a následného ověření recovery po zániku Android procesu.
+
+
+### APP-001 — skutečné omezení Android /data pro WebView quota test (31. 12. 2026)
+
+- [x] Build run `52962143873` na SHA `b82bf1334049fd6006eded08a47af47dcd0291c5`: KVM kontrola prošla, AVD nabootoval a instrumentační test se skutečně spustil.
+- [x] Android test selhal konkrétně proto, že po zapsání 448 MiB do pomocné IndexedDB databáze WebView nevrátilo `QuotaExceededError`; test správně odmítl pokračovat bez důkazu dosažení kvóty.
+- [x] Ověřeno v oficiální dokumentaci Android Emulator: parametr `-partition-size` nastavuje systémovou partition, nikoli uživatelskou `/data`. Předchozí konfigurace tedy neomezovala databázové úložiště, které test potřebuje. <https://developer.android.com/studio/run/emulator-commandline>
+- [ ] V AVD nastavit `disk.dataPartition.size=512M`, spustit jej s `-wipe-data` a po bootu ověřit skutečnou velikost `/data` přes `adb shell df -k /data`; neočekávaná velikost musí selhat s diagnostikou.
+- [ ] Při nedosažení kvóty připojit do chyby skutečný počet zapsaných bajtů a `navigator.storage.estimate()`, aby další běh rozlišil chybnou kapacitu disku od kvóty Chromium/WebView.
+- [ ] Command Center na původním SHA stále běží; jeho výsledek se vyhodnotí samostatně. APP-001 zůstává otevřený do zeleného Android quota/lifecycle testu, čistého ukončení Command Center a následného recovery testu.
