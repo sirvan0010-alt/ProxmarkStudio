@@ -151,7 +151,7 @@ async function probeQuotaOverride(childState) {
     const target = await waitForTarget(childState)
     if (!target) {
       console.warn('[quota-test] WebView DevTools target not found; instrumentation will use its bounded injected-failpoint fallback.')
-      return
+      return null
     }
     ws = await connectWebSocket(target.webSocketDebuggerUrl)
     const send = createCdpClient(ws)
@@ -173,16 +173,20 @@ async function probeQuotaOverride(childState) {
       expression: 'window.__quotaOverrideReady = ' + JSON.stringify(value) + '; true',
       returnByValue: true,
     })
-    console.log('[quota-test] Verified real WebView CDP quota override: ' + JSON.stringify(value))
+    console.log('[quota-test] Verified real WebView CDP quota override; keeping DevTools session open for the entire IndexedDB test: ' + JSON.stringify(value))
+    // Chromium owns the quota override through this DevTools session. Closing
+    // the WebSocket invokes StorageHandler::Disable and withdraws the override.
+    // The caller closes this session only after Gradle instrumentation exits.
+    return ws
   } catch (error) {
     if (ws && ws.readyState === WebSocket.OPEN) {
       const send = createCdpClient(ws)
       await publishFallback(send, error.message || error)
+      ws.close()
     } else {
       console.warn('[quota-test] CDP probe failed; bounded instrumentation fallback will be used: ' + String(error))
     }
-  } finally {
-    if (ws && ws.readyState === WebSocket.OPEN) ws.close()
+    return null
   }
 }
 
@@ -206,7 +210,11 @@ const childDone = new Promise(resolve => {
 
 const probeDone = probeQuotaOverride(childState)
 const result = await childDone
-await probeDone
+const quotaSession = await probeDone
+if (quotaSession && quotaSession.readyState === WebSocket.OPEN) {
+  quotaSession.close()
+  console.log('[quota-test] Closed CDP session after Android instrumentation completed.')
+}
 adb(['forward', '--remove', 'tcp:' + forwardedPort])
 if (result.error) {
   console.error(result.error)

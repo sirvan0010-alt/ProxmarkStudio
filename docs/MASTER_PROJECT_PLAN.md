@@ -888,3 +888,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Android CI běh musí prokázat nalezení instrumentovaného WebView, aktivní CDP quota override 2 MiB a skutečný IndexedDB `QuotaExceededError`. Pokud selže samotná metoda `Storage.overrideQuotaForOrigin`, zjistit podporu konkrétní verze Android System WebView a zvolit přesný podporovaný testovací mechanismus; fallback se nesmí vydávat za browser quota.
 - [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
 - [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.
+
+### APP-001 — zachování CDP quota override po dobu IndexedDB testu (31. 12. 2026)
+
+- [x] Build run `53012155789` na SHA `d74457eff1d426a6dddee24428cc7fa45470cd94` správně identifikoval instrumentované WebView a CDP potvrdilo `overrideActive=true`, `quota=2097152`.
+- [x] Skutečný IndexedDB test ale zapisoval nad 2 MiB a nedostal `QuotaExceededError`; CI proto správně selhalo. Log `navigator.storage.estimate()` ukázal původní kvótu přibližně 3,7 GB.
+- [x] Root cause z Chromium implementace: `StorageHandler::Disable()` uvolňuje `quota_override_handle_`; uzavření DevTools WebSocketu tedy ruší kvótové přepsání. Řadič předchozí verze WebSocket zavřel hned po nastavení kvóty a před zahájením zápisů.
+- [x] Opravit životní cyklus: po ověření 2MiB override ponechat CDP WebSocket otevřený po celou dobu Android instrumentation/IndexedDB zápisového testu a zavřít jej až po ukončení Gradle testu. Při chybě CDP se fallback nadále výslovně označuje jako failpoint.
+- [ ] Nový Android běh musí potvrdit, že IndexedDB zápis skutečně skončí `QuotaExceededError` při aktivním 2MiB override a že `archive.fail()` bezpečně uloží chybový stav.
+- [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
+- [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.
