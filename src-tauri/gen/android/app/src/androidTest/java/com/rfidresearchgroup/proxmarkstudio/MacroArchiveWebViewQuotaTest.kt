@@ -17,7 +17,7 @@ class MacroArchiveWebViewQuotaTest {
     private val origin = "https://macro-archive-quota.test/"
 
     @Test
-    fun webViewQuotaFailureOrExplicitFailpointIsPersistedAndSurvivesRecreation() {
+    fun webViewQuotaFailureAndLargeArchiveExportImportRoundTripSurvivesRecreation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val testContext = instrumentation.context
@@ -191,20 +191,132 @@ class MacroArchiveWebViewQuotaTest {
                     throw new Error('Persisted archive data failed lifecycle verification');
                   }
                   await archive.close();
-                  const request = indexedDB.deleteDatabase('proxmark-studio-macro-run-archive');
-                  await new Promise((resolve, reject) => {
+                  const deleteDb = () => new Promise((resolve, reject) => {
+                    const request = indexedDB.deleteDatabase('proxmark-studio-macro-run-archive');
                     request.onsuccess = resolve;
                     request.onerror = () => reject(request.error);
                     request.onblocked = () => reject(new Error('Archive cleanup blocked'));
                   });
-                  window.NativeTest.complete(JSON.stringify({ ok: true, persistedChunks: chunks.length }));
+                  await deleteDb();
+
+                  // Exercise the production exportBundle/importBundle path in a real Android WebView.
+                  // 512 x 16 KiB raw chunks plus 512 x 16 KiB text chunks = 16 MiB of payload.
+                  const largeArchive = window.MacroRunArchiveTest.createMacroRunArchive();
+                  const largeRunId = 'android-large-export-import-roundtrip';
+                  const chunkSize = 16 * 1024;
+                  const chunkCount = 512;
+                  let expectedTextHash = 2166136261;
+                  let expectedRawHash = 2166136261;
+                  let expectedTextChars = 0;
+                  const updateHash = (hash, value) => Math.imul(hash ^ value, 16777619) >>> 0;
+                  await largeArchive.begin({ runId: largeRunId, macroId: 'android-large-test',
+                    macroName: 'Android large archive export/import', startedAt: 4000 });
+                  await largeArchive.beginSegment(largeRunId, 'large-stream', 4001);
+                  for (let base = 0; base < chunkCount; base += 8) {
+                    const rawBatch = [];
+                    const textBatch = [];
+                    for (let index = base; index < Math.min(base + 8, chunkCount); index++) {
+                      const bytes = new Uint8Array(chunkSize);
+                      for (let offset = 0; offset < chunkSize; offset++) {
+                        const value = (index * 31 + offset * 17) & 0xff;
+                        bytes[offset] = value;
+                        expectedRawHash = updateHash(expectedRawHash, value);
+                      }
+                      const text = String.fromCharCode(65 + (index % 26)).repeat(chunkSize);
+                      for (let offset = 0; offset < text.length; offset++) {
+                        expectedTextHash = updateHash(expectedTextHash, text.charCodeAt(offset));
+                      }
+                      expectedTextChars += text.length;
+                      rawBatch.push({ sequence: index, bytes, capturedAt: 5000 + index });
+                      textBatch.push({ sequence: index, text, capturedAt: 5000 + index });
+                    }
+                    await largeArchive.appendStreamBatch(largeRunId, rawBatch, textBatch);
+                  }
+                  await largeArchive.finishSegment(largeRunId, 'large-stream', 6000);
+                  await largeArchive.finish(largeRunId, 'success', expectedTextChars, 6001);
+                  const sourceMetadata = await largeArchive.get(largeRunId);
+                  if (!sourceMetadata || sourceMetadata.chunkCount !== chunkCount ||
+                      sourceMetadata.rawChunkCount !== chunkCount ||
+                      sourceMetadata.outputBytes !== chunkCount * chunkSize ||
+                      sourceMetadata.outputChars !== expectedTextChars) {
+                    throw new Error('Large archive source metadata is inconsistent: ' + JSON.stringify(sourceMetadata));
+                  }
+                  const exportedBlob = await largeArchive.exportBundle(largeRunId, 7000);
+                  if (exportedBlob.type.indexOf('application/json') !== 0 || exportedBlob.size < 18 * 1024 * 1024) {
+                    throw new Error('Large archive export is unexpectedly small or has wrong MIME type: ' +
+                      JSON.stringify({ type: exportedBlob.type, size: exportedBlob.size }));
+                  }
+                  const exportedText = await exportedBlob.text();
+                  if (exportedText.length < exportedBlob.size / 2 ||
+                      !exportedText.includes('android-large-export-import-roundtrip')) {
+                    throw new Error('Large archive export Blob could not be read completely');
+                  }
+                  await largeArchive.close();
+                  await deleteDb();
+
+                  const restoredArchive = window.MacroRunArchiveTest.createMacroRunArchive();
+                  const importedRunId = await restoredArchive.importBundle(exportedText);
+                  if (importedRunId !== largeRunId) throw new Error('Large archive import returned a different run ID');
+                  const restoredMetadata = await restoredArchive.get(largeRunId);
+                  const restoredSegments = await restoredArchive.listSegments(largeRunId);
+                  let restoredTextHash = 2166136261;
+                  let restoredRawHash = 2166136261;
+                  let restoredTextChars = 0;
+                  let restoredTextChunks = 0;
+                  let restoredRawBytes = 0;
+                  let restoredRawChunks = 0;
+                  await restoredArchive.forEachChunk(largeRunId, chunk => {
+                    if (chunk.sequence !== restoredTextChunks) throw new Error('Imported text sequence gap');
+                    for (let offset = 0; offset < chunk.text.length; offset++) {
+                      restoredTextHash = updateHash(restoredTextHash, chunk.text.charCodeAt(offset));
+                    }
+                    restoredTextChars += chunk.text.length;
+                    restoredTextChunks++;
+                  });
+                  await restoredArchive.forEachRawChunk(largeRunId, chunk => {
+                    if (chunk.sequence !== restoredRawChunks) throw new Error('Imported raw sequence gap');
+                    for (const value of chunk.bytes) restoredRawHash = updateHash(restoredRawHash, value);
+                    restoredRawBytes += chunk.bytes.byteLength;
+                    restoredRawChunks++;
+                  });
+                  if (!restoredMetadata || restoredMetadata.status !== 'success' || !restoredMetadata.complete ||
+                      restoredMetadata.chunkCount !== chunkCount || restoredMetadata.rawChunkCount !== chunkCount ||
+                      restoredMetadata.outputChars !== expectedTextChars || restoredMetadata.outputBytes !== chunkCount * chunkSize ||
+                      restoredSegments.length !== 1 || !restoredSegments[0].complete ||
+                      restoredTextChunks !== chunkCount || restoredRawChunks !== chunkCount ||
+                      restoredTextChars !== expectedTextChars || restoredRawBytes !== chunkCount * chunkSize ||
+                      restoredTextHash !== expectedTextHash || restoredRawHash !== expectedRawHash) {
+                    throw new Error('Large archive export/import integrity mismatch: ' + JSON.stringify({
+                      metadata: restoredMetadata, segments: restoredSegments.length,
+                      textChunks: restoredTextChunks, rawChunks: restoredRawChunks,
+                      textChars: restoredTextChars, rawBytes: restoredRawBytes,
+                      expectedTextHash, restoredTextHash, expectedRawHash, restoredRawHash
+                    }));
+                  }
+                  await restoredArchive.close();
+                  await deleteDb();
+                  window.NativeTest.complete(JSON.stringify({
+                    ok: true, persistedChunks: chunks.length,
+                    largeExportBytes: exportedBlob.size, largeRawBytes: restoredRawBytes,
+                    largeTextChars: restoredTextChars, largeRawChunks: restoredRawChunks,
+                    largeTextChunks: restoredTextChunks, rawHash: restoredRawHash, textHash: restoredTextHash
+                  }));
                 })().catch(error => window.NativeTest.complete(JSON.stringify({
                   ok: false, error: String(error), stack: error && error.stack ? error.stack : ''
                 })));
             """.trimIndent()
 
             val second = runInWebView(instrumentation, targetContext, bundle, secondScript)
-            assertTrue("WebView recreation phase failed: $second", JSONObject(second).optBoolean("ok"))
+            val secondResult = JSONObject(second)
+            assertTrue("WebView recreation/large export-import phase failed: $second", secondResult.optBoolean("ok"))
+            assertTrue("Large Android export was not exercised: $second",
+                secondResult.optLong("largeExportBytes") >= 18L * 1024 * 1024)
+            assertTrue("Large Android raw-byte round-trip failed: $second",
+                secondResult.optLong("largeRawBytes") == 8L * 1024 * 1024)
+            assertTrue("Large Android text round-trip failed: $second",
+                secondResult.optLong("largeTextChars") == 8L * 1024 * 1024)
+            assertTrue("Large Android chunk counts changed: $second",
+                secondResult.optInt("largeRawChunks") == 512 && secondResult.optInt("largeTextChunks") == 512)
         } finally {
             instrumentation.runOnMainSync {
                 WebView.setWebContentsDebuggingEnabled(false)
