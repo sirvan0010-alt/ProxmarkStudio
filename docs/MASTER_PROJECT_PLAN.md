@@ -819,3 +819,11 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Nový CI běh odhalil navazující, samostatnou chybu: `test:command-center` po izolovaných testech spouští `test:operator-parity`, ale změna `package.json` nebyla zapsána do `docs/UPSTREAM_PARITY_BASELINE.json`. Kontrola správně odmítla nezdokumentovanou změnu upstream souboru.
 - [x] Aktualizována položka `package.json` v parity baseline na aktuální blob SHA a popsán přesný důvod změny. Žádné testy ani kontroly nejsou vypnuty.
 - [ ] Nový CI běh musí potvrdit úspěch upstream parity, kompletní Command Center job a Android WebView quota/lifecycle test.
+
+
+### APP-001 — doplnění Android Gradle parity baseline (31. 12. 2026)
+
+- [x] Build run `52984977833` na SHA `90717474e78b17d153d3fa385f9fcf1758282229` potvrdil, že všech šest izolovaných testovacích souborů proběhlo úspěšně; Command Center následně selhal v `test:upstream-parity`.
+- [x] Root cause: parity baseline neobsahovala novější změny `src-tauri/gen/android/app/build.gradle.kts` potřebné pro reálný Android WebView test — instrumentation runner, AndroidX test dependencies a generování/připojení produkčního macro-archive JS assetu. Kontrola správně odmítla nesoulad blob SHA `73feb6cd9f29903ed6df530917f754a13b1d88ce` vs. skutečný `fdefd31ebed99aaeb844acf7e9f081856284c792`.
+- [x] Aktualizována pouze odpovídající položka parity baseline a její zdůvodnění; Android testovací konfigurace zůstává beze změny a žádná kontrola nebyla vypnuta.
+- [ ] Nový CI běh musí potvrdit úspěšný upstream parity test a kompletní Command Center job. Android build a skutečný WebView quota/lifecycle test zůstávají samostatnou povinnou branou; APP-001 se neuzavírá před jejich úspěchem.
