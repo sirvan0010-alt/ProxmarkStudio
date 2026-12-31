@@ -28,6 +28,9 @@ class MacroArchiveWebViewQuotaTest {
             const FILL_DB = 'proxmark-studio-webview-quota-filler';
             let fillerDb = null;
             let archive = null;
+            let phase = 'initialize';
+            let filledBytes = 0;
+            let quotaHit = false;
             function deleteDb(name) {
               return new Promise((resolve, reject) => {
                 const request = indexedDB.deleteDatabase(name);
@@ -54,6 +57,7 @@ class MacroArchiveWebViewQuotaTest {
             (async () => {
               await deleteDb(DB_NAME);
               await deleteDb(FILL_DB);
+              phase = 'create-archive-and-seed';
               archive = window.MacroRunArchiveTest.createMacroRunArchive();
               const runId = 'webview-real-quota-run';
               await archive.begin({ runId, macroId: 'quota-test', macroName: 'Real WebView quota test', startedAt: 1000 });
@@ -63,12 +67,11 @@ class MacroArchiveWebViewQuotaTest {
                 [{ sequence: 0, text: 'UID: 04 A1 B2\n' }]
               );
 
+              phase = 'filler-indexeddb-write';
               fillerDb = await openFiller();
               const block = new Uint8Array(1024 * 1024);
               for (let i = 0; i < block.length; i++) block[i] = (i * 31 + 17) & 255;
-              let filledBytes = 0;
-              let quotaHit = false;
-              for (let index = 0; index < 1536; index++) {
+              for (let index = 0; index < 3072; index++) {
                 for (let offset = 0; offset < block.length; offset += 65536) {
                   window.crypto.getRandomValues(block.subarray(offset, offset + 65536));
                 }
@@ -84,10 +87,11 @@ class MacroArchiveWebViewQuotaTest {
               }
               if (!quotaHit) {
                 const estimate = await navigator.storage.estimate().catch(error => ({ estimateError: String(error) }));
-                throw new Error('WebView quota was not reached within the 1536 MiB safety budget; ' +
+                throw new Error('WebView quota was not reached within the 3072 MiB safety budget; ' +
                   'filledBytes=' + filledBytes + '; storageEstimate=' + JSON.stringify(estimate));
               }
 
+              phase = 'production-archive-append';
               let quotaError = null;
               let sequence = 1;
               for (let attempt = 0; attempt < 32 && !quotaError; attempt++) {
@@ -112,7 +116,9 @@ class MacroArchiveWebViewQuotaTest {
                 }
               }
               if (!quotaError) throw new Error('Production archive append did not surface QuotaExceededError');
+              phase = 'persist-failure-reserve';
               await archive.fail(runId, new Error('QuotaExceededError: ' + quotaError.message), 2000);
+              phase = 'verify-persisted-archive';
               const metadata = await archive.get(runId);
               const segments = await archive.listSegments(runId);
               if (!metadata || metadata.status !== 'error' || metadata.complete || metadata.activeSegmentId !== null) {
@@ -139,11 +145,16 @@ class MacroArchiveWebViewQuotaTest {
                 quotaName: quotaError.name, persistedStatus: metadata.status
               }));
             })().catch(async error => {
+              const estimate = navigator.storage && navigator.storage.estimate
+                ? await navigator.storage.estimate().catch(estimateError => ({ estimateError: String(estimateError) }))
+                : { unavailable: true };
               try { if (archive) await archive.close(); } catch (_) {}
               try { if (fillerDb) fillerDb.close(); } catch (_) {}
               try { await deleteDb(FILL_DB); } catch (_) {}
               window.NativeTest.complete(JSON.stringify({
-                ok: false, error: String(error), stack: error && error.stack ? error.stack : ''
+                ok: false, phase, filledBytes, quotaHit, storageEstimate: estimate,
+                errorName: error && error.name ? error.name : null,
+                error: String(error), stack: error && error.stack ? error.stack : ''
               }));
             });
         """.trimIndent()

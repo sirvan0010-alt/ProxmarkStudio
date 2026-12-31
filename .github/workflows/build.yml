@@ -487,15 +487,14 @@ jobs:
           test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
           avdmanager list avd
           emulator -list-avds | grep -Fxq macro-quota-test
-          # The emulator's -wipe-data copies the system image's userdata.img.
-          # That initial image can be larger than disk.dataPartition.size, so
-          # create a checked, bounded ext4 copy and pass it explicitly via
-          # -initdata. This makes the actual guest /data ceiling deterministic.
+          # Create a checked 4 GiB ext4 image and use it as the actual writable
+          # data partition. The quota test writes up to 3 GiB; the free-space
+          # assertion below prevents the guest filesystem from being exhausted.
           AVD_CONFIG="$ANDROID_AVD_HOME/macro-quota-test.avd/config.ini"
           test -f "$AVD_CONFIG"
           sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
-          printf '\ndisk.dataPartition.size=2G\n' >> "$AVD_CONFIG"
-          grep -Fx 'disk.dataPartition.size=2G' "$AVD_CONFIG"
+          printf '\ndisk.dataPartition.size=4G\n' >> "$AVD_CONFIG"
+          grep -Fx 'disk.dataPartition.size=4G' "$AVD_CONFIG"
           # The installed SDK package is explicit in the avdmanager --package argument.
           # Do not depend on image.sysdir.1 being emitted in config.ini by every
           # command-line-tools version; resolve the installed package directly.
@@ -510,7 +509,7 @@ jobs:
           command -v e2fsck
           command -v resize2fs
           command -v mkfs.ext4
-          userdata_init="$RUNNER_TEMP/macro-quota-userdata-2g.img"
+          userdata_init="$RUNNER_TEMP/macro-quota-userdata-4g.img"
           # Some Google APIs system-image revisions do not ship a standalone
           # userdata.img. Prefer the SDK template when present; otherwise create
           # a clean ext4 initial data image. Android init populates /data on boot.
@@ -529,11 +528,11 @@ jobs:
               echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
               exit 1
             fi
-            resize2fs "$userdata_init" 2G
-            truncate -s 2G "$userdata_init"
+            resize2fs "$userdata_init" 4G
+            truncate -s 4G "$userdata_init"
           else
-            echo "No userdata.img is shipped in $system_image_dir; creating a clean 2 GiB ext4 initial data image."
-            truncate -s 2G "$userdata_init"
+            echo "No userdata.img is shipped in $system_image_dir; creating a clean 4 GiB ext4 data image."
+            truncate -s 4G "$userdata_init"
             mkfs.ext4 -F -L userdata "$userdata_init"
           fi
           e2fsck -fn "$userdata_init"
@@ -543,14 +542,13 @@ jobs:
             exit 1
           fi
           userdata_bytes="$(stat -c '%s' "$userdata_init")"
-          if [[ "$userdata_bytes" -ne 2147483648 ]]; then
-            echo "::error::Expected a 2 GiB initial userdata image; observed $userdata_bytes bytes."
+          if [[ "$userdata_bytes" -ne 4294967296 ]]; then
+            echo "::error::Expected a 4 GiB initial userdata image; observed $userdata_bytes bytes."
             exit 1
           fi
           echo "Verified bounded initial userdata image: $userdata_bytes bytes ($userdata_type)"
           # Use the bounded image as the emulator's actual writable data partition.
-          # -initdata only seeds the AVD data image; -data selects the working image.
-          # Passing the bounded image through -data makes its size authoritative.
+          # -data selects this bounded image as the emulator's writable /data.
           emulator -avd macro-quota-test \
             -data "$userdata_init" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
@@ -577,13 +575,19 @@ jobs:
             exit 1
           fi
           data_partition_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $2 }')"
-          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 1800000 || data_partition_kb > 2200000 )); then
-            echo "::error::Expected a roughly 2 GiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
+          data_available_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $4 }')"
+          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 3800000 || data_partition_kb > 4300000 )); then
+            echo "::error::Expected a roughly 4 GiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
             adb shell df -k /data || true
             cat "$RUNNER_TEMP/macro-quota-emulator.log"
             exit 1
           fi
-          echo "Verified /data capacity: $data_partition_kb KiB"
+          if ! [[ "$data_available_kb" =~ ^[0-9]+$ ]] || (( data_available_kb < 3200000 )); then
+            echo "::error::Expected at least 3.2 GiB free on /data before the WebView quota test; observed ${data_available_kb:-unavailable} KiB"
+            adb shell df -k /data || true
+            exit 1
+          fi
+          echo "Verified /data capacity: $data_partition_kb KiB; free: $data_available_kb KiB"
           adb shell df -k /data
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0

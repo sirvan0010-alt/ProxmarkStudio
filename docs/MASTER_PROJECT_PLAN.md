@@ -836,3 +836,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Opravit rozpor v testovací infrastruktuře: 512MiB partition byla menší než samotná systémová režie Android 35 a instrumentační balík. Zvětšit pracovní ext4 `/data` obraz na 2 GiB, zachovat ověření skutečné velikosti guest partition a rozšířit horní bezpečnostní limit zaplňování IndexedDB na 1536 MiB. Test nadále vyžaduje skutečný `QuotaExceededError`, úspěšný zápis chybového stavu a obnovu v novém WebView; žádná část testu se nevynechává.
 - [ ] Nový CI běh musí potvrdit, že APK i test APK lze nainstalovat, zaplnění dosáhne reálné kvóty v limitu 1536 MiB a archiv se obnoví po vytvoření druhého WebView.
 - [ ] APP-001 zůstává otevřený do úspěšného reálného Android WebView quota/lifecycle testu a samostatného ověření recovery po zániku Android procesu.
+
+
+### APP-001 — oprava skutečné kapacity WebView quota testu (31. 12. 2026)
+
+- [x] Build run `52988964550` na SHA `354640c45710904518c53cdb9e9e64c08f11c7bc` potvrdil, že Android APK i instrumentační APK lze sestavit a nainstalovat; skutečný WebView test se spustil.
+- [x] Root cause z logu: 2 GiB `/data` měla po startu Androidu kapacitu 1 992 552 KiB, ale volných bylo pouze 1 316 028 KiB. Testovací filler mohl zapsat až 1 536 MiB, a proto vyčerpal fyzický filesystem dříve, než WebView vrátilo `QuotaExceededError`; Chromium skončilo chybou `DataError: Failed to write blobs (IOError)`. Nejde o prokázanou chybu archivu.
+- [x] Zvětšit ověřovaný ext4 obraz a guest `/data` na 4 GiB, před testem navíc vyžadovat alespoň 3,2 GiB skutečně volného místa; rozšířit filler budget na 3 072 MiB. Test zůstává plně aktivní a stále vyžaduje skutečný `QuotaExceededError`, uložení error/incomplete stavu a obnovu v novém WebView.
+- [x] Doplnit do instrumentační chyby fázi testu, počet skutečně zapsaných bajtů, výsledek dosažení kvóty, `navigator.storage.estimate()` a název chyby, aby případné další selhání šlo jednoznačně diagnostikovat.
+- [ ] Nový CI běh musí potvrdit, že WebView dosáhne skutečné kvóty bez vyčerpání hostitelského úložiště, archiv bezpečně uloží chybový stav a data přežijí vytvoření druhého WebView.
+- [ ] APP-001 zůstává otevřený také do samostatného ověření recovery po zániku Android procesu; tento commit žádnou z těchto completion gates nepředjímá.
