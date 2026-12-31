@@ -487,16 +487,51 @@ jobs:
           test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
           avdmanager list avd
           emulator -list-avds | grep -Fxq macro-quota-test
-          # -partition-size controls the system partition, not /data. Bound the
-          # user-data filesystem directly so Chromium/WebView has a reproducible
-          # storage ceiling for the IndexedDB quota regression test.
+          # The emulator's -wipe-data copies the system image's userdata.img.
+          # That initial image can be larger than disk.dataPartition.size, so
+          # create a checked, bounded ext4 copy and pass it explicitly via
+          # -initdata. This makes the actual guest /data ceiling deterministic.
           AVD_CONFIG="$ANDROID_AVD_HOME/macro-quota-test.avd/config.ini"
           test -f "$AVD_CONFIG"
           sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
           printf '\ndisk.dataPartition.size=512M\n' >> "$AVD_CONFIG"
           grep -Fx 'disk.dataPartition.size=512M' "$AVD_CONFIG"
+          image_sysdir="$(sed -n 's/^image.sysdir.1=//p' "$AVD_CONFIG" | head -n 1)"
+          test -n "$image_sysdir"
+          if [[ "$image_sysdir" = /* ]]; then
+            system_image_dir="$image_sysdir"
+          else
+            system_image_dir="$ANDROID_HOME/$image_sysdir"
+          fi
+          userdata_template="$system_image_dir/userdata.img"
+          test -f "$userdata_template"
+          command -v e2fsck
+          command -v resize2fs
+          userdata_init="$RUNNER_TEMP/macro-quota-userdata-512m.img"
+          cp --sparse=always "$userdata_template" "$userdata_init"
+          userdata_type="$(file -b "$userdata_init")"
+          echo "Initial Android userdata image: $userdata_type"
+          if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
+            echo "::error::Android userdata.img is not a supported ext filesystem; refusing to alter it."
+            exit 1
+          fi
+          fsck_status=0
+          e2fsck -f -y "$userdata_init" || fsck_status=$?
+          if (( fsck_status > 1 )); then
+            echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
+            exit 1
+          fi
+          resize2fs "$userdata_init" 512M
+          truncate -s 512M "$userdata_init"
+          e2fsck -fn "$userdata_init"
+          userdata_bytes="$(stat -c '%s' "$userdata_init")"
+          if [[ "$userdata_bytes" -ne 536870912 ]]; then
+            echo "::error::Expected a 512 MiB initial userdata image; observed $userdata_bytes bytes."
+            exit 1
+          fi
+          echo "Verified bounded initial userdata image: $userdata_bytes bytes"
           emulator -avd macro-quota-test \
-            -wipe-data \
+            -wipe-data -initdata "$userdata_init" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 2048 \
             > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &

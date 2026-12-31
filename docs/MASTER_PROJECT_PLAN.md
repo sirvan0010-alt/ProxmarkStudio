@@ -777,3 +777,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] V AVD nastavit `disk.dataPartition.size=512M`, spustit jej s `-wipe-data` a po bootu ověřit skutečnou velikost `/data` přes `adb shell df -k /data`; neočekávaná velikost musí selhat s diagnostikou.
 - [ ] Při nedosažení kvóty připojit do chyby skutečný počet zapsaných bajtů a `navigator.storage.estimate()`, aby další běh rozlišil chybnou kapacitu disku od kvóty Chromium/WebView.
 - [ ] Command Center na původním SHA stále běží; jeho výsledek se vyhodnotí samostatně. APP-001 zůstává otevřený do zeleného Android quota/lifecycle testu, čistého ukončení Command Center a následného recovery testu.
+
+
+### APP-001 — oprava zdrojové userdata.img a rozšíření diagnostiky Node handles (31. 12. 2026)
+
+- [x] Build run `52965671077` na SHA `f99b84b90da40db3a800f321d516e2f097c2ec3c`: KVM kontrola a Android APK build prošly, ale Android quota test skončil před instrumentací. Po bootu měl `/data` kapacitu `6082144 KiB`, přestože AVD `config.ini` obsahoval `disk.dataPartition.size=512M`.
+- [x] Upřesnit příčinu: při `-wipe-data` emulátor kopíruje počáteční systémový `userdata.img`; samotné nastavení cílové velikosti v AVD tedy nestačí, pokud počáteční obraz definuje větší partition. Oficiální CLI dokumentace popisuje `-initdata` jako explicitní zdroj počátečních uživatelských dat a `-wipe-data` jako kopírování tohoto obrazu.
+- [x] Oprava Android CI: vytvořit dočasnou kopii systémového `userdata.img`, ověřit, že jde o ext filesystem, provést kontrolu a zmenšení na 512 MiB pomocí `e2fsck`/`resize2fs`, zkrátit soubor na přesnou velikost a předat jej emulátoru přes `-initdata`. Po bootu zůstává povinná kontrola skutečné kapacity `/data` přes `adb df`; při odchylce test fail-closed skončí.
+- [x] Build run `52965671077` současně potvrdil, že všech 164 integračních testových případů doběhlo, ale Command Center proces zůstal viset až do 30minutového timeoutu. `process.getActiveResourcesInfo()` ukázalo pouze `PipeWrap`; dosavadní diagnostika proto neprokázala timer jako příčinu.
+- [x] Rozšířit diagnostiku testovacího procesu o `process._getActiveHandles()`, `process._getActiveRequests()` a aktivní libuv handles z Node diagnostic reportu. Výpis slouží pouze k určení vlastníka otevřených prostředků; nepoužívá force-exit a nemění testovací očekávání.
+- [ ] Nový CI běh musí potvrdit, že zmenšený počáteční obraz vede ke skutečné `/data` partition přibližně 512 MiB a že Android WebView instrumentační test dosáhne reálného `QuotaExceededError`, uloží chybový stav pomocí rezervy a obnoví archiv v novém WebView.
+- [ ] Z nového Node diagnostického výpisu určit a opravit konkrétní otevřený handle/proces, aby se všechna integrační testovací vlákna a procesy přirozeně ukončily. Testy ani kontroly se nesmějí vypnout nebo obejít.
+- [ ] APP-001 zůstává otevřený do úspěšného Android WebView quota/lifecycle testu, čistého ukončení Command Center a následného recovery testu po zániku Android procesu.

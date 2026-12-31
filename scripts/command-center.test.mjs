@@ -969,8 +969,26 @@ test('synthetic evidence log preserves complete notes without automatic redactio
 
 test.after(() => {
   const remaining = [...activeAsyncResources.entries()].map(([asyncId, resource]) => ({ asyncId, ...resource }))
+  const handles = process._getActiveHandles().map((handle) => ({
+    type: handle.constructor?.name ?? typeof handle,
+    fd: Number.isInteger(handle.fd) ? handle.fd : null,
+    hasRef: typeof handle.hasRef === 'function' ? handle.hasRef() : null,
+    readable: typeof handle.readable === 'boolean' ? handle.readable : null,
+    writable: typeof handle.writable === 'boolean' ? handle.writable : null,
+  }))
+  const requests = process._getActiveRequests().map((request) => request.constructor?.name ?? typeof request)
+  const libuvHandles = process.report.getReport().libuv
+    ?.filter((handle) => handle.is_active || handle.is_referenced)
+    .map((handle) => ({
+      type: handle.type,
+      is_active: handle.is_active,
+      is_referenced: handle.is_referenced,
+    })) ?? []
   console.log(`[CI_DIAGNOSTIC] Active async resources: ${JSON.stringify(remaining)}`)
   console.log(`[CI_DIAGNOSTIC] Active resource types: ${JSON.stringify(process.getActiveResourcesInfo())}`)
+  console.log(`[CI_DIAGNOSTIC] Active handles: ${JSON.stringify(handles)}`)
+  console.log(`[CI_DIAGNOSTIC] Active requests: ${JSON.stringify(requests)}`)
+  console.log(`[CI_DIAGNOSTIC] Active libuv handles: ${JSON.stringify(libuvHandles)}`)
   activeResourceHook.disable()
   fs.rmSync(temp, { recursive: true, force: true })
 })
