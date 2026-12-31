@@ -191,35 +191,33 @@ async function probeQuotaOverride(childState) {
 }
 
 
-const applicationPackagePrefix = 'com.rfidresearchgroup.proxmarkstudio'
+const lifecycleAction = 'com.rfidresearchgroup.proxmarkstudio.MACRO_ARCHIVE_LIFECYCLE_TEST'
 let applicationId = ''
 let lifecycleActivity = ''
 const lifecycleResultPath = 'files/macro-archive-process-death.json'
 
 function discoverTargetPackage() {
-  const listed = adb(['shell', 'pm', 'list', 'packages'])
-  if (listed.status !== 0) {
-    throw new Error('Could not enumerate installed Android packages: ' + (listed.stderr || listed.stdout))
+  const resolved = adb([
+    'shell', 'cmd', 'package', 'resolve-activity', '--brief', '-a', lifecycleAction,
+  ], 10000)
+  if (resolved.status !== 0) {
+    throw new Error('Android Package Manager could not resolve the debug lifecycle Activity: ' +
+      (resolved.stderr || resolved.stdout))
   }
-  const candidates = listed.stdout.split('\n')
-    .map(line => line.replace(/^package:/, '').trim())
-    .filter(name => name.startsWith(applicationPackagePrefix) && !name.endsWith('.test'))
-  const matches = []
-  for (const candidate of candidates) {
-    const details = adb(['shell', 'dumpsys', 'package', candidate], 10000)
-    if (details.status === 0 && details.stdout.includes('MacroArchiveLifecycleTestActivity')) {
-      matches.push(candidate)
-    }
+  const component = resolved.stdout.split('\n').map(line => line.trim())
+    .find(line => /^[A-Za-z0-9._]+\/[A-Za-z0-9._$]+$/.test(line))
+  if (!component) {
+    throw new Error('No unique package component resolved for the debug lifecycle action; output=' +
+      JSON.stringify(resolved.stdout))
   }
-  if (matches.length !== 1) {
-    throw new Error('Expected exactly one installed app package containing the debug lifecycle Activity; candidates=' +
-      JSON.stringify(candidates) + '; matches=' + JSON.stringify(matches))
-  }
-  applicationId = matches[0]
-  lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
-  console.log('[lifecycle-test] Discovered target application package from installed debug Activity: ' + applicationId)
+  const separator = component.indexOf('/')
+  applicationId = component.slice(0, separator)
+  const activityClass = component.slice(separator + 1)
+  lifecycleActivity = applicationId + '/' +
+    (activityClass.startsWith('.') ? applicationId + activityClass : activityClass)
+  console.log('[lifecycle-test] Resolved target application package and debug Activity through Package Manager: ' +
+    lifecycleActivity)
 }
-
 function runAdbChecked(args, label, timeout = 10000) {
   const result = adb(args, timeout)
   if (result.error || result.status !== 0) {
