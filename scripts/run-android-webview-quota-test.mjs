@@ -191,32 +191,28 @@ async function probeQuotaOverride(childState) {
 }
 
 
-const lifecycleAction = 'com.rfidresearchgroup.proxmarkstudio.MACRO_ARCHIVE_LIFECYCLE_TEST'
 let applicationId = ''
 let lifecycleActivity = ''
 const lifecycleResultPath = 'files/macro-archive-process-death.json'
 
 function discoverTargetPackage() {
-  const resolved = adb([
-    'shell', 'cmd', 'package', 'resolve-activity', '--brief', '-a', lifecycleAction,
-  ], 10000)
-  if (resolved.status !== 0) {
-    throw new Error('Android Package Manager could not resolve the debug lifecycle Activity: ' +
-      (resolved.stderr || resolved.stdout))
+  const logs = adb(['logcat', '-d', '-s', 'MacroArchiveQuotaTest:I'], 15000)
+  if (logs.status !== 0) {
+    throw new Error('Could not read Android instrumentation package diagnostic: ' + (logs.stderr || logs.stdout))
   }
-  const component = resolved.stdout.split('\n').map(line => line.trim())
-    .find(line => /^[A-Za-z0-9._]+\/[A-Za-z0-9._$]+$/.test(line))
-  if (!component) {
-    throw new Error('No unique package component resolved for the debug lifecycle action; output=' +
-      JSON.stringify(resolved.stdout))
+  const matches = [...logs.stdout.matchAll(/TARGET_APPLICATION_ID=([A-Za-z0-9._]+)/g)]
+  applicationId = matches.length ? matches[matches.length - 1][1] : ''
+  if (!applicationId) {
+    throw new Error('Instrumentation did not report targetContext.packageName; logcat=' + JSON.stringify(logs.stdout.slice(-3000)))
   }
-  const separator = component.indexOf('/')
-  applicationId = component.slice(0, separator)
-  const activityClass = component.slice(separator + 1)
-  lifecycleActivity = applicationId + '/' +
-    (activityClass.startsWith('.') ? applicationId + activityClass : activityClass)
-  console.log('[lifecycle-test] Resolved target application package and debug Activity through Package Manager: ' +
-    lifecycleActivity)
+  lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
+  const details = adb(['shell', 'dumpsys', 'package', applicationId], 10000)
+  if (details.status !== 0 || !details.stdout.includes('MacroArchiveLifecycleTestActivity')) {
+    throw new Error('Debug lifecycle Activity is not registered in target package ' + applicationId +
+      '; package dump tail=' + JSON.stringify((details.stdout || details.stderr || '').slice(-3000)))
+  }
+  console.log('[lifecycle-test] Target application ID obtained from instrumentation targetContext: ' + applicationId)
+  console.log('[lifecycle-test] Verified debug lifecycle Activity registration: ' + lifecycleActivity)
 }
 function runAdbChecked(args, label, timeout = 10000) {
   const result = adb(args, timeout)

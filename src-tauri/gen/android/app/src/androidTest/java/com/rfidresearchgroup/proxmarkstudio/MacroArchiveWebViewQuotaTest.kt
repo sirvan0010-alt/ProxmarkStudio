@@ -21,6 +21,7 @@ class MacroArchiveWebViewQuotaTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val targetContext = instrumentation.targetContext
         val testContext = instrumentation.context
+        android.util.Log.i("MacroArchiveQuotaTest", "TARGET_APPLICATION_ID=${targetContext.packageName}")
         val bundle = testContext.assets.open("macro-run-archive.js").bufferedReader().use { it.readText() }
 
         instrumentation.runOnMainSync {

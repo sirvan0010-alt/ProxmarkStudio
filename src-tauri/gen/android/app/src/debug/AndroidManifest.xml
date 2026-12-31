@@ -5,11 +5,6 @@
             android:name="com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity"
             android:exported="true"
             android:label="Macro archive lifecycle test"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar">
-            <intent-filter>
-                <action android:name="com.rfidresearchgroup.proxmarkstudio.MACRO_ARCHIVE_LIFECYCLE_TEST" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
     </application>
 </manifest>

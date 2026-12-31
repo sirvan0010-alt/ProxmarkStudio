@@ -921,3 +921,10 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Nahradit prefixové hádání package ID jednoznačným resolverem Android Package Manageru: debug-only Activity nyní deklaruje unikátní action `com.rfidresearchgroup.proxmarkstudio.MACRO_ARCHIVE_LIFECYCLE_TEST`; host řadič použije `cmd package resolve-activity --brief -a` a z vráceného komponentu získá skutečné runtime package ID i plné jméno Activity.
 - [ ] Nový Android CI běh musí potvrdit úspěšné rozlišení Activity, seed archivu, skutečný zánik procesu po `am force-stop`, relaunch v novém procesu a obnovu error metadat i raw/text chunků.
 - [ ] APP-001 zůstává otevřený do zeleného process-death testu; poté pokračovat raw-byte archive v3 a napojením frontend pull coordinatoru na IndexedDB.
+### APP-001 — získání runtime package ID z instrumentace (31. 12. 2026)
+
+- [x] Build run `53021331909` na SHA `1b4fcdbf702fefee8bab5bebd797d611c370de15` znovu potvrdil skutečný CDP/IndexedDB quota test v režimu `cdp`, ale Android Package Manager nedokázal rozlišit debug Activity podle testovací action (`No activity found`). Process-death seed ani force-stop nebyly provedeny.
+- [x] Zrušit závislost na resolveru intent action. Android instrumentation nyní vypíše skutečné `InstrumentationRegistry.getInstrumentation().targetContext.packageName` do tagu `MacroArchiveQuotaTest`; hostitelský Node řadič získá přesné runtime package ID z Android logcat a ověří v `dumpsys package`, že v něm existuje debug-only `MacroArchiveLifecycleTestActivity`.
+- [x] Debug Activity zůstává pouze v `src/debug` a je spouštěna explicitním komponentem; produkční manifest/UI se nemění.
+- [ ] Nový Android CI běh musí potvrdit, že runtime package ID je správně nalezeno, seed fáze uloží archiv, `am force-stop` skutečně odstraní PID, relaunch vytvoří nový proces a archiv obnoví error metadata i raw/text chunky.
+- [ ] APP-001 zůstává otevřený do zeleného process-death testu; poté pokračovat raw-byte archive v3 a napojením frontend pull coordinatoru na IndexedDB.
