@@ -206,6 +206,19 @@ function discoverTargetPackage() {
     throw new Error('Instrumentation did not report targetContext.packageName; logcat=' + JSON.stringify(logs.stdout.slice(-3000)))
   }
   lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
+  // Gradle's connectedAndroidTest task uninstalls its target APK during cleanup.
+  // Reinstall the already-built universal debug APK before launching the process-death Activity.
+  const debugApk = path.join(androidDirectory, 'app', 'build', 'outputs', 'apk', 'universal', 'debug', 'app-universal-debug.apk')
+  runAdbChecked(
+    ['install', '-r', debugApk],
+    'Could not reinstall the universal debug target APK after instrumentation cleanup',
+    120000,
+  )
+  const installedPath = adb(['shell', 'pm', 'path', applicationId])
+  if (installedPath.status !== 0 || !installedPath.stdout.includes('package:')) {
+    throw new Error('Target application package is still not installed after APK reinstall: ' +
+      (installedPath.stderr || installedPath.stdout))
+  }
   const details = adb(['shell', 'dumpsys', 'package', applicationId], 10000)
   if (details.status !== 0 || !details.stdout.includes('MacroArchiveLifecycleTestActivity')) {
     throw new Error('Debug lifecycle Activity is not registered in target package ' + applicationId +

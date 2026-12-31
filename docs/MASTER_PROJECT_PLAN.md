@@ -928,3 +928,10 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Debug Activity zůstává pouze v `src/debug` a je spouštěna explicitním komponentem; produkční manifest/UI se nemění.
 - [ ] Nový Android CI běh musí potvrdit, že runtime package ID je správně nalezeno, seed fáze uloží archiv, `am force-stop` skutečně odstraní PID, relaunch vytvoří nový proces a archiv obnoví error metadata i raw/text chunky.
 - [ ] APP-001 zůstává otevřený do zeleného process-death testu; poté pokračovat raw-byte archive v3 a napojením frontend pull coordinatoru na IndexedDB.
+### APP-001 — opětovná instalace debug APK před process-death testem (31. 12. 2026)
+
+- [x] Build run `53023596910` na SHA `b7f40ed34f0799eb9ce0f4734d3e6a8736877989` potvrdil úspěšný Android WebView/IndexedDB test. CDP session zůstala otevřená po celou dobu testu, aby Chromium quota override nezanikl; instrumentační test prošel, jinak by Gradle úlohu `connectedUniversalDebugAndroidTest` označil jako failed.
+- [x] Zbývající chyba nastala až v následném process-death testu: po dokončení `connectedAndroidTest` Gradle uklidil testovací instalaci cílového APK. Hostitelský Node řadič pak správně načetl `applicationId` z instrumentation logu, ale `dumpsys package` hlásil `Unable to find package`.
+- [x] Před spuštěním lifecycle Activity řadič nyní znovu nainstaluje již sestavený `app/build/outputs/apk/universal/debug/app-universal-debug.apk`, ověří instalaci přes `pm path` a teprve poté ověří registraci debug Activity.
+- [ ] Nový Android CI běh musí potvrdit seed archiv v aplikaci, skutečné ukončení cílového procesu, nové PID po relaunch a přečtení stejného IndexedDB archivu v novém procesu.
+- [ ] APP-001 zůstává otevřený do zeleného Android běhu včetně process-death recovery a do všech dalších relevantních CI kontrol.
