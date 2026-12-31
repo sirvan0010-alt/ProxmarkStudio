@@ -801,3 +801,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Build musí potvrdit, že `-data` skutečně vytvoří přibližně 512MiB `/data` a že instrumentační test dosáhne reálného `QuotaExceededError`, uloží neúplný běh a obnoví archiv v novém WebView.
 - [ ] Nový Build musí určit konkrétní Node testovací soubor, který nedokončí čisté ukončení; poté opravit skutečný otevřený prostředek v daném souboru. Izolace je diagnostika a ochranný limit, nikoli prohlášení, že příčina Node hang je již odstraněna.
 - [ ] APP-001 zůstává otevřený do zeleného Android WebView quota/lifecycle testu, čistého ukončení celé testovací sady a následného recovery testu po zániku Android procesu.
+
+
+
+### APP-001 — oprava izolovaného migračního testu IndexedDB (31. 12. 2026)
+
+- [x] Build run `52982781046` na SHA `cc91cec98f662b2b51ab73042f97b41035fb1ec9`: všech šest ostatních kontrolních oblastí (Rust, TypeScript, RFID, CodeQL, Semgrep, Dependency Review, actionlint, zizmor a Scorecard) dokončilo úspěšně; Command Center selhal v `scripts/macro-run-archive.test.mjs`.
+- [x] Root cause z logu: migrační test vytvořil transakci pouze nad object store `runs`, ale následně do stejné transakce zapisoval také do `segments`. Fake IndexedDB proto vyhodil `NotFoundError`. Chyba nastala před `try/finally`, takže staré spojení zůstalo otevřené a blokovalo mazání databáze v následujícím testu; následný timeout byl sekundární následek.
+- [x] Oprava rozšiřuje scope seedovací transakce na `['runs', 'segments']`. Test zůstává plně aktivní, jeho očekávání se nemění a není použito vynucené ukončení.
+- [ ] Nový CI běh musí potvrdit úspěšnou migraci v3→v4, úplné dokončení všech šesti izolovaných testovacích souborů a přirozené ukončení Node procesu.
+- [ ] Android `/data` kapacita a reálný WebView quota/lifecycle test stále čekají na dokončení aktuálního Build běhu; APP-001 zůstává otevřený.

@@ -31,7 +31,7 @@ test('macro archive upgrades v3 databases with an emergency failure reserve with
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
-  const seed = oldDb.transaction('runs', 'readwrite')
+  const seed = oldDb.transaction(['runs', 'segments'], 'readwrite')
   seed.objectStore('runs').add({
     runId: 'legacy-v3', macroId: 'legacy', macroName: 'Legacy v3', startedAt: 1,
     endedAt: 2, status: 'success', outputChars: 0, outputBytes: 0,
