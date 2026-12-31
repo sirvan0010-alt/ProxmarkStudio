@@ -548,8 +548,11 @@ jobs:
             exit 1
           fi
           echo "Verified bounded initial userdata image: $userdata_bytes bytes ($userdata_type)"
+          # Use the bounded image as the emulator's actual writable data partition.
+          # -initdata only seeds the AVD data image; -data selects the working image.
+          # Passing the bounded image through -data makes its size authoritative.
           emulator -avd macro-quota-test \
-            -wipe-data -initdata "$userdata_init" \
+            -data "$userdata_init" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 2048 \
             > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &
