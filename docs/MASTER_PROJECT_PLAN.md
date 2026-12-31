@@ -935,3 +935,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Před spuštěním lifecycle Activity řadič nyní znovu nainstaluje již sestavený `app/build/outputs/apk/universal/debug/app-universal-debug.apk`, ověří instalaci přes `pm path` a teprve poté ověří registraci debug Activity.
 - [ ] Nový Android CI běh musí potvrdit seed archiv v aplikaci, skutečné ukončení cílového procesu, nové PID po relaunch a přečtení stejného IndexedDB archivu v novém procesu.
 - [ ] APP-001 zůstává otevřený do zeleného Android běhu včetně process-death recovery a do všech dalších relevantních CI kontrol.
+
+### APP-001 — oprava falešně negativní kontroly registrace lifecycle Activity (31. 12. 2026)
+
+- [x] Build run `53043294510` na SHA `670153aa296a65a7db2c5f09c353bd9629197347` prošel všemi ostatními relevantními kontrolami; Android WebView quota test i IndexedDB persistence po vytvoření druhého WebView doběhly úspěšně.
+- [x] CDP řadič ponechal DevTools WebSocket otevřený až do dokončení instrumentačního testu, protože Chromium při odpojení klienta ruší quota override. Instrumentační test tedy ověřil skutečný `QuotaExceededError` a konzistenci archivu.
+- [x] Následný process-death běh správně znovu nainstaloval univerzální debug APK a `pm path` potvrdil instalaci balíčku. Selhala pouze diagnostická podmínka hledající název explicitní Activity v textovém výstupu `dumpsys package`; tento výpis není spolehlivým API pro ověření explicitně spouštěné Activity.
+- [x] Odstranit falešně negativní stringovou kontrolu. Řadič ověří instalaci balíčku a skutečnou registraci Activity ověří přímo při `am start -W -n`; případná chyba spuštění je vyhodnocena jako skutečné selhání.
+- [ ] Nový Android běh musí potvrdit seed archiv, skutečné ukončení cílového procesu, nové PID po relaunch a přečtení stejného IndexedDB archivu v novém procesu.
+- [ ] APP-001 zůstává otevřený do zeleného Android běhu včetně process-death recovery a do všech dalších relevantních CI kontrol.

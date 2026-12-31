@@ -220,12 +220,12 @@ function discoverTargetPackage() {
       (installedPath.stderr || installedPath.stdout))
   }
   const details = adb(['shell', 'dumpsys', 'package', applicationId], 10000)
-  if (details.status !== 0 || !details.stdout.includes('MacroArchiveLifecycleTestActivity')) {
-    throw new Error('Debug lifecycle Activity is not registered in target package ' + applicationId +
+  if (details.status !== 0) {
+    throw new Error('Could not inspect installed target package ' + applicationId +
       '; package dump tail=' + JSON.stringify((details.stdout || details.stderr || '').slice(-3000)))
   }
   console.log('[lifecycle-test] Target application ID obtained from instrumentation targetContext: ' + applicationId)
-  console.log('[lifecycle-test] Verified debug lifecycle Activity registration: ' + lifecycleActivity)
+  console.log('[lifecycle-test] Target package is installed; explicit Activity launch will verify debug manifest registration: ' + lifecycleActivity)
 }
 function runAdbChecked(args, label, timeout = 10000) {
   const result = adb(args, timeout)
