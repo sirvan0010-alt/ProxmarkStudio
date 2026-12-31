@@ -738,3 +738,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Přidat explicitní horní limit 30 minut pro Command Center/BLE/transport job a 45 minut pro Android job. Limity platí pro celý job včetně instalace/build kroků; žádný test ani kontrola se nevynechává a nepoužívá se force-exit.
 - [ ] Nový CI běh musí ověřit, zda Command Center testy skončí přirozeně do 30 minut a zda WebView kvóta/lifecycle test projde do 45 minut. Timeout je ochranná hranice, nikoli náhrada opravy případného visícího Node event-loop handle.
 - [ ] Pokud Command Center dosáhne limitu, analyzovat poslední dokončený test, aktivní handles a procesy a opravit skutečný zdroj; testy neoslabovat.
+
+
+### APP-001 — Diagnostika CI timeoutů (31. 12. 2026)
+
+- [x] Potvrdit, že Build run `52939828937` na SHA `b0e2b9a2a27e56bb0dda53330b047d2b91a1c5fa` skončil jako `cancelled`, nikoli úspěšně; povinný CI summary správně označil Command Center i Android jako FAIL.
+- [x] Command Center: všech 164 případů doběhlo, ale Node proces zůstal aktivní až do 30minutového timeoutu. Přidána dočasná diagnostika `async_hooks`, která při dokončení testů vypíše typy a zásobníky dosud aktivních prostředků. Nepoužívá se `--test-force-exit` ani jiné vynucené ukončení.
+- [x] Android: log prokázal, že `emulator -avd macro-quota-test` nenašel vytvořený AVD a následný `adb wait-for-device` čekal až do timeoutu. Vytvoření AVD nyní používá explicitní `ANDROID_AVD_HOME` a `--path`, ověřuje INI soubor i výpis AVD před startem emulátoru a má samostatný 120s limit pro čekání na zařízení.
+- [ ] Nový CI musí dodat diagnostický výpis Node aktivních prostředků, prokázat čisté ukončení všech Command Center testů, nabootovat Android emulátor a dokončit skutečný WebView quota/lifecycle instrumentační test.
+- [ ] APP-001 zůstává otevřený; žádný aplikační bod se neuzavírá na základě pouhého sestavení APK.

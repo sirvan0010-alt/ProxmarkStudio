@@ -463,11 +463,29 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-          echo "no" | avdmanager create avd --force -n macro-quota-test -k "system-images;android-35;google_apis;x86_64" -d pixel_2
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force \
+            --name macro-quota-test \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device pixel_2 \
+            --path "$ANDROID_AVD_HOME/macro-quota-test.avd"
+          test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
+          avdmanager list avd
+          emulator -list-avds | grep -Fxq macro-quota-test
           emulator -avd macro-quota-test \
             -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -memory 2048 -partition-size 512 &
-          adb wait-for-device
+            -gpu swiftshader_indirect -memory 2048 -partition-size 512 \
+            > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup_emulator() {
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup_emulator EXIT
+          if ! timeout 120s adb wait-for-device; then
+            cat "$RUNNER_TEMP/macro-quota-emulator.log"
+            exit 1
+          fi
           attempt=0
           booted="0"
           while [[ "$booted" != "1" && "$attempt" -lt 90 ]]; do
@@ -475,7 +493,10 @@ jobs:
             booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
             if [[ "$booted" != "1" ]]; then sleep 5; fi
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          if [[ "$booted" != "1" ]]; then
+            cat "$RUNNER_TEMP/macro-quota-emulator.log"
+            exit 1
+          fi
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0

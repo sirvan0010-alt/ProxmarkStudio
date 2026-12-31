@@ -5,12 +5,34 @@ import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { createHook } from 'node:async_hooks'
 import ts from 'typescript'
 import { reactive, toRaw } from 'vue'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'pm3-command-center-'))
 const require = createRequire(import.meta.url)
+
+const activeAsyncResources = new Map()
+const trackedAsyncResourceTypes = new Set([
+  'Timeout', 'Immediate', 'TCPWRAP', 'TCPSERVERWRAP', 'UDPWRAP',
+  'MESSAGEPORT', 'WORKER', 'PROCESSWRAP', 'FSREQCALLBACK', 'FSEVENTWRAP',
+])
+const activeResourceHook = createHook({
+  init(asyncId, type, triggerAsyncId) {
+    if (trackedAsyncResourceTypes.has(type)) {
+      activeAsyncResources.set(asyncId, {
+        type,
+        triggerAsyncId,
+        stack: new Error().stack?.split('\n').slice(2, 7).join('\n'),
+      })
+    }
+  },
+  destroy(asyncId) {
+    activeAsyncResources.delete(asyncId)
+  },
+})
+activeResourceHook.enable()
 
 function compile(relativePath, outputName) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
@@ -946,6 +968,10 @@ test('synthetic evidence log preserves complete notes without automatic redactio
 })
 
 test.after(() => {
+  const remaining = [...activeAsyncResources.entries()].map(([asyncId, resource]) => ({ asyncId, ...resource }))
+  console.log(`[CI_DIAGNOSTIC] Active async resources: ${JSON.stringify(remaining)}`)
+  console.log(`[CI_DIAGNOSTIC] Active resource types: ${JSON.stringify(process.getActiveResourcesInfo())}`)
+  activeResourceHook.disable()
   fs.rmSync(temp, { recursive: true, force: true })
 })
 
