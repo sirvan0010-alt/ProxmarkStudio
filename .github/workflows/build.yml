@@ -90,6 +90,7 @@ jobs:
       needs.classify-changes.outputs.transport == 'true' ||
       needs.classify-changes.outputs.rfid == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Check out
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -353,6 +354,7 @@ jobs:
     needs: classify-changes
     if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.android_build == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Check out
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5

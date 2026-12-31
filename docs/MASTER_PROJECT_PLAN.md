@@ -729,3 +729,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Command Center job `163534556022` byl po přibližně šesti hodinách zrušen. Jeho log obsahuje 164 úspěšných testových případů, ale proces po posledním testu neskončil; GitHub následně zaznamenal `The operation was canceled`. Výsledek proto není GREEN. Je nutné diagnostikovat a odstranit neukončený event-loop handle / procesní zdroj, nikoli použít force-exit nebo zkrátit testy.
 - [ ] Nový CI běh musí potvrdit Android sestavení, reálný WebView quota test, všech 164+ integračních testů včetně čistého ukončení procesu, ShellCheck/actionlint a všechny ostatní povinné kontroly.
 - [ ] APP-001 quota/lifecycle gate zůstává otevřená do skutečného úspěšného instrumentačního běhu a následného testu obnovy po ukončení Android procesu.
+
+
+### APP-001 — CI časové limity a diagnostika dlouhých testů (31. 12. 2026)
+
+- [x] Ověřit Build run `52934578639` na SHA `102e86d6ca527238d4e73b03d72c581dd322e2ef`: po přibližně 36 minutách zůstávaly aktivní pouze Command Center/BLE/transport integrační sada a Android WebView quota/lifecycle instrumentační test. Ostatní build, TypeScript, Rust, RFID, CodeQL, Semgrep, Dependency Review, actionlint, zizmor a Scorecard kontroly byly úspěšné.
+- [x] Potvrdit příčinu rizika dlouhého čekání: oba joby neměly vlastní `timeout-minutes`, takže mohly využít výchozí dlouhý limit GitHub Actions. Předchozí Command Center běh byl po přibližně šesti hodinách zrušen po 164 úspěšných testových případech, ale bez řádného ukončení procesu.
+- [x] Přidat explicitní horní limit 30 minut pro Command Center/BLE/transport job a 45 minut pro Android job. Limity platí pro celý job včetně instalace/build kroků; žádný test ani kontrola se nevynechává a nepoužívá se force-exit.
+- [ ] Nový CI běh musí ověřit, zda Command Center testy skončí přirozeně do 30 minut a zda WebView kvóta/lifecycle test projde do 45 minut. Timeout je ochranná hranice, nikoli náhrada opravy případného visícího Node event-loop handle.
+- [ ] Pokud Command Center dosáhne limitu, analyzovat poslední dokončený test, aktivní handles a procesy a opravit skutečný zdroj; testy neoslabovat.
