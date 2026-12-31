@@ -858,3 +858,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový CI musí potvrdit, že CDP runtime probe funguje v aktuálním Android System WebView a skutečná IndexedDB vrací \`QuotaExceededError\` při 2MiB kvótě. Pokud běží fallback, zůstává browser-quota gate otevřená a výsledek se nesmí prezentovat jako skutečný quota test.
 - [ ] Samostatně přidat a ověřit obnovu archivu po násilném ukončení celého Android procesu aplikace. Opětovné vytvoření WebView ve stejném procesu není ekvivalentní process-death testu.
 - [ ] APP-001 zůstává otevřený do skutečného CDP/IndexedDB quota testu, persistence testu a process-death recovery gate.
+
+### APP-001 — oprava časování CDP probe a instrumentace WebView (31. 12. 2026)
+
+- [x] Vyhodnotit úplný Android job log `164102704963` na SHA `d724c128da3947a92adebcaf28356fdc2e65113e`: Android build i instrumentační test prošly, ale hostitelský CDP controller vypsal „WebView DevTools target not found“ a test přešel na explicitní `injected-failpoint` fallback. Tím nebyla ověřena skutečná browserová kvóta.
+- [x] Root cause určit z časové osy: Node controller čekal na WebView DevTools target pouze 12 sekund od spuštění Gradle. Samotné sestavení a instalace instrumentačního APK trvaly déle než minutu; testovací WebView vzniká až uvnitř instrumentačního testu. Současně JavaScript ve WebView čekal na řadič pouze 15 sekund. Oba limity tedy skončily dříve, než WebView vůbec existovalo. Nešlo o důkaz, že Android System WebView CDP nepodporuje.
+- [x] Prodloužit oba synchronizované limity na 300 sekund: hostitelský controller nyní zůstane aktivní přes Gradle build/install a čeká na vznik cílového WebView; stránka čeká po stejnou dobu na výsledek CDP probe. Žádné testy ani fallback nejsou odstraněny.
+- [ ] Nový Android CI běh musí v logu potvrdit `Verified real WebView CDP quota override`, `overrideActive=true`, kvótu 2 MiB a skutečný IndexedDB `QuotaExceededError`. Pokud se znovu použije fallback, zaznamenat přesnou příčinu a browser-quota gate ponechat otevřenou.
+- [ ] Po skutečném quota testu samostatně implementovat a ověřit obnovu archivu po násilném ukončení celého Android procesu aplikace. Opětovné vytvoření WebView ve stejném procesu není ekvivalentní process-death testu.
+- [ ] APP-001 zůstává otevřený do skutečného CDP/IndexedDB quota testu, persistence testu a process-death recovery gate.

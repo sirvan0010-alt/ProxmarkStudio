@@ -45,7 +45,7 @@ class MacroArchiveWebViewQuotaTest {
                 }
 
                 async function waitForQuotaController() {
-                  const deadline = Date.now() + 15000;
+                  const deadline = Date.now() + 300000;
                   while (!window.__quotaOverrideReady && Date.now() < deadline) {
                     await new Promise(resolve => setTimeout(resolve, 100));
                   }

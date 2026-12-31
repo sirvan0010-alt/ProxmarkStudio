@@ -21,7 +21,7 @@ function readWebViewSocket() {
 }
 
 async function waitForTarget(childState) {
-  const deadline = Date.now() + 12000
+  const deadline = Date.now() + 300000
   let forwardedSocket = null
   while (Date.now() < deadline && !childState.exited) {
     const socketName = readWebViewSocket()
