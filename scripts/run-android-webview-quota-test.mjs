@@ -32,6 +32,7 @@ async function waitForTarget(childState) {
     }
     if (forwardedSocket) {
       try {
+        // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- ADB forwards this test-only WebView DevTools socket to loopback; no remote HTTP endpoint is contacted.
         const response = await fetch('http://127.0.0.1:' + forwardedPort + '/json/list', {
           signal: AbortSignal.timeout(1500),
         })
