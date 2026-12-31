@@ -496,12 +496,16 @@ jobs:
           sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
           printf '\ndisk.dataPartition.size=512M\n' >> "$AVD_CONFIG"
           grep -Fx 'disk.dataPartition.size=512M' "$AVD_CONFIG"
-          image_sysdir="$(sed -n 's/^image.sysdir.1=//p' "$AVD_CONFIG" | head -n 1)"
-          test -n "$image_sysdir"
-          if [[ "$image_sysdir" = /* ]]; then
-            system_image_dir="$image_sysdir"
-          else
-            system_image_dir="$ANDROID_HOME/$image_sysdir"
+          # The installed SDK package is explicit in the avdmanager --package argument.
+          # Do not depend on image.sysdir.1 being emitted in config.ini by every
+          # command-line-tools version; resolve the installed package directly.
+          system_image_dir="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+          if [[ ! -d "$system_image_dir" ]]; then
+            echo "::error::Android system image directory is missing: $system_image_dir"
+            echo "AVD config.ini follows:"
+            cat "$AVD_CONFIG"
+            find "$ANDROID_HOME/system-images/android-35" -maxdepth 3 -type d -print || true
+            exit 1
           fi
           userdata_template="$system_image_dir/userdata.img"
           test -f "$userdata_template"
