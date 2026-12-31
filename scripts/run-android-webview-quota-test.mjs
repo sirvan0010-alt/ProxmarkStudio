@@ -1,0 +1,178 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const androidDirectory = path.join(repositoryRoot, 'src-tauri', 'gen', 'android')
+const origin = 'https://macro-archive-quota.test'
+const quotaBytes = 2 * 1024 * 1024
+const forwardedPort = 9222
+
+function adb(args, timeout = 5000) {
+  return spawnSync('adb', args, { encoding: 'utf8', timeout, maxBuffer: 4 * 1024 * 1024 })
+}
+
+function readWebViewSocket() {
+  const result = adb(['shell', 'cat', '/proc/net/unix'])
+  if (result.status !== 0) return null
+  const match = result.stdout.match(/(?:@|\/)webview_devtools_remote_(\d+)/)
+  return match ? 'webview_devtools_remote_' + match[1] : null
+}
+
+async function waitForTarget(childState) {
+  const deadline = Date.now() + 12000
+  let forwardedSocket = null
+  while (Date.now() < deadline && !childState.exited) {
+    const socketName = readWebViewSocket()
+    if (socketName && socketName !== forwardedSocket) {
+      adb(['forward', '--remove', 'tcp:' + forwardedPort])
+      const forward = adb(['forward', 'tcp:' + forwardedPort, 'localabstract:' + socketName])
+      forwardedSocket = forward.status === 0 ? socketName : null
+    }
+    if (forwardedSocket) {
+      try {
+        const response = await fetch('http://127.0.0.1:' + forwardedPort + '/json/list', {
+          signal: AbortSignal.timeout(1500),
+        })
+        if (response.ok) {
+          const targets = await response.json()
+          const target = targets.find(item => item.type === 'page' &&
+            (item.url || '').includes('macro-archive-quota.test'))
+          if (target?.webSocketDebuggerUrl) return target
+        }
+      } catch {}
+    }
+    await delay(350)
+  }
+  return null
+}
+
+function connectWebSocket(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url)
+    const finishWithError = error => {
+      clearTimeout(timeout)
+      try { ws.close() } catch {}
+      reject(error)
+    }
+    const timeout = setTimeout(() => finishWithError(
+      new Error('Timed out connecting to WebView DevTools WebSocket')
+    ), 5000)
+    ws.addEventListener('open', () => {
+      clearTimeout(timeout)
+      resolve(ws)
+    }, { once: true })
+    ws.addEventListener('error', () => finishWithError(
+      new Error('Could not connect to WebView DevTools WebSocket')
+    ), { once: true })
+  })
+}
+
+function createCdpClient(ws) {
+  let nextId = 0
+  const pending = new Map()
+  ws.addEventListener('message', event => {
+    let message
+    try { message = JSON.parse(event.data) } catch { return }
+    if (!message.id || !pending.has(message.id)) return
+    const entry = pending.get(message.id)
+    pending.delete(message.id)
+    clearTimeout(entry.timeout)
+    if (message.error) entry.reject(new Error(message.error.message || JSON.stringify(message.error)))
+    else entry.resolve(message.result || {})
+  })
+  return (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++nextId
+    const timeout = setTimeout(() => {
+      pending.delete(id)
+      reject(new Error('CDP command timed out: ' + method))
+    }, 5000)
+    pending.set(id, { resolve, reject, timeout })
+    ws.send(JSON.stringify({ id, method, params }))
+  })
+}
+
+async function publishFallback(send, reason) {
+  const value = { mode: 'injected-failpoint', reason: String(reason).slice(0, 500) }
+  try {
+    await send('Runtime.evaluate', {
+      expression: 'window.__quotaOverrideReady = ' + JSON.stringify(value) + '; true',
+      returnByValue: true,
+    })
+  } catch {}
+  console.warn('[quota-test] CDP unavailable; instrumentation will use an explicitly labelled archive failpoint: ' + value.reason)
+}
+
+async function probeQuotaOverride(childState) {
+  let ws
+  try {
+    const target = await waitForTarget(childState)
+    if (!target) {
+      console.warn('[quota-test] WebView DevTools target not found; instrumentation will use its bounded injected-failpoint fallback.')
+      return
+    }
+    ws = await connectWebSocket(target.webSocketDebuggerUrl)
+    const send = createCdpClient(ws)
+    const before = await send('Storage.getUsageAndQuota', { origin })
+    await send('Storage.overrideQuotaForOrigin', { origin, quotaSize: quotaBytes })
+    const after = await send('Storage.getUsageAndQuota', { origin })
+    if (after.overrideActive !== true || !Number.isFinite(after.quota) ||
+        Math.abs(after.quota - quotaBytes) > 1024) {
+      throw new Error('Storage quota override did not verify: ' + JSON.stringify(after))
+    }
+    const value = {
+      mode: 'cdp',
+      overrideActive: true,
+      quota: after.quota,
+      usageBefore: before.usage,
+      usageAfter: after.usage,
+    }
+    await send('Runtime.evaluate', {
+      expression: 'window.__quotaOverrideReady = ' + JSON.stringify(value) + '; true',
+      returnByValue: true,
+    })
+    console.log('[quota-test] Verified real WebView CDP quota override: ' + JSON.stringify(value))
+  } catch (error) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      const send = createCdpClient(ws)
+      await publishFallback(send, error.message || error)
+    } else {
+      console.warn('[quota-test] CDP probe failed; bounded instrumentation fallback will be used: ' + String(error))
+    }
+  } finally {
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close()
+  }
+}
+
+const gradle = spawn('./gradlew', [
+  ':app:connectedUniversalDebugAndroidTest',
+  '-x', 'rustBuildUniversalDebug',
+  '--no-daemon',
+], { cwd: androidDirectory, stdio: 'inherit' })
+
+const childState = { exited: false }
+const childDone = new Promise(resolve => {
+  gradle.once('close', (code, signal) => {
+    childState.exited = true
+    resolve({ code, signal })
+  })
+  gradle.once('error', error => {
+    childState.exited = true
+    resolve({ code: 1, signal: null, error })
+  })
+})
+
+const probeDone = probeQuotaOverride(childState)
+const result = await childDone
+await probeDone
+adb(['forward', '--remove', 'tcp:' + forwardedPort])
+if (result.error) {
+  console.error(result.error)
+  process.exitCode = 1
+} else if (result.signal) {
+  console.error('Android instrumentation Gradle process terminated by signal ' + result.signal)
+  process.exitCode = 1
+} else {
+  process.exitCode = result.code ?? 1
+}

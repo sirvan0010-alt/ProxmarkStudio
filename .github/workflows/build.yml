@@ -471,7 +471,7 @@ jobs:
           retry ./gradlew ":app:$PACKAGE_TASK" -x "$RUST_TASK" --no-daemon
 
 
-      - name: Run real Android WebView IndexedDB quota and lifecycle test
+      - name: Run Android WebView quota and lifecycle test (CDP with explicit fallback)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         shell: bash
         run: |
@@ -487,70 +487,9 @@ jobs:
           test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
           avdmanager list avd
           emulator -list-avds | grep -Fxq macro-quota-test
-          # Create a checked 4 GiB ext4 image and use it as the actual writable
-          # data partition. The quota test writes up to 3 GiB; the free-space
-          # assertion below prevents the guest filesystem from being exhausted.
-          AVD_CONFIG="$ANDROID_AVD_HOME/macro-quota-test.avd/config.ini"
-          test -f "$AVD_CONFIG"
-          sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
-          printf '\ndisk.dataPartition.size=4G\n' >> "$AVD_CONFIG"
-          grep -Fx 'disk.dataPartition.size=4G' "$AVD_CONFIG"
-          # The installed SDK package is explicit in the avdmanager --package argument.
-          # Do not depend on image.sysdir.1 being emitted in config.ini by every
-          # command-line-tools version; resolve the installed package directly.
-          system_image_dir="$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
-          if [[ ! -d "$system_image_dir" ]]; then
-            echo "::error::Android system image directory is missing: $system_image_dir"
-            echo "AVD config.ini follows:"
-            cat "$AVD_CONFIG"
-            find "$ANDROID_HOME/system-images/android-35" -maxdepth 3 -type d -print || true
-            exit 1
-          fi
-          command -v e2fsck
-          command -v resize2fs
-          command -v mkfs.ext4
-          userdata_init="$RUNNER_TEMP/macro-quota-userdata-4g.img"
-          # Some Google APIs system-image revisions do not ship a standalone
-          # userdata.img. Prefer the SDK template when present; otherwise create
-          # a clean ext4 initial data image. Android init populates /data on boot.
-          userdata_template="$(find "$system_image_dir" -maxdepth 2 -type f -name userdata.img -print -quit)"
-          if [[ -n "$userdata_template" ]]; then
-            cp --sparse=always "$userdata_template" "$userdata_init"
-            userdata_type="$(file -b "$userdata_init")"
-            echo "Initial Android userdata image: $userdata_type"
-            if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
-              echo "::error::Android userdata.img is not a supported ext filesystem; refusing to alter it."
-              exit 1
-            fi
-            fsck_status=0
-            e2fsck -f -y "$userdata_init" || fsck_status=$?
-            if (( fsck_status > 1 )); then
-              echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
-              exit 1
-            fi
-            resize2fs "$userdata_init" 4G
-            truncate -s 4G "$userdata_init"
-          else
-            echo "No userdata.img is shipped in $system_image_dir; creating a clean 4 GiB ext4 data image."
-            truncate -s 4G "$userdata_init"
-            mkfs.ext4 -F -L userdata "$userdata_init"
-          fi
-          e2fsck -fn "$userdata_init"
-          userdata_type="$(file -b "$userdata_init")"
-          if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
-            echo "::error::Generated Android initial userdata image is not ext4: $userdata_type"
-            exit 1
-          fi
-          userdata_bytes="$(stat -c '%s' "$userdata_init")"
-          if [[ "$userdata_bytes" -ne 4294967296 ]]; then
-            echo "::error::Expected a 4 GiB initial userdata image; observed $userdata_bytes bytes."
-            exit 1
-          fi
-          echo "Verified bounded initial userdata image: $userdata_bytes bytes ($userdata_type)"
-          # Use the bounded image as the emulator's actual writable data partition.
-          # -data selects this bounded image as the emulator's writable /data.
+          # Use the standard AVD userdata image. Quota pressure is controlled at the
+          # WebView origin through CDP; never fill the Android /data filesystem.
           emulator -avd macro-quota-test \
-            -data "$userdata_init" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 2048 \
             > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &
@@ -574,26 +513,13 @@ jobs:
             cat "$RUNNER_TEMP/macro-quota-emulator.log"
             exit 1
           fi
-          data_partition_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $2 }')"
-          data_available_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $4 }')"
-          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 3800000 || data_partition_kb > 4300000 )); then
-            echo "::error::Expected a roughly 4 GiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
-            adb shell df -k /data || true
-            cat "$RUNNER_TEMP/macro-quota-emulator.log"
-            exit 1
-          fi
-          if ! [[ "$data_available_kb" =~ ^[0-9]+$ ]] || (( data_available_kb < 3200000 )); then
-            echo "::error::Expected at least 3.2 GiB free on /data before the WebView quota test; observed ${data_available_kb:-unavailable} KiB"
-            adb shell df -k /data || true
-            exit 1
-          fi
-          echo "Verified /data capacity: $data_partition_kb KiB; free: $data_available_kb KiB"
+          echo "Standard Android /data filesystem (no synthetic disk exhaustion):"
           adb shell df -k /data
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
           cd src-tauri/gen/android
-          ./gradlew :app:connectedUniversalDebugAndroidTest -x rustBuildUniversalDebug --no-daemon
+          node ../../../scripts/run-android-webview-quota-test.mjs
 
       # Google Play only accepts an .aab for applications created after August
       # 2021, so tagged builds also produce an Android App Bundle.  It is a

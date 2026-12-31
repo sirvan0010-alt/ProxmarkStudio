@@ -846,3 +846,15 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Doplnit do instrumentační chyby fázi testu, počet skutečně zapsaných bajtů, výsledek dosažení kvóty, `navigator.storage.estimate()` a název chyby, aby případné další selhání šlo jednoznačně diagnostikovat.
 - [ ] Nový CI běh musí potvrdit, že WebView dosáhne skutečné kvóty bez vyčerpání hostitelského úložiště, archiv bezpečně uloží chybový stav a data přežijí vytvoření druhého WebView.
 - [ ] APP-001 zůstává otevřený také do samostatného ověření recovery po zániku Android procesu; tento commit žádnou z těchto completion gates nepředjímá.
+
+
+### APP-001 — deterministická WebView quota kontrola přes CDP (31. 12. 2026)
+
+- [x] Build run \`52996084500\` na SHA \`bd70bd04193e92851dd68b45fb8e8db209d00e74\` dokončil všechny povinné Build joby včetně Android instrumentačního testu úspěšně. Dosavadní test prokázal skutečné \`QuotaExceededError\`, uložení error/incomplete stavu a obnovu po vytvoření druhé instance WebView, ale potřeboval 4GiB userdata image a až 3GiB filler zápisů.
+- [x] Zvolit novou strategii: standardní Android AVD storage bez umělého vyčerpávání \`/data\`; hostitelský Node 22 proces se připojí k testovacímu WebView přes ADB forward a DevTools Protocol.
+- [x] Přidat runtime probe \`Storage.getUsageAndQuota\` → \`Storage.overrideQuotaForOrigin\` → opětovné \`Storage.getUsageAndQuota\`. CDP režim je uznán pouze při \`overrideActive=true\` a potvrzené kvótě 2MiB; pouhá existence WebView DevTools socketu nestačí.
+- [x] Připravit fail-closed fallback: pokud CDP target nebo quota override nejsou dostupné, instrumentační test použije výslovně označený \`injected-failpoint\` na hranici archivační služby. Tento režim ověřuje persistence/error handling a WebView lifecycle, ale **neprokazuje skutečné vyčerpání browserové kvóty**. CI log musí uvést použitý režim.
+- [x] Odstranit vlastní 4GiB ext4 userdata image, 3.2GiB volné místo gate a 3GiB filler loop. Android \`/data\` se pouze vypíše diagnosticky; test ji nezaplavuje.
+- [ ] Nový CI musí potvrdit, že CDP runtime probe funguje v aktuálním Android System WebView a skutečná IndexedDB vrací \`QuotaExceededError\` při 2MiB kvótě. Pokud běží fallback, zůstává browser-quota gate otevřená a výsledek se nesmí prezentovat jako skutečný quota test.
+- [ ] Samostatně přidat a ověřit obnovu archivu po násilném ukončení celého Android procesu aplikace. Opětovné vytvoření WebView ve stejném procesu není ekvivalentní process-death testu.
+- [ ] APP-001 zůstává otevřený do skutečného CDP/IndexedDB quota testu, persistence testu a process-death recovery gate.
