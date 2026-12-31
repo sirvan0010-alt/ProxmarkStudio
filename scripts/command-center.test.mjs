@@ -24,7 +24,7 @@ const activeResourceHook = createHook({
       activeAsyncResources.set(asyncId, {
         type,
         triggerAsyncId,
-        stack: new Error().stack?.split('\n').slice(2, 7).join('\n'),
+        stack: new Error().stack?.split('\n').slice(2, 14).join('\n'),
       })
     }
   },

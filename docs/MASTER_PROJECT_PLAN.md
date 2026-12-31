@@ -747,3 +747,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Android: log prokázal, že `emulator -avd macro-quota-test` nenašel vytvořený AVD a následný `adb wait-for-device` čekal až do timeoutu. Vytvoření AVD nyní používá explicitní `ANDROID_AVD_HOME` a `--path`, ověřuje INI soubor i výpis AVD před startem emulátoru a má samostatný 120s limit pro čekání na zařízení.
 - [ ] Nový CI musí dodat diagnostický výpis Node aktivních prostředků, prokázat čisté ukončení všech Command Center testů, nabootovat Android emulátor a dokončit skutečný WebView quota/lifecycle instrumentační test.
 - [ ] APP-001 zůstává otevřený; žádný aplikační bod se neuzavírá na základě pouhého sestavení APK.
+
+
+### APP-001 — KVM oprávnění a hlubší diagnostika Node Timeout (31. 12. 2026)
+
+- [x] Build run `52949973090` na SHA `09bcc2c4950c85eebd04e3550a73eca0ac9970ee` skončil jako `failure`; povinný souhrn správně označil Android i Command Center jako FAIL. CodeQL, Security Analysis a Workflow Security dokončily úspěšně; Windows, Linux, Rust, TypeScript, RFID a klasifikátor rovněž.
+- [x] Android APK se sestavilo a AVD `macro-quota-test` se vytvořil i správně našel. Emulator se ale nespustil: runner neměl oprávnění k `/dev/kvm` a QEMU výslovně odmítl x86_64 emulaci bez hardwarové akcelerace. WebView quota test se proto vůbec nezačal provádět.
+- [x] Command Center dokončil všech 164 testových případů, ale Node proces nedoběhl do konce a job byl po 30 minutách zrušen. Diagnostika zachytila jediný aktivní `Timeout` (asyncId 18022, triggerAsyncId 18019); dosavadní stack výpis končil uvnitř Node timer internals, protože zobrazoval jen prvních pět rámců a nezahrnoval volající kód.
+- [ ] Před startem Android emulátoru explicitně ověřit existenci `/dev/kvm`, udělit na jednorázovém GitHub runneru čtení/zápis a ověřit obě oprávnění. Pokud zařízení neexistuje, job má skončit s konkrétní chybou, ne čekat na ADB.
+- [ ] Rozšířit diagnostický stack aktivního Node async prostředku tak, aby obsahoval i volající rámce; podle dalšího výpisu určit a opravit skutečný zdroj Timeoutu. Nepoužívat `--test-force-exit`, neodstraňovat testy a neměnit jejich očekávání.
+- [ ] APP-001 zůstává otevřený do skutečného úspěšného Android WebView quota/lifecycle instrumentačního testu, čistého ukončení Command Center a následného ověření obnovy po zániku Android procesu.
