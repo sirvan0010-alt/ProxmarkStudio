@@ -43,12 +43,12 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 1 | Smart Antenna | SOFTWARE IMPLEMENTED; hardware deferred | Automatické a bezpečné řízení LF/HF anténního kontroléru |
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
-| 4 | Native Client Stability | AUDIT DONE; IMPLEMENTATION PENDING | Začne až po úplném dokončení bodu 9 |
+| 4 | Native Client Stability | NEXT — IMPLEMENTATION PENDING | Navazuje po softwarovém uzavření bodu 9 |
 | 5 | Research Engine 6E | PLANNED / PARTIAL AUDIT | Generátory, dekodéry, primitiva, evidence a benchmark |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
-| 9 | Terminal / Macro / App Stability / PM5 Power Management | IN PROGRESS — CURRENT PRIORITY | Dokončit celý bod před bodem 4 |
+| 9 | Terminal / Macro / App Stability / PM5 Power Management | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | Softwarově uzavřeno 31. 12. 2026; fyzické PM5/BWM ověření v bodě 15 |
 | 10 | Evidence Vault / Work Orders / Reader Analyzer | PARTIAL | Plná evidence, metadata a ověřené API |
 | 11 | Wireless Workbench | IN PROGRESS | BLE/TCP stabilita a recovery bez druhého transportu |
 | 12 | Connection Diagnostics / BWM | PLANNED / PARTIAL | Diagnostika spojení a BWM |
@@ -241,7 +241,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.4 PM5 Power Management — rozděleno na implementační podbody
 
-**Stav k 29. 12. 2026: 9.4.1–9.4.6 software implementováno; 9.4.6/9.5 vyžadují opakovaný audit a CI uzavření.** HEAD je `94f227b3502fae68271be4601afb77da04f2a19a`; Build CI stále běží, Command Center má jeden neúspěšný test s chybným očekáváním `outputChars`, CodeQL a RFID primitives jsou zelené. OSV-Scanner bude odstraněn z CI; fyzické PM5+BWM ověření zůstává deferred do bodu 15.
+**Stav k 31. 12. 2026: 9.4.1–9.4.6 softwarově dokončeno a CI GREEN** na SHA `1ff30a9bd7ba07ea27020b2aa78ece6a4dd26f18`. Globální bateriový indikátor a bezpečné řízení BWM auto-off prošly TypeScript, device-info, battery-indicator, PM5 power-management, Android, Windows, Linux a bezpečnostními kontrolami. Fyzické PM5+BWM ověření zůstává výhradně v bodě 15.
 
 - 9.4.1–9.4.3: fronta/telemetrie, parser timeoutu a obnova firmware defaults implementovány; relevantní CI ověřeno na předchozích commitech.
 - 9.4.4: samostatná route `/power-management`, firmware status přes idle-only lease, timeout presets/custom v minutách, save, disable-idle a potvrzovaná obnova defaults; read-only `pm5 bwm powersave`. CI na `37e4834f` prošlo pro Android/universal, Windows/Linux x64, Command Center, RFID golden vectors, upstream parity a security. OSV Scanner zůstává samostatný dependency debt; aktuální běh na HEAD `5905c1f` hlásí 15 advisories v 7 balíčcích (3 Critical, 2 High, 5 Medium, 5 Unknown). Automatický upgrade bez triage se neprovádí.
@@ -305,7 +305,7 @@ Tento bod se musí dokončit celý před zahájením implementace bodu 4.
 
 #### 9.5 Ověření a uzavření bodu 9
 
-**Aktuální stav k 29. 12. 2026 (HEAD `490de29fb3fdfce8416eec8f21a2e775f81df670`):** 9.1 MACRO-001 a 9.2 TERM-001 zůstávají softwarově implementované; 9.3 APP-001 právě začal. Samostatný IndexedDB archiv běhů maker a tři jeho testy jsou přidány. Command Center/engine testy: 183/183 prošly. Build selhal pouze v upstream parity baseline kvůli zastaralému otisku `package.json`; stejná chyba způsobila selhání RFID parity jobů. Android/universal, Windows x64, Linux x64, CodeQL, Semgrep, GitHub Actions Workflow Security a OpenSSF Scorecard prošly. Oprava parity baseline a zdokumentování změny jsou dalším krokem; do té doby není CI zelené a další aplikační commit není povolen. APP-001 zatím není integrován do `MacrosView.vue`, MacroEngine, historie, AI analýzy, capture/evidence ani `plannerObservation`. OSV Scanner je vyřazen z CI; automatické upgrady závislostí se nespouštějí. Fyzické PM5+BWM ověření zůstává odloženo do bodu 15. Bod 9 zůstává otevřený a bod 4 nezačíná před jeho dokončením.
+**Závěrečný audit bodu 9 — 31. 12. 2026:** všechny softwarové akceptační brány 9.1–9.4 jsou splněny a CI GREEN na SHA `1ff30a9bd7ba07ea27020b2aa78ece6a4dd26f18`. 9.1 MACRO-001: import/export, vnořené Vue Proxy, zachování technických hodnot a serializace maker; Command Center testy prošly. 9.2 TERM-001: copy-all/copy-selection, IndexedDB archiv, TXT/JSON export, omezená fronta a dlouhý výstup; relevantní regresní testy prošly. 9.3 APP-001: archiv, native pull, cancellation/recovery, skutečná Android WebView kvóta, process-death recovery a 16MiB Android export/import; detailní evidence je v APP-001 closeout výše. 9.4 PM5 Power Management: ověřen globální 15s battery polling pouze při viditelné aplikaci a volné command queue, indikátor v desktop titlebaru, mobilní hlavičce, sidebaru a terminálu, reálné/unknown/stale stavy bez odvozování SOC, read-before-write a read-back pro BWM nastavení a bezpečná obnova firmware defaults. Žádné okamžité vypnutí PM5 se nepřidává. Fyzické měření standby proudu, LED, reálného vypnutí a ověření PM5+BWM zůstává deferred do bodu 15. **Bod 9 je uzavřen softwarově; další implementační bod je 4 — Native Client Stability.**
 
 
 - Testy maker včetně nested Vue proxies, import/export a evidence.
@@ -455,11 +455,11 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 ## 5. Aktuální pracovní pořadí a další krok
 
 1. **Bod 3 — Battery & Power:** software dokončen; fyzické testy čekají na bod 15.
-2. **Bod 9 — právě se dokončuje:** MACRO-001, TERM-001, APP-001 a Power Management. Nezačínat bod 4, dokud nejsou všechny softwarové části bodu 9 otestované a CI green.
-3. **Bod 4 — Native Client Stability:** navázat až po uzavření bodu 9.
+2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
+3. **Bod 4 — Native Client Stability — NEXT:** zahájit kooperativní cancel, transport-loss a disconnect/reconnect stabilitu podle rozsahu bodu 4.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** raw-byte archiv v3; teprve po jeho ověření napojit APP-001.4 na nativní raw-batch stream. Raw bytes se nesmějí převádět na text před uložením. APP-001.2 frontend pull coordinator je implementován, jeho callback zatím není připojen k IndexedDB. Staré parity úkoly pro package.json jsou historické a nesmějí být znovu prováděny bez nové konkrétní chyby. Fyzické ověření PM5+BWM zůstává odloženo do dostupnosti hardware. Bod 4 nezačínat před uzavřením celého bodu 9.
+**Nejbližší konkrétní krok:** Bod 4 — provést implementační audit aktuálního nativního plugin overlay a navrhnout první soudržný celek kooperativního cancel lifecycle. Zachovat upstream minimální diff; žádný BREAK_LOOP ani disconnect nesmí být odeslán přes mrtvý transport nebo souběžně s neukončeným dispatcherem.
 
 ## 6. CI a pravidla commitů
 
