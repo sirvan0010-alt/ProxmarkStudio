@@ -13,24 +13,32 @@ function adb(args, timeout = 5000) {
   return spawnSync('adb', args, { encoding: 'utf8', timeout, maxBuffer: 4 * 1024 * 1024 })
 }
 
-function readWebViewSocket() {
+function readWebViewSockets() {
   const result = adb(['shell', 'cat', '/proc/net/unix'])
-  if (result.status !== 0) return null
-  const match = result.stdout.match(/(?:@|\/)webview_devtools_remote_(\d+)/)
-  return match ? 'webview_devtools_remote_' + match[1] : null
+  if (result.status !== 0) return []
+  return [...new Set([...result.stdout.matchAll(/(?:@|\/)(webview_devtools_remote_\d+)/g)]
+    .map(match => match[1]))]
 }
 
 async function waitForTarget(childState) {
-  const deadline = Date.now() + 300000
-  let forwardedSocket = null
+  // Allow the Gradle build/install phase plus the full instrumented WebView lifetime.
+  const deadline = Date.now() + 900000
+  const seenSockets = new Set()
+  let lastTargets = []
+  let lastForwardError = ''
   while (Date.now() < deadline && !childState.exited) {
-    const socketName = readWebViewSocket()
-    if (socketName && socketName !== forwardedSocket) {
+    const socketNames = readWebViewSockets()
+    for (const socketName of socketNames) {
+      if (!seenSockets.has(socketName)) {
+        seenSockets.add(socketName)
+        console.log('[quota-test] Discovered WebView DevTools socket: ' + socketName)
+      }
       adb(['forward', '--remove', 'tcp:' + forwardedPort])
       const forward = adb(['forward', 'tcp:' + forwardedPort, 'localabstract:' + socketName])
-      forwardedSocket = forward.status === 0 ? socketName : null
-    }
-    if (forwardedSocket) {
+      if (forward.status !== 0) {
+        lastForwardError = (forward.stderr || forward.stdout || 'adb forward failed').trim()
+        continue
+      }
       try {
         // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- ADB forwards this test-only WebView DevTools socket to loopback; no remote HTTP endpoint is contacted.
         const response = await fetch('http://127.0.0.1:' + forwardedPort + '/json/list', {
@@ -38,17 +46,26 @@ async function waitForTarget(childState) {
         })
         if (response.ok) {
           const targets = await response.json()
+          lastTargets = targets.map(item => ({ type: item.type, url: item.url || '', title: item.title || '' }))
           const target = targets.find(item => item.type === 'page' &&
             (item.url || '').includes('macro-archive-quota.test'))
-          if (target?.webSocketDebuggerUrl) return target
+          if (target?.webSocketDebuggerUrl) {
+            console.log('[quota-test] Matched WebView target on ' + socketName + ': ' + (target.url || 'URL unavailable'))
+            return target
+          }
+        } else {
+          lastForwardError = 'DevTools HTTP status ' + response.status
         }
-      } catch {}
+      } catch (error) {
+        lastForwardError = String(error)
+      }
     }
     await delay(350)
   }
+  console.warn('[quota-test] Target discovery diagnostics: sockets=' + JSON.stringify([...seenSockets]) +
+    '; lastTargets=' + JSON.stringify(lastTargets) + '; lastForwardError=' + lastForwardError)
   return null
 }
-
 function connectWebSocket(url) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url)

@@ -867,3 +867,14 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Android CI běh musí v logu potvrdit `Verified real WebView CDP quota override`, `overrideActive=true`, kvótu 2 MiB a skutečný IndexedDB `QuotaExceededError`. Pokud se znovu použije fallback, zaznamenat přesnou příčinu a browser-quota gate ponechat otevřenou.
 - [ ] Po skutečném quota testu samostatně implementovat a ověřit obnovu archivu po násilném ukončení celého Android procesu aplikace. Opětovné vytvoření WebView ve stejném procesu není ekvivalentní process-death testu.
 - [ ] APP-001 zůstává otevřený do skutečného CDP/IndexedDB quota testu, persistence testu a process-death recovery gate.
+
+### APP-001 — rozšíření CDP diagnostiky a pokrytí celého Android testu (31. 12. 2026)
+
+- [x] Build run `53004167662` na SHA `20c526bec29214afd2ef696b55d8c1baf00cecdf` dokončil všechny Build joby úspěšně; CodeQL, Security Analysis, GitHub Actions Workflow Security a OpenSSF Scorecard také GREEN.
+- [x] Úplný Android log potvrdil, že po prodloužení na 300 sekund se CDP target stále nenašel; test proto poctivě skončil v `injected-failpoint` režimu. Skutečná browserová kvóta nebyla ověřena.
+- [x] Audit řadiče odhalil dvě nedostatečnosti: limit 300 sekund běžel už během Gradle sestavení a instalace, takže nepokrýval celou dobu od vzniku WebView; navíc `readWebViewSocket()` vybíral pouze první nalezený DevTools socket a ostatní procesy WebView ignoroval.
+- [x] Řadič nyní čeká až 900 sekund, prochází všechny nalezené `webview_devtools_remote_<pid>` sockety, každý samostatně připojí a hledá přesnou URL testovacího originu. Při neúspěchu vypíše nalezené sockety, poslední seznam DevTools targetů a chybu ADB/HTTP.
+- [x] JavaScript stránky nyní čeká 900 sekund a instrumentační latch 960 sekund, aby testovací WebView neztratil spojení jen proto, že Gradle sestavení a instalace trvaly déle.
+- [ ] Nový Android běh musí potvrdit CDP target, `overrideActive=true`, kvótu 2 MiB a skutečný IndexedDB `QuotaExceededError`; při fallbacku zůstává gate otevřená.
+- [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
+- [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.

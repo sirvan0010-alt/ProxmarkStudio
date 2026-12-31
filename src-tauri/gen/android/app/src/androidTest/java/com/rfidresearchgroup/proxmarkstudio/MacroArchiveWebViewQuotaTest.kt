@@ -45,7 +45,7 @@ class MacroArchiveWebViewQuotaTest {
                 }
 
                 async function waitForQuotaController() {
-                  const deadline = Date.now() + 300000;
+                  const deadline = Date.now() + 900000;
                   while (!window.__quotaOverrideReady && Date.now() < deadline) {
                     await new Promise(resolve => setTimeout(resolve, 100));
                   }
@@ -240,7 +240,7 @@ class MacroArchiveWebViewQuotaTest {
             webView.loadDataWithBaseURL(origin, html, "text/html", "UTF-8", null)
         }
         try {
-            assertTrue("WebView JavaScript timed out", latch.await(360, TimeUnit.SECONDS))
+            assertTrue("WebView JavaScript timed out", latch.await(960, TimeUnit.SECONDS))
             return payload.get() ?: throw AssertionError("WebView returned no test result")
         } finally {
             instrumentation.runOnMainSync {
