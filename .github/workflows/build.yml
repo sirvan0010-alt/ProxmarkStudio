@@ -507,33 +507,47 @@ jobs:
             find "$ANDROID_HOME/system-images/android-35" -maxdepth 3 -type d -print || true
             exit 1
           fi
-          userdata_template="$system_image_dir/userdata.img"
-          test -f "$userdata_template"
           command -v e2fsck
           command -v resize2fs
+          command -v mkfs.ext4
           userdata_init="$RUNNER_TEMP/macro-quota-userdata-512m.img"
-          cp --sparse=always "$userdata_template" "$userdata_init"
-          userdata_type="$(file -b "$userdata_init")"
-          echo "Initial Android userdata image: $userdata_type"
-          if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
-            echo "::error::Android userdata.img is not a supported ext filesystem; refusing to alter it."
-            exit 1
+          # Some Google APIs system-image revisions do not ship a standalone
+          # userdata.img. Prefer the SDK template when present; otherwise create
+          # a clean ext4 initial data image. Android init populates /data on boot.
+          userdata_template="$(find "$system_image_dir" -maxdepth 2 -type f -name userdata.img -print -quit)"
+          if [[ -n "$userdata_template" ]]; then
+            cp --sparse=always "$userdata_template" "$userdata_init"
+            userdata_type="$(file -b "$userdata_init")"
+            echo "Initial Android userdata image: $userdata_type"
+            if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
+              echo "::error::Android userdata.img is not a supported ext filesystem; refusing to alter it."
+              exit 1
+            fi
+            fsck_status=0
+            e2fsck -f -y "$userdata_init" || fsck_status=$?
+            if (( fsck_status > 1 )); then
+              echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
+              exit 1
+            fi
+            resize2fs "$userdata_init" 512M
+            truncate -s 512M "$userdata_init"
+          else
+            echo "No userdata.img is shipped in $system_image_dir; creating a clean 512 MiB ext4 initial data image."
+            truncate -s 512M "$userdata_init"
+            mkfs.ext4 -F -L userdata "$userdata_init"
           fi
-          fsck_status=0
-          e2fsck -f -y "$userdata_init" || fsck_status=$?
-          if (( fsck_status > 1 )); then
-            echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
-            exit 1
-          fi
-          resize2fs "$userdata_init" 512M
-          truncate -s 512M "$userdata_init"
           e2fsck -fn "$userdata_init"
+          userdata_type="$(file -b "$userdata_init")"
+          if ! grep -Eqi 'ext[234] filesystem data' <<< "$userdata_type"; then
+            echo "::error::Generated Android initial userdata image is not ext4: $userdata_type"
+            exit 1
+          fi
           userdata_bytes="$(stat -c '%s' "$userdata_init")"
           if [[ "$userdata_bytes" -ne 536870912 ]]; then
             echo "::error::Expected a 512 MiB initial userdata image; observed $userdata_bytes bytes."
             exit 1
           fi
-          echo "Verified bounded initial userdata image: $userdata_bytes bytes"
+          echo "Verified bounded initial userdata image: $userdata_bytes bytes ($userdata_type)"
           emulator -avd macro-quota-test \
             -wipe-data -initdata "$userdata_init" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
