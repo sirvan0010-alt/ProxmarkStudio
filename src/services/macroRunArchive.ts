@@ -14,6 +14,8 @@ export interface MacroRunArchiveMetadata {
   chunkCount: number
   complete: boolean
   error: string | null
+  /** Optional cancellation/recovery explanation; absent on legacy records. */
+  reason?: string | null
   activeSegmentId?: string | null
 }
 
@@ -45,6 +47,10 @@ export interface MacroRunArchiveSegment {
   rawStartSequence?: number
   rawEndSequence?: number | null
   complete: boolean
+  /** Optional lifecycle outcome; absent on legacy records. */
+  status?: 'running' | 'success' | 'error' | 'cancelled'
+  /** Explains why an incomplete segment was closed. */
+  reason?: string | null
 }
 
 const DB_NAME = 'proxmark-studio-macro-run-archive'
@@ -224,6 +230,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         chunkCount: 0,
         complete: false,
         error: null,
+        reason: null,
         activeSegmentId: null,
       } satisfies MacroRunArchiveMetadata)
       await done
@@ -245,7 +252,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         const segmentRequest = segments.get([runId, stepId])
         segmentRequest.onsuccess = () => {
           if (segmentRequest.result) return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_EXISTS'), (e) => { validationError ??= e })
-          segments.add({ runId, stepId, startedAt, endedAt: null, startSequence: current.chunkCount, endSequence: null, outputChars: 0, outputBytes: 0, rawChunkCount: 0, rawStartSequence: current.rawChunkCount ?? 0, rawEndSequence: null, complete: false } satisfies MacroRunArchiveSegment)
+          segments.add({ runId, stepId, startedAt, endedAt: null, startSequence: current.chunkCount, endSequence: null, outputChars: 0, outputBytes: 0, rawChunkCount: 0, rawStartSequence: current.rawChunkCount ?? 0, rawEndSequence: null, complete: false, status: 'running', reason: null } satisfies MacroRunArchiveSegment)
           runs.put({ ...current, activeSegmentId: stepId } satisfies MacroRunArchiveMetadata)
         }
       }
@@ -272,7 +279,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           if (!segment || segment.complete || segment.endSequence !== null) {
             return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_STATE_MISMATCH'), (e) => { validationError ??= e })
           }
-          segments.put({ ...segment, endedAt, endSequence: current.chunkCount, outputChars: segment.outputChars, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: true })
+          segments.put({ ...segment, endedAt, endSequence: current.chunkCount, outputChars: segment.outputChars, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: true, status: 'success', reason: null })
           runs.put({ ...current, activeSegmentId: null } satisfies MacroRunArchiveMetadata)
         }
       }
@@ -642,6 +649,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         typeof run.complete !== 'boolean' ||
         run.endedAt === null ||
         (run.error !== null && typeof run.error !== 'string') ||
+        (run.reason !== undefined && run.reason !== null && typeof run.reason !== 'string') ||
         !(['success', 'error', 'cancelled', 'simulated'] as MacroRunArchiveStatus[]).includes(run.status) ||
         !Number.isSafeInteger(run.chunkCount) || run.chunkCount < 0 || run.chunkCount !== parsed.textChunks.length ||
         !Number.isSafeInteger(run.rawChunkCount ?? 0) || (run.rawChunkCount ?? 0) < 0 ||
@@ -672,6 +680,11 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
           !Number.isFinite(segment.startedAt) ||
           segment.endedAt === null || !Number.isFinite(segment.endedAt) || segment.endedAt < segment.startedAt ||
           typeof segment.complete !== 'boolean' ||
+          (segment.status !== undefined && !(['running', 'success', 'error', 'cancelled'] as const).includes(segment.status)) ||
+          (segment.reason !== undefined && segment.reason !== null && typeof segment.reason !== 'string') ||
+          segment.status === 'running' ||
+          (segment.status === 'success' && !segment.complete) ||
+          ((segment.status === 'error' || segment.status === 'cancelled') && segment.complete) ||
           segment.endSequence === null ||
           !Number.isSafeInteger(segment.startSequence) || segment.startSequence < 0 ||
           segment.startSequence > parsed.textChunks.length ||
@@ -742,7 +755,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       return this.appendBatch(runId, [{ sequence, text, capturedAt }])
     },
 
-    async finish(runId: string, status: Exclude<MacroRunArchiveStatus, 'running'>, outputChars: number, endedAt = Date.now()): Promise<void> {
+    async finish(runId: string, status: Exclude<MacroRunArchiveStatus, 'running' | 'cancelled'>, outputChars: number, endedAt = Date.now()): Promise<void> {
       const db = await open()
       const transaction = db.transaction([RUNS, CHUNKS, 'rawChunks', FAILURE_RESERVES], 'readwrite')
       const done = transactionDone(transaction)
@@ -770,7 +783,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         }
         failureReserves.delete(runId)
         runs.put({ ...current, endedAt, status, outputChars: actualChars, chunkCount: expectedTextSequence,
-          outputBytes: actualRawBytes, rawChunkCount: expectedRawSequence, complete: true, error: null } satisfies MacroRunArchiveMetadata)
+          outputBytes: actualRawBytes, rawChunkCount: expectedRawSequence, complete: true, error: null, reason: null } satisfies MacroRunArchiveMetadata)
       }
       const runRequest = runs.get(runId)
       runRequest.onsuccess = () => {
@@ -812,6 +825,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
       const runs = transaction.objectStore(RUNS)
       const segments = transaction.objectStore(SEGMENTS)
       const failureReserves = transaction.objectStore(FAILURE_RESERVES)
+      const failureReason = error instanceof Error ? error.message : String(error)
       let validationError: Error | null = null
       const request = runs.get(runId)
       request.onsuccess = () => {
@@ -828,7 +842,8 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
             status: 'error',
             complete: false,
             activeSegmentId: null,
-            error: [error instanceof Error ? error.message : String(error), segmentError].filter(Boolean).join(' | '),
+            error: [failureReason, segmentError].filter(Boolean).join(' | '),
+            reason: null,
           } satisfies MacroRunArchiveMetadata)
         }
         if (!current.activeSegmentId) {
@@ -839,10 +854,68 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         segmentRequest.onsuccess = () => {
           const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
           if (segment && !segment.complete && segment.endSequence === null) {
-            segments.put({ ...segment, endedAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false } satisfies MacroRunArchiveSegment)
+            segments.put({ ...segment, endedAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false, status: 'error', reason: failureReason } satisfies MacroRunArchiveSegment)
             persistFailure()
           } else {
-            persistFailure(segment ? undefined : 'MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING')
+            persistFailure(segment ? 'MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_INVALID' : 'MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING')
+          }
+        }
+        segmentRequest.onerror = () => abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_RECOVERY_FAILED'), (e) => { validationError ??= e })
+      }
+      try { await done } catch (cause) { throw validationError ?? cause }
+    },
+
+    async cancel(runId: string, reason: unknown = 'MACRO_RUN_CANCELLED', endedAt = Date.now()): Promise<void> {
+      const db = await open()
+      const transaction = db.transaction([RUNS, SEGMENTS, FAILURE_RESERVES], 'readwrite')
+      const done = transactionDone(transaction)
+      const runs = transaction.objectStore(RUNS)
+      const segments = transaction.objectStore(SEGMENTS)
+      const failureReserves = transaction.objectStore(FAILURE_RESERVES)
+      const cancellationReason = reason instanceof Error ? reason.message : String(reason)
+      let validationError: Error | null = null
+      const request = runs.get(runId)
+      request.onsuccess = () => {
+        const current = request.result as MacroRunArchiveMetadata | undefined
+        if (!current) return abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_RUN_NOT_FOUND'), (e) => { validationError ??= e })
+        if (current.status !== 'running' || current.complete) return
+        // Cancellation is a terminal incomplete outcome. Release the reserve
+        // before writing the final run/segment metadata.
+        failureReserves.delete(runId)
+        const persistCancellation = (segmentReason = cancellationReason) => {
+          runs.put({
+            ...current,
+            endedAt,
+            status: 'cancelled',
+            complete: false,
+            activeSegmentId: null,
+            error: null,
+            reason: segmentReason,
+          } satisfies MacroRunArchiveMetadata)
+        }
+        if (!current.activeSegmentId) {
+          persistCancellation()
+          return
+        }
+        const segmentRequest = segments.get([runId, current.activeSegmentId])
+        segmentRequest.onsuccess = () => {
+          const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
+          if (segment && !segment.complete && segment.endSequence === null) {
+            segments.put({
+              ...segment,
+              endedAt,
+              endSequence: current.chunkCount,
+              rawStartSequence: segment.rawStartSequence ?? 0,
+              rawEndSequence: current.rawChunkCount ?? 0,
+              complete: false,
+              status: 'cancelled',
+              reason: cancellationReason,
+            } satisfies MacroRunArchiveSegment)
+            persistCancellation()
+          } else {
+            persistCancellation(segment
+              ? cancellationReason + ' | MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_INVALID'
+              : cancellationReason + ' | MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING')
           }
         }
         segmentRequest.onerror = () => abortWith(transaction, new Error('MACRO_RUN_ARCHIVE_SEGMENT_RECOVERY_FAILED'), (e) => { validationError ??= e })
@@ -881,6 +954,9 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
             error: segmentMissing
               ? 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION | MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING'
               : 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION',
+            reason: segmentMissing
+              ? 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION | MACRO_RUN_ARCHIVE_ACTIVE_SEGMENT_MISSING'
+              : 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION',
           } satisfies MacroRunArchiveMetadata)
           recoveredCount += 1
           cursor.continue()
@@ -893,7 +969,7 @@ export function createMacroRunArchive(factory: IDBFactory | undefined = globalTh
         segmentRequest.onsuccess = () => {
           const segment = segmentRequest.result as MacroRunArchiveSegment | undefined
           if (segment && !segment.complete && segment.endSequence === null) {
-            segments.put({ ...segment, endedAt: recoveredAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false } satisfies MacroRunArchiveSegment)
+            segments.put({ ...segment, endedAt: recoveredAt, endSequence: current.chunkCount, rawStartSequence: segment.rawStartSequence ?? 0, rawEndSequence: current.rawChunkCount ?? 0, complete: false, status: 'error', reason: 'MACRO_RUN_ARCHIVE_RECOVERED_AFTER_UNEXPECTED_TERMINATION' } satisfies MacroRunArchiveSegment)
             persistRecoveredRun()
           } else {
             persistRecoveredRun(!segment)

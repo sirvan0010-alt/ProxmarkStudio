@@ -189,6 +189,9 @@ test('macro archive failure closes the active segment as incomplete', async () =
     assert.equal(run.complete, false)
     assert.equal(run.activeSegmentId, null)
     assert.match(run.error, /transport lost/)
+    assert.equal(run.reason, null)
+    assert.equal(segment.status, 'error')
+    assert.match(segment.reason, /transport lost/)
     assert.equal(segment.endedAt, 30)
     assert.equal(segment.endSequence, 1)
     assert.equal(segment.complete, false)
@@ -221,6 +224,9 @@ test('macro archive startup recovery closes interrupted runs and is idempotent',
     assert.equal(run.endedAt, 50)
     assert.equal(run.activeSegmentId, null)
     assert.match(run.error, /UNEXPECTED_TERMINATION/)
+    assert.match(run.reason, /UNEXPECTED_TERMINATION/)
+    assert.equal(segment.status, 'error')
+    assert.match(segment.reason, /UNEXPECTED_TERMINATION/)
     assert.equal(segment.endedAt, 50)
     assert.equal(segment.endSequence, 1)
     assert.equal(segment.complete, false)
@@ -232,6 +238,91 @@ test('macro archive startup recovery closes interrupted runs and is idempotent',
     const chunks = []
     await archive.forEachChunk('interrupted', (chunk) => chunks.push(chunk.text))
     assert.deepEqual(chunks, ['Key A: FFFFFFFFFFFF'])
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive cancellation records an incomplete segment outcome and round-trips its reason', async () => {
+  await deleteDatabase()
+  let archive = createMacroRunArchive()
+  try {
+    await archive.begin({ runId: 'cancelled-segment', macroId: 'm', macroName: 'Cancelled segment', startedAt: 1 })
+    await archive.beginSegment('cancelled-segment', 'step-1', 2)
+    await archive.appendStreamBatch('cancelled-segment', [
+      { sequence: 0, bytes: new Uint8Array([0x00, 0xff, 0x80]) },
+    ], [
+      { sequence: 0, text: 'Partial output before stop\n' },
+    ])
+    await archive.cancel('cancelled-segment', 'Operator requested stop', 3)
+    await archive.cancel('cancelled-segment', 'A later duplicate cancel must be ignored', 4)
+
+    const run = await archive.get('cancelled-segment')
+    const [segment] = await archive.listSegments('cancelled-segment')
+    assert.equal(run.status, 'cancelled')
+    assert.equal(run.complete, false)
+    assert.equal(run.activeSegmentId, null)
+    assert.equal(run.error, null)
+    assert.equal(run.reason, 'Operator requested stop')
+    assert.equal(segment.status, 'cancelled')
+    assert.equal(segment.reason, 'Operator requested stop')
+    assert.equal(segment.endedAt, 3)
+    assert.equal(segment.endSequence, 1)
+    assert.equal(segment.rawEndSequence, 1)
+    assert.equal(segment.complete, false)
+
+    const bundle = await (await archive.exportBundle('cancelled-segment', 5)).text()
+    await archive.close()
+    await deleteDatabase()
+    archive = createMacroRunArchive()
+    await archive.importBundle(bundle)
+    const restored = await archive.get('cancelled-segment')
+    const [restoredSegment] = await archive.listSegments('cancelled-segment')
+    assert.equal(restored.status, 'cancelled')
+    assert.equal(restored.reason, 'Operator requested stop')
+    assert.equal(restoredSegment.status, 'cancelled')
+    assert.equal(restoredSegment.reason, 'Operator requested stop')
+    const raw = []
+    await archive.forEachRawChunk('cancelled-segment', chunk => raw.push([...chunk.bytes]))
+    assert.deepEqual(raw, [[0x00, 0xff, 0x80]])
+  } finally {
+    await archive.close()
+    await deleteDatabase()
+  }
+})
+
+test('macro archive recovery stress handles many interrupted active segments exactly once', async () => {
+  await deleteDatabase()
+  const archive = createMacroRunArchive()
+  const runIds = Array.from({ length: 64 }, (_, index) => 'recovery-stress-' + index)
+  try {
+    for (let index = 0; index < runIds.length; index += 1) {
+      const runId = runIds[index]
+      await archive.begin({ runId, macroId: 'stress', macroName: 'Recovery stress', startedAt: index + 1 })
+      await archive.beginSegment(runId, 'step-1', index + 2)
+      await archive.appendStreamBatch(runId, [
+        { sequence: 0, bytes: new Uint8Array([index, 0x00, 0xff]) },
+        { sequence: 1, bytes: new Uint8Array([index, 0x80]) },
+      ], [
+        { sequence: 0, text: 'run ' + index + ': first\n' },
+        { sequence: 1, text: 'run ' + index + ': second\n' },
+      ])
+    }
+    assert.equal(await archive.recoverInterruptedRuns(5000), runIds.length)
+    assert.equal(await archive.recoverInterruptedRuns(6000), 0)
+    for (const runId of runIds) {
+      const run = await archive.get(runId)
+      const [segment] = await archive.listSegments(runId)
+      assert.equal(run.status, 'error')
+      assert.equal(run.complete, false)
+      assert.match(run.reason, /UNEXPECTED_TERMINATION/)
+      assert.equal(segment.status, 'error')
+      assert.match(segment.reason, /UNEXPECTED_TERMINATION/)
+      assert.equal(segment.endSequence, 2)
+      assert.equal(segment.rawEndSequence, 2)
+      assert.equal(segment.complete, false)
+    }
   } finally {
     await archive.close()
     await deleteDatabase()

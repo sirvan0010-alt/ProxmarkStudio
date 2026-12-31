@@ -508,12 +508,15 @@ async function run(dryRun: boolean) {
               outputComplete: result.outputComplete !== false,
             }
           } catch (error) {
-            archiveFailed = !dryRun
+            const cancellationRequested = runController.signal.aborted
+            archiveFailed = !dryRun && !cancellationRequested
             if (!dryRun && runId && archiveStarted && !archiveFinalized) {
               try {
-                await macroRunArchive.fail(runId, error)
+                if (cancellationRequested) await macroRunArchive.cancel(runId, error)
+                else await macroRunArchive.fail(runId, error)
                 archiveFinalized = true
               } catch (archiveError) {
+                archiveFailed = true
                 macroStopDeliveryError = 'Archiv makra se nepodařilo bezpečně uzavřít: ' +
                   (archiveError instanceof Error ? archiveError.message : String(archiveError))
               }
@@ -586,9 +589,10 @@ async function run(dryRun: boolean) {
       if (!metadata) throw new Error('Archiv makra po dokončení běhu chybí.')
       if (archiveFailed || result.status === 'error') {
         await macroRunArchive.fail(runId, result.error ?? 'Makro skončilo chybou.')
+      } else if (result.status === 'cancelled') {
+        await macroRunArchive.cancel(runId, result.error ?? 'MACRO_RUN_CANCELLED')
       } else {
-        const archiveStatus = result.status === 'cancelled' ? 'cancelled' : 'success'
-        await macroRunArchive.finish(runId, archiveStatus, metadata.outputChars)
+        await macroRunArchive.finish(runId, 'success', metadata.outputChars)
       }
       archiveFinalized = true
     }
