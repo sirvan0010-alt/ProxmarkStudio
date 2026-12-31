@@ -190,6 +190,90 @@ async function probeQuotaOverride(childState) {
   }
 }
 
+
+const applicationId = 'com.rfidresearchgroup.proxmarkstudio.custom'
+const lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
+const lifecycleResultPath = 'files/macro-archive-process-death.json'
+
+function runAdbChecked(args, label, timeout = 10000) {
+  const result = adb(args, timeout)
+  if (result.error || result.status !== 0) {
+    throw new Error(label + ': ' + (result.stderr || result.stdout || String(result.error || 'ADB command failed')))
+  }
+  return result
+}
+
+function readLifecycleResult() {
+  const result = adb(['shell', 'run-as', applicationId, 'cat', lifecycleResultPath])
+  if (result.status !== 0) return null
+  try { return JSON.parse(result.stdout) } catch { return null }
+}
+
+function readAppPid() {
+  const result = adb(['shell', 'pidof', applicationId])
+  if (result.error || result.status === null) {
+    throw new Error('Could not query target application PID: ' + String(result.error || result.stderr))
+  }
+  return result.stdout.trim()
+}
+
+async function waitForLifecycleResult(mode) {
+  const deadline = Date.now() + 90000
+  while (Date.now() < deadline) {
+    const result = readLifecycleResult()
+    if (result && result.mode === mode) return result
+    await delay(250)
+  }
+  throw new Error('Timed out waiting for Android process-death lifecycle phase: ' + mode)
+}
+
+function startLifecycleActivity(mode) {
+  const result = runAdbChecked([
+    'shell', 'am', 'start', '-W', '-n', lifecycleActivity,
+    '--es', 'mode', mode,
+  ], 'Could not launch process-death test Activity', 30000)
+  if (/Error: Activity class does not exist|Exception occurred/i.test(result.stdout + result.stderr)) {
+    throw new Error('Could not launch process-death test Activity: ' + (result.stderr || result.stdout))
+  }
+}
+
+async function waitForAppProcessExit() {
+  const deadline = Date.now() + 15000
+  while (Date.now() < deadline) {
+    if (!readAppPid()) return
+    await delay(250)
+  }
+  throw new Error('Target Android application process remained alive after am force-stop')
+}
+
+async function runProcessDeathRecoveryTest() {
+  console.log('[lifecycle-test] Starting process-death recovery test in the target application process.')
+  runAdbChecked(['shell', 'am', 'force-stop', applicationId], 'Could not stop target app')
+  runAdbChecked(['shell', 'run-as', applicationId, 'rm', '-f', lifecycleResultPath], 'Could not clear lifecycle result file')
+  startLifecycleActivity('seed')
+  const seeded = await waitForLifecycleResult('seed')
+  if (!seeded.ok) throw new Error('Process-death seed phase failed: ' + JSON.stringify(seeded))
+  const seedPid = readAppPid()
+  if (!seedPid) throw new Error('Seed Activity completed without a live target application process')
+  console.log('[lifecycle-test] Seed phase persisted an incomplete error archive in app PID ' + seedPid + ': ' + JSON.stringify(seeded))
+
+  runAdbChecked(['shell', 'am', 'force-stop', applicationId], 'Could not terminate target app after seed phase')
+  await waitForAppProcessExit()
+  console.log('[lifecycle-test] Confirmed target application process was terminated.')
+
+  runAdbChecked(['shell', 'run-as', applicationId, 'rm', '-f', lifecycleResultPath], 'Could not clear seed result file')
+  startLifecycleActivity('verify')
+  const recovered = await waitForLifecycleResult('verify')
+  if (!recovered.ok) throw new Error('Process-death recovery phase failed: ' + JSON.stringify(recovered))
+  const recoveredPid = readAppPid()
+  if (!recoveredPid) throw new Error('Recovery Activity completed without a live target application process')
+  console.log('[lifecycle-test] Recovered archive after a fresh application process PID ' + recoveredPid + ': ' + JSON.stringify(recovered))
+
+  runAdbChecked(['shell', 'am', 'force-stop', applicationId], 'Could not stop target app after recovery phase')
+  await waitForAppProcessExit()
+  runAdbChecked(['shell', 'run-as', applicationId, 'rm', '-f', lifecycleResultPath], 'Could not clear recovery result file')
+}
+
 const gradle = spawn('./gradlew', [
   ':app:connectedUniversalDebugAndroidTest',
   '-x', 'rustBuildUniversalDebug',
@@ -224,4 +308,15 @@ if (result.error) {
   process.exitCode = 1
 } else {
   process.exitCode = result.code ?? 1
+  if (process.exitCode === 0) {
+    try {
+      await runProcessDeathRecoveryTest()
+    } catch (error) {
+      console.error('[lifecycle-test] ' + String(error))
+      const stop = adb(['shell', 'am', 'force-stop', applicationId])
+      if (stop.status === 0) await waitForAppProcessExit().catch(() => {})
+      adb(['shell', 'run-as', applicationId, 'rm', '-f', lifecycleResultPath])
+      process.exitCode = 1
+    }
+  }
 }

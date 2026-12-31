@@ -898,3 +898,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Android běh musí potvrdit, že IndexedDB zápis skutečně skončí `QuotaExceededError` při aktivním 2MiB override a že `archive.fail()` bezpečně uloží chybový stav.
 - [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
 - [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.
+
+### APP-001 — skutečná CDP/IndexedDB kvóta potvrzena; process-death recovery (31. 12. 2026)
+
+- [x] Build run `53014120460` na SHA `b41bcc5406d4aa09cf28042dbd56080f73b00fc1` dokončil Build, Android/universal, Windows x64, Linux x64, Command Center, Rust, TypeScript, RFID golden vectors, CodeQL, Workflow Security, Security Analysis a OpenSSF Scorecard GREEN.
+- [x] Android log prokázal instrumentovaný WebView na originu `https://macro-archive-quota.test/`, `Storage.overrideQuotaForOrigin` s `overrideActive=true`, kvótu 2 097 152 B a úspěšný instrumentační test v režimu `cdp` (nikoli `injected-failpoint`). Test požaduje skutečný IndexedDB `QuotaExceededError`, ověřuje `archive.fail()`, konzistentní metadata/chunky a obnovení po vytvoření druhého WebView.
+- [x] Předchozí root cause potvrzen: CDP quota override je vlastněn DevTools session; uzavření WebSocketu ruší override. Oprava ponechává WebSocket otevřený až do konce Android instrumentation testu.
+- [ ] Process-death gate: testovací Activity pouze v debug variantě vytvoří přes produkční archive service neúplný error běh, uloží textové i raw chunky a synchronně zapíše kontrolní výsledek do app-private souboru.
+- [ ] Hostitelský Node řadič po seed fázi provede `am force-stop` nad skutečným target applicationId, ověří, že proces zanikl, a znovu spustí Activity v novém procesu. Druhá fáze musí načíst stejný IndexedDB origin a ověřit error metadata, segment i původní raw/text chunky.
+- [ ] Testovací Activity a asset bundle jsou pouze v debug/test cestě; produkční release manifest ani produkční UI se nerozšiřují.
+- [ ] APP-001 zůstává otevřený do zeleného process-death testu. Teprve poté pokračovat dalším otevřeným bodem Master Planu: raw-byte archive v3 a navázání frontend pull coordinatoru na IndexedDB bez převodu raw bajtů na text.

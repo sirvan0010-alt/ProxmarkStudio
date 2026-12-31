@@ -98,6 +98,7 @@ val generateMacroArchiveWebViewTestBundle = tasks.register<Exec>("generateMacroA
 }
 // Use a concrete directory for AGP 9's SourceSet API; the explicit preBuild dependency below ensures it exists before asset merging.
 android.sourceSets.getByName("androidTest").assets.srcDir(generatedMacroArchiveTestAssets.get().asFile)
+android.sourceSets.getByName("debug").assets.srcDir(generatedMacroArchiveTestAssets.get().asFile)
 tasks.named("preBuild").configure {
     dependsOn(generateMacroArchiveWebViewTestBundle)
 }

@@ -880,8 +880,8 @@
     {
       "path": "src-tauri/gen/android/app/build.gradle.kts",
       "upstreamBlobSha": "911e7d8dc5423c05ac38109f95b45a6c6827979c",
-      "currentBlobSha": "fdefd31ebed99aaeb844acf7e9f081856284c792",
-      "changeReason": "Fork-specific Android applicationId uses com.rfidresearchgroup.proxmarkstudio.custom so the fork can be installed alongside upstream; namespace remains com.rfidresearchgroup.proxmarkstudio. APP-001 adds the Android instrumentation runner and dependencies plus a generated production macro-archive JavaScript test asset task/source-set wiring, allowing the real WebView IndexedDB quota and lifecycle test to execute against the production archive service."
+      "currentBlobSha": "5637540745fef6576c6a4c6c1d527753179660a5",
+      "changeReason": "Fork-specific Android applicationId uses com.rfidresearchgroup.proxmarkstudio.custom so the fork can be installed alongside upstream; namespace remains com.rfidresearchgroup.proxmarkstudio. APP-001 adds the Android instrumentation runner and dependencies plus a generated production macro-archive JavaScript test asset task/source-set wiring, allowing the real WebView IndexedDB quota and lifecycle test to execute against the production archive service. APP-001 process-death recovery test adds the generated production archive bundle to the debug app assets so a debug-only Activity can exercise IndexedDB across a real target application process termination and relaunch."
     },
     {
       "path": "src-tauri/gen/android/app/proguard-rules.pro",
