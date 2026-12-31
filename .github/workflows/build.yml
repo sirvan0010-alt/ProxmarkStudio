@@ -466,10 +466,12 @@ jobs:
             -no-window -no-audio -no-boot-anim -no-snapshot \
             -gpu swiftshader_indirect -memory 2048 -partition-size 512 &
           adb wait-for-device
-          for attempt in $(seq 1 90); do
+          attempt=0
+          booted="0"
+          while [[ "$booted" != "1" && "$attempt" -lt 90 ]]; do
+            attempt=$((attempt + 1))
             booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
-            if [[ "$booted" == "1" ]]; then break; fi
-            sleep 5
+            if [[ "$booted" != "1" ]]; then sleep 5; fi
           done
           test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
           adb shell settings put global window_animation_scale 0

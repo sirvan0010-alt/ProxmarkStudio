@@ -719,3 +719,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - Android CI nově spouští test na emulátoru s omezenou /data partition; samotný APK build není vydáván za provedení WebView testu.
 - Unit testy doplňují migraci v3→v4, přítomnost 64 KiB rezervy a její uvolnění při selhání. CI na tomto commitu musí potvrdit instrumentační běh; do té doby zůstává WebView quota/lifecycle gate otevřená.
 - Fyzické ověření na uživatelově telefonu a export/import velkých archivů zůstávají samostatné kroky. Fyzické PM5+BWM ověření se neprohlašuje.
+
+
+### APP-001 — oprava CI závad po běhu 52829204093 (31. 12. 2026)
+
+- [x] Původní Build run `52829204093` se uzavřel jako `failure`; branch i Draft PR #4 zůstaly na SHA `90fad37c9cf23bb31166295bdea285c9f2ab5f78`.
+- [x] Android job `163534557023` selhal při konfiguraci Android asset SourceSet: AGP 9 odmítá Provider předaný přes `srcDir`. Oprava předává konkrétní adresář `.get().asFile`; explicitní závislost `preBuild -> generateMacroArchiveWebViewTestBundle` zůstává zachována.
+- [x] Workflow Security job `163534268468` našel ShellCheck SC2034 u proměnné `attempt`. Čekací cyklus emulátoru byl převeden na explicitní `while` počítadlo bez potlačení kontroly.
+- [ ] Command Center job `163534556022` byl po přibližně šesti hodinách zrušen. Jeho log obsahuje 164 úspěšných testových případů, ale proces po posledním testu neskončil; GitHub následně zaznamenal `The operation was canceled`. Výsledek proto není GREEN. Je nutné diagnostikovat a odstranit neukončený event-loop handle / procesní zdroj, nikoli použít force-exit nebo zkrátit testy.
+- [ ] Nový CI běh musí potvrdit Android sestavení, reálný WebView quota test, všech 164+ integračních testů včetně čistého ukončení procesu, ShellCheck/actionlint a všechny ostatní povinné kontroly.
+- [ ] APP-001 quota/lifecycle gate zůstává otevřená do skutečného úspěšného instrumentačního běhu a následného testu obnovy po ukončení Android procesu.
