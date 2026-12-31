@@ -68,7 +68,7 @@ class MacroArchiveWebViewQuotaTest {
               for (let i = 0; i < block.length; i++) block[i] = (i * 31 + 17) & 255;
               let filledBytes = 0;
               let quotaHit = false;
-              for (let index = 0; index < 448; index++) {
+              for (let index = 0; index < 1536; index++) {
                 for (let offset = 0; offset < block.length; offset += 65536) {
                   window.crypto.getRandomValues(block.subarray(offset, offset + 65536));
                 }
@@ -84,7 +84,7 @@ class MacroArchiveWebViewQuotaTest {
               }
               if (!quotaHit) {
                 const estimate = await navigator.storage.estimate().catch(error => ({ estimateError: String(error) }));
-                throw new Error('WebView quota was not reached within the 448 MiB safety budget; ' +
+                throw new Error('WebView quota was not reached within the 1536 MiB safety budget; ' +
                   'filledBytes=' + filledBytes + '; storageEstimate=' + JSON.stringify(estimate));
               }
 

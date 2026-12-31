@@ -827,3 +827,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Root cause: parity baseline neobsahovala novější změny `src-tauri/gen/android/app/build.gradle.kts` potřebné pro reálný Android WebView test — instrumentation runner, AndroidX test dependencies a generování/připojení produkčního macro-archive JS assetu. Kontrola správně odmítla nesoulad blob SHA `73feb6cd9f29903ed6df530917f754a13b1d88ce` vs. skutečný `fdefd31ebed99aaeb844acf7e9f081856284c792`.
 - [x] Aktualizována pouze odpovídající položka parity baseline a její zdůvodnění; Android testovací konfigurace zůstává beze změny a žádná kontrola nebyla vypnuta.
 - [ ] Nový CI běh musí potvrdit úspěšný upstream parity test a kompletní Command Center job. Android build a skutečný WebView quota/lifecycle test zůstávají samostatnou povinnou branou; APP-001 se neuzavírá před jejich úspěchem.
+
+
+### APP-001 — oprava velikosti Android userdata pro instalaci instrumentační aplikace (31. 12. 2026)
+
+- [x] Build run `52986147475` na SHA `5349ffee40029cf39c5059357f4517e02e168f54` potvrdil úspěch Command Center, Rust, TypeScript, RFID, Linux a Windows; Android APK build také prošel, ale instrumentační test nedokázal nainstalovat APK.
+- [x] Root cause z úplného Android logu: skutečná `/data` partition měla 498 900 KiB, z nichž 488 120 KiB již zabíral systém po bootu. Zbývalo 0 KiB, takže Package Installer odmítl 132 272 470B testovací APK chybou `Requested internal only, but not enough space`. Test se vůbec nespustil; nešlo o chybu IndexedDB ani archivní služby.
+- [x] Opravit rozpor v testovací infrastruktuře: 512MiB partition byla menší než samotná systémová režie Android 35 a instrumentační balík. Zvětšit pracovní ext4 `/data` obraz na 2 GiB, zachovat ověření skutečné velikosti guest partition a rozšířit horní bezpečnostní limit zaplňování IndexedDB na 1536 MiB. Test nadále vyžaduje skutečný `QuotaExceededError`, úspěšný zápis chybového stavu a obnovu v novém WebView; žádná část testu se nevynechává.
+- [ ] Nový CI běh musí potvrdit, že APK i test APK lze nainstalovat, zaplnění dosáhne reálné kvóty v limitu 1536 MiB a archiv se obnoví po vytvoření druhého WebView.
+- [ ] APP-001 zůstává otevřený do úspěšného reálného Android WebView quota/lifecycle testu a samostatného ověření recovery po zániku Android procesu.

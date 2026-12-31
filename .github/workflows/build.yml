@@ -494,8 +494,8 @@ jobs:
           AVD_CONFIG="$ANDROID_AVD_HOME/macro-quota-test.avd/config.ini"
           test -f "$AVD_CONFIG"
           sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"
-          printf '\ndisk.dataPartition.size=512M\n' >> "$AVD_CONFIG"
-          grep -Fx 'disk.dataPartition.size=512M' "$AVD_CONFIG"
+          printf '\ndisk.dataPartition.size=2G\n' >> "$AVD_CONFIG"
+          grep -Fx 'disk.dataPartition.size=2G' "$AVD_CONFIG"
           # The installed SDK package is explicit in the avdmanager --package argument.
           # Do not depend on image.sysdir.1 being emitted in config.ini by every
           # command-line-tools version; resolve the installed package directly.
@@ -510,7 +510,7 @@ jobs:
           command -v e2fsck
           command -v resize2fs
           command -v mkfs.ext4
-          userdata_init="$RUNNER_TEMP/macro-quota-userdata-512m.img"
+          userdata_init="$RUNNER_TEMP/macro-quota-userdata-2g.img"
           # Some Google APIs system-image revisions do not ship a standalone
           # userdata.img. Prefer the SDK template when present; otherwise create
           # a clean ext4 initial data image. Android init populates /data on boot.
@@ -529,11 +529,11 @@ jobs:
               echo "::error::Could not validate the copied Android userdata filesystem (e2fsck=$fsck_status)."
               exit 1
             fi
-            resize2fs "$userdata_init" 512M
-            truncate -s 512M "$userdata_init"
+            resize2fs "$userdata_init" 2G
+            truncate -s 2G "$userdata_init"
           else
-            echo "No userdata.img is shipped in $system_image_dir; creating a clean 512 MiB ext4 initial data image."
-            truncate -s 512M "$userdata_init"
+            echo "No userdata.img is shipped in $system_image_dir; creating a clean 2 GiB ext4 initial data image."
+            truncate -s 2G "$userdata_init"
             mkfs.ext4 -F -L userdata "$userdata_init"
           fi
           e2fsck -fn "$userdata_init"
@@ -543,8 +543,8 @@ jobs:
             exit 1
           fi
           userdata_bytes="$(stat -c '%s' "$userdata_init")"
-          if [[ "$userdata_bytes" -ne 536870912 ]]; then
-            echo "::error::Expected a 512 MiB initial userdata image; observed $userdata_bytes bytes."
+          if [[ "$userdata_bytes" -ne 2147483648 ]]; then
+            echo "::error::Expected a 2 GiB initial userdata image; observed $userdata_bytes bytes."
             exit 1
           fi
           echo "Verified bounded initial userdata image: $userdata_bytes bytes ($userdata_type)"
@@ -577,8 +577,8 @@ jobs:
             exit 1
           fi
           data_partition_kb="$(adb shell df -k /data | tr -d '\r' | awk 'NR == 2 { print $2 }')"
-          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 400000 || data_partition_kb > 600000 )); then
-            echo "::error::Expected a roughly 512 MiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
+          if ! [[ "$data_partition_kb" =~ ^[0-9]+$ ]] || (( data_partition_kb < 1800000 || data_partition_kb > 2200000 )); then
+            echo "::error::Expected a roughly 2 GiB /data filesystem; observed ${data_partition_kb:-unavailable} KiB"
             adb shell df -k /data || true
             cat "$RUNNER_TEMP/macro-quota-emulator.log"
             exit 1
