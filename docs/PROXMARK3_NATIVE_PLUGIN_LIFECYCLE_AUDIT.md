@@ -477,3 +477,32 @@ Minimální regresní scénáře:
 ### 17.4 Další krok
 
 Implementaci rozdělit na malé změny: nejprve seam a testy lifecycle koordinátoru, potom overlay změny `comms.c/.h`, následně caller `proxmark3.c` a nakonec `cmdhw.c`. Patcher musí hash-guardovat všechny čtyři upstream soubory a jeho testy musí ověřit i idempotenci a odmítnutí driftu. Až poté spustit Android, Windows x64 a Linux x64 CI. Fyzický PM5/BWM test zůstává samostatný důkaz, nikoli náhrada fault injection.
+
+## 18. Ověřená cesta kooperativního cancel signálu (2026-12-31)
+
+### 18.1 Upstream fakta na připnutém RRG SHA `86a854f88975fe39fcbea6e852518edbb53e2d74`
+
+- `client/src/util.h` deklaruje `kbd_set_hook(bool (*hook)(void))`; `client/src/util.c` ukládá hook a `kbd_enter_pressed()` jej volá před čtením stdin. Pokud hook vrátí true, funkce vrátí true.
+- `kbd_enter_pressed()` při čtení stdin rozpoznává pouze `\n` a `\r` jako Enter; bajt `0x03` (Ctrl-C) není rozpoznán jako přerušení.
+- Upstream příkazové smyčky po `kbd_enter_pressed()` volají `SendCommandNG(CMD_BREAK_LOOP, NULL, 0)`. Jde o klientem podporovanou cestu k přerušení příkazů, které tuto polling funkci používají.
+- Plugin `pm3x_send_input()` pouze zapisuje do stdin pipe. Není to přímé API `CMD_BREAK_LOOP`; write může čekat na místo v pipe a jeho data mohou být interpretována jako interaktivní odpověď.
+- Aktuální frontend má dvě cesty: `nativePullStream.ts` posílá `0x03`, zatímco `nativeCommandInterrupt.ts`, `MacrosView.vue` a `TerminalView.vue` posílají Enter. Enter sice upstream rozpozná, ale může být nebezpečný pro interaktivní prompt; `0x03` samotný cancel nevyvolá.
+
+### 18.2 Bezpečný implementační návrh
+
+1. V C bridge instalovat vlastní `kbd_set_hook()` callback po `pm3_init()`. Callback pouze atomicky spotřebuje cancel flag; `CMD_BREAK_LOOP` stále odešle původní upstream command loop na svém vlastním vlákně.
+2. Exponovat `request_cancel(stream_id)` Tauri command. Ověřit, že stream existuje a producent ještě běží; pouze nastavit atomický flag. Nezískávat `PM3_LOCK`, který vlastní běžící command thread.
+3. Před startem streamu vymazat cancel/observed flag; po návratu příkazu vrátit `cancel_requested` a `cancel_observed` ve stream read response. `cancel_observed` znamená, že upstream polling hook požadavek skutečně spotřeboval; neprohlašovat jej za potvrzení firmware.
+4. `nativePullStream` má při AbortSignal zavolat `request_cancel`, nadále drainovat výstup a rozlišit requested / observed / completed / not-observed. Pokud příkaz hook nepolluje, neprohlašovat jej za přerušený.
+5. Přidat ochranu do `SendCommandNG`: pokud je communication thread dead, nepřidávat nový TX buffer ani neposílat `CMD_BREAK_LOOP`. Kontrolu zopakovat pod `txBufferMutex`, aby se zmenšilo závodní okno.
+6. Odstranit Enter/0x03 jako cancel transport z UI; ponechat `send_input` výhradně pro skutečný interaktivní stdin. Ctrl-C a makro stop mají volat AbortSignal → `request_cancel`.
+
+### 18.3 Testy a omezení
+
+- Patcher musí hash-guardovat `shim/pm3_bridge.c`, `src/bridge.rs`, `src/commands.rs`, `src/lib.rs` a upstream `proxmark3/client/src/comms.c`; musí odmítnout drift a zůstat idempotentní.
+- Node regresní testy pokryjí request idempotenci, neaktivní/ukončený stream, observed vs. not-observed, timeout drain a cleanup.
+- Build CI Android arm64, Windows x64 GNU/MinGW a Linux x64 musí kompilovat nový C/Rust overlay. C hook runtime/fault injection test je samostatný důkaz; textový patcher test jej nenahrazuje.
+- Hook přeruší pouze upstream command loops, které volají `kbd_enter_pressed()`. U nepodporovaného příkazu zůstává stav `requested/not-observed`; aplikace nesmí tvrdit, že firmware příkaz skutečně přerušila.
+- Ztráta transportu je oddělený stav: žádný break packet se nesmí enqueueovat po smrti communication thread. Je nutné ověřit všechny upstream polling smyčky a jejich ukončení po dead-thread signal; zvláštní pozornost vyžaduje `CmdListenReaderField`, který po timeoutu znovu vstupuje do smyčky.
+
+**Auditní závěr:** současný `0x03` interrupt není upstream-supported cancel. Nejbezpečnější ověřená cesta je upstream `kbd_set_hook()` + atomický request flag; implementace ještě nebyla provedena a nesmí být označena jako hotová.

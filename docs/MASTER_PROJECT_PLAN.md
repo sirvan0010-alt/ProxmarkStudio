@@ -115,7 +115,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
 Audit zjistil:
 - Nativní plugin v0.2.9 serializuje `execute_stream()`, `connect()` a `disconnect()` přes globální `PM3_LOCK`.
-- `send_input()` zámek obchází a umožňuje poslat Enter během příkazu; nejde však o univerzální cancel API.
+- `send_input()` zámek obchází a umožňuje poslat Enter během příkazu; nejde však o univerzální cancel API. Audit 31. 12. 2026 potvrdil, že upstream `kbd_enter_pressed()` rozpoznává `\n`/`\r`, nikoli `0x03`; `kbd_set_hook()` je určený vzdálený break hook. Implementační bod 4.1 proto nahradí raw stdin cancel atomickým hook requestem, přidá `cancel_observed` a zabrání enqueue `CMD_BREAK_LOOP` po smrti transportu. Podrobnosti: `docs/PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md` §18.
 - Nativní příkaz běží synchronně přes `pm3_console()` / `CommandReceived()`.
 - `CloseProxmark()` ukončuje komunikační vlákno, ale samo o sobě nedokazuje bezpečné přerušení právě vykonávaného command dispatcheru.
 - `CMD_BREAK_LOOP` funguje jen v podporovaných čekacích smyčkách; není univerzální násilné ukončení.
@@ -955,3 +955,12 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] **APP-001 je softwarově uzavřen.** Fyzické PM5/BWM ověření se nepovažuje za splněné a zůstává výhradně v bodě 15.
 
 - **APP-001.6 — Android velkoobjemový export/import (hotovo, CI GREEN):** reálný Android WebView ověřil celý produkční `exportBundle()`/`importBundle()` tok, 16 MiB dat, 512+512 chunků, segment a metadata, pořadí a hashovou integritu po importu do čisté databáze.
+
+### Bod 4.1 — cooperative cancel hook (audit dokončen, implementace další)
+
+- [x] Ověřena upstream cesta `kbd_set_hook()` → `kbd_enter_pressed()` → `CMD_BREAK_LOOP` na připnutém RRG SHA; zdokumentována skutečnost, že `0x03` není rozpoznán jako Enter.
+- [x] Potvrzeno, že současný UI Enter přes stdin může být interpretován jako odpověď interaktivního promptu; raw stdin nesmí zůstat obecným cancel API.
+- [ ] Implementovat atomický C cancel hook, Tauri `request_cancel(stream_id)`, requested/observed/completed/not-observed state a dead-transport guard.
+- [ ] Přesměrovat Macro/Terminal/ReaderSimulation cancel na AbortSignal → native request; žádné Enter/0x03 jako cancel.
+- [ ] Patcher idempotence/drift tests, cancellation races/timeout/cleanup tests a Android/Windows/Linux CI GREEN.
+- [ ] Ověřit upstream polling smyčky při transport loss; `CmdListenReaderField` je konkrétní auditní riziko pro retry loop po dead-thread timeoutu.
