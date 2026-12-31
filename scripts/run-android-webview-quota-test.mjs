@@ -191,9 +191,34 @@ async function probeQuotaOverride(childState) {
 }
 
 
-const applicationId = 'com.rfidresearchgroup.proxmarkstudio.custom'
-const lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
+const applicationPackagePrefix = 'com.rfidresearchgroup.proxmarkstudio'
+let applicationId = ''
+let lifecycleActivity = ''
 const lifecycleResultPath = 'files/macro-archive-process-death.json'
+
+function discoverTargetPackage() {
+  const listed = adb(['shell', 'pm', 'list', 'packages'])
+  if (listed.status !== 0) {
+    throw new Error('Could not enumerate installed Android packages: ' + (listed.stderr || listed.stdout))
+  }
+  const candidates = listed.stdout.split('\n')
+    .map(line => line.replace(/^package:/, '').trim())
+    .filter(name => name.startsWith(applicationPackagePrefix) && !name.endsWith('.test'))
+  const matches = []
+  for (const candidate of candidates) {
+    const details = adb(['shell', 'dumpsys', 'package', candidate], 10000)
+    if (details.status === 0 && details.stdout.includes('MacroArchiveLifecycleTestActivity')) {
+      matches.push(candidate)
+    }
+  }
+  if (matches.length !== 1) {
+    throw new Error('Expected exactly one installed app package containing the debug lifecycle Activity; candidates=' +
+      JSON.stringify(candidates) + '; matches=' + JSON.stringify(matches))
+  }
+  applicationId = matches[0]
+  lifecycleActivity = applicationId + '/com.rfidresearchgroup.proxmarkstudio.MacroArchiveLifecycleTestActivity'
+  console.log('[lifecycle-test] Discovered target application package from installed debug Activity: ' + applicationId)
+}
 
 function runAdbChecked(args, label, timeout = 10000) {
   const result = adb(args, timeout)
@@ -247,6 +272,7 @@ async function waitForAppProcessExit() {
 }
 
 async function runProcessDeathRecoveryTest() {
+  discoverTargetPackage()
   console.log('[lifecycle-test] Starting process-death recovery test in the target application process.')
   runAdbChecked(['shell', 'am', 'force-stop', applicationId], 'Could not stop target app')
   runAdbChecked(['shell', 'run-as', applicationId, 'rm', '-f', lifecycleResultPath], 'Could not clear lifecycle result file')

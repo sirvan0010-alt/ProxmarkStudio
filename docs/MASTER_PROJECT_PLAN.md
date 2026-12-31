@@ -908,3 +908,10 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Hostitelský Node řadič po seed fázi provede `am force-stop` nad skutečným target applicationId, ověří, že proces zanikl, a znovu spustí Activity v novém procesu. Druhá fáze musí načíst stejný IndexedDB origin a ověřit error metadata, segment i původní raw/text chunky.
 - [ ] Testovací Activity a asset bundle jsou pouze v debug/test cestě; produkční release manifest ani produkční UI se nerozšiřují.
 - [ ] APP-001 zůstává otevřený do zeleného process-death testu. Teprve poté pokračovat dalším otevřeným bodem Master Planu: raw-byte archive v3 a navázání frontend pull coordinatoru na IndexedDB bez převodu raw bajtů na text.
+### APP-001 — dynamické nalezení Android applicationId pro process-death test (31. 12. 2026)
+
+- [x] Build run `53016396898` na SHA `86def3e0be95c9f82f9437cdee6c33ab9ec74bcf` potvrdil, že APK se sestaví a skutečný CDP/IndexedDB quota test opět projde v režimu `cdp`.
+- [x] Nový process-death host řadič se zastavil ještě před seed fází: `run-as: unknown package: com.rfidresearchgroup.proxmarkstudio.custom`. Předpokládané `applicationId` se neshodovalo s runtime package ID univerzálního Android variantu; žádná process-death obnova tedy zatím nebyla provedena.
+- [x] Odstranit natvrdo zadaný package ID. Host řadič nyní prohledá nainstalované balíčky s prefixem `com.rfidresearchgroup.proxmarkstudio`, přes `dumpsys package` vybere právě ten, který obsahuje debug-only `MacroArchiveLifecycleTestActivity`, a odmítne nejednoznačný nebo chybějící výsledek.
+- [ ] Nový Android CI běh musí potvrdit seed archiv v nalezeném app package, úspěšný `am force-stop`, nepřítomnost cílového PID, nové spuštění Activity a obnovu původních error metadat i raw/text chunků.
+- [ ] APP-001 zůstává otevřený do zeleného process-death testu; poté pokračovat dalším otevřeným bodem Master Planu — raw-byte archive v3 a napojením frontend pull coordinatoru na IndexedDB.
