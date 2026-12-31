@@ -26,6 +26,7 @@ async function waitForTarget(childState) {
   const seenSockets = new Set()
   let lastTargets = []
   let lastForwardError = ''
+  let lastPageProbes = []
   while (Date.now() < deadline && !childState.exited) {
     const socketNames = readWebViewSockets()
     for (const socketName of socketNames) {
@@ -44,17 +45,37 @@ async function waitForTarget(childState) {
         const response = await fetch('http://127.0.0.1:' + forwardedPort + '/json/list', {
           signal: AbortSignal.timeout(1500),
         })
-        if (response.ok) {
-          const targets = await response.json()
-          lastTargets = targets.map(item => ({ type: item.type, url: item.url || '', title: item.title || '' }))
-          const target = targets.find(item => item.type === 'page' &&
-            (item.url || '').includes('macro-archive-quota.test'))
-          if (target?.webSocketDebuggerUrl) {
-            console.log('[quota-test] Matched WebView target on ' + socketName + ': ' + (target.url || 'URL unavailable'))
-            return target
-          }
-        } else {
+        if (!response.ok) {
           lastForwardError = 'DevTools HTTP status ' + response.status
+          continue
+        }
+        const targets = await response.json()
+        lastTargets = targets.map(item => ({ type: item.type, url: item.url || '', title: item.title || '' }))
+        for (const target of targets.filter(item => item.type === 'page' && item.webSocketDebuggerUrl)) {
+          let ws
+          try {
+            ws = await connectWebSocket(target.webSocketDebuggerUrl)
+            const send = createCdpClient(ws)
+            const result = await send('Runtime.evaluate', {
+              expression: 'JSON.stringify({nativeTest: typeof window.NativeTest, archiveApi: typeof window.MacroRunArchiveTest, href: location.href, origin: location.origin})',
+              returnByValue: true,
+            })
+            const value = result.result?.value
+            const probe = typeof value === 'string' ? JSON.parse(value) : null
+            lastPageProbes.push({
+              url: target.url || '',
+              probe,
+            })
+            if (probe?.nativeTest === 'object' && probe?.archiveApi === 'object') {
+              console.log('[quota-test] Matched instrumented WebView by injected bridge: ' + JSON.stringify(probe))
+              ws.close()
+              return target
+            }
+          } catch (error) {
+            lastPageProbes.push({ url: target.url || '', probeError: String(error) })
+          } finally {
+            if (ws && ws.readyState === WebSocket.OPEN) ws.close()
+          }
         }
       } catch (error) {
         lastForwardError = String(error)
@@ -63,7 +84,9 @@ async function waitForTarget(childState) {
     await delay(350)
   }
   console.warn('[quota-test] Target discovery diagnostics: sockets=' + JSON.stringify([...seenSockets]) +
-    '; lastTargets=' + JSON.stringify(lastTargets) + '; lastForwardError=' + lastForwardError)
+    '; lastTargets=' + JSON.stringify(lastTargets) +
+    '; lastPageProbes=' + JSON.stringify(lastPageProbes.slice(-10)) +
+    '; lastForwardError=' + lastForwardError)
   return null
 }
 function connectWebSocket(url) {

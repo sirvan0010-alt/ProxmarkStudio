@@ -878,3 +878,13 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [ ] Nový Android běh musí potvrdit CDP target, `overrideActive=true`, kvótu 2 MiB a skutečný IndexedDB `QuotaExceededError`; při fallbacku zůstává gate otevřená.
 - [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
 - [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.
+
+### APP-001 — identifikace instrumentovaného WebView přes CDP Runtime (31. 12. 2026)
+
+- [x] Build run `53007954984` na SHA `d929d51dd07ebfb5cfd825515dc7e9db43f8cbd6` dokončil Android job úspěšně; úplný log potvrdil, že se našel socket `webview_devtools_remote_3916`.
+- [x] Log zároveň ukázal jediný DevTools page target s URL `about:blank`. Předchozí řadič chybně vyžadoval, aby `target.url` obsahovala testovací doménu; proto skutečný instrumentovaný WebView nevybral, přestože jeho DevTools socket existoval.
+- [x] Změnit identifikaci cíle: řadič nyní otevře každý page target a přes `Runtime.evaluate` ověří přítomnost obou testovacích objektů `window.NativeTest` a `window.MacroRunArchiveTest`. To identifikuje skutečnou instrumentovanou stránku nezávisle na tom, zda Chromium uvádí URL jako `about:blank`.
+- [x] Diagnostika nově zaznamená URL, origin a přítomnost testovacího bridge/API pro každý kandidátní target; při neúspěchu vypíše posledních deset probe výsledků.
+- [ ] Nový Android CI běh musí prokázat nalezení instrumentovaného WebView, aktivní CDP quota override 2 MiB a skutečný IndexedDB `QuotaExceededError`. Pokud selže samotná metoda `Storage.overrideQuotaForOrigin`, zjistit podporu konkrétní verze Android System WebView a zvolit přesný podporovaný testovací mechanismus; fallback se nesmí vydávat za browser quota.
+- [ ] Po skutečném quota testu samostatně ověřit obnovu po násilném ukončení celého Android procesu.
+- [ ] APP-001 zůstává otevřený do skutečného browser-quota testu a process-death recovery gate.
