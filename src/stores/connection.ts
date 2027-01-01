@@ -94,6 +94,7 @@ export const useConnectionStore = defineStore('connection', () => {
   let autoReconnectTimer: number | null = null
   let intentionalDisconnect = false
   let bleNativeOwnerGeneration: number | null = null
+  let bleConnectGeneration: number | null = null
 
   const nativeSession = new NativeSessionOwnership()
   const disconnectNative = (waitForIdle: boolean) => pm3.disconnect(waitForIdle ? {} : { waitForIdle: false })
@@ -101,20 +102,17 @@ export const useConnectionStore = defineStore('connection', () => {
   const bleSessions = new BleSessionCoordinator<BleDeviceInfo, BleBridge, SessionInfo, Parameters<typeof openBleBridge>[1]>({
     openBridge: (bleDevice, options) => openBleBridge(bleDevice, options),
     connectClient: (openedBridge) => {
-      const ownerGeneration = connectionGeneration
+      // The coordinator callback must use the generation of the BLE attempt
+      // that opened this bridge, never the mutable store generation.
+      const ownerGeneration = bleConnectGeneration
+      if (ownerGeneration === null) throw new Error('BLE connect attempt generation is unavailable.')
       bleNativeOwnerGeneration = ownerGeneration
       return nativeSession.connect(
         ownerGeneration,
         () => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
         disconnectNative,
         (info) => info.open && !info.offline,
-      ).catch((error) => {
-        // If a prior owner could not be released, remember that exact owner so
-        // the coordinator retries it rather than releasing an unrelated session.
-        const retainedOwner = nativeSession.ownerGeneration
-        if (retainedOwner !== null) bleNativeOwnerGeneration = retainedOwner
-        throw error
-      })
+      )
     },
     disconnectClient: (waitForIdle) => {
       const ownerGeneration = bleNativeOwnerGeneration
@@ -683,6 +681,7 @@ export const useConnectionStore = defineStore('connection', () => {
     if (!automatic) autoReconnectAttempt.value = 0
     const attempt = ++connectionGeneration
     nativeSession.invalidate(attempt)
+    bleConnectGeneration = attempt
     let openedBridge: BleBridge | null = null
 
     try {
@@ -808,6 +807,8 @@ export const useConnectionStore = defineStore('connection', () => {
     stopSessionWatch()
     const wasConnected = Boolean(session.value?.open)
     const wasBleTransport = transport.value === 'ble'
+    const disconnectedTransport = transport.value
+    const disconnectedPortLabel = portLabel.value
     const bleBridge = bridge
     const nativeTransport = androidTransport
     bridge = null
@@ -837,8 +838,19 @@ export const useConnectionStore = defineStore('connection', () => {
         catch (error) { disconnectSucceeded = false; lastError.value = errorMessage(error) }
       }
       resetSession()
+      if (!disconnectSucceeded) {
+        // Do not present an idle/success state when native ownership may remain.
+        status.value = 'error'
+        transport.value = disconnectedTransport
+        portLabel.value = disconnectedPortLabel
+        if (wasBleTransport) bleLinkStatus.value = transitionBleLinkStatus('transport-error')
+      }
       disconnecting.value = false
-      if (wasConnected && !silent) toast.info(settings.t('home.disconnectedToast'))
+      if (wasConnected && !silent && disconnectSucceeded) {
+        toast.info(settings.t('home.disconnectedToast'))
+      } else if (!disconnectSucceeded && !silent) {
+        toast.error(settings.t('home.connectionFailed'), lastError.value)
+      }
     }
     return disconnectSucceeded
   }

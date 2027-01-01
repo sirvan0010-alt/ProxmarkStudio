@@ -180,6 +180,8 @@ Pořadí implementace po bodu 9:
 - [x] Potvrzen zdrojový problém na HEAD `f98b183`: BLE disconnect potlačoval chybu koordinátoru a pokračoval k automatickému reconnectu; běžné transporty neměly jednotnou aplikační bránu pro již vlastněnou nativní relaci.
 - [x] Přidána vlastní služba `NativeSessionOwnership` v ProxmarkStudio. Serializuje přístup k jedinému nativnímu PM3 klientovi ze stávajících BLE/TCP/USB/SPP vstupních bodů; u USB/SPP jde pouze o napojení na společnou ownership gate, nikoli o refactoring jejich transportního lifecycle.
 - [x] Nový connect nejprve vypořádá předchozího vlastníka. Při chybě disconnectu zůstává vlastnictví zachováno a další connect je fail-closed; timeout volajícího nezruší interní čekání na skutečné dokončení nativního connectu.
+- [x] BLE coordinator používá generaci původního BLE pokusu, nikoli aktuální globální generaci; starý bridge-open callback nemůže převzít generaci novějšího TCP/USB pokusu.
+- [x] Neúspěšný ruční disconnect ponechá UI ve stavu `error`, zachová kontext transportu a u BLE nastaví link status `unknown`; nikdy nezobrazí úspěšné odpojení, pokud cleanup selhal.
 - [x] BLE/TCP loss callbacks používají generation-gated cleanup; ne-BLE cleanup uvolňuje pouze přesně zachyceného vlastníka nativní relace, takže nemůže odpojit novější BLE/TCP session. Při přechodu se nejprve vypořádá BLE coordinator a teprve poté se smí otevřít nový nativní klient.
 - [x] Startup adoption zaznamená vlastnictví existující nativní relace, ale neodvozuje BLE bridge z loopback adresy.
 - [x] Změna existujícího upstreamového store je evidována v `UPSTREAM_PARITY_BASELINE.json` a vysvětlena v `UPSTREAM_PARITY_AND_EXPANSION_PLAN.md`; parity test zůstává zapnutý.

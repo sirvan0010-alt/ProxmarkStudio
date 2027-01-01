@@ -111,6 +111,32 @@ test('BLE and TCP loss handlers do not schedule stale reconnects after a newer a
   }
 })
 
+test('BLE coordinator binds native connect to the originating BLE attempt generation', () => {
+  const start = connectionSource.indexOf('const bleSessions = new BleSessionCoordinator')
+  const end = connectionSource.indexOf('const isConnected = computed', start)
+  const coordinator = connectionSource.slice(start, end)
+  assert.match(connectionSource, /let bleConnectGeneration: number \\| null = null/)
+  assert.match(coordinator, /const ownerGeneration = bleConnectGeneration/)
+  assert.doesNotMatch(coordinator, /const ownerGeneration = connectionGeneration/)
+  assert.doesNotMatch(coordinator, /const retainedOwner = nativeSession.ownerGeneration/)
+  assert.match(coordinator, /if \(ownerGeneration === null\) throw new Error/)
+  const connectStart = connectionSource.indexOf('async function connectBle(')
+  const connectEnd = connectionSource.indexOf('async function handleBleDisconnect', connectStart)
+  const connectHandler = connectionSource.slice(connectStart, connectEnd)
+  assert.ok(connectHandler.indexOf('bleConnectGeneration = attempt') < connectHandler.indexOf('await bleSessions.connect'))
+})
+
+test('failed manual disconnect remains an error and never reports success', () => {
+  const start = connectionSource.indexOf('async function disconnect(')
+  const end = connectionSource.indexOf('async function reconnect(', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /const disconnectedTransport = transport.value/)
+  assert.match(handler, /const disconnectedPortLabel = portLabel.value/)
+  assert.match(handler, /if \(!disconnectSucceeded\) \{\s*\/\/ Do not present an idle\/success state when native ownership may remain\.\s*status.value = 'error'\s*transport.value = disconnectedTransport\s*portLabel.value = disconnectedPortLabel\s*if \(wasBleTransport\) bleLinkStatus.value = transitionBleLinkStatus\('transport-error'\)/)
+  assert.match(handler, /if \(wasConnected && !silent && disconnectSucceeded\)/)
+  assert.match(handler, /else if \(!disconnectSucceeded && !silent\) \{\s*toast.error\(/)
+})
+
 test('BLE coordinator releases only the native owner generation it adopted', () => {
   const start = connectionSource.indexOf('const bleSessions = new BleSessionCoordinator')
   const end = connectionSource.indexOf('const isConnected = computed', start)

@@ -35,6 +35,7 @@ Porovnání Git tree na audit headu `3d862aaa0eaa857ddac82c5a8b1138bd21831697` p
 - Existing USB/SPP entry points pass through the shared native-session ownership gate only; their presence polling, reconnect behavior and transport lifecycle are not refactored. Stale BLE callers do not enqueue a second coordinator disconnect that could cancel a newer attempt.
 - BLE coordinator cleanup is also bound to the exact native owner generation; it cannot release a newer transport's session if an old callback arrives late.
 - BLE/TCP loss handlers re-check their cleanup generation after asynchronous native/bridge cleanup and schedule reconnect only if no newer attempt has taken ownership.
+- The BLE coordinator captures the originating BLE attempt generation before asynchronous bridge open; a stale callback cannot adopt a newer transport generation. Failed manual disconnect remains visible as an error/unknown link state and never emits a success notification.
 - `plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt` a nový foreground service: udržení Android transportu na pozadí.
 - `src/App.vue`: propojení Android lifecycle s transportem.
 - `src-tauri/src/http_server.rs` a `src-tauri/src/http_files.html`: bearer token a ochranné HTTP hlavičky pro lokální správu souborů. Původní možnost explicitního LAN bindu byla v naší větvi zbytečně omezena; omezení bylo odstraněno. Výchozí bind zůstává loopback, LAN adresu lze zadat explicitně.
