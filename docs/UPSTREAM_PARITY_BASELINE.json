@@ -1552,8 +1552,8 @@
     {
       "path": "src/App.vue",
       "upstreamBlobSha": "667a4af6fa2650b6d0877d5abd4c962470b1e8b5",
-      "currentBlobSha": "0bc3c52de9c2684869106f3a72db099f35f072fe",
-      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
+      "currentBlobSha": "2c333890bef3859b1a6f158ffb8a488b8a0f9ef0",
+      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport. Retry BWM discovery and battery refresh every 15 seconds while the app is visible and connected, including when BWM is initially unrecognized; keep unknown telemetry explicitly unavailable rather than hiding the indicator or inventing values."
     },
     {
       "path": "src/components/AppShell.vue",
