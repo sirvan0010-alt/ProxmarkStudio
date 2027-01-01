@@ -5,7 +5,7 @@
   "upstreamCommit": "690dae2adc2742665436486a52092771b6698605",
   "createdAt": "2026-12-21",
   "upstreamFileCount": 299,
-  "changedOriginalFileCount": 40,
+  "changedOriginalFileCount": 41,
   "files": [
     {
       "path": ".cargo/config.toml",
@@ -52,8 +52,8 @@
     {
       "path": "README.md",
       "upstreamBlobSha": "37605a67138ea2142b3c37b31e6f578e294aefb3",
-      "currentBlobSha": "37605a67138ea2142b3c37b31e6f578e294aefb3",
-      "changeReason": null
+      "currentBlobSha": "c7757da994a461286a76fe828e4d9809de0ccc4f",
+      "changeReason": "Add a prominent architecture-decision link explaining the approved pull-stream design, its motivation, integration layers, current ACL fix and validation status."
     },
     {
       "path": "assets/app-icon-android.png",
@@ -802,8 +802,8 @@
     {
       "path": "scripts/setup-plugin.sh",
       "upstreamBlobSha": "d448b3158c0559d38b699726cfbf599956d84834",
-      "currentBlobSha": "09e70b16f81bd058ab37d1b48cf182f520ab6bb0",
-      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 plus Phase 4.1 cooperative-cancel overlays."
+      "currentBlobSha": "9ff21bc27a69d0c1b16fcdd21ac15fc71bd8b075",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply source-hash-guarded Phase 6 P0, Phase 4.1 cooperative-cancel, and APP-001 pull-stream ACL overlays."
     },
     {
       "path": "scripts/sync-ios-app-icon.sh",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "90526a2d4ad40f6e8de9a1cbd256d336a3d73411",
-      "changeReason": "Terminal Ctrl+C aborts the active native pull stream and uses cooperative request_cancel; send_input remains reserved for interactive prompts."
+      "currentBlobSha": "da87fe11222c7aad77a3e13639634737c9b18261",
+      "changeReason": "Terminal Ctrl+C aborts the active native pull stream and uses cooperative request_cancel; send_input remains reserved for interactive prompts. On touch devices, copy selection falls back to copying the active terminal buffer when xterm has no selected text."
     },
     {
       "path": "tsconfig.json",
