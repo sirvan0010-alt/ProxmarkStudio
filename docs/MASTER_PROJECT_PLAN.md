@@ -29,6 +29,8 @@
 10. Fyzické testy PM5+BWM jsou odložené, protože zařízení není nyní k dispozici. Software/CI úspěch se nesmí vydávat za fyzické ověření.
 11. Pracovat po jednom uceleném bodu, neparalelizovat body. Po každém commitu ověřit CI přesného nového SHA. **Nový commit nevytvářet, dokud relevantní CI aktuálního HEAD neskončí.** Při selhání stáhnout logy neúspěšných jobů, zjistit příčinu, opravit a znovu ověřit.
 12. Při každém pokračování zobrazit přehled: hotovo, rozpracováno, zbývá a další krok.
+13. **Reuse Before Build — povinná kontrola před novým vývojem.** Před vytvořením nové služby, frameworku, pluginu nebo testovací infrastruktury prověřit existující závislosti a veřejná řešení. Zaznamenat kompatibilitu, licenci, údržbu, bezpečnost a skutečný obsah implementace/testů. Výsledek klasifikovat jako (A) přímo použitelná funkce, (B) použitelný návrhový/testovací vzor, nebo (C) nutná vlastní implementace. Nepřidávat závislost jen proto, že existuje; nepřebírat kód bez kontroly licence a architektury. Tato kontrola platí pro všechny body 0–17.
+
 
 ## 2. Stavový model
 
@@ -134,6 +136,21 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 **Nově potvrzené aplikační závody (BLE/BWM scope):** `connectBle()` může zahájit nový pokus, zatímco předchozí BLE open ještě čeká; `disconnect()` nemusí vlastnit bridge, jehož otevření ještě neskončilo; timeout nativního `pm3.connect()` neukončuje podkladovou operaci. Opožděný úspěch starého pokusu proto nesmí odpojit ani uklidit novější relaci.
 
 **Akceptace 4.2:** koordinace pouze BLE/BWM connect/disconnect na úrovni Studia, stale-attempt cleanup bez zásahu do novější relace, bezpečné pořadí native client → vlastní BLE bridge cleanup, deterministické testy souběhu a opožděného dokončení, následně CI Android/Windows/Linux. USB reconnect, obecný USB transport a Android USB/SPP lifecycle jsou mimo tento bod. Fyzické PM5+BWM ověření zůstává v bodu 15.
+
+**Audit Reuse Before Build a nezávislá kontrola (1. 1. 2027, read-only):**
+- `tauri-plugin-blec` (aktuálně používaná závislost) poskytuje BLE GATT vrstvu a Rust mock backend; jeho testy jsou využitelné jako referenční scénáře, ale mock nenahrazuje testování TypeScript koordinátoru ani globální nativní PM3 relace. Neprovádět změny v pluginu.
+- `tauri-plugin-serialplugin` je pouze zdroj návrhových/testovacích vzorů pro sériové porty; nepřidávat jako závislost. `tauri-plugin-ble-central` nebyl shledán vhodnou náhradou.
+- Vlastní `BleSessionCoordinator` zůstává nutný, protože BLE plugin nezná vlastnictví lokálního PM3 bridge ani globální nativní PM3 relace. Nesmí se z něj stát obecný transportní framework.
+- Nezávislý audit na SHA `a3339574a318080a68265b7b31179483bd99d774` prokázal riziko, že opožděný BLE cleanup odpojí novější TCP relaci; dále nesoulad UI/nativního stavu při adopci obnovené relace, ztrátu vlastnictví po chybě `pm3.disconnect()` a opožděné vrácení timeoutu volajícímu. Tyto nálezy vyžadují opravu v aplikační vrstvě Studia.
+- Koordinátor musí bezpečně vlastnit a vypořádat jednu globální nativní relaci napříč transportními přechody. Před každým přechodem z rozpracovaného BLE pokusu na jiný transport musí být BLE pokus zneplatněn; nesmí však dojít k zavedení vlastního USB reconnectu ani k refaktoringu obecného USB/SPP lifecycle.
+- Obnovenou relaci lze adoptovat pouze tehdy, je-li její původ spolehlivě identifikován. Samotná adresa `127.0.0.1` / `localhost` nestačí k rozlišení BLE bridge od jiné lokální TCP relace. Při nejasném původu se musí zvolit bezpečný, explicitní stav a diagnostika, nikoli chybná klasifikace.
+- Chyba `pm3.disconnect()` nesmí vést k falešnému uvolnění vlastnictví. Bridge lze zavřít pouze podle ověřené bezpečné strategie; další nativní connect nesmí začít, dokud není předchozí relace bezpečně vypořádána.
+- Timeout musí oddělit odpověď volajícímu od interního vlastnictví nedokončené nativní operace. Nekončící Promise může znamenat stav `stuck`; aplikace nesmí spustit další nativní connect. Časovač pro `openBleBridge()` a časovač nativního connectu musí být posuzovány odděleně. Stav `stuck` lze uvolnit až po skutečném dokončení a úspěšném cleanupu, nikoli pouze v `finally`.
+- Navržené testy musí zahrnout minimálně: BLE → TCP závod, obnovu/adopci relace, selhání disconnectu, okamžitý timeout volajícímu, nikdy nedokončený native Promise, late-success cleanup, opakované cykly a ztrátu linky během connectu. Store testy musí ověřit i pravdivost UI stavu.
+- Nezávislá AI je auditorem, nikoli autorem změn. Její závěry se přijímají až po kontrole proti aktuálnímu kódu a reprodukovatelným testům.
+
+**CI auditovaného HEAD:** Build run `53127878543` skončil `failure`; job `Command Center / BLE / transport suite` selhal a `CI / required checks summary` také selhal. Android, Windows, Linux, Rust unit tests, TypeScript type-check a ostatní vypsané joby uspěly. `ble-session-coordinator.test.mjs` není zapojen do CI a jeho aktuální Node parametr musí být ověřen vůči skutečnému Node runtime. Bod 4.2 zůstává IN PROGRESS.
+
 
 Audit zjistil:
 - Nativní plugin v0.2.9 serializuje `execute_stream()`, `connect()` a `disconnect()` přes globální `PM3_LOCK`.
