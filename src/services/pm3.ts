@@ -1,9 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
 import { mockSetConnected } from './mockBackend'
 import { stripAnsi } from '@/utils/ansi'
 import { runCommandExclusive, runAfterCommandQueueIdle, type CommandQueueLease } from './commandQueue'
-import { consumeNativePullStream } from './nativePullStream'
 
 export interface SessionInfo {
   open: boolean
@@ -241,18 +241,93 @@ export async function executeStream(
       }
     }
 
-    return consumeNativePullStream({
-      start: (value) => invoke<string>('plugin:proxmark3|start_stream', { command: value }),
-      read: (streamId) => invoke('plugin:proxmark3|read_stream_chunk', { streamId }),
-      close: (streamId) => invoke<void>('plugin:proxmark3|close_stream', { streamId }),
-      cancel: (streamId) => invoke<void>('plugin:proxmark3|request_cancel', { streamId }),
-    }, command, onChunk, {
-      collectOutput: options.collectOutput,
-      onRawBatch: options.onRawBatch,
-      onStreamBatch: options.onStreamBatch,
-      onStarted: options.onStarted,
-      signal: options.signal,
-    })
+    // The pinned tauri-plugin-proxmark3 0.2.9 exposes execute_stream and
+    // proxmark3://output events. It does not expose the pull-stream commands
+    // (start_stream/read_stream_chunk/close_stream/request_cancel).
+    let collected = ''
+    let streamedChars = 0
+    let observerError: Error | null = null
+    let persistenceError: Error | null = null
+    let persistenceTail: Promise<void> = Promise.resolve()
+    let abortInputError: Error | null = null
+    let started = false
+    const startedAt = performance.now()
+    const abortHandler = () => {
+      if (!started) return
+      // The plugin has no separate cancel command. Its supported input
+      // command forwards Ctrl+C to the native client's stdin.
+      void invoke<void>('plugin:proxmark3|input', { data: '\\x03' }).catch((error) => {
+        abortInputError = error instanceof Error ? error : new Error(String(error))
+      })
+    }
+
+    let unlisten: (() => void) | null = null
+    try {
+      // Subscribe before invoking execute_stream so the first output chunk
+      // cannot race ahead of listener registration.
+      unlisten = await listen<{ chunk: string }>('proxmark3://output', (event) => {
+        const chunk = event.payload?.chunk
+        if (typeof chunk !== 'string' || !chunk) return
+        if (options.collectOutput !== false) collected += chunk
+        streamedChars += Array.from(chunk).length
+
+        // The plugin exposes decoded text chunks, not the original native
+        // byte buffers. Re-encode as UTF-8 for the existing archive callbacks.
+        const encoded = new TextEncoder().encode(chunk)
+        persistenceTail = persistenceTail.then(async () => {
+          if (persistenceError) return
+          try {
+            if (options.onStreamBatch) await options.onStreamBatch([encoded], [chunk])
+            else if (options.onRawBatch) await options.onRawBatch([encoded])
+          } catch (error) {
+            persistenceError = error instanceof Error ? error : new Error(String(error))
+          }
+        })
+
+        if (!observerError) {
+          try { onChunk(chunk) } catch (error) {
+            observerError = error instanceof Error ? error : new Error(String(error))
+          }
+        }
+      })
+
+      options.signal?.addEventListener('abort', abortHandler, { once: true })
+      if (options.signal?.aborted) abortHandler()
+      started = true
+      try { options.onStarted?.() } catch (error) {
+        observerError = error instanceof Error ? error : new Error(String(error))
+      }
+
+      const result = await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command })
+      await persistenceTail
+
+      const failures = [
+        ...(persistenceError ? ['PULL_STREAM_PERSISTENCE_FAILED: ' + persistenceError.message] : []),
+        ...(observerError ? ['PULL_STREAM_OBSERVER_FAILED: ' + observerError.message] : []),
+        ...(abortInputError ? ['NATIVE_INTERRUPT_INPUT_FAILED: ' + abortInputError.message] : []),
+      ]
+      if (failures.length) {
+        const error = new Error(failures.join(' | '))
+        Object.assign(error, {
+          outputComplete: false,
+          streamedChars,
+          output: options.collectOutput === false ? '' : collected,
+          droppedBytes: 0,
+        })
+        throw error
+      }
+
+      return {
+        ...result,
+        output: options.collectOutput === false ? '' : (collected || result.output),
+        durationMs: result.durationMs ?? Math.round(performance.now() - startedAt),
+        streamedChars,
+        outputComplete: true,
+      }
+    } finally {
+      options.signal?.removeEventListener('abort', abortHandler)
+      unlisten?.()
+    }
   }, options.lease)
 }
 
