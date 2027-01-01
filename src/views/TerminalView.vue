@@ -665,10 +665,17 @@ function focusTerminal() {
 }
 
 async function copySelection() {
-  const selection = term?.getSelection()
-  if (!selection) return
+  const selection = term?.getSelection() ?? ''
+  const buffer = term?.buffer.active
+  const bufferText = buffer
+    ? Array.from({ length: buffer.length }, (_, index) =>
+        buffer.getLine(index)?.translateToString(true) ?? '',
+      ).join('\\n').replace(/\\n+$/, '')
+    : ''
+  const textToCopy = selection || bufferText
+  if (!textToCopy) return
   try {
-    await copyText(selection)
+    await copyText(textToCopy)
     toast.success(settings.t('toast.copied'))
   } catch {
     toast.error(settings.t('toast.copyFailed'))

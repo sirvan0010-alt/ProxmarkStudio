@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   gitBlobSha1,
+  patchBuildCommandList,
+  patchDefaultPermissions,
   patchBridgeC,
   patchComms,
   patchBridgeRs,
@@ -420,4 +422,45 @@ test("APP-001.1 registers native pull commands and manages one stream registry",
   assert.match(patched, /commands::close_stream/);
   assert.match(patched, /app\.manage\(commands::StreamRegistry::default\(\)\)/);
   assert.match(patched, /PM3X_APP001_PULL_STREAM_REGISTRATION/);
+});
+
+
+test("APP-001.1 adds all native pull commands to Tauri's generated command permission list", () => {
+  const fixture = [
+    "const COMMANDS: &[&str] = &[",
+    '    "connect",',
+    '    "disconnect",',
+    '    "execute",',
+    '    "execute_stream",',
+    '    "status",',
+    '    "version",',
+    '    "input",',
+    "];",
+  ].join("\\n");
+  const patched = patchBuildCommandList(fixture);
+  assert.match(patched, /PM3X_APP001_PULL_STREAM_ACL_COMMANDS/);
+  for (const command of ["start_stream", "read_stream_chunk", "close_stream", "request_cancel"]) {
+    assert.ok(patched.includes(`"${command}"`), `missing generated permission command: ${command}`);
+  }
+});
+
+test("APP-001.1 grants the generated pull-stream permissions in the plugin default set", () => {
+  const fixture = [
+    "[default]",
+    'description = "Default permissions for the Proxmark3 plugin"',
+    "permissions = [",
+    '    "allow-connect",',
+    '    "allow-disconnect",',
+    '    "allow-execute",',
+    '    "allow-execute-stream",',
+    '    "allow-status",',
+    '    "allow-version",',
+    '    "allow-input",',
+    "]",
+  ].join("\\n");
+  const patched = patchDefaultPermissions(fixture);
+  assert.match(patched, /PM3X_APP001_PULL_STREAM_ACL_DEFAULT_PERMISSIONS/);
+  for (const permission of ["allow-start-stream", "allow-read-stream-chunk", "allow-close-stream", "allow-request-cancel"]) {
+    assert.ok(patched.includes(`"${permission}"`), `missing default permission: ${permission}`);
+  }
 });

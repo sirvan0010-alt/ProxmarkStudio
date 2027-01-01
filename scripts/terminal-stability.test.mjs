@@ -80,6 +80,13 @@ test('frontend uses native pull lifecycle with durable-batch gating and cancella
 })
 
 
+test('terminal copy falls back to the active xterm buffer when no selection exists', () => {
+  assert.match(terminalView, /const buffer = term\?\.buffer\.active/)
+  assert.match(terminalView, /buffer\.getLine\(index\)\?\.translateToString\(true\)/)
+  assert.match(terminalView, /const textToCopy = selection \|\| bufferText/)
+  assert.match(terminalView, /await copyText\(textToCopy\)/)
+})
+
 test('battery refresh reserves one queue lease and executes through that lease', () => {
   const queue = readFileSync(new URL('../src/services/commandQueue.ts', import.meta.url), 'utf8')
   const connection = readFileSync(new URL('../src/stores/connection.ts', import.meta.url), 'utf8')

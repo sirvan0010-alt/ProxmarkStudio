@@ -14,6 +14,8 @@ const EXPECTED = {
   "proxmark3/client/src/comms.h": "3d24240b92fd54cbecc553752e235c77df11c60a",
   "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
   "src/lib.rs": "a059d76a921d89086184265322c6f5ea5a2cfc64",
+  "build.rs": "625e9d45d57c998c746ee38b5e9f82d0c65845b7",
+  "permissions/default.toml": "6e21f055b4ac84b7e29b7a9019f42b25e2e8c67a",
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
@@ -25,6 +27,8 @@ const MARKERS = {
   "proxmark3/client/src/comms.h": ["PM3X_PHASE6_P0_RECONNECT_API", 1],
   "proxmark3/client/src/proxmark3.c": ["PM3X_PHASE6_P0_RECONNECT_RESULT", 1],
   "src/lib.rs": ["PM3X_APP001_PULL_STREAM_REGISTRATION", 1],
+  "build.rs": ["PM3X_APP001_PULL_STREAM_ACL_COMMANDS", 1],
+  "permissions/default.toml": ["PM3X_APP001_PULL_STREAM_ACL_DEFAULT_PERMISSIONS", 1],
 };
 
 function gitBlobSha1(bytes) {
@@ -944,6 +948,49 @@ pub fn close_stream(
   return source;
 }
 
+function patchBuildCommandList(source) {
+  return replaceOnce(source,
+`const COMMANDS: &[&str] = &[
+    "connect",
+    "disconnect",
+    "execute",
+    "execute_stream",
+    "status",
+    "version",
+    "input",
+];`,
+`// PM3X_APP001_PULL_STREAM_ACL_COMMANDS: include app-local native stream commands
+// so Tauri generates their command permission identifiers.
+const COMMANDS: &[&str] = &[
+    "connect",
+    "disconnect",
+    "execute",
+    "execute_stream",
+    "status",
+    "version",
+    "input",
+    "start_stream",
+    "read_stream_chunk",
+    "close_stream",
+    "request_cancel",
+];`,
+    "Tauri build command allow-list");
+}
+
+function patchDefaultPermissions(source) {
+  return replaceOnce(source,
+`    "allow-input",
+]`,
+`    "allow-input",
+    # PM3X_APP001_PULL_STREAM_ACL_DEFAULT_PERMISSIONS
+    "allow-start-stream",
+    "allow-read-stream-chunk",
+    "allow-close-stream",
+    "allow-request-cancel",
+]`,
+    "default Tauri plugin permissions");
+}
+
 function patchPullStreamLib(source) {
   source = replaceOnce(source,
     "            commands::input,",
@@ -993,6 +1040,20 @@ function applyOne(pluginDir, relative, transform) {
          !text.includes("close_requested: AtomicBool") ||
          !text.includes("cancel_observed: bool"))) {
       throw new Error("Tauri cancel command or deferred stream cleanup is missing");
+    }
+    if (relative === "build.rs" &&
+        (!text.includes('"start_stream"') ||
+         !text.includes('"read_stream_chunk"') ||
+         !text.includes('"close_stream"') ||
+         !text.includes('"request_cancel"'))) {
+      throw new Error("Tauri build command list is missing one or more pull-stream commands");
+    }
+    if (relative === "permissions/default.toml" &&
+        (!text.includes('"allow-start-stream"') ||
+         !text.includes('"allow-read-stream-chunk"') ||
+         !text.includes('"allow-close-stream"') ||
+         !text.includes('"allow-request-cancel"'))) {
+      throw new Error("Tauri default permissions are missing one or more pull-stream commands");
     }
     if (relative === "src/lib.rs" && !text.includes("commands::request_cancel")) {
       throw new Error("Tauri cooperative cancel command is not registered");
@@ -1127,6 +1188,8 @@ function main() {
   applyOne(pluginDir, "src/commands.rs", (source) => patchCancelPullStreamCommands(patchPullStreamCommands(patchStreamCommand(source))));
   applyOne(pluginDir, "src/models.rs", patchCommandOutputModel);
   applyOne(pluginDir, "src/lib.rs", (source) => patchCancelPullStreamLib(patchPullStreamLib(source)));
+  applyOne(pluginDir, "build.rs", patchBuildCommandList);
+  applyOne(pluginDir, "permissions/default.toml", patchDefaultPermissions);
   applyOne(pluginDir, "proxmark3/client/src/comms.c", (source) => patchCancelComms(patchComms(source)));
   applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
   applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
@@ -1136,4 +1199,4 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   main();
 }
 
-export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, patchCancelBridgeC, patchCancelBridgeHeader, patchCancelBridgeRs, patchCancelPullStreamCommands, patchCancelPullStreamLib, patchCancelComms, replaceOnce };
+export { gitBlobSha1, patchBuildCommandList, patchDefaultPermissions, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, patchCancelBridgeC, patchCancelBridgeHeader, patchCancelBridgeRs, patchCancelPullStreamCommands, patchCancelPullStreamLib, patchCancelComms, replaceOnce };
