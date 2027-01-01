@@ -43,7 +43,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 1 | Smart Antenna | SOFTWARE IMPLEMENTED; hardware deferred | Automatické a bezpečné řízení LF/HF anténního kontroléru |
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
-| 4 | Native Client Stability | NEXT — IMPLEMENTATION PENDING | Navazuje po softwarovém uzavření bodu 9 |
+| 4 | Native Client Stability | IN PROGRESS — 4.2 disconnect/reconnect | 4.1 cooperative cancel is CI GREEN; session lifecycle work remains |
 | 5 | Research Engine 6E | PLANNED / PARTIAL AUDIT | Generátory, dekodéry, primitiva, evidence a benchmark |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
@@ -111,20 +111,20 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
 ### Bod 4 — Native Client Stability
 
-**Stav: audit dokončen, implementace čeká na dokončení bodu 9.**
+**Stav: audit dokončen; bod 9 je softwarově uzavřen; bod 4.1 cooperative cancel je dokončen a CI GREEN; pokračuje se bodem 4.2 disconnect/reconnect.**
 
 Audit zjistil:
 - Nativní plugin v0.2.9 serializuje `execute_stream()`, `connect()` a `disconnect()` přes globální `PM3_LOCK`.
-- `send_input()` zámek obchází a umožňuje poslat Enter během příkazu; nejde však o univerzální cancel API. Audit 31. 12. 2026 potvrdil, že upstream `kbd_enter_pressed()` rozpoznává `\n`/`\r`, nikoli `0x03`; `kbd_set_hook()` je určený vzdálený break hook. Implementační bod 4.1 proto nahradí raw stdin cancel atomickým hook requestem, přidá `cancel_observed` a zabrání enqueue `CMD_BREAK_LOOP` po smrti transportu. Podrobnosti: `docs/PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md` §18.
+- `send_input()` zůstává vyhrazen pouze pro skutečný interaktivní prompt. Nesmí se používat jako cancel. Upstream `kbd_enter_pressed()` nejprve kontroluje `kbd_set_hook()`; aplikace používá atomický token-bound request a rozlišuje `requested` od `observed`. Pozorování znamená pouze to, že hook spotřeboval požadavek, nikoli potvrzení firmware. `SendCommandNG()` navíc kontroluje stav komunikačního vlákna pod TX mutexem před zařazením příkazu. Podrobnosti: `docs/PROXMARK3_NATIVE_PLUGIN_LIFECYCLE_AUDIT.md` §19.
 - Nativní příkaz běží synchronně přes `pm3_console()` / `CommandReceived()`.
 - `CloseProxmark()` ukončuje komunikační vlákno, ale samo o sobě nedokazuje bezpečné přerušení právě vykonávaného command dispatcheru.
 - `CMD_BREAK_LOOP` funguje jen v podporovaných čekacích smyčkách; není univerzální násilné ukončení.
 - MrBoogus implementace má užitečné principy potvrzení BREAK_LOOP a resetu parseru, ale její mutex nelze slepě kopírovat: běžná transakce může držet mutex a zabránit odeslání BREAK_LOOP.
 
 Pořadí implementace po bodu 9:
-1. Kooperativní cancel požadavek s jasným stavem requested / acknowledged / completed / failed.
-2. Manuální cancel: poslat Enter/BREAK pouze přes ověřenou podporovanou cestu; čekat na dokončení streamu a uvolnění fronty.
-3. Transport loss: neposílat BREAK_LOOP přes mrtvý transport; detekovat dead communication thread, opustit čekání a následně provést bezpečný cleanup.
+1. **4.1 — cooperative cancel: HOTOVO.** Atomický token-bound request, requested/observed/not-observed stav, upstream hook a dead-transport TX guard jsou ověřené v CI.
+2. **4.1 — UI: HOTOVO.** Macro, Terminal a Reader Simulation používají AbortSignal → `request_cancel`; žádný Enter ani `0x03` jako cancel. `send_input` zůstává pouze pro prompt.
+3. **4.1 — dead transport: HOTOVO.** `SendCommandNG()` odmítne zařadit TX, pokud komunikační vlákno zemřelo; request sám neprovádí souběžný zápis.
 4. Zabránit souběžnému disconnect/execute a závodům při reconnectu.
 5. Zachovat nativní cleanup a upstream minimální diff; žádné násilné souběžné `pm3x_close()` během běžícího příkazu.
 
@@ -176,7 +176,7 @@ Bezpečnostní omezení:
 
 - **A — Identifikovat HF/LF čip (read-only):** schválené `hf search` a `lf search`; `hf 14a info` jen při nalezeném ISO14443-A. Neprovádět automaticky `hf mf info`, pokud by spouštělo probing klíčů nebo autentizované čtení.
 - **B — Otestovat čtečku syntetickým HF tagem:** základní režim `hf 14a sim -t 4 --uid <UID>`; rozšířený APDU režim přes existující `hf_14a_simapdu` skript, pokud jsou resources ověřené.
-- B používá syntetické UID, potvrzení oprávnění, bounded běh a požadavek na zastavení Enter/po 15 sekundách.
+- B používá syntetické UID, potvrzení oprávnění, bounded běh a kooperativní cancel přes upstream hook při ručním stopu/po 15 sekundách; nejde o garanci ukončení.
 - 15 sekund je okamžik odeslání požadavku na zastavení, nikoli garance ukončení v této lhůtě.
 - Počet APDU výměn neprokazuje, že čtečka tag přijala, autentizovala nebo udělila přístup.
 - Zachovat existující nativní stream/queue.
@@ -456,10 +456,10 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 
 1. **Bod 3 — Battery & Power:** software dokončen; fyzické testy čekají na bod 15.
 2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
-3. **Bod 4 — Native Client Stability — NEXT:** zahájit kooperativní cancel, transport-loss a disconnect/reconnect stabilitu podle rozsahu bodu 4.
+3. **Bod 4.2 — Native Client disconnect/reconnect — NEXT:** navázat session lifecycle synchronizací a bezpečným řízením souběžného disconnect/execute.
 4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
 
-**Nejbližší konkrétní krok:** Bod 4 — provést implementační audit aktuálního nativního plugin overlay a navrhnout první soudržný celek kooperativního cancel lifecycle. Zachovat upstream minimální diff; žádný BREAK_LOOP ani disconnect nesmí být odeslán přes mrtvý transport nebo souběžně s neukončeným dispatcherem.
+**Nejbližší konkrétní krok:** Bod 4.2 — auditovat disconnect/reconnect a transport-loss závody na aktuálním plugin overlay; nepovolovat close během aktivního native produceru a zajistit deterministický cleanup/reopen.
 
 ## 6. CI a pravidla commitů
 
@@ -956,11 +956,14 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 
 - **APP-001.6 — Android velkoobjemový export/import (hotovo, CI GREEN):** reálný Android WebView ověřil celý produkční `exportBundle()`/`importBundle()` tok, 16 MiB dat, 512+512 chunků, segment a metadata, pořadí a hashovou integritu po importu do čisté databáze.
 
-### Bod 4.1 — cooperative cancel hook (audit dokončen, implementace další)
+### Bod 4.1 — cooperative cancel hook (hotovo, CI GREEN)
 
 - [x] Ověřena upstream cesta `kbd_set_hook()` → `kbd_enter_pressed()` → `CMD_BREAK_LOOP` na připnutém RRG SHA; zdokumentována skutečnost, že `0x03` není rozpoznán jako Enter.
 - [x] Potvrzeno, že současný UI Enter přes stdin může být interpretován jako odpověď interaktivního promptu; raw stdin nesmí zůstat obecným cancel API.
-- [ ] Implementovat atomický C cancel hook, Tauri `request_cancel(stream_id)`, requested/observed/completed/not-observed state a dead-transport guard.
-- [ ] Přesměrovat Macro/Terminal/ReaderSimulation cancel na AbortSignal → native request; žádné Enter/0x03 jako cancel.
-- [ ] Patcher idempotence/drift tests, cancellation races/timeout/cleanup tests a Android/Windows/Linux CI GREEN.
-- [ ] Ověřit upstream polling smyčky při transport loss; `CmdListenReaderField` je konkrétní auditní riziko pro retry loop po dead-thread timeoutu.
+- [x] Implementován atomický C cancel hook, Tauri `request_cancel(stream_id)`, requested/observed/completed/not-observed state a dead-transport guard.
+- [x] Macro/Terminal/ReaderSimulation cancel používají AbortSignal → native request; žádné Enter/0x03 jako cancel.
+- [x] Patcher drift/marker tests, cancellation races/timeout/cleanup tests a Android/Windows/Linux CI GREEN.
+- [x] Ověřeno: `kbd_enter_pressed()` volá hook před čtením stdin; přesný symbol `CmdListenReaderField` v pinned RRG stromu neexistuje. Smyčky bez polling hooku vracejí not-observed, nikoli falešné potvrzení.
+
+
+**4.1 je uzavřen.** CI run 53060081951 na SHA `a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135` je GREEN; CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP quota override 2 MiB, skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079. Další implementační bod je 4.2 — disconnect/reconnect a transport-loss lifecycle.

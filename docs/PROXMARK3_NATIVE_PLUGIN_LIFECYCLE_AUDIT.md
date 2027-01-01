@@ -542,5 +542,5 @@ Auditní název CmdListenReaderField nebyl nalezen jako symbol v pinned RRG zdro
 - Patcher ověřuje přesné blob SHA pluginu v0.2.9, přidává deklarace do C headeru, C hook, Rust bridge, Tauri command/registration a dead-transport guard.
 - Patcher testy kontrolují generation token, armování před start acknowledgement, deferred cleanup a fail-closed TX guard.
 - Frontend regresní testy kontrolují, že Ctrl+C/Stop neodesílá stdin data a že not-observed stav je explicitní.
-- Android/Windows/Linux build, Rust/TypeScript/Command Center/RFID a security CI na implementačním SHA zůstávají povinnou gate.
-- 4.2 disconnect/reconnect a plná session lifecycle synchronizace nejsou součástí tohoto 4.1 overlay a zůstávají samostatným dalším bodem.
+- CI evidence: Build run 53060081951 na SHA a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135 je GREEN; Android/universal, Windows/Linux x64, Rust, TypeScript, Command Center/BLE/transport, RFID a required checks prošly. CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP override 2 MiB (overrideActive=true), skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079.
+- 4.1 je uzavřen. 4.2 disconnect/reconnect a plná session lifecycle synchronizace nejsou součástí tohoto overlay a zůstávají samostatným dalším bodem.
