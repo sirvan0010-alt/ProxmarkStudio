@@ -515,7 +515,11 @@ export const useConnectionStore = defineStore('connection', () => {
     } catch (error) {
       // A newer connection attempt or an intentional disconnect owns the
       // shared native client now. A stale attempt must not tear it down.
-      if (expectedGeneration === undefined || expectedGeneration === connectionGeneration) {
+      if (expectedGeneration === connectionGeneration) {
+        // Invalidate a timed-out attempt. The gate still waits for native
+        // connect to settle, then cleans any late success before another connect.
+        connectionGeneration += 1
+        nativeSession.invalidate(connectionGeneration)
         status.value = 'error'
         lastError.value = errorMessage(error)
         session.value = null
@@ -759,7 +763,7 @@ export const useConnectionStore = defineStore('connection', () => {
   async function disconnect(silent = false): Promise<boolean> {
     if (disconnecting.value) return false
     intentionalDisconnect = true
-    const disconnectedGeneration = connectionGeneration
+    const disconnectedOwnerGeneration = nativeSession.ownerGeneration
     connectionGeneration += 1
     nativeSession.invalidate(connectionGeneration)
     clearAutoReconnect()
@@ -777,7 +781,9 @@ export const useConnectionStore = defineStore('connection', () => {
       // Drain any retained BLE coordinator ownership first; this is a no-op
       // when no BLE session exists. Then release a non-BLE native owner.
       await bleSessions.disconnect(true)
-      await nativeSession.releaseIfOwned(disconnectedGeneration, disconnectNative, true)
+      if (disconnectedOwnerGeneration !== null) {
+        await nativeSession.releaseIfOwned(disconnectedOwnerGeneration, disconnectNative, true)
+      }
     } catch (error) {
       disconnectSucceeded = false
       lastError.value = errorMessage(error)
