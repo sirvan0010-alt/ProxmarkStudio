@@ -39,7 +39,8 @@
     "test:source-registry": "node --test scripts/upstream-source-registry.test.mjs",
     "test:transport-phase6": "node --test scripts/transport-phase6.test.mjs",
     "test:ble-session": "node --experimental-strip-types --test scripts/ble-session-coordinator.test.mjs",
-    "test:rfid-scenarios": "node --experimental-strip-types --test scripts/rfid-scenarios.test.mjs"
+    "test:rfid-scenarios": "node --experimental-strip-types --test scripts/rfid-scenarios.test.mjs",
+    "test:rfid-identity-model": "node --experimental-strip-types --test scripts/rfid-identity-model.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",

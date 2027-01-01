@@ -34,6 +34,8 @@ jobs:
         run: pnpm test:proxmark-trace
       - name: Run protocol golden tests
         run: pnpm test:protocol-primitives
+      - name: Run RFID identity model tests
+        run: pnpm test:rfid-identity-model
       - name: Run P0 manifest JSON Schema tests
         run: pnpm test:run-manifest-schema
       - name: Run P0 manifest contract tests
