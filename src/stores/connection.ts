@@ -310,7 +310,9 @@ export const useConnectionStore = defineStore('connection', () => {
     try {
       await withTimeout(nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false), 3000, 'disconnect timed out')
     } catch (error) {
-      lastError.value = `Native cleanup failed after device loss: ${errorMessage(error)}`
+      if (lostGeneration === connectionGeneration) {
+        lastError.value = `Native cleanup failed after device loss: ${errorMessage(error)}`
+      }
     }
   }
 
