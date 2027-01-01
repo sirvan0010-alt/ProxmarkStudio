@@ -175,6 +175,18 @@ Pořadí implementace po bodu 9:
 
 **Akceptace:** testy cancel závodů, timeoutů, odpojení, fronty, cleanup a opětovného připojení; CI Android/Windows/Linux. Fyzický test později.
 
+### Bod 4.2 — aplikační vlastnictví jediné nativní relace (kandidátní oprava, 1. 1. 2027)
+
+- [x] Potvrzen zdrojový problém na HEAD `f98b183`: BLE disconnect potlačoval chybu koordinátoru a pokračoval k automatickému reconnectu; běžné transporty neměly jednotnou aplikační bránu pro již vlastněnou nativní relaci.
+- [x] Přidána vlastní služba `NativeSessionOwnership` v ProxmarkStudio. Serializuje nativní connect/release napříč BLE, TCP, USB a SPP; vlastnictví se uvolní pouze po úspěšném nativním disconnectu.
+- [x] Nový connect nejprve vypořádá předchozího vlastníka. Při chybě disconnectu zůstává vlastnictví zachováno a další connect je fail-closed; timeout volajícího nezruší interní čekání na skutečné dokončení nativního connectu.
+- [x] Ztráta USB/SPP/TCP/BLE používá generation-gated cleanup. Opožděný callback staré relace nesmí odpojit novější session. Při přechodu na jiný transport se nejprve vypořádá BLE coordinator a teprve poté se smí otevřít nový nativní klient.
+- [x] Startup adoption zaznamená vlastnictví existující nativní relace, ale neodvozuje BLE bridge z loopback adresy.
+- [x] Přidány behaviorální testy pro monotonic generation, failed disconnect/retry, late native connect, stale loss callback, adoption a opakované connect/disconnect cykly.
+- [x] Nový testovací skript je připojen do `package.json` a povinného Build workflow.
+- [ ] Kandidát je zatím pouze na validační větvi `validation/native-session-gate-4-2`; před integrací musí projít BLE coordinator, transport regression, TypeScript, Android, Windows a Linux CI na přesném SHA. Nutná je také kontrola případných store/UI stavových závodů a ověření, že timeout/late-success cleanup odpovídá skutečnému nativnímu kontraktu.
+- [ ] Bod 4.2 zůstává **IN PROGRESS**. Žádné změny upstream Proxmark3 ani nativního Tauri pluginu; žádný USB reconnect refactoring; žádný automatický replay RFID příkazů.
+
 ### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
 
 **Stav: PLANNED / PARTIAL AUDIT.** Stávající syntetický Research Engine, jeho protokolové primitivy a profily jsou výchozím základem. Šest nových schopností níže je plánovaný cílový rozsah, nikoli tvrzení, že už existují nebo že byly ověřeny na hardware.
