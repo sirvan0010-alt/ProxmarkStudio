@@ -259,19 +259,22 @@ export const useConnectionStore = defineStore('connection', () => {
       return
     }
     if (deviceCheckBusy) return
+    const checkGeneration = connectionGeneration
+    const checkTransport = transport.value
+    const expected = [session.value?.port, lastSerial.value, portLabel.value]
+      .filter((value): value is string => Boolean(value))
+      .map(portKey)
+    if (!expected.length) return
+
     deviceCheckBusy = true
     try {
       const ports = await listSerialPorts()
+      if (checkGeneration !== connectionGeneration || checkTransport !== transport.value) return
       serialPorts.value = ports
       if (!isConnected.value) return
 
-      const expected = [session.value?.port, lastSerial.value, portLabel.value]
-        .filter((value): value is string => Boolean(value))
-        .map(portKey)
-      if (!expected.length) return
-
       const present = ports.some((port) => expected.includes(portKey(port.path)))
-      if (!present) await handleDeviceLost()
+      if (!present) await handleDeviceLost(checkGeneration)
     } catch {
       // A transient enumeration failure is not proof that the device is gone.
     } finally {
