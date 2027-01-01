@@ -186,6 +186,7 @@ Pořadí implementace po bodu 9:
 - [x] Android USB/SPP callbacks jsou svázané s generací a lokálním handle; opožděná ztráta starého zařízení nemůže zavřít novou relaci.
 - [x] BLE coordinator uvolňuje pouze nativní relaci podle její uložené generace, nikoli libovolného aktuálního vlastníka.
 - [x] BLE/TCP loss callback po každém asynchronním cleanupu znovu ověří generaci; starý callback nesmí naplánovat reconnect ani změnit stav nové relace.
+- [x] USB/SPP presence polling zahodí výsledek staré enumerace a automatický retry smí pokračovat jen tehdy, pokud stále vlastní generaci daného pokusu.
 - [x] Přidány behaviorální testy pro monotonic generation, failed disconnect/retry, late native connect, stale loss callback, adoption a opakované connect/disconnect cykly.
 - [x] Nové behavior testy se importují z existujícího `scripts/ble-session-coordinator.test.mjs`; běží tedy v již povinném `pnpm test:ble-session`. `package.json` ani CI workflow se nemění, aby zůstala zachována upstream parity baseline.
 - [ ] Kandidát je zatím pouze na validační větvi `validation/native-session-gate-4-2`; před integrací musí projít BLE coordinator, transport regression, TypeScript, Android, Windows a Linux CI na přesném SHA. Nutná je také kontrola případných store/UI stavových závodů a ověření, že timeout/late-success cleanup odpovídá skutečnému nativnímu kontraktu.
