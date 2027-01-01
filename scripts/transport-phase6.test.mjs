@@ -146,7 +146,7 @@ test('session refresh ignores a delayed status response from an older connection
 
 test('device identification results cannot overwrite a newer connection generation', () => {
   const start = connectionSource.indexOf('async function probeDevice()')
-  const end = connectionSource.indexOf('Refreshing BWM telemetry', start)
+  const end = connectionSource.indexOf('async function refreshBattery(', start)
   assert.notEqual(start, -1)
   assert.notEqual(end, -1)
   const probe = connectionSource.slice(start, end)
