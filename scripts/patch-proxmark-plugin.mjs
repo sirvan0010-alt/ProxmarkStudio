@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 
 const EXPECTED = {
   "shim/pm3_bridge.c": "2350cd17b82110d8cef47e4db9ef11610c0da928",
+  "shim/pm3_bridge.h": "d6930304c81b3481b635c863649488f594269e9c",
   "src/bridge.rs": "602ef96e2673217b5d56a9659de8fa14bceae7b2",
   "src/commands.rs": "a16f74976bf1f54bf9ea5d6408b5a31d6f38f8ae",
   "src/models.rs": "6cbadf159e86c84769c112997a9b294951ae0e75",
@@ -16,6 +17,7 @@ const EXPECTED = {
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
+  "shim/pm3_bridge.h": ["PM3X_PHASE4_CANCEL_API", 1],
   "src/bridge.rs": ["PM3X_TERM001_BOUNDED_STREAM_OUTPUT", 1],
   "src/commands.rs": ["PM3X_TERM001_STREAM_BATCHING", 1],
   "src/models.rs": ["PM3X_TERM001_STREAM_COUNT", 1],
@@ -99,6 +101,305 @@ function patchBridgeC(source) {
 
     if (!g_session.pm3_present) {
 `, "OpenProxmark return value");
+  return source;
+}
+
+
+function patchCancelBridgeC(source) {
+  source = replaceOnce(source, '#include "util_posix.h"',
+    '#include "util_posix.h"\n#include "util.h"', "upstream keyboard hook declaration");
+  source = replaceOnce(source, "static char g_last_error[512] = {0};",
+    "static char g_last_error[512] = {0};\n\n// PM3X_PHASE4_CANCEL_HOOK: low-bit flags share an atomic generation token.\n#define PM3X_CANCEL_ACTIVE 1ULL\n#define PM3X_CANCEL_REQUESTED 2ULL\n#define PM3X_CANCEL_PENDING 4ULL\n#define PM3X_CANCEL_OBSERVED 8ULL\nstatic uint64_t g_cancel_state = 0;",
+    "atomic cancel generation state");
+  source = replaceOnce(source, "static void pm3x_set_error(const char *fmt, ...);",
+    [
+      "static void pm3x_set_error(const char *fmt, ...);",
+      "",
+      "static bool pm3x_cancel_hook(void) {",
+      "    uint64_t state = __atomic_load_n(&g_cancel_state, __ATOMIC_SEQ_CST);",
+      "    while ((state & PM3X_CANCEL_PENDING) != 0) {",
+      "        uint64_t desired = (state & ~PM3X_CANCEL_PENDING) | PM3X_CANCEL_OBSERVED;",
+      "        if (__atomic_compare_exchange_n(&g_cancel_state, &state, desired, false,",
+      "                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {",
+      "            return true;",
+      "        }",
+      "    }",
+      "    return false;",
+      "}"
+    ].join("\n"), "upstream cancel hook callback");
+  source = replaceOnce(source,
+    ["    pm3_init();","    preferences_load();","    g_initialized = true;"].join("\n"),
+    ["    pm3_init();","    kbd_set_hook(pm3x_cancel_hook);","    preferences_load();","    g_initialized = true;"].join("\n"),
+    "install upstream cancel hook after client init");
+  source = replaceOnce(source,
+    ["    return PM3X_OK;","}","","static void pm3x_clear_error(void) {"].join("\n"),
+    [
+      "    return PM3X_OK;",
+      "}",
+      "",
+      "// PM3X_PHASE4_CANCEL_API: token-bound, lock-free request path; hook emits BREAK_LOOP.",
+      "int pm3x_prepare_cancel(uint64_t stream_id) {",
+      "    if (stream_id == 0 || stream_id > (UINT64_MAX >> 4)) return PM3X_E_INVALID_ARG;",
+      "    uint64_t state = __atomic_load_n(&g_cancel_state, __ATOMIC_SEQ_CST);",
+      "    if ((state & PM3X_CANCEL_ACTIVE) != 0) return PM3X_E_CANCEL_BUSY;",
+      "    __atomic_store_n(&g_cancel_state, (stream_id << 4) | PM3X_CANCEL_ACTIVE, __ATOMIC_SEQ_CST);",
+      "    return PM3X_OK;",
+      "}",
+      "",
+      "int pm3x_request_cancel(uint64_t stream_id) {",
+      "    if (stream_id == 0) return PM3X_E_INVALID_ARG;",
+      "    for (;;) {",
+      "        uint64_t state = __atomic_load_n(&g_cancel_state, __ATOMIC_SEQ_CST);",
+      "        if ((state >> 4) != stream_id || (state & PM3X_CANCEL_ACTIVE) == 0) return PM3X_E_CANCEL_INACTIVE;",
+      "        if ((state & PM3X_CANCEL_REQUESTED) != 0) return PM3X_CANCEL_ALREADY_REQUESTED;",
+      "        uint64_t desired = state | PM3X_CANCEL_REQUESTED | PM3X_CANCEL_PENDING;",
+      "        if (__atomic_compare_exchange_n(&g_cancel_state, &state, desired, false,",
+      "                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return PM3X_OK;",
+      "    }",
+      "}",
+      "",
+      "void pm3x_finish_cancel(uint64_t stream_id) {",
+      "    for (;;) {",
+      "        uint64_t state = __atomic_load_n(&g_cancel_state, __ATOMIC_SEQ_CST);",
+      "        if ((state >> 4) != stream_id) return;",
+      "        uint64_t desired = state & ~(PM3X_CANCEL_ACTIVE | PM3X_CANCEL_PENDING);",
+      "        if (__atomic_compare_exchange_n(&g_cancel_state, &state, desired, false,",
+      "                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) return;",
+      "    }",
+      "}",
+      "",
+      "int pm3x_get_cancel_state(uint64_t stream_id) {",
+      "    uint64_t state = __atomic_load_n(&g_cancel_state, __ATOMIC_SEQ_CST);",
+      "    if ((state >> 4) != stream_id) return 0;",
+      "    int result = 0;",
+      "    if ((state & PM3X_CANCEL_REQUESTED) != 0) result |= 1;",
+      "    if ((state & PM3X_CANCEL_OBSERVED) != 0) result |= 2;",
+      "    return result;",
+      "}",
+      "",
+      "static void pm3x_clear_error(void) {"
+    ].join("\n"), "token-bound cancellation API");
+  source = replaceOnce(source,
+    ["    if (!g_opened) {","        return PM3X_OK;","    }","","    if (g_session.pm3_present && g_session.current_device != NULL) {"].join("\n"),
+    ["    if (!g_opened) {","        kbd_set_hook(NULL);","        __atomic_store_n(&g_cancel_state, 0, __ATOMIC_SEQ_CST);","        g_initialized = false;","        return PM3X_OK;","    }","","    if (g_session.pm3_present && g_session.current_device != NULL) {"].join("\n"),
+    "clear hook when closing an unopened session");
+  source = replaceOnce(source,
+    ["    g_opened = false;","    g_offline = false;","    g_initialized = false;"].join("\n"),
+    ["    g_opened = false;","    g_offline = false;","    kbd_set_hook(NULL);","    __atomic_store_n(&g_cancel_state, 0, __ATOMIC_SEQ_CST);","    g_initialized = false;"].join("\n"),
+    "clear hook after closing session");
+  return source;
+}
+
+function patchCancelBridgeHeader(source) {
+  source = replaceOnce(source, "#include <stddef.h>", "#include <stddef.h>\n#include <stdint.h>", "cancel token integer type");
+  source = replaceOnce(source, "#define PM3X_E_INTERNAL (-4)",
+    "#define PM3X_E_INTERNAL (-4)\n#define PM3X_E_CANCEL_INACTIVE (-5)\n#define PM3X_E_CANCEL_BUSY (-7)\n#define PM3X_CANCEL_ALREADY_REQUESTED 1",
+    "cancel status codes");
+  source = replaceOnce(source, "// Releases a string returned through pm3x_execute().",
+    [
+      "// PM3X_PHASE4_CANCEL_API: stream-token scoped cooperative cancellation.",
+      "int pm3x_prepare_cancel(uint64_t stream_id);",
+      "int pm3x_request_cancel(uint64_t stream_id);",
+      "void pm3x_finish_cancel(uint64_t stream_id);",
+      "// Bit 0: requested; bit 1: observed by upstream kbd_enter_pressed hook.",
+      "int pm3x_get_cancel_state(uint64_t stream_id);",
+      "",
+      "// Releases a string returned through pm3x_execute()."
+    ].join("\n"), "cancel API declarations");
+  return source;
+}
+
+function patchCancelBridgeRs(source) {
+  source = replaceOnce(source, "    fn pm3x_send_input(data: *const c_char) -> c_int;",
+    "    fn pm3x_send_input(data: *const c_char) -> c_int;\n    fn pm3x_prepare_cancel(stream_id: u64) -> c_int;\n    fn pm3x_request_cancel(stream_id: u64) -> c_int;\n    fn pm3x_finish_cancel(stream_id: u64);\n    fn pm3x_get_cancel_state(stream_id: u64) -> c_int;",
+    "cancel C FFI declarations");
+  source = replaceOnce(source,
+    ["    Ok(())","}","","/// Opens a session."].join("\n"),
+    [
+      "    Ok(())",
+      "}",
+      "",
+      "/// Requests a cooperative cancel without taking PM3_LOCK. The native command",
+      "/// thread owns that lock and consumes the request through kbd_set_hook().",
+      "pub fn request_cancel(stream_id: u64) -> Result<bool, Error> {",
+      "    let status = unsafe { pm3x_request_cancel(stream_id) };",
+      "    match status {",
+      "        0 => Ok(true),",
+      "        1 => Ok(false),",
+      "        -5 => Err(Error::client(\"CANCEL_STREAM_NOT_ACTIVE\")),",
+      "        value => Err(Error::client(format!(\"CANCEL_REQUEST_FAILED: {value}\"))),",
+      "    }",
+      "}",
+      "",
+      "/// Returns (requested, observed). Observed means the upstream keyboard hook",
+      "/// consumed the request; it does not claim that firmware acknowledged BREAK_LOOP.",
+      "pub fn cancel_state(stream_id: u64) -> (bool, bool) {",
+      "    let state = unsafe { pm3x_get_cancel_state(stream_id) };",
+      "    (state & 1 != 0, state & 2 != 0)",
+      "}",
+      "",
+      "/// Opens a session."
+    ].join("\n"), "bridge cancel helpers");
+  source = replaceOnce(source,
+    ["pub fn execute_stream_pull<F>(","    command: &str,","    home: Option<&Path>,","    sender: SyncSender<Vec<u8>>,"].join("\n"),
+    ["pub fn execute_stream_pull<F>(","    command: &str,","    home: Option<&Path>,","    stream_id: u64,","    sender: SyncSender<Vec<u8>>,"].join("\n"),
+    "pull stream token parameter");
+  source = replaceOnce(source,
+    ["    let _guard = lock();","    ensure_open_unlocked(home)?;","    on_started();","","    let mut state = PullStreamCallbackState { sender, overflow, dropped_bytes };"].join("\n"),
+    [
+      "    let _guard = lock();",
+      "    ensure_open_unlocked(home)?;",
+      "    let prepare_status = unsafe { pm3x_prepare_cancel(stream_id) };",
+      "    if prepare_status != 0 {",
+      "        return Err(Error::client(format!(\"CANCEL_STREAM_PREPARE_FAILED: {prepare_status}\")));",
+      "    }",
+      "    on_started();",
+      "",
+      "    let mut state = PullStreamCallbackState { sender, overflow, dropped_bytes };"
+    ].join("\n"), "arm cancellation before reporting native stream started");
+  source = replaceOnce(source,
+    ["        )","    };","    if status == PM3X_E_NOT_OPEN {"].join("\n"),
+    ["        )","    };","    unsafe { pm3x_finish_cancel(stream_id); }","    if status == PM3X_E_NOT_OPEN {"].join("\n"),
+    "finish token-bound cancellation after command return");
+  return source;
+}
+
+function patchCancelPullStreamCommands(source) {
+  source = replaceOnce(source,
+    ["struct NativePullStream {","    receiver: Mutex<mpsc::Receiver<Vec<u8>>>,"].join("\n"),
+    ["struct NativePullStream {","    stream_token: u64,","    close_requested: AtomicBool,","    receiver: Mutex<mpsc::Receiver<Vec<u8>>>,"].join("\n"),
+    "native stream token and deferred close");
+  source = replaceOnce(source,
+    ["    pub command_status: Option<i32>,","    pub error: Option<String>,","}"].join("\n"),
+    ["    pub command_status: Option<i32>,","    pub error: Option<String>,","    pub cancel_requested: bool,","    pub cancel_observed: bool,","}"].join("\n"),
+    "cancel state in pull read response");
+  source = replaceOnce(source,
+    "    let stream_id = format!(\"pm3-pull-{}\", NEXT_PULL_STREAM_ID.fetch_add(1, Ordering::Relaxed));",
+    "    let stream_token = NEXT_PULL_STREAM_ID.fetch_add(1, Ordering::Relaxed);\n    let stream_id = format!(\"pm3-pull-{stream_token}\");",
+    "allocate stable cancellation token");
+  source = replaceOnce(source,
+    ["    let stream = Arc::new(NativePullStream {","        receiver: Mutex::new(receiver),"].join("\n"),
+    ["    let stream = Arc::new(NativePullStream {","        stream_token,","        close_requested: AtomicBool::new(false),","        receiver: Mutex::new(receiver),"].join("\n"),
+    "initialize token and deferred close");
+  source = replaceOnce(source,
+    ["    let home = home_dir().cloned();","    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();","    tauri::async_runtime::spawn_blocking(move || {"].join("\n"),
+    ["    let home = home_dir().cloned();","    let worker_registry = registry.clone();","    let worker_stream_id = stream_id.clone();","    let worker_stream = Arc::clone(&stream);","    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();","    tauri::async_runtime::spawn_blocking(move || {"].join("\n"),
+    "capture registry for deferred close");
+  source = replaceOnce(source,
+    "            &command, home.as_deref(), sender, overflow, dropped_bytes,",
+    "            &command, home.as_deref(), stream_token, sender, overflow, dropped_bytes,",
+    "pass stream token to native bridge");
+  source = replaceOnce(source,
+    ["        stream.producer_done.store(true, Ordering::Release);","    });"].join("\n"),
+    ["        stream.producer_done.store(true, Ordering::Release);","        if worker_stream.close_requested.load(Ordering::Acquire) {","            worker_registry.remove(&worker_stream_id);","        }","    });"].join("\n"),
+    "remove deferred stream after producer completes");
+  source = replaceOnce(source,
+    ["        command_status: completion.as_ref().and_then(|r| r.as_ref().ok().copied()),","        error: completion.and_then(Result::err),","    })"].join("\n"),
+    ["        command_status: completion.as_ref().and_then(|r| r.as_ref().ok().copied()),","        error: completion.and_then(Result::err),","        cancel_requested: bridge::cancel_state(stream.stream_token).0,","        cancel_observed: bridge::cancel_state(stream.stream_token).1,","    })"].join("\n"),
+    "include cancellation state in pull response");
+  source = replaceOnce(source,
+    [
+      "/// Removes a stream. An abandoned active producer still drains the C pipe;",
+      "/// its queue is bounded and subsequent bytes are counted as dropped.",
+      "#[tauri::command]",
+      "pub fn close_stream(",
+      "    stream_id: String,",
+      "    registry: State<'_, StreamRegistry>,",
+      ") -> Result<(), Error> {",
+      "    if registry.remove(&stream_id) { Ok(()) }",
+      "    else { Err(Error::client(\"PULL_STREAM_NOT_FOUND\")) }",
+      "}"
+    ].join("\n"),
+    [
+      "/// Requests cancellation only for the named live stream. Repeated requests are idempotent.",
+      "#[derive(Debug, Serialize)]",
+      "#[serde(rename_all = \"camelCase\")]",
+      "pub struct CancelRequest {",
+      "    pub requested: bool,",
+      "    pub already_requested: bool,",
+      "    pub observed: bool,",
+      "}",
+      "",
+      "#[tauri::command]",
+      "pub fn request_cancel(",
+      "    stream_id: String,",
+      "    registry: State<'_, StreamRegistry>,",
+      ") -> Result<CancelRequest, Error> {",
+      "    let stream = registry.get(&stream_id).ok_or_else(|| Error::client(\"PULL_STREAM_NOT_FOUND\"))?;",
+      "    if stream.producer_done.load(Ordering::Acquire) {",
+      "        return Err(Error::client(\"PULL_STREAM_NOT_ACTIVE\"));",
+      "    }",
+      "    let first_request = bridge::request_cancel(stream.stream_token)?;",
+      "    let (requested, observed) = bridge::cancel_state(stream.stream_token);",
+      "    Ok(CancelRequest { requested, already_requested: !first_request, observed })",
+      "}",
+      "",
+      "/// Removes a completed stream, or defers removal until its native producer has",
+      "/// returned. This keeps the token addressable while a timed-out drain is active.",
+      "#[tauri::command]",
+      "pub fn close_stream(",
+      "    stream_id: String,",
+      "    registry: State<'_, StreamRegistry>,",
+      ") -> Result<(), Error> {",
+      "    let stream = registry.get(&stream_id).ok_or_else(|| Error::client(\"PULL_STREAM_NOT_FOUND\"))?;",
+      "    if stream.producer_done.load(Ordering::Acquire) {",
+      "        registry.remove(&stream_id);",
+      "    } else {",
+      "        stream.close_requested.store(true, Ordering::Release);",
+      "        if stream.producer_done.load(Ordering::Acquire) {",
+      "            registry.remove(&stream_id);",
+      "        }",
+      "    }",
+      "    Ok(())",
+      "}"
+    ].join("\n"),
+    "token-validated cancel and deferred stream cleanup");
+  return source;
+}
+
+function patchCancelPullStreamLib(source) {
+  return replaceOnce(source,
+    "            commands::close_stream,",
+    "            commands::close_stream,\n            commands::request_cancel,",
+    "register cooperative cancel command");
+}
+
+function patchCancelComms(source) {
+  source = replaceOnce(source,
+    [
+      "    PacketCommandNGPostamble *tx_post = (PacketCommandNGPostamble *)((uint8_t *)&txBufferNG + sizeof(PacketCommandNGPreamble) + len);",
+      "",
+      "    pthread_mutex_lock(&txBufferMutex);",
+      "    /**"
+    ].join("\n"),
+    [
+      "    PacketCommandNGPostamble *tx_post = (PacketCommandNGPostamble *)((uint8_t *)&txBufferNG + sizeof(PacketCommandNGPreamble) + len);",
+      "",
+      "    pthread_mutex_lock(&txBufferMutex);",
+      "    // PM3X_PHASE4_DEAD_TRANSPORT_GUARD: never queue a BREAK or any TX after RX thread death.",
+      "    if (IsCommunicationThreadDead()) {",
+      "        pthread_mutex_unlock(&txBufferMutex);",
+      "        return;",
+      "    }",
+      "    /**"
+    ].join("\n"), "guard SendCommandNG before waiting or queueing");
+  source = replaceOnce(source,
+    [
+      "    if (txBuffer_pending) {",
+      "        pthread_mutex_unlock(&txBufferMutex);",
+      "        return;",
+      "    }",
+      "",
+      "    txBufferNG.pre.magic = COMMANDNG_PREAMBLE_MAGIC;"
+    ].join("\n"),
+    [
+      "    if (IsCommunicationThreadDead() || txBuffer_pending) {",
+      "        pthread_mutex_unlock(&txBufferMutex);",
+      "        return;",
+      "    }",
+      "",
+      "    txBufferNG.pre.magic = COMMANDNG_PREAMBLE_MAGIC;"
+    ].join("\n"), "recheck transport death under TX mutex after wait");
   return source;
 }
 
@@ -667,8 +968,39 @@ function applyOne(pluginDir, relative, transform) {
         ": marker count " + count + ", expected " + expectedCount);
     }
     if (relative === "shim/pm3_bridge.c" &&
-        !text.includes("if (!OpenProxmark(&g_session.current_device")) {
+        (!text.includes("if (!OpenProxmark(&g_session.current_device") ||
+         !text.includes("kbd_set_hook(pm3x_cancel_hook)") ||
+         !text.includes("pm3x_request_cancel(uint64_t stream_id)") ||
+         !text.includes("PM3X_CANCEL_PENDING") ||
+         !text.includes("PM3X_CANCEL_OBSERVED"))) {
       throw new Error("OpenProxmark return value is not checked");
+    }
+    if (relative === "shim/pm3_bridge.h" &&
+        (!text.includes("PM3X_E_CANCEL_INACTIVE") ||
+         !text.includes("pm3x_prepare_cancel(uint64_t stream_id)") ||
+         !text.includes("pm3x_get_cancel_state(uint64_t stream_id)"))) {
+      throw new Error("C bridge cancellation API contract is incomplete");
+    }
+    if (relative === "src/bridge.rs" &&
+        (!text.includes("pm3x_prepare_cancel(stream_id)") ||
+         !text.includes("pm3x_request_cancel(stream_id)") ||
+         !text.includes("pm3x_finish_cancel(stream_id)") ||
+         !text.includes("cancel_state(stream_id)"))) {
+      throw new Error("Rust bridge does not expose token-bound cooperative cancellation");
+    }
+    if (relative === "src/commands.rs" &&
+        (!text.includes("pub fn request_cancel(") ||
+         !text.includes("close_requested: AtomicBool") ||
+         !text.includes("cancel_observed: bool"))) {
+      throw new Error("Tauri cancel command or deferred stream cleanup is missing");
+    }
+    if (relative === "src/lib.rs" && !text.includes("commands::request_cancel")) {
+      throw new Error("Tauri cooperative cancel command is not registered");
+    }
+    if (relative === "proxmark3/client/src/comms.c" &&
+        (!text.includes("PM3X_PHASE4_DEAD_TRANSPORT_GUARD") ||
+         !text.includes("if (IsCommunicationThreadDead() || txBuffer_pending)"))) {
+      throw new Error("TX queue does not fail closed after communication thread death");
     }
     if (relative === "src/bridge.rs" &&
         (!text.includes("ensure_open_unlocked(home)?;") ||
@@ -789,18 +1121,19 @@ function main() {
       !manifest.includes('version = "0.2.9"')) {
     throw new Error("Refusing to patch an unexpected tauri-plugin-proxmark3 crate");
   }
-  applyOne(pluginDir, "shim/pm3_bridge.c", patchBridgeC);
-  applyOne(pluginDir, "src/bridge.rs", (source) => patchPullStreamBridge(patchStreamBridge(patchBridgeRs(source))));
-  applyOne(pluginDir, "src/commands.rs", (source) => patchPullStreamCommands(patchStreamCommand(source)));
+  applyOne(pluginDir, "shim/pm3_bridge.c", (source) => patchCancelBridgeC(patchBridgeC(source)));
+  applyOne(pluginDir, "shim/pm3_bridge.h", patchCancelBridgeHeader);
+  applyOne(pluginDir, "src/bridge.rs", (source) => patchCancelBridgeRs(patchPullStreamBridge(patchStreamBridge(patchBridgeRs(source)))));
+  applyOne(pluginDir, "src/commands.rs", (source) => patchCancelPullStreamCommands(patchPullStreamCommands(patchStreamCommand(source))));
   applyOne(pluginDir, "src/models.rs", patchCommandOutputModel);
-  applyOne(pluginDir, "src/lib.rs", patchPullStreamLib);
-  applyOne(pluginDir, "proxmark3/client/src/comms.c", patchComms);
+  applyOne(pluginDir, "src/lib.rs", (source) => patchCancelPullStreamLib(patchPullStreamLib(source)));
+  applyOne(pluginDir, "proxmark3/client/src/comms.c", (source) => patchCancelComms(patchComms(source)));
   applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
   applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
-  console.log("Pinned Proxmark3 plugin P0 + TERM-001 + APP-001.1 pull-stream overlays applied and verified.");
+  console.log("Pinned Proxmark3 plugin P0 + TERM-001 + APP-001.1 pull-stream + PHASE 4.1 cooperative-cancel overlays applied and verified.");
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main();
 }
 
-export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, replaceOnce };
+export { gitBlobSha1, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, patchCancelBridgeC, patchCancelBridgeHeader, patchCancelBridgeRs, patchCancelPullStreamCommands, patchCancelPullStreamLib, patchCancelComms, replaceOnce };

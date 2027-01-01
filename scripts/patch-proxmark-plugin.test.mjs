@@ -8,6 +8,12 @@ import {
   patchBridgeRs,
   patchReconnectHeader,
   patchReconnectCaller,
+  patchCancelBridgeC,
+  patchCancelBridgeHeader,
+  patchCancelBridgeRs,
+  patchCancelPullStreamCommands,
+  patchCancelPullStreamLib,
+  patchCancelComms,
   patchStreamBridge,
   patchStreamCommand,
   patchCommandOutputModel,
@@ -16,6 +22,151 @@ import {
   patchPullStreamLib,
   replaceOnce,
 } from "./patch-proxmark-plugin.mjs";
+
+
+test("C bridge installs an atomic, generation-bound upstream keyboard cancel hook", () => {
+  const fixture = [
+    '#include "util_posix.h"',
+    'static char g_last_error[512] = {0};',
+    'static void pm3x_set_error(const char *fmt, ...);',
+    "    pm3_init();",
+    "    preferences_load();",
+    "    g_initialized = true;",
+    "    return PM3X_OK;",
+    "}",
+    "",
+    "static void pm3x_clear_error(void) {",
+    "    g_last_error[0] = '\\0';",
+    "}",
+    "",
+    "int pm3x_close(void) {",
+    "    if (!g_opened) {",
+    "        return PM3X_OK;",
+    "    }",
+    "    if (g_session.pm3_present && g_session.current_device != NULL) {",
+    "    }",
+    "    g_opened = false;",
+    "    g_offline = false;",
+    "    g_initialized = false;",
+    "}"
+  ].join("\n");
+  const patched = patchCancelBridgeC(fixture);
+  assert.ok(patched.includes("kbd_set_hook(pm3x_cancel_hook)"));
+  assert.match(patched, /__atomic_compare_exchange_n/);
+  assert.match(patched, /PM3X_CANCEL_OBSERVED/);
+  assert.ok(patched.includes("pm3x_request_cancel(uint64_t stream_id)"));
+  assert.ok(patched.includes("kbd_set_hook(NULL)"));
+});
+
+test("C bridge header exposes the token-bound cancellation contract", () => {
+  const fixture = ["#include <stddef.h>", "#define PM3X_E_INTERNAL (-4)", "// Releases a string returned through pm3x_execute()."].join("\n");
+  const patched = patchCancelBridgeHeader(fixture);
+  assert.match(patched, /#include <stdint.h>/);
+  assert.match(patched, /PM3X_E_CANCEL_INACTIVE/);
+  assert.ok(patched.includes("pm3x_prepare_cancel(uint64_t stream_id)"));
+  assert.ok(patched.includes("pm3x_get_cancel_state(uint64_t stream_id)"));
+});
+
+test("Rust bridge arms cancellation before stream-start acknowledgement and uses generation tokens", () => {
+  const fixture = [
+    "    fn pm3x_send_input(data: *const c_char) -> c_int;",
+    "pub fn send_input(data: &str) -> Result<(), Error> {",
+    "    Ok(())",
+    "}",
+    "",
+    "/// Opens a session.",
+    "pub fn execute_stream_pull<F>(",
+    "    command: &str,",
+    "    home: Option<&Path>,",
+    "    sender: SyncSender<Vec<u8>>,",
+    "    overflow: Arc<AtomicBool>,",
+    "    dropped_bytes: Arc<AtomicU64>,",
+    "    on_started: F,",
+    ") -> Result<i32, Error>",
+    "    let _guard = lock();",
+    "    ensure_open_unlocked(home)?;",
+    "    on_started();",
+    "    let mut state = PullStreamCallbackState { sender, overflow, dropped_bytes };",
+    "    let status = unsafe {",
+    "        pm3x_execute_stream(",
+    "        )",
+    "    };",
+    "    if status == PM3X_E_NOT_OPEN {"
+  ].join("\n");
+  const patched = patchCancelBridgeRs(fixture);
+  assert.ok(patched.includes("fn pm3x_prepare_cancel(stream_id: u64)"));
+  assert.ok(patched.includes("pub fn request_cancel(stream_id: u64)"));
+  assert.ok(patched.includes("pub fn cancel_state(stream_id: u64)"));
+  assert.ok(patched.includes("pm3x_prepare_cancel(stream_id)"));
+  assert.ok(patched.includes("pm3x_finish_cancel(stream_id)"));
+  assert.ok(patched.indexOf("pm3x_prepare_cancel(stream_id)") < patched.indexOf("on_started();"));
+});
+
+test("Tauri pull stream keeps cancellation token registered until native producer exits", () => {
+  const fixture = [
+    "struct NativePullStream {",
+    "    receiver: Mutex<mpsc::Receiver<Vec<u8>>>,",
+    "}",
+    "pub struct PullStreamRead {",
+    "    pub command_status: Option<i32>,",
+    "    pub error: Option<String>,",
+    "}",
+    '    let stream_id = format!("pm3-pull-{}", NEXT_PULL_STREAM_ID.fetch_add(1, Ordering::Relaxed));',
+    "    let stream = Arc::new(NativePullStream {",
+    "        receiver: Mutex::new(receiver),",
+    "    });",
+    "    let home = home_dir().cloned();",
+    "    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();",
+    "    tauri::async_runtime::spawn_blocking(move || {",
+    "            &command, home.as_deref(), sender, overflow, dropped_bytes,",
+    "        stream.producer_done.store(true, Ordering::Release);",
+    "    });",
+    "        command_status: completion.as_ref().and_then(|r| r.as_ref().ok().copied()),",
+    "        error: completion.and_then(Result::err),",
+    "    })",
+    "/// Removes a stream. An abandoned active producer still drains the C pipe;",
+    "/// its queue is bounded and subsequent bytes are counted as dropped.",
+    "#[tauri::command]",
+    "pub fn close_stream(",
+    "    stream_id: String,",
+    "    registry: State<'_, StreamRegistry>,",
+    ") -> Result<(), Error> {",
+    "    if registry.remove(&stream_id) { Ok(()) }",
+    '    else { Err(Error::client("PULL_STREAM_NOT_FOUND")) }',
+    "}"
+  ].join("\n");
+  const patched = patchCancelPullStreamCommands(fixture);
+  assert.match(patched, /stream_token: u64/);
+  assert.match(patched, /close_requested: AtomicBool/);
+  assert.ok(patched.includes("pub fn request_cancel("));
+  assert.ok(patched.includes("bridge::request_cancel(stream.stream_token)"));
+  assert.match(patched, /cancel_observed: bool/);
+  assert.ok(patched.includes("worker_registry.remove(&worker_stream_id)"));
+  assert.match(patched, /PULL_STREAM_NOT_ACTIVE/);
+});
+
+test("Tauri registers cancellation and dead communication threads cannot receive queued TX", () => {
+  assert.ok(patchCancelPullStreamLib("            commands::close_stream,").includes("commands::request_cancel"));
+  const fixture = [
+    "    PacketCommandNGPostamble *tx_post = (PacketCommandNGPostamble *)((uint8_t *)&txBufferNG + sizeof(PacketCommandNGPreamble) + len);",
+    "",
+    "    pthread_mutex_lock(&txBufferMutex);",
+    "    /**",
+    "    while (txBuffer_pending && (IsCommunicationThreadDead() == false)) {",
+    "        pthread_cond_wait(&txBufferSig, &txBufferMutex);",
+    "    }",
+    "    if (txBuffer_pending) {",
+    "        pthread_mutex_unlock(&txBufferMutex);",
+    "        return;",
+    "    }",
+    "",
+    "    txBufferNG.pre.magic = COMMANDNG_PREAMBLE_MAGIC;"
+  ].join("\n");
+  const patched = patchCancelComms(fixture);
+  assert.match(patched, /PM3X_PHASE4_DEAD_TRANSPORT_GUARD/);
+  assert.ok(patched.includes("if (IsCommunicationThreadDead() || txBuffer_pending)"));
+  assert.ok(patched.indexOf("if (IsCommunicationThreadDead())") < patched.indexOf("while (txBuffer_pending"));
+});
 
 test("Git blob identity uses the canonical Git object header", () => {
   assert.equal(

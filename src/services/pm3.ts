@@ -245,7 +245,7 @@ export async function executeStream(
       start: (value) => invoke<string>('plugin:proxmark3|start_stream', { command: value }),
       read: (streamId) => invoke('plugin:proxmark3|read_stream_chunk', { streamId }),
       close: (streamId) => invoke<void>('plugin:proxmark3|close_stream', { streamId }),
-      interrupt: () => invoke<void>('plugin:proxmark3|input', { data: '\x03' }),
+      cancel: (streamId) => invoke<void>('plugin:proxmark3|request_cancel', { streamId }),
     }, command, onChunk, {
       collectOutput: options.collectOutput,
       onRawBatch: options.onRawBatch,

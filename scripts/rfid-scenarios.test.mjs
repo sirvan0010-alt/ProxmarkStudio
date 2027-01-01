@@ -119,18 +119,13 @@ test('RFID scenario UI uses functional names rather than chat-only A/B labels', 
 })
 
 
-test('reader stop request is marked synchronously before native stdin delivery resolves', async () => {
+test('reader stop request marks intent and aborts the active stream synchronously', () => {
+  const controller = new AbortController()
   let requested = false
-  let releaseSend
-  const stop = requestReaderSimulationStop(
-    () => new Promise((resolve) => { releaseSend = resolve }),
-    () => { requested = true },
-  )
-  assert.equal(requested, true, 'stop intent must be visible before awaiting sendInput')
-  releaseSend()
-  await stop
+  requestReaderSimulationStop(controller, () => { requested = true })
+  assert.equal(requested, true)
+  assert.equal(controller.signal.aborted, true)
 })
-
 
 test('RFID A/B workflows use the shared native stream and preserve complete diagnostic captures', async () => {
   const fs = await import('node:fs')
@@ -138,7 +133,7 @@ test('RFID A/B workflows use the shared native stream and preserve complete diag
   const { fileURLToPath } = await import('node:url')
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const viewSource = fs.readFileSync(path.join(root, 'src/views/MacrosView.vue'), 'utf8')
-  assert.match(viewSource, /runScenarioCommand\('hf search'/)
+  assert.doesNotMatch(viewSource, /sendInput\('\\n'\)/)
   assert.match(viewSource, /runScenarioCommand\('hf 14a info'/)
   assert.match(viewSource, /runScenarioCommand\('lf search'/)
   assert.match(viewSource, /executeStream\(command,[\s\S]*?lease,[\s\S]*?signal/)

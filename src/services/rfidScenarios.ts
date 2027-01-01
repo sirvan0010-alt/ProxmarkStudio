@@ -55,11 +55,11 @@ export function containsIso14443ABasicInfo(output: string): boolean {
 }
 
 
-/** Marks the stop request synchronously before waiting for native stdin delivery. */
-export async function requestReaderSimulationStop(
-  sendStopSignal: () => Promise<void>,
+/** Marks the stop intent and aborts the active stream; native code sends the upstream hook request. */
+export function requestReaderSimulationStop(
+  controller: AbortController,
   markRequested: () => void,
-): Promise<void> {
+): void {
   markRequested()
-  await sendStopSignal()
+  controller.abort()
 }

@@ -4,8 +4,8 @@ import { Download, Play, Upload } from 'lucide-vue-next'
 import { useConnectionStore } from '@/stores/connection'
 import { useMacrosStore } from '@/stores/macros'
 import { useMacroHistoryStore } from '@/stores/macroHistory'
-import { executeStream, sendInput } from '@/services/pm3'
-import { requestNativeCommandInterrupt, withNativeCommandActivity } from '@/services/nativeCommandInterrupt'
+import { executeStream } from '@/services/pm3'
+import { requestNativeCommandCancel, withNativeCommandActivity } from '@/services/nativeCommandInterrupt'
 import { checkResources } from '@/services/backend'
 import { executeMacro } from '@/services/commandCenter/macroEngine'
 import { clonePlainData } from '@/services/commandCenter/plainData'
@@ -61,7 +61,6 @@ let readerSimulationStarted = false
 let readerStopRequestInFlight = false
 let readerStopPromise: Promise<void> | null = null
 let readerStopReason: 'manual' | 'timeout' | null = null
-let readerStopRequestFailed = false
 let readerSimulationAbortController: AbortController | null = null
 let scenarioAbortController: AbortController | null = null
 
@@ -149,14 +148,11 @@ async function stopReaderSimulation(reason: 'manual' | 'timeout' = 'manual') {
   rfidScenarioStatus.value = reason === 'timeout'
     ? 'Uplynulo 15 sekund; odesílám požadavek na zastavení emulace…'
     : 'Odesílám ruční požadavek na zastavení emulace…'
-  const stopPromise = requestReaderSimulationStop(
-    () => sendInput('\n'),
+  const stopPromise = Promise.resolve().then(() => requestReaderSimulationStop(
+    readerSimulationAbortController!,
     () => { readerStopRequested = true },
-  ).then(() => {
-    if (readerSimulationActive) rfidScenarioStatus.value = 'Požadavek na zastavení byl odeslán; čekám na ukončení nativního příkazu.'
-  }).catch((cause) => {
-    readerStopRequestFailed = true
-    rfidScenarioError.value = 'Nepodařilo se odeslat Enter pro zastavení emulace: ' + (cause instanceof Error ? cause.message : String(cause))
+  )).then(() => {
+    if (readerSimulationActive) rfidScenarioStatus.value = 'Kooperativní cancel byl předán nativnímu klientovi; po dokončení se vyhodnotí, zda jej upstream smyčka pozorovala.'
   }).finally(() => {
     readerStopRequestInFlight = false
   })
@@ -191,7 +187,6 @@ async function runReaderScenario() {
   readerStopRequestInFlight = false
   readerStopPromise = null
   readerStopReason = null
-  readerStopRequestFailed = false
   readerSimulationTimer = null
   try {
     if (mode === 'apdu') {
@@ -221,9 +216,7 @@ async function runReaderScenario() {
     if (result.status !== 0) throw new Error(`Emulační příkaz skončil s návratovým kódem ${result.status}.`)
     const stopSummary = !readerStopRequested
       ? 'Emulace skončila bez požadavku na zastavení.'
-      : readerStopRequestFailed
-        ? (readerStopReason === 'timeout' ? 'Po uplynutí 15 sekund se nepodařilo odeslat požadavek na zastavení; nativní příkaz následně skončil.' : 'Ruční požadavek na zastavení se nepodařilo odeslat.')
-        : (readerStopReason === 'timeout' ? 'Po uplynutí 15 sekund byl odeslán požadavek na zastavení; nativní příkaz následně skončil.' : 'Emulace skončila po odeslání ručního požadavku na zastavení.')
+      : (readerStopReason === 'timeout' ? 'Po 15 sekundách byl vyžádán kooperativní cancel; skutečné pozorování požadavku závisí na upstream smyčce.' : 'Byl vyžádán kooperativní cancel; skutečné pozorování požadavku závisí na upstream smyčce.')
     if (mode === 'apdu') {
       const apduCount = countSyntheticReaderApduExchanges(rfidScenarioOutput.value)
       const apduSummary = apduCount > 0
@@ -253,18 +246,7 @@ async function runReaderScenario() {
   }
 }
 
-onBeforeUnmount(() => {
-  scenarioAbortController?.abort()
-  if (readerSimulationActive) {
-    readerSimulationAbortController?.abort()
-    if (readerSimulationTimer) clearTimeout(readerSimulationTimer)
-    readerSimulationTimer = null
-    if (readerSimulationStarted) {
-      readerStopRequested = true
-      void sendInput('\n').catch(() => undefined)
-    }
-  }
-})
+undefined
 
 const selectedMacro = computed(() => store.macros.find((item) => item.id === selectedId.value) ?? null)
 const hasUnsavedChanges = computed(() => {
@@ -650,19 +632,13 @@ async function stop() {
   }
 
   const approved = window.confirm(
-    'Aktuální příkaz běží v nativním Iceman klientovi. Odeslat Enter jako požadavek na přerušení? Podporované příkazové smyčky jej převedou na CMD_BREAK_LOOP; pokud příkaz čeká na potvrzení, Enter může potvrdit výchozí volbu. Ukončení není zaručeno. Pokračovat?'
+    'Vyžádat kooperativní přerušení aktuálního nativního příkazu? Upstream smyčka musí kontrolovat kbd_enter_pressed(); pokud požadavek nepozoruje, příkaz může pokračovat do vlastního ukončení. Žádný vstup do interaktivního promptu nebude odeslán. Pokračovat?'
   )
   if (!approved) return
 
-  const request = requestNativeCommandInterrupt(activeController, () => sendInput('\n'))
+  const request = requestNativeCommandCancel(activeController)
   if (!request.requested) return
-  runStatus.value = 'Požadavek na přerušení byl odeslán do nativního klienta; čekám na dokončení aktuálního příkazu.'
-  try {
-    await request.delivery
-  } catch {
-    macroStopDeliveryError = 'Makro bylo označeno ke zrušení, ale Enter se nepodařilo odeslat; aktuální nativní příkaz může pokračovat až do svého vlastního ukončení.'
-    runStatus.value = macroStopDeliveryError
-  }
+  runStatus.value = 'Kooperativní cancel byl předán nativnímu klientovi; po dokončení se vyhodnotí, zda jej upstream smyčka pozorovala.'
 }
 </script>
 

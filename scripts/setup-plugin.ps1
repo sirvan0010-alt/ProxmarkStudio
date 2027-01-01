@@ -48,4 +48,4 @@ node (Join-Path $root 'scripts/patch-proxmark-plugin.mjs') $pluginDir
 if ($LASTEXITCODE -ne 0) {
   throw "The pinned Proxmark3 plugin source overlay failed."
 }
-Write-Host "Proxmark3 plugin $version ready with the pinned Phase 6 P0 overlay." -ForegroundColor Green
+Write-Host "Proxmark3 plugin $version ready with the pinned Phase 6 P0 + Phase 4.1 cooperative-cancel overlays." -ForegroundColor Green

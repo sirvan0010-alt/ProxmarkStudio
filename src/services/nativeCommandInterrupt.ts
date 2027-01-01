@@ -7,29 +7,16 @@
  * keyboard/abort path. Callers must obtain explicit operator confirmation
  * before using this for arbitrary interactive commands.
  */
-export interface NativeInterruptRequest {
+/** A cancellation request marks the AbortSignal before native cancellation is dispatched. */
+export interface NativeCancelRequest {
   requested: boolean
-  delivery: Promise<void>
 }
 
-export function requestNativeCommandInterrupt(
-  controller: AbortController,
-  sendInput: (data: string) => Promise<void>,
-): NativeInterruptRequest {
-  if (controller.signal.aborted) {
-    return { requested: false, delivery: Promise.resolve() }
-  }
-
+export function requestNativeCommandCancel(controller: AbortController): NativeCancelRequest {
+  if (controller.signal.aborted) return { requested: false }
   controller.abort()
-  let delivery: Promise<void>
-  try {
-    delivery = sendInput('\n')
-  } catch (error) {
-    delivery = Promise.reject(error)
-  }
-  return { requested: true, delivery }
+  return { requested: true }
 }
-
 
 /**
  * Tracks only a command that the native execution layer has actually started.

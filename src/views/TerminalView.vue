@@ -413,7 +413,7 @@ async function onTerminalData(data: string) {
     if (data === '\u0003') {
       runningBuffer = ''
       term.write('^C')
-      void sendInput('\n').catch(() => {})
+      activeTerminalController?.abort()
       return
     }
     if (data.startsWith('\u001b')) return

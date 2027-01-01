@@ -5,14 +5,16 @@ export interface NativePullRead {
   droppedBytes: number
   commandStatus: number | null
   error: string | null
+  cancelRequested?: boolean
+  cancelObserved?: boolean
 }
 
 export interface NativePullAdapter {
   start(command: string): Promise<string>
   read(streamId: string): Promise<NativePullRead>
   close(streamId: string): Promise<void>
-  /** Sends the native client's interrupt character without closing the stream. */
-  interrupt?(streamId: string): Promise<void>
+  /** Requests upstream cooperative cancellation without writing to interactive stdin. */
+  cancel?(streamId: string): Promise<void>
 }
 
 export interface NativePullOptions {
@@ -76,19 +78,19 @@ export async function consumeNativePullStream(
   let abortRequested = false
   let abortDrainTimedOut = false
   let abortDeadline = 0
-  let interruptSent = false
-  let interruptPromise: Promise<void> | null = null
-  let interruptError: Error | null = null
+  let cancelSent = false
+  let cancelPromise: Promise<void> | null = null
+  let cancelError: Error | null = null
 
-  const sendInterrupt = () => {
-    if (!streamId || interruptSent || !abortRequested) return
-    interruptSent = true
-    if (!adapter.interrupt) {
-      interruptError = new Error('PULL_STREAM_INTERRUPT_UNAVAILABLE')
+  const sendCancel = () => {
+    if (!streamId || cancelSent || !abortRequested) return
+    cancelSent = true
+    if (!adapter.cancel) {
+      cancelError = new Error('PULL_STREAM_CANCEL_UNAVAILABLE')
       return
     }
-    interruptPromise = adapter.interrupt(streamId).catch((error) => {
-      interruptError = asError(error)
+    cancelPromise = adapter.cancel(streamId).catch((error) => {
+      cancelError = asError(error)
     })
   }
   const requestAbort = () => {
@@ -96,7 +98,7 @@ export async function consumeNativePullStream(
       abortRequested = true
       abortDeadline = Date.now() + abortDrainTimeoutMs
     }
-    sendInterrupt()
+    sendCancel()
   }
 
   try {
@@ -105,7 +107,7 @@ export async function consumeNativePullStream(
     if (options.signal?.aborted) requestAbort()
 
     streamId = await adapter.start(command)
-    sendInterrupt()
+    sendCancel()
     try { options.onStarted?.() } catch (error) { observerError = asError(error) }
 
     while (true) {
@@ -123,7 +125,9 @@ export async function consumeNativePullStream(
         !Number.isSafeInteger(batch.droppedBytes) ||
         batch.droppedBytes < 0 ||
         !(batch.commandStatus === null || Number.isInteger(batch.commandStatus)) ||
-        !(batch.error === null || typeof batch.error === 'string')
+        !(batch.error === null || typeof batch.error === 'string') ||
+        !(batch.cancelRequested === undefined || typeof batch.cancelRequested === 'boolean') ||
+        !(batch.cancelObserved === undefined || typeof batch.cancelObserved === 'boolean')
       ) {
         throw new Error('PULL_STREAM_INVALID_RESPONSE')
       }
@@ -195,13 +199,14 @@ export async function consumeNativePullStream(
     if (finalRead?.error) failures.push('PULL_STREAM_NATIVE_ERROR: ' + finalRead.error)
     if (!finalRead || finalRead.commandStatus === null || !finalRead.producerDone) failures.push('PULL_STREAM_COMPLETION_MISSING')
     if (abortRequested) failures.push('PULL_STREAM_ABORTED')
+    if (abortRequested && !finalRead?.cancelObserved) failures.push('PULL_STREAM_CANCEL_NOT_OBSERVED')
     if (abortDrainTimedOut) failures.push('PULL_STREAM_ABORT_DRAIN_TIMEOUT')
     if (failures.length) primaryError = new Error(failures.join(' | '))
   } catch (error) {
     primaryError = asError(error)
   } finally {
     options.signal?.removeEventListener('abort', requestAbort)
-    if (interruptPromise) await interruptPromise
+    if (cancelPromise) await cancelPromise
     if (streamId !== null) {
       try { await adapter.close(streamId) }
       catch (error) {
@@ -212,12 +217,14 @@ export async function consumeNativePullStream(
   }
 
   if (primaryError) {
-    if (interruptError) primaryError.message += ' | PULL_STREAM_INTERRUPT_FAILED: ' + interruptError.message
+    if (cancelError) primaryError.message += ' | PULL_STREAM_CANCEL_FAILED: ' + cancelError.message
     Object.assign(primaryError, {
       outputComplete: false,
       streamedChars,
       output,
       droppedBytes,
+      cancelRequested: finalRead?.cancelRequested ?? abortRequested,
+      cancelObserved: finalRead?.cancelObserved ?? false,
     })
     throw primaryError
   }

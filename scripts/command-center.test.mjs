@@ -84,7 +84,7 @@ const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBa
 const { consumeNativePullStream } = require(path.join(temp, 'nativePullStream.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { clonePlainData } = require(path.join(temp, 'commandCenter/plainData.js'))
-const { requestNativeCommandInterrupt, withNativeCommandActivity } = require(path.join(temp, 'nativeCommandInterrupt.js'))
+const { requestNativeCommandCancel, withNativeCommandActivity } = require(path.join(temp, 'nativeCommandInterrupt.js'))
 const { validateMacro, macroContainsStep } = require(path.join(temp, 'macroValidation.js'))
 const { isMacroHistoryEntry } = require(path.join(temp, 'commandCenter/macroHistoryValidation.js'))
 const { resolveClientCommit, EMBEDDED_CLIENT_COMMIT, classifyCatalogCommand, isDangerousForAutomation } = require(path.join(temp, 'catalog.js'))
@@ -2048,41 +2048,20 @@ test('BLE GATT link state is independent from the Proxmark client session state'
   assert.equal(transitionBleLinkStatus('closed'), 'not-applicable')
 })
 
-test('native macro interrupt aborts before sending Enter to the existing plugin input channel', async () => {
+test('native macro cancellation aborts the active signal without writing interactive stdin', () => {
   const controller = new AbortController()
-  let observedAbortedBeforeInput = false
-  let sent = ''
-  const request = requestNativeCommandInterrupt(controller, async (data) => {
-    observedAbortedBeforeInput = controller.signal.aborted
-    sent = data
-  })
+  const request = requestNativeCommandCancel(controller)
   assert.equal(request.requested, true)
   assert.equal(controller.signal.aborted, true)
-  await request.delivery
-  assert.equal(observedAbortedBeforeInput, true)
-  assert.equal(sent, '\n')
 })
 
-test('native macro interrupt is idempotent and does not send duplicate Enter', async () => {
+test('native macro cancellation is idempotent', () => {
   const controller = new AbortController()
   controller.abort()
-  let sends = 0
-  const request = requestNativeCommandInterrupt(controller, async () => { sends += 1 })
+  const request = requestNativeCommandCancel(controller)
   assert.equal(request.requested, false)
-  await request.delivery
-  assert.equal(sends, 0)
-})
-
-test('native macro interrupt keeps cancellation requested when native input delivery fails', async () => {
-  const controller = new AbortController()
-  const request = requestNativeCommandInterrupt(controller, async () => {
-    throw new Error('stdin unavailable')
-  })
   assert.equal(controller.signal.aborted, true)
-  assert.equal(request.requested, true)
-  await assert.rejects(request.delivery, /stdin unavailable/)
 })
-
 
 test('queued macro command cancelled before native start never becomes active', async () => {
   const controller = new AbortController()
@@ -2499,10 +2478,10 @@ test('native pull drains queued chunks and reports native overflow as incomplete
 })
 
 
-test('native pull abort sends one interrupt and drains queued output before closing', async () => {
+test('native pull requests cooperative cancellation once and drains queued output before closing', async () => {
   const controller = new AbortController()
   let reads = 0
-  let interrupts = 0
+  let cancels = 0
   let closes = 0
   let persisted = 0
   await assert.rejects(
@@ -2512,9 +2491,9 @@ test('native pull abort sends one interrupt and drains queued output before clos
         reads += 1
         if (reads === 1) return { chunks: [[65]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null }
         if (reads === 2) return { chunks: [[66]], producerDone: false, overflow: false, droppedBytes: 0, commandStatus: null, error: null }
-        return { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 130, error: null }
+        return { chunks: [], producerDone: true, overflow: false, droppedBytes: 0, commandStatus: 130, error: null, cancelRequested: true, cancelObserved: true }
       },
-      interrupt: async () => { interrupts += 1 },
+      cancel: async () => { cancels += 1 },
       close: async () => { closes += 1 },
     }, 'hw status', () => {}, {
       signal: controller.signal,
@@ -2525,10 +2504,34 @@ test('native pull abort sends one interrupt and drains queued output before clos
     }),
     (error) => error.outputComplete === false && /PULL_STREAM_ABORTED/.test(error.message),
   )
-  assert.equal(interrupts, 1)
-  assert.equal(reads, 3, 'queued output must be drained after interrupt')
+  assert.equal(cancels, 1)
+  assert.equal(reads, 3, 'queued output must be drained after cooperative cancellation')
   assert.equal(persisted, 2, 'queued raw bytes remain available to the persistence callback')
   assert.equal(closes, 1)
+})
+
+
+test('native pull reports when an upstream loop does not observe cooperative cancellation', async () => {
+  const controller = new AbortController()
+  let cancels = 0
+  await assert.rejects(
+    consumeNativePullStream({
+      start: async () => 'pull-cancel-not-observed',
+      read: async () => ({
+        chunks: [], producerDone: true, overflow: false, droppedBytes: 0,
+        commandStatus: 0, error: null, cancelRequested: true, cancelObserved: false,
+      }),
+      cancel: async () => { cancels += 1 },
+      close: async () => {},
+    }, 'hw listen', () => {}, {
+      signal: controller.signal,
+      onStarted: () => controller.abort(),
+    }),
+    (error) => error.outputComplete === false &&
+      /PULL_STREAM_CANCEL_NOT_OBSERVED/.test(error.message) &&
+      error.cancelRequested === true && error.cancelObserved === false,
+  )
+  assert.equal(cancels, 1)
 })
 
 test('native pull closes the stream after a read failure', async () => {

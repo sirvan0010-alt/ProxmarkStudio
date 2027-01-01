@@ -506,3 +506,41 @@ Implementaci rozdělit na malé změny: nejprve seam a testy lifecycle koordiná
 - Ztráta transportu je oddělený stav: žádný break packet se nesmí enqueueovat po smrti communication thread. Je nutné ověřit všechny upstream polling smyčky a jejich ukončení po dead-thread signal; zvláštní pozornost vyžaduje `CmdListenReaderField`, který po timeoutu znovu vstupuje do smyčky.
 
 **Auditní závěr:** současný `0x03` interrupt není upstream-supported cancel. Nejbezpečnější ověřená cesta je upstream `kbd_set_hook()` + atomický request flag; implementace ještě nebyla provedena a nesmí být označena jako hotová.
+
+
+## 19. Implementace 4.1 — token-bound cooperative cancel
+
+### 19.1 Native hook a token state
+
+Pinned plugin tauri-plugin-proxmark3 v0.2.9 dostává minimální overlay; zdrojový Proxmark3 klient je připnut na RRG SHA 86a854f88975fe39fcbea6e852518edbb53e2d74.
+
+- pm3x_ensure_init() registruje kbd_set_hook(pm3x_cancel_hook) až po pm3_init(); pm3x_close() hook odstraní.
+- C bridge drží atomický 64bit state: horních 60 bitů je monotónní stream generation token, dolní bity jsou active/requested/pending/observed.
+- Rust execute_stream_pull() nejprve pod PM3_LOCK připraví token, až poté oznámí on_started. Cancel tak nemůže předběhnout armování nativního příkazu.
+- Tauri request_cancel(stream_id) ověří, že stream stále existuje a jeho producer ještě neskončil. C request je lock-free a nečeká na PM3_LOCK; starý token nemůže zasáhnout nový stream.
+- kbd_enter_pressed() nejprve volá hook. Hook atomicky spotřebuje pending request, nastaví observed a vrátí true; podporovaná upstream smyčka pak vykoná svůj běžný break path.
+- observed znamená pouze „nativní klientská smyčka hook přečetla“. Neznamená potvrzení firmware, RF zařízení ani úspěšné odeslání CMD_BREAK_LOOP.
+- Když command polling smyčka hook nevolá, frontend obdrží PULL_STREAM_CANCEL_NOT_OBSERVED; příkaz se nesmí označit za skutečně přerušený a může pokračovat do přirozeného dokončení.
+- SendCommandNG() kontroluje IsCommunicationThreadDead() pod txBufferMutex před čekáním i znovu po čekání, ještě před naplněním TX bufferu. Po dead-thread stavu se CMD_BREAK_LOOP ani jiný NG paket nezařadí do mrtvého dispatcheru.
+- Pokud frontend po limitu drainu zavře stream, Tauri označí close jako deferred; registry/token zůstane dostupný až do návratu nativního produceru a následně se uklidí.
+
+### 19.2 Frontend a interaktivní stdin
+
+- Macro Stop, Terminal Ctrl+C a Reader Simulation Stop abortují příslušný AbortController; native pull coordinator volá plugin:proxmark3|request_cancel.
+- 0x03 ani Enter se již nepoužívají jako obecný cancel signál.
+- send_input() zůstává dostupný pro skutečné interaktivní prompt odpovědi (Enter, Tab, Escape); jeho stávající input-pipe omezení IN-001/IN-002 zůstávají samostatným bodem auditu.
+- PULL_STREAM_CANCEL_NOT_OBSERVED se ukládá do chybového výsledku a UI jej nesmí zaměnit za potvrzené ukončení.
+
+### 19.3 Upstream polling scope a limity
+
+Na připnutém client/src/util.c Linux i Windows implementace kbd_enter_pressed() nejprve volají s_kbd_hook. Ve zdrojovém client/src/cmdlf.c jsou například LF smyčky, které tuto funkci pravidelně volají. Cancel je proto kooperativní, nikoli násilný.
+
+Auditní název CmdListenReaderField nebyl nalezen jako symbol v pinned RRG zdrojovém stromu; konkrétní funkci je nutné identifikovat podle skutečného příkazu a nesmí se předpokládat, že existuje. Každý command, který kbd_enter_pressed() nevolá, může skončit pouze přirozeně nebo chybou transportu; frontend obdrží not-observed stav.
+
+### 19.4 Testovací důkazy a otevřené gates
+
+- Patcher ověřuje přesné blob SHA pluginu v0.2.9, přidává deklarace do C headeru, C hook, Rust bridge, Tauri command/registration a dead-transport guard.
+- Patcher testy kontrolují generation token, armování před start acknowledgement, deferred cleanup a fail-closed TX guard.
+- Frontend regresní testy kontrolují, že Ctrl+C/Stop neodesílá stdin data a že not-observed stav je explicitní.
+- Android/Windows/Linux build, Rust/TypeScript/Command Center/RFID a security CI na implementačním SHA zůstávají povinnou gate.
+- 4.2 disconnect/reconnect a plná session lifecycle synchronizace nejsou součástí tohoto 4.1 overlay a zůstávají samostatným dalším bodem.

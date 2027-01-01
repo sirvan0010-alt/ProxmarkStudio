@@ -1678,8 +1678,8 @@
     {
       "path": "src/services/pm3.ts",
       "upstreamBlobSha": "7d2121ed26bdf0350c09c16b53ee832fe8a6ced4",
-      "currentBlobSha": "d78b29c505d4af7eafd747097054ebec5152ad68",
-      "changeReason": "Use the native bounded pull-stream lifecycle for Tauri commands, gate subsequent pulls on asynchronous raw-batch handling, preserve queue leases, and interrupt/drain on cancellation. Add an awaited atomic raw-byte plus decoded-text batch callback, including final TextDecoder flush, while retaining the legacy raw-only callback for compatibility."
+      "currentBlobSha": "79a313881a91d0e69591799b2db8d71f0ec16316",
+      "changeReason": "Native stream cancellation now uses token-bound plugin request_cancel; raw 0x03 is not sent through interactive stdin."
     },
     {
       "path": "src/stores/connection.ts",
@@ -1780,8 +1780,8 @@
     {
       "path": "src/views/TerminalView.vue",
       "upstreamBlobSha": "b13d03b06d7937805e3d9a6385ac113b6de7d80f",
-      "currentBlobSha": "2eec053feeb8d5cde75e9ad527b38b13c03fdb3f",
-      "changeReason": "Integrate persistent BWM battery indicator into application chrome and centralize opportunistic background telemetry polling without changing native PM3 transport."
+      "currentBlobSha": "90526a2d4ad40f6e8de9a1cbd256d336a3d73411",
+      "changeReason": "Terminal Ctrl+C aborts the active native pull stream and uses cooperative request_cancel; send_input remains reserved for interactive prompts."
     },
     {
       "path": "tsconfig.json",

@@ -38,4 +38,4 @@ if [ ! -f "$PLUGIN/Cargo.toml" ]; then
 fi
 
 node "$ROOT/scripts/patch-proxmark-plugin.mjs" "$PLUGIN"
-echo "Proxmark3 plugin $VERSION ready with the pinned Phase 6 P0 overlay."
+echo "Proxmark3 plugin $VERSION ready with the pinned Phase 6 P0 + Phase 4.1 cooperative-cancel overlays."
