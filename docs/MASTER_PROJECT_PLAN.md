@@ -111,7 +111,19 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
 ### Bod 4 — Native Client Stability
 
-**Stav: audit dokončen; bod 9 je softwarově uzavřen; bod 4.1 cooperative cancel je dokončen a CI GREEN; pokračuje se bodem 4.2 disconnect/reconnect.**
+**Stav: bod 4.1 cooperative cancel je dokončen a CI GREEN; bod 4.2 Studio transport lifecycle je rozpracován.**
+
+**Rozsah bodu 4.2 podle rozhodnutí projektu:**
+- Studio řeší pouze koordinaci vlastních aplikačních operací nad používanými transporty USB CDC a BLE/BWM.
+- Externí TCP, DNS, Wi-Fi a internetové připojení Proxmarku jsou mimo rozsah této opravy Studia. Obecné změny nativního Proxmark klienta a jeho transportního reconnectu patří do upstream repozitáře RfidResearchGroup/proxmark3.
+- Lokální loopback TCP bridge na 127.0.0.1 zůstává interním adaptérem pro předání dat do nativního klienta; nejde o externí síťové připojení a v této fázi se neodstraňuje.
+- Nepatchovat upstreamový reconnect worker ani obecné TCP/DNS/RFCOMM transporty v rámci ProxmarkStudia.
+- Cílem Studia je zabránit souběžným connect/disconnect operacím, bezpečně uklidit opožděné USB/BLE pokusy a udržet konzistentní vlastnictví lokálního bridge.
+- Android SPP a uživatelsky konfigurované externí TCP zůstávají samostatnými transporty, nikoli součástí USB/BLE opravy.
+
+**Nově potvrzené aplikační závody:** `connectBle()` může zahájit nový pokus, zatímco předchozí BLE open ještě čeká; Android `connectUsb()` předává `openSession()` bez `expectedGeneration`; `disconnect()` nemusí vlastnit transport, jehož otevření ještě neskončilo. Pouhá generační kontrola po dokončení Promise nezruší ani neserializuje nativní operaci.
+
+**Akceptace 4.2:** single-flight koordinace USB/BLE connect/disconnect, stale-attempt cleanup bez zásahu do novější relace, bezpečné pořadí native client → bridge → BLE/USB cleanup, testy souběhu a opožděného dokončení, následně CI Android/Windows/Linux. Fyzické PM5+BWM ověření zůstává v bodu 15.
 
 Audit zjistil:
 - Nativní plugin v0.2.9 serializuje `execute_stream()`, `connect()` a `disconnect()` přes globální `PM3_LOCK`.

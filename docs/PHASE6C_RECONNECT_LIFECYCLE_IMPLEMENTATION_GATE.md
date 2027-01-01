@@ -1,3 +1,39 @@
+# Scope decision (2027-01-01)
+
+This section supersedes the broader transport checklist below for the ProxmarkStudio implementation.
+
+- Studio-side Phase 4.2 is limited to application lifecycle coordination for the transports actually in scope: BLE/GATT for PM5 BWM and USB CDC.
+- External Proxmark TCP, DNS, Wi-Fi, and internet connectivity are explicitly out of scope for this Studio change. General native-client reconnect/transport changes belong in the upstream `RfidResearchGroup/proxmark3` repository.
+- The loopback TCP socket bound to `127.0.0.1` is an internal adapter between the Android/ BLE bridge and the embedded native client. It remains in place; it is not external device networking.
+- Do not modify the upstream reconnect worker, generic TCP/DNS resolver, RFCOMM, or external network transport in this Studio workstream.
+- The Studio implementation must serialize its own connect/disconnect transitions, invalidate and clean up stale open attempts, and preserve ownership of the local bridge and BLE/USB handles until cleanup completes.
+- Android SPP and user-configured external TCP are separate product paths and are not acceptance targets for this USB/BLE change.
+
+## Confirmed Studio-side race evidence
+
+At branch HEAD `97b2486cb234e82cc7f681b40860448b4791d3bd`:
+
+1. `connectBle()` has no single-flight guard around the asynchronous `openBleBridge()` operation. A second attempt can start while the first is still opening; generation checks only run after awaited operations return.
+2. Android `connectUsb()` calls `openSession()` without an `expectedGeneration`. A stale native open can therefore reach `applySession()` after a newer user action unless another guard prevents it.
+3. `disconnect()` snapshots `androidTransport` before awaiting native close. If the transport open is still pending and has not yet been assigned, this disconnect cannot close that future handle.
+4. `withTimeout()` rejects the caller's Promise but does not cancel the underlying native operation. Timeout must therefore be paired with an operation owner and stale-result cleanup; it is not cancellation by itself.
+5. Existing tests cover several USB/reader/cleanup ordering properties, but do not cover the above connect-vs-connect and connect-vs-disconnect races.
+
+These are application-level findings. They do not establish that the upstream native reconnect worker is fixed.
+
+## Revised Studio acceptance gate
+
+- One active Studio connection transition at a time for USB/BLE.
+- A disconnect or replacement request invalidates the prior attempt and ensures its eventual result is closed before it can mutate active session state.
+- A stale attempt must never call `applySession()`, tear down a newer session, or leak a late-created transport/bridge.
+- Native client disconnect, loopback bridge stop, and BLE/USB handle close must follow a documented, tested ownership order.
+- Add deterministic tests for concurrent opens, disconnect during permission/open, delayed BLE open, delayed native connect, timeout followed by late success, and repeated reconnect cycles.
+- Preserve the existing command-queue and no-auto-replay rules.
+- Run the relevant Android, Windows, and Linux CI on the exact resulting commit before declaring 4.2 complete.
+- Physical USB/BLE/BWM verification remains separate under Master Plan item 15.
+
+---
+
 # Phase 6C — Reconnect lifecycle implementation gate
 
 **Status:** audit evidence recorded; production lifecycle repair is NOT implemented.
