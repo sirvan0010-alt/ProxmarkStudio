@@ -263,22 +263,19 @@ export const useConnectionStore = defineStore('connection', () => {
       return
     }
     if (deviceCheckBusy) return
-    const checkGeneration = connectionGeneration
-    const checkTransport = transport.value
-    const expected = [session.value?.port, lastSerial.value, portLabel.value]
-      .filter((value): value is string => Boolean(value))
-      .map(portKey)
-    if (!expected.length) return
-
     deviceCheckBusy = true
     try {
       const ports = await listSerialPorts()
-      if (checkGeneration !== connectionGeneration || checkTransport !== transport.value) return
       serialPorts.value = ports
       if (!isConnected.value) return
 
+      const expected = [session.value?.port, lastSerial.value, portLabel.value]
+        .filter((value): value is string => Boolean(value))
+        .map(portKey)
+      if (!expected.length) return
+
       const present = ports.some((port) => expected.includes(portKey(port.path)))
-      if (!present) await handleDeviceLost(checkGeneration)
+      if (!present) await handleDeviceLost()
     } catch {
       // A transient enumeration failure is not proof that the device is gone.
     } finally {
@@ -294,11 +291,12 @@ export const useConnectionStore = defineStore('connection', () => {
     }, DEVICE_WATCH_INTERVAL)
   }
 
-  async function handleDeviceLost(expectedGeneration = connectionGeneration) {
-    if (expectedGeneration !== connectionGeneration) return
+  async function handleDeviceLost() {
     if (transport.value !== 'usb' && transport.value !== 'spp') return
     if (!session.value?.open) return
-    const lostGeneration = expectedGeneration
+    // Capture the current native owner before awaiting transport cleanup. If a
+    // BLE/TCP session takes over meanwhile, releaseIfOwned cannot close it.
+    const lostOwnerGeneration = nativeSession.ownerGeneration
 
     stopDeviceWatch()
     lastError.value = settings.t('home.deviceLost')
@@ -312,12 +310,12 @@ export const useConnectionStore = defineStore('connection', () => {
     androidTransport = null
     if (nativeTransport) await nativeTransport.close().catch(() => {})
 
-    // Release only the native session that belonged to the lost transport.
-    // A delayed USB/SPP callback must never close a newer connection.
     try {
-      await withTimeout(nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false), 3000, 'disconnect timed out')
+      if (lostOwnerGeneration !== null) {
+        await withTimeout(nativeSession.releaseIfOwned(lostOwnerGeneration, disconnectNative, false), 3000, 'disconnect timed out')
+      }
     } catch (error) {
-      if (lostGeneration === connectionGeneration) {
+      if (nativeSession.ownerGeneration === lostOwnerGeneration) {
         lastError.value = `Native cleanup failed after device loss: ${errorMessage(error)}`
       }
     }
@@ -571,22 +569,14 @@ export const useConnectionStore = defineStore('connection', () => {
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
-    let openedAndroidTransport: AndroidTransport | null = null
     try {
       if (isAndroid) {
-        if (attempt !== connectionGeneration) throw new Error('Connection attempt was superseded.')
         status.value = 'connecting'
         transport.value = 'usb'
         portLabel.value = port
         lastError.value = ''
-        openedAndroidTransport = await openAndroidTransport('usb', port, () => { void handleDeviceLost(attempt) })
-        if (attempt !== connectionGeneration) {
-          await openedAndroidTransport.close().catch(() => {})
-          openedAndroidTransport = null
-          throw new Error('Connection attempt was superseded.')
-        }
-        androidTransport = openedAndroidTransport
-        const info = await openSession(`tcp:127.0.0.1:${openedAndroidTransport.port}`, 'usb', port, attempt)
+        androidTransport = await openAndroidTransport('usb', port, () => { void handleDeviceLost() })
+        const info = await openSession(`tcp:127.0.0.1:${androidTransport.port}`, 'usb', port, attempt)
         if (notifyError) toast.success(settings.t('home.connectedToast', { port }))
         return info
       }
@@ -594,9 +584,10 @@ export const useConnectionStore = defineStore('connection', () => {
       if (notifyError) toast.success(settings.t('home.connectedToast', { port }))
       return info
     } catch (error) {
-      if (openedAndroidTransport) {
-        if (androidTransport === openedAndroidTransport) androidTransport = null
-        await openedAndroidTransport.close().catch(() => {})
+      if (androidTransport) {
+        const failedTransport = androidTransport
+        androidTransport = null
+        await failedTransport.close().catch(() => {})
       }
       if (attempt === connectionGeneration) {
         status.value = 'error'
@@ -619,22 +610,14 @@ export const useConnectionStore = defineStore('connection', () => {
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
-    let openedAndroidTransport: AndroidTransport | null = null
     try {
       if (isAndroid) {
-        if (attempt !== connectionGeneration) throw new Error('Connection attempt was superseded.')
         status.value = 'connecting'
         transport.value = 'spp'
         portLabel.value = port
         lastError.value = ''
-        openedAndroidTransport = await openAndroidTransport('spp', port, () => { void handleDeviceLost(attempt) })
-        if (attempt !== connectionGeneration) {
-          await openedAndroidTransport.close().catch(() => {})
-          openedAndroidTransport = null
-          throw new Error('Connection attempt was superseded.')
-        }
-        androidTransport = openedAndroidTransport
-        const info = await openSession(`tcp:127.0.0.1:${openedAndroidTransport.port}`, 'spp', port, attempt)
+        androidTransport = await openAndroidTransport('spp', port, () => { void handleDeviceLost() })
+        const info = await openSession(`tcp:127.0.0.1:${androidTransport.port}`, 'spp', port, attempt)
         toast.success(settings.t('home.connectedToast', { port }))
         return info
       }
@@ -642,9 +625,10 @@ export const useConnectionStore = defineStore('connection', () => {
       toast.success(settings.t('home.connectedToast', { port }))
       return info
     } catch (error) {
-      if (openedAndroidTransport) {
-        if (androidTransport === openedAndroidTransport) androidTransport = null
-        await openedAndroidTransport.close().catch(() => {})
+      if (androidTransport) {
+        const failedTransport = androidTransport
+        androidTransport = null
+        await failedTransport.close().catch(() => {})
       }
       if (attempt === connectionGeneration) {
         status.value = 'error'

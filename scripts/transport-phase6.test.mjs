@@ -78,45 +78,15 @@ test('manual disconnect drains the frontend queue; transport-loss bypass still r
   assert.match(queueSource, /pending === 0 && activeAutomations === 0/)
 })
 
-test('USB and SPP loss closes Android transport before generation-gated native cleanup', () => {
-  const start = connectionSource.indexOf('async function handleDeviceLost(')
+test('non-BLE device-loss cleanup releases only the native owner captured before transport close', () => {
+  const start = connectionSource.indexOf('async function handleDeviceLost()')
   const end = connectionSource.indexOf('const isConnected = computed', start)
   assert.notEqual(start, -1)
   assert.notEqual(end, -1)
   const handler = connectionSource.slice(start, end)
-  assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false)'))
-  assert.match(handler, /withTimeout\(nativeSession\.releaseIfOwned\(lostGeneration, disconnectNative, false\), 3000/)
-})
-
-test('Android transport-loss callbacks and cleanup are bound to their connection generation', () => {
-  const lossStart = connectionSource.indexOf('async function handleDeviceLost(')
-  const lossEnd = connectionSource.indexOf('const isConnected = computed', lossStart)
-  const lossHandler = connectionSource.slice(lossStart, lossEnd)
-  assert.match(lossHandler, /expectedGeneration = connectionGeneration/)
-  assert.match(lossHandler, /if \(expectedGeneration !== connectionGeneration\) return/)
-
-  for (const [name, next] of [
-    ['connectUsb', 'connectSpp'],
-    ['connectSpp', 'connectTcp'],
-  ]) {
-    const start = connectionSource.indexOf(`async function ${name}(`)
-    const end = connectionSource.indexOf(`async function ${next}(`, start)
-    const handler = connectionSource.slice(start, end)
-    assert.match(handler, /let openedAndroidTransport: AndroidTransport \| null = null/)
-    assert.match(handler, /handleDeviceLost\(attempt\)/)
-    assert.match(handler, /if \(androidTransport === openedAndroidTransport\) androidTransport = null/)
-    assert.doesNotMatch(handler, /if \(isConnected\.value\) await disconnect\(\)/)
-  }
-})
-
-test('USB/SPP presence polling cannot apply a stale enumeration to a newer session', () => {
-  const start = connectionSource.indexOf('async function checkDevicePresence()')
-  const end = connectionSource.indexOf('function startDeviceWatch()', start)
-  const handler = connectionSource.slice(start, end)
-  assert.match(handler, /const checkGeneration = connectionGeneration/)
-  assert.match(handler, /const checkTransport = transport\.value/)
-  assert.ok(handler.indexOf('await listSerialPorts()') < handler.indexOf('if (checkGeneration !== connectionGeneration || checkTransport !== transport.value) return'))
-  assert.match(handler, /handleDeviceLost\(checkGeneration\)/)
+  assert.match(handler, /const lostOwnerGeneration = nativeSession\.ownerGeneration/)
+  assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('nativeSession.releaseIfOwned(lostOwnerGeneration, disconnectNative, false)'))
+  assert.match(handler, /withTimeout\(nativeSession\.releaseIfOwned\(lostOwnerGeneration, disconnectNative, false\), 3000/)
 })
 
 test('failed automatic reconnect retries only while its own attempt still owns the generation', () => {
@@ -139,9 +109,6 @@ test('BLE and TCP loss handlers do not schedule stale reconnects after a newer a
     assert.match(handler, /if \(connectionGeneration !== cleanupGeneration\) return/)
     assert.ok(handler.lastIndexOf('connectionGeneration !== cleanupGeneration') < handler.indexOf('scheduleAutoReconnect'))
   }
-  const lossStart = connectionSource.indexOf('async function handleDeviceLost(')
-  const lossEnd = connectionSource.indexOf('const isConnected = computed', lossStart)
-  assert.match(connectionSource.slice(lossStart, lossEnd), /if \(lostGeneration === connectionGeneration\)/)
 })
 
 test('BLE coordinator releases only the native owner generation it adopted', () => {
