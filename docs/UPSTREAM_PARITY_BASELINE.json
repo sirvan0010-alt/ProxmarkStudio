@@ -796,14 +796,14 @@
     {
       "path": "scripts/setup-plugin.ps1",
       "upstreamBlobSha": "5ce2f1fa5f04da4671dc098dd17d5b549f571772",
-      "currentBlobSha": "3feb56d906f74a9f610878db24571992ad551b7a",
-      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
+      "currentBlobSha": "5405023146690e84124b1d6a52bba9b7a5c58951",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 plus Phase 4.1 cooperative-cancel overlays."
     },
     {
       "path": "scripts/setup-plugin.sh",
       "upstreamBlobSha": "d448b3158c0559d38b699726cfbf599956d84834",
-      "currentBlobSha": "d3d5024b92de34088606d9b0683953c15bf0bfaa",
-      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 overlay."
+      "currentBlobSha": "09e70b16f81bd058ab37d1b48cf182f520ab6bb0",
+      "changeReason": "Re-extract the checksum-verified plugin archive on every setup and apply the source-hash-guarded Phase 6 P0 plus Phase 4.1 cooperative-cancel overlays."
     },
     {
       "path": "scripts/sync-ios-app-icon.sh",
