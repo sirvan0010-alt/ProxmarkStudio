@@ -288,7 +288,7 @@ export const useConnectionStore = defineStore('connection', () => {
     // Release only the native session that belonged to the lost transport.
     // A delayed USB/SPP callback must never close a newer connection.
     try {
-      await nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false)
+      await withTimeout(nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false), 3000, 'disconnect timed out')
     } catch (error) {
       lastError.value = `Native cleanup failed after device loss: ${errorMessage(error)}`
     }
