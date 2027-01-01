@@ -88,6 +88,35 @@ test('USB and SPP loss closes Android transport before generation-gated native c
   assert.match(handler, /withTimeout\(nativeSession\.releaseIfOwned\(lostGeneration, disconnectNative, false\), 3000/)
 })
 
+test('Android transport-loss callbacks and cleanup are bound to their connection generation', () => {
+  const lossStart = connectionSource.indexOf('async function handleDeviceLost(')
+  const lossEnd = connectionSource.indexOf('const isConnected = computed', lossStart)
+  const lossHandler = connectionSource.slice(lossStart, lossEnd)
+  assert.match(lossHandler, /expectedGeneration = connectionGeneration/)
+  assert.match(lossHandler, /if \(expectedGeneration !== connectionGeneration\) return/)
+
+  for (const [name, next] of [
+    ['connectUsb', 'connectSpp'],
+    ['connectSpp', 'connectTcp'],
+  ]) {
+    const start = connectionSource.indexOf(`async function ${name}(`)
+    const end = connectionSource.indexOf(`async function ${next}(`, start)
+    const handler = connectionSource.slice(start, end)
+    assert.match(handler, /let openedAndroidTransport: AndroidTransport \| null = null/)
+    assert.match(handler, /handleDeviceLost\(attempt\)/)
+    assert.match(handler, /if \(androidTransport === openedAndroidTransport\) androidTransport = null/)
+    assert.doesNotMatch(handler, /if \(isConnected\.value\) await disconnect\(\)/)
+  }
+})
+
+test('timed-out non-BLE connect reserves a future gate generation without releasing the native queue', () => {
+  const start = connectionSource.indexOf('async function openSession(')
+  const end = connectionSource.indexOf('async function connectUsb(', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /nativeSession\.invalidate\(expectedGeneration \+ 1\)/)
+  assert.doesNotMatch(handler, /connectionGeneration \+= 1/)
+})
+
 test('BLE loss waits for serialized native close before bridge cleanup and auto-reconnect', () => {
   const start = connectionSource.indexOf('async function handleBleDisconnect')
   const end = connectionSource.indexOf('async function handleTcpDisconnect', start)
