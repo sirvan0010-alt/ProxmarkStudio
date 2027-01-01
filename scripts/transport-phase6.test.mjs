@@ -109,6 +109,24 @@ test('Android transport-loss callbacks and cleanup are bound to their connection
   }
 })
 
+test('USB/SPP presence polling cannot apply a stale enumeration to a newer session', () => {
+  const start = connectionSource.indexOf('async function checkDevicePresence()')
+  const end = connectionSource.indexOf('function startDeviceWatch()', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /const checkGeneration = connectionGeneration/)
+  assert.match(handler, /const checkTransport = transport\.value/)
+  assert.ok(handler.indexOf('await listSerialPorts()') < handler.indexOf('if (checkGeneration !== connectionGeneration || checkTransport !== transport.value) return'))
+  assert.match(handler, /handleDeviceLost\(checkGeneration\)/)
+})
+
+test('failed automatic reconnect retries only while its own attempt still owns the generation', () => {
+  const start = connectionSource.indexOf('function scheduleAutoReconnect(')
+  const end = connectionSource.indexOf('async function checkDevicePresence()', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /const reconnectGeneration = generation \+ 1/)
+  assert.match(handler, /if \(connectionGeneration === reconnectGeneration\)\s*\{\s*scheduleAutoReconnect\(lostTransport, reconnectGeneration\)/)
+})
+
 test('BLE and TCP loss handlers do not schedule stale reconnects after a newer attempt', () => {
   for (const [name, next] of [
     ['handleBleDisconnect', 'handleTcpDisconnect'],
