@@ -82,8 +82,8 @@ export const useConnectionStore = defineStore('connection', () => {
 
   let bridge: BleBridge | null = null
   let androidTransport: AndroidTransport | null = null
-  let bleDisconnectInFlight = false
-  let tcpDisconnectInFlight = false
+  let bleDisconnectGeneration: number | null = null
+  let tcpDisconnectGeneration: number | null = null
   let deviceWatchTimer: number | null = null
   let deviceCheckBusy = false
   let lastBleConfig: BleUartConfig | undefined
@@ -741,10 +741,11 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function handleBleDisconnect(expectedGeneration = connectionGeneration) {
-    if (transport.value !== 'ble' || bleDisconnectInFlight || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
-    bleDisconnectInFlight = true
-    connectionGeneration += 1
-    nativeSession.invalidate(connectionGeneration)
+    if (transport.value !== 'ble' || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
+    if (bleDisconnectGeneration === expectedGeneration) return
+    bleDisconnectGeneration = expectedGeneration
+    const cleanupGeneration = ++connectionGeneration
+    nativeSession.invalidate(cleanupGeneration)
     stopSessionWatch()
     void setAndroidConnectionForeground(false).catch((error) => {
       console.warn('Could not stop Android connection foreground service', error)
@@ -759,22 +760,26 @@ export const useConnectionStore = defineStore('connection', () => {
       toast.error(settings.t('toast.bleDisconnected'))
       try {
         await bleSessions.disconnect(false)
+        if (connectionGeneration !== cleanupGeneration) return
         bridge = null
       } catch (error) {
         // Coordinator retains the bridge/native owner for a later retry.
+        if (connectionGeneration !== cleanupGeneration) return
         lastError.value = `BLE cleanup failed: ${errorMessage(error)}`
       }
-      scheduleAutoReconnect('ble', connectionGeneration)
+      if (connectionGeneration !== cleanupGeneration) return
+      scheduleAutoReconnect('ble', cleanupGeneration)
     } finally {
-      bleDisconnectInFlight = false
+      if (bleDisconnectGeneration === expectedGeneration) bleDisconnectGeneration = null
     }
   }
 
   async function handleTcpDisconnect(expectedGeneration = connectionGeneration) {
-    if (transport.value !== 'tcp' || tcpDisconnectInFlight || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
-    tcpDisconnectInFlight = true
-    connectionGeneration += 1
-    nativeSession.invalidate(connectionGeneration)
+    if (transport.value !== 'tcp' || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
+    if (tcpDisconnectGeneration === expectedGeneration) return
+    tcpDisconnectGeneration = expectedGeneration
+    const cleanupGeneration = ++connectionGeneration
+    nativeSession.invalidate(cleanupGeneration)
     stopSessionWatch()
     void setAndroidConnectionForeground(false).catch((error) => {
       console.warn('Could not stop Android connection foreground service', error)
@@ -789,11 +794,13 @@ export const useConnectionStore = defineStore('connection', () => {
       try {
         await nativeSession.releaseIfOwned(expectedGeneration, disconnectNative, false)
       } catch (error) {
+        if (connectionGeneration !== cleanupGeneration) return
         lastError.value = `TCP native cleanup failed: ${errorMessage(error)}`
       }
-      scheduleAutoReconnect('tcp', connectionGeneration)
+      if (connectionGeneration !== cleanupGeneration) return
+      scheduleAutoReconnect('tcp', cleanupGeneration)
     } finally {
-      tcpDisconnectInFlight = false
+      if (tcpDisconnectGeneration === expectedGeneration) tcpDisconnectGeneration = null
     }
   }
 
