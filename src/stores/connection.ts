@@ -236,6 +236,7 @@ export const useConnectionStore = defineStore('connection', () => {
           return
         }
         autoReconnectAttempt.value = nextAttempt
+        const reconnectGeneration = generation + 1
         try {
           if (lostTransport === 'ble' && lastBleDevice.value) {
             await connectBle(lastBleDevice.value, lastBleConfig, true)
@@ -246,7 +247,10 @@ export const useConnectionStore = defineStore('connection', () => {
           autoReconnectPending.value = false
           toast.success('Bezdrátové spojení bylo automaticky obnoveno.')
         } catch {
-          scheduleAutoReconnect(lostTransport, connectionGeneration)
+          // A user-initiated or newer transport attempt owns the state now.
+          if (connectionGeneration === reconnectGeneration) {
+            scheduleAutoReconnect(lostTransport, reconnectGeneration)
+          }
         }
       })()
     }, delay)
