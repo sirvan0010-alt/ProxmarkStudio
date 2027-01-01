@@ -386,15 +386,19 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function refreshSession() {
+    const generation = connectionGeneration
     try {
       const info = await pm3.status()
+      // A status response belongs to the session that requested it. Never let
+      // a delayed result overwrite or tear down a newer connection.
+      if (generation !== connectionGeneration) return null
       if (info.open && !info.offline) {
         if (status.value === 'connected') session.value = info
       } else if (status.value === 'connected') {
         // The client closed the session underneath us (for example after the
         // cable was pulled while a command was running).
-        if (transport.value === 'ble') await handleBleDisconnect(connectionGeneration)
-        else if (transport.value === 'tcp') await handleTcpDisconnect(connectionGeneration)
+        if (transport.value === 'ble') await handleBleDisconnect(generation)
+        else if (transport.value === 'tcp') await handleTcpDisconnect(generation)
         else await handleDeviceLost()
       }
       return info
@@ -417,6 +421,7 @@ export const useConnectionStore = defineStore('connection', () => {
 
   async function probeDevice() {
     if (!isConnected.value || batteryRefreshing.value) return
+    const generation = connectionGeneration
     probing.value = true
     try {
       const [versionResult, statusResult] = await Promise.allSettled([
@@ -425,8 +430,9 @@ export const useConnectionStore = defineStore('connection', () => {
       ])
       const versionOut = versionResult.status === 'fulfilled' ? versionResult.value.output : ''
       const statusOut = statusResult.status === 'fulfilled' ? statusResult.value.output : ''
-      // The port may have disappeared while the two commands were running.
-      if (!isConnected.value) return
+      // The commands may finish after a reconnect. Their data belongs only to
+      // the generation that started the probe.
+      if (!isConnected.value || generation !== connectionGeneration) return
       device.value = parseDeviceInfo(versionOut, statusOut)
       if (!versionOut && !statusOut) {
         const reason =
@@ -434,7 +440,7 @@ export const useConnectionStore = defineStore('connection', () => {
         lastError.value = reason
       }
     } finally {
-      probing.value = false
+      if (generation === connectionGeneration) probing.value = false
     }
   }
 
