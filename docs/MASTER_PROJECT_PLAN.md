@@ -44,7 +44,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
 | 4 | Native Client Stability | IN PROGRESS — 4.2 disconnect/reconnect | 4.1 cooperative cancel is CI GREEN; session lifecycle work remains |
-| 5 | Research Engine 6E | PLANNED / PARTIAL AUDIT | Generátory, dekodéry, primitiva, evidence a benchmark |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | PLANNED / PARTIAL AUDIT | Audit AI návrhu, datový model identit, analýza, kandidáti, HID H10301, MIFARE dumpy a plán emulace |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
@@ -130,16 +130,95 @@ Pořadí implementace po bodu 9:
 
 **Akceptace:** testy cancel závodů, timeoutů, odpojení, fronty, cleanup a opětovného připojení; CI Android/Windows/Linux. Fyzický test později.
 
-### Bod 5 — Research Engine 6E
+### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
+
+**Stav: PLANNED / PARTIAL AUDIT.** Stávající syntetický Research Engine, jeho protokolové primitivy a profily jsou výchozím základem. Šest nových schopností níže je plánovaný cílový rozsah, nikoli tvrzení, že už existují nebo že byly ověřeny na hardware.
+
+#### 5.1 Stávající Research Engine 6E — zachovat a dokončit
 
 - Audit šesti strategií: BitFlip, NibbleByteMutation, IncrementalDecremental, PatternBased, ChecksumBrute a ManufacturerPrefix.
 - Ověřit algoritmy, matematické předpoklady, složitost, determinismus, limity, přerušení, deduplikaci a chybové stavy.
 - HF/LF dekodéry, protokolová primitiva, technologický katalog, benchmark rychlosti/úspěšnosti a opakovatelná evidence.
-- Porovnávat původní C# zdroje, aplikační simulátor a nativní Iceman chování.
-- Syntetická data a fuzzing nesmí být vydávána za skutečné RF/protokolové ověření.
+- Porovnávat původní C# zdroje, současný TypeScript syntetický simulátor a nativní Iceman chování. Tyto implementace se nesmějí považovat za totožné jen proto, že používají podobné názvy strategií.
+- Syntetická data, fixture a fuzzing nesmějí být vydávány za skutečné RF/protokolové ověření.
 
 **Akceptace:** reprodukční test před každou opravou, golden fixtures, benchmark tam, kde je relevantní, a transparentní původ dat.
 
+#### 5.2 Audit a vypořádání AI-generated návrhu — první povinný krok
+
+Vstupní materiál: `Vložený text(20270101-012101).txt` (TypeScript návrh RFID Identity/Research Engine). Jde o návrh vytvořený AI, nikoli o důvěryhodný zdrojový kód ani hotovou implementaci.
+
+- [ ] Zmapovat každý navržený soubor, typ, funkci a test proti aktuálnímu HEAD ProxmarkStudio; určit, co už existuje, co je duplicitní a co chybí.
+- [ ] Každou navrženou část přiřadit ke správné vrstvě současné architektury TypeScript → Tauri/Rust → nativní Proxmark klient. UI nesmí obsahovat protokolovou logiku a nesmí vzniknout druhý RFID engine ani paralelní transport.
+- [ ] Nezávisle auditovat datové kontrakty, bajtové a délkové validace, UID varianty, protokolové předpoklady, checksum/BCC/paritu, statistiku a skórování, determinismus, deduplikaci, limity CPU/RAM, cancellation, chybové stavy a provenienci.
+- [ ] Ověřit příkazy a jejich parametry proti připnuté verzi nativního klienta: názvy příkazů, argumenty, typy, výchozí hodnoty, podporované technologie a skutečný význam návratových stavů. Příklad příkazu v AI textu není důkazem správné syntaxe ani podpory firmware.
+- [ ] Prověřit práci se soubory: BIN/EML serializaci, délky a integritu, bezpečné cesty, existující Tauri file API a ochranu před nechtěným přepsáním.
+- [ ] Prověřit všechny přiznané chyby návrhu a testů, odstranit neexistující symboly a nahradit testovací předpoklady nezávislými golden vectors.
+- [ ] U každého nálezu rozhodnout: opravit a převzít, přepracovat podle existující architektury, ponechat pouze jako referenci, nebo odmítnout jako duplicitu/chybný návrh. Nepřenášet soubory mechanicky a nepřepisovat funkční existující moduly.
+- [ ] Výsledky zaznamenat do samostatného auditního dokumentu s ID nálezů, závažností, jistotou, zdrojovým místem, reprodukcí, doporučenou opravou a stavem.
+
+**Výchozí evidence návrhu:** autor materiálu uvádí 20 testů, ale žádný nebyl spuštěn; build, CI a hardware nebyly ověřeny. V návrhu jsou výslovně přiznány chyby importu `createHidden` a použití `Classic1KSize()` místo `CLASSIC_1K_BYTES`. Chybí také dokončené napojení ukládání souborů a evidence na existující služby. Tyto body se musí ověřit proti aktuálnímu kódu; nejde o uzavřený seznam nálezů.
+
+**Výstup:** auditní zpráva + rozhodovací mapa souborů + opravené testy. Teprve poté se rozhodne, které části se implementují. AI návrh se automaticky nepřijímá jako zdroj pravdy.
+
+#### 5.3 Cílové schopnosti — šest navazujících modulů
+
+Pořadí níže zachovává šest požadovaných schopností. Jejich technické závislosti se budou řešit uvnitř jednotlivých etap; například analýza vzorků musí být dostupná před skórováním kandidátů, i když samostatný generátor kandidáty vytváří už v předchozí etapě.
+
+**5.3.1 Datový model skutečných RFID identit a validace**
+- Zavést typovaný model pozorované identity pro podporované LF/HF rodiny a verze profilů.
+- Oddělit beze ztráty: skutečně pozorované hodnoty, operátorem zadané hodnoty, syntetické/testovací hodnoty a odvozené hypotézy.
+- Uchovávat technologii/profil, délku a pořadí bajtů či bitů, zdroj, čas, zařízení/firmware/klienta, validační výsledky a míru jistoty.
+- Validovat délky, rozsahy bajtů, strukturu a pouze ty CRC/BCC/paritní podmínky, které jsou doložené konkrétním profilem. Neznámý profil zůstává `unknown`; identita se nesmí odvozovat pouze z délky UID nebo prefixu.
+- Navázat na existující `protocolProfileRegistry`, manifesty a evidence; nevytvářet paralelní katalog.
+
+**5.3.2 Generování kandidátních UID a jejich variant**
+- Vytvářet kandidáty pouze z explicitně zvoleného vstupu, profilu a strategie; rozlišovat varianty od skutečně pozorovaných identit.
+- Zajistit deterministický seed/reprodukovatelnost, tvrdé limity počtu kandidátů, času a paměti, cancellation, deduplikaci a úplnou provenienci použité strategie.
+- Každý kandidát musí projít profile-aware validací a nést stav `valid / invalid / unverified`; syntaktická validita nesmí být prezentována jako důkaz vydání nebo funkčnosti credential.
+- Výchozí testování probíhá offline na syntetických fixture nebo výslovně určených vlastních/autorizovaných testovacích datech; generování samo nesmí spouštět pokusy proti živým čtečkám.
+
+**5.3.3 Analýza vzorků, rozpoznávání vzorů a skórování kandidátů**
+- Importovat a normalizovat více vzorků bez tichého ořezávání nebo změny jejich původní reprezentace.
+- Analyzovat délky, společné prefixy/suffixy, pozicové distribuce, sekvence, entropii a případné kontrolní součty pouze s přesně definovaným matematickým a protokolovým významem.
+- Oddělit pozorované vlastnosti od heuristik a hypotéz; skóre musí mít vysvětlitelný rozpad na jednotlivé složky.
+- Skóre není pravděpodobnost platnosti, identity výrobce, autentizace ani úspěchu na čtečce. Neověřený checksum nebo prefix nesmí být prezentován jako potvrzený údaj.
+- Ověřit výpočty ručně spočítanými golden vectors, negativními vzorky, smíšenými délkami a adversariálními vstupy.
+
+**5.3.4 Generování HID Prox H10301 identit**
+- Implementovat samostatný typovaný formátový modul pro 26bitový H10301/Wiegand: facility code, card number, bitové pořadí a sudou/lichou paritu podle ověřené specifikace.
+- Validovat rozsahy polí, bitovou délku, parity a round-trip encode/decode.
+- Oddělit dekódovanou pozorovanou hodnotu od nově vytvořené syntetické/testovací hodnoty; uvádět přesný formát a provenienci.
+- Testovat výhradně známými vektory a vlastními/autorizovanými testovacími hodnotami. Nepředpokládat, že syntakticky správný 26bitový kód je vydaným nebo autorizovaným credential.
+
+**5.3.5 Sestavování MIFARE Classic 1K/4K dumpů BIN/EML**
+- Zavést přesné modely paměťové geometrie Classic 1K a 4K, sektorů, bloků, trailerů a povinných délek.
+- Vstupní bajty validovat v rozsahu 0–255; kontrolovat velikost, zarovnání, UID a metadata proti zvolenému profilu.
+- Podporovat převod BIN ↔ EML s round-trip integritou, zachováním všech bajtů a explicitním hlášením neúplných/nezadaných bloků.
+- Žádné tiché doplňování sektorových trailerů, transportních klíčů nebo výchozích hodnot. Jakékoli doplnění musí být výslovné, viditelné a samostatně auditovatelné.
+- Oddělit sestavení datového souboru od zápisu na tag nebo jeho emulace; samotný builder nesmí provádět RF operace.
+
+**5.3.6 Plánování emulace prostřednictvím příkazů Proxmark3**
+- Vytvořit deklarativní plán kroků, nikoli druhý příkazový engine. Každý krok musí odkazovat na ověřený příkaz a verzi nativního klienta, typované argumenty, předpoklady, očekávaný výstup a chybové větve.
+- Před spuštěním zobrazit preflight: kompatibilitu zařízení/firmware, dostupné resources, validaci vstupních dat, rozsah operace a požadované potvrzení operátora.
+- Příkazy předávat výhradně přes existující nativní klient a command queue; žádný přímý paralelní transport ani obcházení fronty.
+- Importovaný manifest nebo vytvořený plán nikdy sám o sobě neopravňuje ke spuštění. Plánování, potvrzení a skutečné spuštění musí být oddělené kroky; žádné automatické replay po odpojení.
+- Testovat nejprve serializaci plánu a mock/fixture výstupy. Fyzické RF ověření provést samostatně na vlastním nebo výslovně autorizovaném testovacím vybavení.
+
+#### 5.4 Společné akceptační a validační brány
+
+- Každý modul má samostatné kontrakty, pozitivní/negativní golden fixtures, testy hranic a testy poškozených vstupů.
+- Povinné jsou determinismus, reprodukovatelnost, bounded memory/time, cancellation, přesná provenience a bezpečné chybové stavy.
+- Původní data, normalizovaná data, generované hodnoty a odvozené hypotézy musí být v API i UI nezaměnitelné.
+- File import/export musí projít round-trip testy a nesmí tiše měnit nebo ztrácet UID, bloky, klíče či metadata.
+- Příkazové plány musí být ověřeny proti přesnému pinned klientovi; test parseru nebo mocku není fyzický test.
+- Po každém uceleném implementačním celku spustit odpovídající testy a relevantní Android/Windows/Linux CI na přesném SHA. Commit je povolen až po dokončení povinné CI brány aktuálního HEAD.
+- Stav softwaru, CI a fyzického ověření evidovat odděleně. PM5+BWM hardware test zůstává deferred, dokud není zařízení k dispozici.
+
+**Související technické podklady:** `docs/RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`, `docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`, `docs/PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md` a upstream RRG/Iceman zdrojové soubory připnuté na konkrétní commit.
+
+**Nejbližší konkrétní krok po dokončení předchozí priority bodu 4.2:** provést krok 5.2 — úplný audit AI návrhu proti aktuálnímu HEAD a existujícím službám. Zatím nezačínat přepis ani přímou integraci jeho souborů.
+ 
 ### Bod 6 — FR-RESEARCH-006: automatická diagnostika LF/HF
 
 **Stav: specifikace schválena, implementace čeká.**
