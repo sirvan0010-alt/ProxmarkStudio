@@ -93,19 +93,38 @@ export const useConnectionStore = defineStore('connection', () => {
   let sessionStatusFailures = 0
   let autoReconnectTimer: number | null = null
   let intentionalDisconnect = false
+  let bleNativeOwnerGeneration: number | null = null
 
   const nativeSession = new NativeSessionOwnership()
   const disconnectNative = (waitForIdle: boolean) => pm3.disconnect(waitForIdle ? {} : { waitForIdle: false })
 
   const bleSessions = new BleSessionCoordinator<BleDeviceInfo, BleBridge, SessionInfo, Parameters<typeof openBleBridge>[1]>({
     openBridge: (bleDevice, options) => openBleBridge(bleDevice, options),
-    connectClient: (openedBridge) => nativeSession.connect(
-      connectionGeneration,
-      () => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
-      disconnectNative,
-      (info) => info.open && !info.offline,
-    ),
-    disconnectClient: (waitForIdle) => nativeSession.releaseCurrent(disconnectNative, waitForIdle),
+    connectClient: (openedBridge) => {
+      const ownerGeneration = connectionGeneration
+      bleNativeOwnerGeneration = ownerGeneration
+      return nativeSession.connect(
+        ownerGeneration,
+        () => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
+        disconnectNative,
+        (info) => info.open && !info.offline,
+      ).catch((error) => {
+        // If a prior owner could not be released, remember that exact owner so
+        // the coordinator retries it rather than releasing an unrelated session.
+        const retainedOwner = nativeSession.ownerGeneration
+        if (retainedOwner !== null) bleNativeOwnerGeneration = retainedOwner
+        throw error
+      })
+    },
+    disconnectClient: (waitForIdle) => {
+      const ownerGeneration = bleNativeOwnerGeneration
+      if (ownerGeneration === null) return Promise.resolve(false)
+      return nativeSession.releaseIfOwned(ownerGeneration, disconnectNative, waitForIdle).then(() => {
+        if (nativeSession.ownerGeneration !== ownerGeneration && bleNativeOwnerGeneration === ownerGeneration) {
+          bleNativeOwnerGeneration = null
+        }
+      })
+    },
     isOpen: (info) => info.open && !info.offline,
     timeoutMs: 45000,
   })
