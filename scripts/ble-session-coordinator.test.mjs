@@ -25,7 +25,10 @@ function harness(overrides = {}) {
       events.push('connect:' + bridge.id)
       return overrides.connectClient ? overrides.connectClient(bridge, events) : { open: true, id: bridge.id }
     },
-    disconnectClient: async () => { events.push('disconnect') },
+    disconnectClient: async () => {
+      events.push('disconnect')
+      if (overrides.disconnectClient) return overrides.disconnectClient(events)
+    },
     isOpen: (session) => session.open,
     timeoutMs: overrides.timeoutMs ?? 1000,
   })
@@ -109,4 +112,43 @@ test('intentional disconnect drains native session before closing its bridge', a
   await coordinator.connect('device', {})
   await coordinator.disconnect(true)
   assert.ok(events.indexOf('disconnect') < events.indexOf('close:1'))
+})
+
+
+test('failed bridge close retains ownership and retries before a new session', async () => {
+  let closeAttempts = 0
+  const { coordinator, events } = harness({
+    openBridge: async (_device, bridge) => ({
+      ...bridge,
+      close: async () => {
+        closeAttempts += 1
+        events.push('close-attempt:' + closeAttempts)
+        if (closeAttempts === 1) throw new Error('bridge close failed')
+      },
+    }),
+  })
+  await coordinator.connect('first', {})
+  await assert.rejects(coordinator.disconnect(), /bridge close failed/)
+  const next = await coordinator.connect('second', {})
+  assert.equal(next.session.id, 2)
+  assert.equal(closeAttempts, 2)
+  assert.ok(events.indexOf('close-attempt:2') < events.indexOf('open:second'))
+  assert.equal(events.filter((event) => event === 'disconnect').length, 1)
+})
+
+test('failed native disconnect retains ownership and retries before bridge close', async () => {
+  let disconnectAttempts = 0
+  const { coordinator, events } = harness({
+    disconnectClient: async () => {
+      disconnectAttempts += 1
+      if (disconnectAttempts === 1) throw new Error('native disconnect failed')
+    },
+  })
+  await coordinator.connect('first', {})
+  await assert.rejects(coordinator.disconnect(), /native disconnect failed/)
+  const next = await coordinator.connect('second', {})
+  assert.equal(next.session.id, 2)
+  assert.equal(disconnectAttempts, 2)
+  assert.ok(events.indexOf('disconnect') < events.indexOf('close:1'))
+  assert.ok(events.indexOf('close:1') < events.indexOf('open:second'))
 })

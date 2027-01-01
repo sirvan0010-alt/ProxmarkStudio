@@ -113,6 +113,8 @@ jobs:
       # This existing integration suite contains macro, BLE, transport and
       # operator-facing cases in one test file. Keep it intact and run it for
       # every affected domain until those tests are safely split by ownership.
+      - name: Test BLE session coordinator runtime invariants
+        run: pnpm test:ble-session
       - name: Test Phase 6 transport invariants
         run: pnpm test:transport-phase6
       - name: Test Command Center and macro integration

@@ -42,19 +42,22 @@ export class BleSessionCoordinator<Device, Bridge extends { close(): Promise<voi
       try {
         await this.options.disconnectClient(waitForIdle)
       } catch (error) {
-        failure = error
-      } finally {
-        this.nativeMayBeOpen = false
+        // A rejected/failed native disconnect does not prove that the
+        // process-wide client released its session. Keep ownership and the
+        // bridge so a later disconnect/connect can retry cleanup safely.
+        throw error
       }
+      this.nativeMayBeOpen = false
     }
 
-    this.activeBridge = null
     if (active) {
       try {
         await active.close()
       } catch (error) {
-        failure ??= error
+        // Keep the bridge reference until close has positively completed.
+        throw error
       }
+      if (this.activeBridge === active) this.activeBridge = null
     }
 
     if (failure) throw failure
