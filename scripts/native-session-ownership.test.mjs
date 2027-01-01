@@ -34,6 +34,25 @@ test('late native connect settles and is disconnected before a newer connect sta
   assert.ok(events.indexOf('disconnect:false') < events.indexOf('second connect')); assert.equal(gate.ownerGeneration, 2)
 })
 
+test('caller timeout does not release ownership; late native success is cleaned before reconnect', async () => {
+  const { gate, events, disconnect } = harness(), pending = deferred()
+  const nativeConnect = gate.connect(1, () => { events.push('late native connect'); return pending.promise }, disconnect, s => s.open)
+  await Promise.resolve()
+  const callerWait = Promise.race([
+    nativeConnect,
+    new Promise((_, reject) => setTimeout(() => reject(new Error('caller timeout')), 5)),
+  ])
+  await assert.rejects(callerWait, /caller timeout/)
+  assert.equal(gate.ownerGeneration, 1)
+  gate.invalidate(2)
+  const next = gate.connect(2, async () => { events.push('next transport connect'); return { open: true } }, disconnect, s => s.open)
+  pending.resolve({ open: true })
+  await assert.rejects(nativeConnect, /superseded/)
+  await next
+  assert.ok(events.indexOf('disconnect:false') < events.indexOf('next transport connect'))
+  assert.equal(gate.ownerGeneration, 2)
+})
+
 test('delayed loss callback cannot disconnect a newer owner', async () => {
   const { gate, events, disconnect } = harness()
   await gate.connect(1, async () => ({ open: true }), disconnect, s => s.open)
