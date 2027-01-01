@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "841cb8fe85243ffee9775f47c01b7570aa4b34d2",
-      "changeReason": "Add a deterministic isolated sequential Command Center test runner with per-file timeout; retain all six existing test files and run operator parity after they pass. This isolates failures and identifies the exact non-exiting suite without force-exit or skipped tests."
+      "currentBlobSha": "06155e6aede7f20f0e266f4c2d35c238c0de59f4",
+      "changeReason": "Add a deterministic isolated sequential Command Center test runner with per-file timeout; retain all six existing test files and run operator parity after they pass. This isolates failures and identifies the exact non-exiting suite without force-exit or skipped tests. Add dedicated BLE session coordinator and RFID scenario test scripts so application-level session lifecycle regressions are independently runnable in CI."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",
