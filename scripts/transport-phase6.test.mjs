@@ -91,10 +91,12 @@ test('BLE loss waits for serialized native close before bridge cleanup and auto-
   const start = connectionSource.indexOf('async function handleBleDisconnect')
   const end = connectionSource.indexOf('async function handleTcpDisconnect', start)
   const handler = connectionSource.slice(start, end)
-  const closeClient = handler.indexOf('pm3.disconnect({ waitForIdle: false })')
-  const closeBridge = handler.indexOf('await bridge?.close()')
+  const closeClient = handler.indexOf('bleSessions.disconnect(false)')
   const reconnect = handler.indexOf('scheduleAutoReconnect')
-  assert.ok(closeClient >= 0 && closeClient < closeBridge && closeBridge < reconnect)
+  assert.ok(closeClient >= 0 && closeClient < reconnect)
+  const coordinator = fs.readFileSync(path.join(root, 'src/services/bleSessionCoordinator.ts'), 'utf8')
+  assert.match(coordinator, /await this\.options\.disconnectClient\(waitForIdle\)/)
+  assert.match(coordinator, /await active\.close\(\)/)
 })
 
 test('TCP loss waits for serialized native close before scheduling reconnect', () => {

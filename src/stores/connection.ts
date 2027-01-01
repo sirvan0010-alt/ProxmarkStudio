@@ -30,6 +30,7 @@ import { isAppForeground } from '@/services/appLifecycle'
 import { setAndroidConnectionForeground } from '@/services/androidConnectionForeground'
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
 import { transitionBleLinkStatus, type BleLinkStatus } from '@/services/bleLinkState'
+import { BleSessionCoordinator } from '@/services/bleSessionCoordinator'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
 export type Transport = 'usb' | 'ble' | 'spp' | 'tcp'
@@ -90,6 +91,14 @@ export const useConnectionStore = defineStore('connection', () => {
   let sessionStatusFailures = 0
   let autoReconnectTimer: number | null = null
   let intentionalDisconnect = false
+
+  const bleSessions = new BleSessionCoordinator<BleDeviceInfo, BleBridge, SessionInfo, Parameters<typeof openBleBridge>[1]>({
+    openBridge: (bleDevice, options) => openBleBridge(bleDevice, options),
+    connectClient: (openedBridge) => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
+    disconnectClient: (waitForIdle) => pm3.disconnect(waitForIdle ? {} : { waitForIdle: false }),
+    isOpen: (info) => info.open && !info.offline,
+    timeoutMs: 45000,
+  })
 
   const DEVICE_WATCH_INTERVAL = 2500
   const SESSION_WATCH_INTERVAL = 3000
@@ -613,35 +622,30 @@ export const useConnectionStore = defineStore('connection', () => {
     let openedBridge: BleBridge | null = null
 
     try {
-      openedBridge = await openBleBridge(bleDevice, {
+      const result = await bleSessions.connect(bleDevice, {
         config: lastBleConfig,
         onDisconnect: () => {
           void handleBleDisconnect(attempt)
         },
         onLinkStateChange: (linkStatus) => {
-          bleLinkStatus.value = transitionBleLinkStatus(linkStatus === 'connected' ? 'gatt-connected' : 'gatt-disconnected')
+          if (attempt === connectionGeneration) {
+            bleLinkStatus.value = transitionBleLinkStatus(linkStatus === 'connected' ? 'gatt-connected' : 'gatt-disconnected')
+          }
         },
         onTransportError: () => {
+          if (attempt !== connectionGeneration) return
           bleLinkStatus.value = transitionBleLinkStatus('transport-error')
           void handleBleDisconnect(attempt)
         },
       })
+      openedBridge = result.bridge
+      const info = result.session
       if (attempt !== connectionGeneration || intentionalDisconnect) {
-        await openedBridge.close()
+        await bleSessions.disconnect(false)
         throw new Error('BLE connection attempt was superseded.')
       }
       bridge = openedBridge
       bridgePort.value = openedBridge.port
-      const info = await withTimeout(
-        pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
-        45000,
-        'Timed out while opening the Proxmark session over BLE',
-      )
-      if (attempt !== connectionGeneration || intentionalDisconnect) {
-        await pm3.disconnect({ waitForIdle: false }).catch(() => {})
-        throw new Error('BLE connection attempt was superseded.')
-      }
-      if (!info.open || info.offline) throw new Error('The client could not start a hardware session over BLE.')
       applySession(info, 'ble', `BLE · ${bleDevice.name}`)
       void setAndroidConnectionForeground(true, !automatic).catch((error) => {
         console.warn('Could not start Android connection foreground service', error)
@@ -652,18 +656,12 @@ export const useConnectionStore = defineStore('connection', () => {
       void probeDevice()
       return info
     } catch (error) {
-      await openedBridge?.close().catch(() => {})
       if (bridge === openedBridge) bridge = null
       if (attempt === connectionGeneration) {
         lastError.value = errorMessage(error)
         if (bleLinkStatus.value !== 'not-applicable') bleLinkStatus.value = transitionBleLinkStatus('gatt-disconnected')
         status.value = 'error'
         bridgePort.value = null
-        try {
-          await pm3.disconnect({ waitForIdle: false })
-        } catch {
-          /* the attempted session may already be gone */
-        }
         toast.error(settings.t('home.connectionFailed'), lastError.value)
       }
       throw error
@@ -686,12 +684,7 @@ export const useConnectionStore = defineStore('connection', () => {
       connectedAt.value = null
       bridgePort.value = null
       toast.error(settings.t('toast.bleDisconnected'))
-      try {
-        await pm3.disconnect({ waitForIdle: false })
-      } catch {
-        /* ignore */
-      }
-      await bridge?.close().catch(() => {})
+      await bleSessions.disconnect(false).catch(() => {})
       bridge = null
       scheduleAutoReconnect('ble', connectionGeneration)
     } finally {
@@ -733,14 +726,16 @@ export const useConnectionStore = defineStore('connection', () => {
     autoReconnectAttempt.value = 0
     stopSessionWatch()
     const wasConnected = Boolean(session.value?.open)
+    const wasBleTransport = transport.value === 'ble'
     const bleBridge = bridge
-    const transport = androidTransport
+    const nativeTransport = androidTransport
     bridge = null
     androidTransport = null
     disconnecting.value = true
     let disconnectSucceeded = true
     try {
-      if (wasConnected) await pm3.disconnect()
+      if (wasBleTransport) await bleSessions.disconnect(true)
+      else if (wasConnected) await pm3.disconnect()
     } catch (error) {
       disconnectSucceeded = false
       lastError.value = errorMessage(error)
@@ -748,12 +743,12 @@ export const useConnectionStore = defineStore('connection', () => {
       void setAndroidConnectionForeground(false).catch((error) => {
         console.warn('Could not stop Android connection foreground service', error)
       })
-      if (bleBridge) {
+      if (bleBridge && !wasBleTransport) {
         try { await bleBridge.close() }
         catch (error) { disconnectSucceeded = false; lastError.value = errorMessage(error) }
       }
-      if (transport) {
-        try { await transport.close() }
+      if (nativeTransport) {
+        try { await nativeTransport.close() }
         catch (error) { disconnectSucceeded = false; lastError.value = errorMessage(error) }
       }
       resetSession()
