@@ -4,7 +4,7 @@ import {
 } from './protocolPrimitives.ts'
 
 export type ProtocolFamilyId = 'iso14443-a' | 'iso14443-b' | 'iso15693' | 'felica'
-export type ProfileEvidenceStatus = 'normative-editions-pinned-clause-review-pending'
+export type ProfileEvidenceStatus = 'normative-editions-pinned-clause-review-pending' | 'validated'
 export type IdentifierFieldId = 'uid' | 'pupi' | 'idm' | 'pmm' | 'system-code'
 export type FrameCrcId = 'crc-a' | 'crc-b-x25' | 'iso15693-x25' | 'felica-xmodem' | 'none'
 

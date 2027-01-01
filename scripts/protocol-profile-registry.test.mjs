@@ -40,6 +40,7 @@ test('identifier fields stay protocol-specific and distinct', () => {
   assert.equal(validateProtocolIdentifier('felica', 'pmm', Array(8).fill(2)).valid, true)
   assert.equal(validateProtocolIdentifier('felica', 'system-code', [0xFF, 0xFF]).valid, true)
   assert.equal(validateProtocolIdentifier('unknown', 'uid', [1, 2, 3, 4]).valid, false)
+  assert.equal(validateProtocolIdentifier('iso14443-a', 'uid', [1, 2, 3, 4], '9.9.9').valid, false)
 })
 
 test('CRC parameter sets match the pinned Proxmark reference families', () => {

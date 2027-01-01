@@ -52,7 +52,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
 | 4 | Native Client Stability | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | 4.1 cooperative cancel + 4.2 application-level BLE/BWM ownership; fyzické PM5/BWM ověření v bodu 15 |
-| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3 IMPLEMENTATION PENDING | Další krok 5.3.1; kandidátní generování podmíněno offline-only scope rozhodnutím |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 IMPLEMENTATION IN PROGRESS | Existující HF model se zpřesňuje; LF profily a 5.3.2 mají samostatné důkazní/scope brány |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
@@ -196,7 +196,7 @@ Pořadí implementace po bodu 9:
 
 ### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
 
-**Stav: PLANNED / PARTIAL AUDIT.** Stávající syntetický Research Engine, jeho protokolové primitivy a profily jsou výchozím základem. Šest nových schopností níže je plánovaný cílový rozsah, nikoli tvrzení, že už existují nebo že byly ověřeny na hardware.
+**Stav: 5.2 AUDIT COMPLETE; 5.3.1 IMPLEMENTATION IN PROGRESS.** Stávající syntetický Research Engine, protokolová primitiva a profily jsou výchozím základem. Audit 1. 1. 2027 zjistil, že základ modelu a testů 5.3.1 už v repozitáři existuje; nyní se doplňuje chybějící reprezentace bajtů/bitů, provenience normalizace a přesné verzování validace. LF profilové pokrytí zůstává otevřené. Šest cílových schopností není automaticky považováno za hotové ani fyzicky ověřené.
 
 #### 5.1 Stávající Research Engine 6E — zachovat a dokončit
 
@@ -235,6 +235,9 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Zavést typovaný model pozorované identity pro podporované LF/HF rodiny a verze profilů.
 - Oddělit beze ztráty: skutečně pozorované hodnoty, operátorem zadané hodnoty, syntetické/testovací hodnoty a odvozené hypotézy.
 - Uchovávat technologii/profil, délku a pořadí bajtů či bitů, zdroj, čas, zařízení/firmware/klienta, validační výsledky a míru jistoty.
+- Raw bajty zůstávají beze změny; byte/bit order a bit offset jsou explicitní metadata. Normalizovaná kopie vyžaduje verzi metody a zaznamenanou zdrojovou/cílovou reprezentaci.
+- Částečné bitové pozorování se nesmí označit za kompletní identifikátor. Profil se vyhledává přes přesné ID i verzi; neověřený profil zůstává `unverified` a čekající normativní review je viditelně uvedeno jako warning.
+- Aktuální registr pokrývá ISO14443-A/B, ISO15693 a FeliCa; LF rodiny zatím nejsou v tomto registru dostatečně podložené a zůstávají otevřeným rozšířením, nikoli automaticky podporovanou funkcí.
 - Validovat délky, rozsahy bajtů, strukturu a pouze ty CRC/BCC/paritní podmínky, které jsou doložené konkrétním profilem. Neznámý profil zůstává `unknown`; identita se nesmí odvozovat pouze z délky UID nebo prefixu.
 - Navázat na existující `protocolProfileRegistry`, manifesty a evidence; nevytvářet paralelní katalog.
 
@@ -283,7 +286,9 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 
 **Související technické podklady:** `docs/RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`, `docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`, `docs/PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md` a upstream RRG/Iceman zdrojové soubory připnuté na konkrétní commit.
 
-**Nejbližší konkrétní krok:** 5.3.1 — navrhnout a implementovat datový model pozorované RFID identity a validace nad existujícími registry, manifesty a evidencí. Kandidátní generování (5.3.2) zůstává oddělené do výslovného offline-only scope rozhodnutí.
+**Aktuální realizační krok:** dokončit 5.3.1 nad existujícím `rfidIdentityModel.ts` a `protocolProfileRegistry.ts`; rozšíření reprezentace a regresní testy jsou připravené, čekají na CI přesného nového SHA. 5.3.1 nelze uzavřít, dokud nebude rozhodnuto a doloženo pokrytí požadovaných LF profilů.
+
+**Následující scope brána:** 5.3.2 kandidátní generování nezačínat bez samostatného výslovného schválení offline-only lab rozsahu. Do té doby lze provádět pouze audit a návrh bezpečných hranic, nikoli generátor.
  
 ### Bod 6 — FR-RESEARCH-006: automatická diagnostika LF/HF
 
@@ -603,9 +608,9 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
 3. **Bod 4.2 — Native Client Stability: SOFTWARE DONE / CI GREEN** na `2add43202660000f56da522d1614a7c51a4916f4`; hardware deferred do bodu 15.
 4. **Bod 5.2 — AI návrh RFID Identity/Research Engine: AUDIT COMPLETE**; auditní report je uložen v `docs/RFID_IDENTITY_RESEARCH_ENGINE_AI_PROPOSAL_AUDIT_2027-01-01.md`.
-5. **Bod 5.3.1 — NEXT:** datový model pozorované RFID identity a validace. Kandidátní generování 5.3.2 vyžaduje samostatné potvrzení offline-only rozsahu.
+5. **Bod 5.3.1 — IN PROGRESS:** existující HF identity model se doplňuje o explicitní raw/normalized reprezentaci a přesnou verzi profilu; LF profilové pokrytí je otevřené. 5.3.2 je scope-gated a vyžaduje samostatné výslovné potvrzení offline-only rozsahu.
 
-**Nejbližší konkrétní krok:** Bod 5.3.1 — implementovat typovaný datový model pozorované RFID identity a validace v ProxmarkStudio, s provenance, podporou 4/7/10-byte UID pouze pro ověřené profily a bez generování kandidátů.
+**Nejbližší konkrétní krok:** dokončit a ověřit 5.3.1: explicitní raw/normalized byte/bit representation, přesné ID+version profilu, částečné bitové záznamy jako `unverified` a důkazní stav profilu. 4/7/10-byte UID je podporováno pouze pro registrovaný ISO14443-A profil; LF profily zůstávají otevřené. 5.3.2 se nespouští bez samostatného offline-only scope schválení.
 
 ## 6. CI a pravidla commitů
 

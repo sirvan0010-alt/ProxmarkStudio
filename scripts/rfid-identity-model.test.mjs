@@ -44,6 +44,19 @@ test('identity preserves exact raw bytes and freezes all snapshots', () => {
   assert.ok(identity.validation.issues.some((item) => item.code === 'PROFILE_CONFIDENCE_UNCONFIRMED'))
 })
 
+test('ISO14443-A profile accepts the documented 4, 7 and 10 byte UID lengths', () => {
+  for (const length of [4, 7, 10]) {
+    const result = validateRfidIdentity({
+      id: 'uid-' + length,
+      fieldId: 'uid',
+      rawBytes: Array.from({ length }, (_, index) => index + 1),
+      profile,
+      provenance: provenance(),
+    })
+    assert.equal(result.status, 'valid', length + '-byte UID shape should be accepted')
+  }
+})
+
 test('unknown profile remains unknown even when the byte length resembles a known UID', () => {
   const identity = createRfidIdentity({
     id: 'identity-unknown',
@@ -89,12 +102,71 @@ test('explicit normalization never mutates or replaces the raw observation', () 
     id: 'identity-normalized',
     fieldId: 'uid',
     rawBytes: [0x11, 0x22, 0x33, 0x44],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
     normalizedBytes: [0x44, 0x33, 0x22, 0x11],
+    normalization: {
+      methodId: 'reverse-byte-order',
+      version: '1.0.0',
+      source: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+      target: { byteOrder: 'canonical', bitOrder: 'msb-first', bitOffset: 0 },
+    },
     profile,
     provenance: provenance(),
   })
   assert.deepEqual(identity.rawBytes, [0x11, 0x22, 0x33, 0x44])
   assert.deepEqual(identity.normalizedBytes, [0x44, 0x33, 0x22, 0x11])
+  assert.equal(identity.rawRepresentation.byteOrder, 'wire')
+  assert.equal(identity.normalization.target.byteOrder, 'canonical')
+  assert.equal(Object.isFrozen(identity.normalization.target), true)
+})
+
+test('normalization cannot be supplied without an explicit method and source/target representation', () => {
+  assert.throws(() => createRfidIdentity({
+    id: 'identity-normalized-without-method',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    normalizedBytes: [4, 3, 2, 1],
+    profile,
+    provenance: provenance(),
+  }), /versioned method/)
+})
+
+test('partial-bit observations remain unverified instead of passing byte-length validation', () => {
+  const result = validateRfidIdentity({
+    id: 'partial-uid',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 1 },
+    bitLength: 31,
+    profile,
+    provenance: provenance(),
+  })
+  assert.equal(result.status, 'unverified')
+  assert.ok(result.issues.some((item) => item.code === 'IDENTIFIER_PARTIAL_BITS'))
+})
+
+test('exact profile version is required for identifier validation', () => {
+  const result = validateRfidIdentity({
+    id: 'future-profile',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    profile: { ...profile, version: '9.9.9' },
+    provenance: provenance(),
+  })
+  assert.equal(result.status, 'unverified')
+  assert.ok(result.issues.some((item) => item.code === 'PROFILE_UNKNOWN'))
+})
+
+test('registry evidence status is reported independently from caller confidence', () => {
+  const result = validateRfidIdentity({
+    id: 'pending-profile',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    profile: { ...profile, confidence: 'confirmed' },
+    provenance: provenance(),
+  })
+  assert.equal(result.status, 'valid')
+  assert.ok(result.issues.some((item) => item.code === 'PROFILE_EVIDENCE_PENDING'))
 })
 
 test('derived identities require parent provenance and cannot reference themselves', () => {

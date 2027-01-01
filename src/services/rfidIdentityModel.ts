@@ -11,7 +11,6 @@
 import {
   resolveProtocolProfile,
   validateProtocolIdentifier,
-  type IdentifierFieldId,
 } from './protocolProfileRegistry.ts'
 
 export type RfidIdentityOrigin = 'captured' | 'operator-entered' | 'synthetic' | 'derived'
