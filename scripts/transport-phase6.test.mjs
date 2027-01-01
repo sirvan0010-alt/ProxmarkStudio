@@ -85,7 +85,7 @@ test('USB and SPP loss closes Android transport before generation-gated native c
   assert.notEqual(end, -1)
   const handler = connectionSource.slice(start, end)
   assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false)'))
-  assert.match(handler, /nativeSession\.releaseIfOwned\(lostGeneration, disconnectNative, false\)/)
+  assert.match(handler, /withTimeout\(nativeSession\.releaseIfOwned\(lostGeneration, disconnectNative, false\), 3000/)
 })
 
 test('BLE loss waits for serialized native close before bridge cleanup and auto-reconnect', () => {
