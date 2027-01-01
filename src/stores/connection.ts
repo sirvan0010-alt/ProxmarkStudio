@@ -32,6 +32,7 @@ import { setAndroidConnectionForeground } from '@/services/androidConnectionFore
 import { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } from '@/services/wirelessRecovery'
 import { transitionBleLinkStatus, type BleLinkStatus } from '@/services/bleLinkState'
 import { BleSessionCoordinator } from '@/services/bleSessionCoordinator'
+import { NativeSessionOwnership } from '@/services/nativeSessionOwnership'
 
 export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'error'
 export type Transport = 'usb' | 'ble' | 'spp' | 'tcp'
@@ -81,8 +82,8 @@ export const useConnectionStore = defineStore('connection', () => {
 
   let bridge: BleBridge | null = null
   let androidTransport: AndroidTransport | null = null
-  let bleDisconnectInFlight = false
-  let tcpDisconnectInFlight = false
+  let bleDisconnectGeneration: number | null = null
+  let tcpDisconnectGeneration: number | null = null
   let deviceWatchTimer: number | null = null
   let deviceCheckBusy = false
   let lastBleConfig: BleUartConfig | undefined
@@ -92,11 +93,38 @@ export const useConnectionStore = defineStore('connection', () => {
   let sessionStatusFailures = 0
   let autoReconnectTimer: number | null = null
   let intentionalDisconnect = false
+  let bleNativeOwnerGeneration: number | null = null
+
+  const nativeSession = new NativeSessionOwnership()
+  const disconnectNative = (waitForIdle: boolean) => pm3.disconnect(waitForIdle ? {} : { waitForIdle: false })
 
   const bleSessions = new BleSessionCoordinator<BleDeviceInfo, BleBridge, SessionInfo, Parameters<typeof openBleBridge>[1]>({
     openBridge: (bleDevice, options) => openBleBridge(bleDevice, options),
-    connectClient: (openedBridge) => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
-    disconnectClient: (waitForIdle) => pm3.disconnect(waitForIdle ? {} : { waitForIdle: false }),
+    connectClient: (openedBridge) => {
+      const ownerGeneration = connectionGeneration
+      bleNativeOwnerGeneration = ownerGeneration
+      return nativeSession.connect(
+        ownerGeneration,
+        () => pm3.connect(`tcp:127.0.0.1:${openedBridge.port}`),
+        disconnectNative,
+        (info) => info.open && !info.offline,
+      ).catch((error) => {
+        // If a prior owner could not be released, remember that exact owner so
+        // the coordinator retries it rather than releasing an unrelated session.
+        const retainedOwner = nativeSession.ownerGeneration
+        if (retainedOwner !== null) bleNativeOwnerGeneration = retainedOwner
+        throw error
+      })
+    },
+    disconnectClient: (waitForIdle) => {
+      const ownerGeneration = bleNativeOwnerGeneration
+      if (ownerGeneration === null) return Promise.resolve(false)
+      return nativeSession.releaseIfOwned(ownerGeneration, disconnectNative, waitForIdle).then(() => {
+        if (nativeSession.ownerGeneration !== ownerGeneration && bleNativeOwnerGeneration === ownerGeneration) {
+          bleNativeOwnerGeneration = null
+        }
+      })
+    },
     isOpen: (info) => info.open && !info.offline,
     timeoutMs: 45000,
   })
@@ -208,6 +236,7 @@ export const useConnectionStore = defineStore('connection', () => {
           return
         }
         autoReconnectAttempt.value = nextAttempt
+        const reconnectGeneration = generation + 1
         try {
           if (lostTransport === 'ble' && lastBleDevice.value) {
             await connectBle(lastBleDevice.value, lastBleConfig, true)
@@ -218,7 +247,10 @@ export const useConnectionStore = defineStore('connection', () => {
           autoReconnectPending.value = false
           toast.success('Bezdrátové spojení bylo automaticky obnoveno.')
         } catch {
-          scheduleAutoReconnect(lostTransport, connectionGeneration)
+          // A user-initiated or newer transport attempt owns the state now.
+          if (connectionGeneration === reconnectGeneration) {
+            scheduleAutoReconnect(lostTransport, reconnectGeneration)
+          }
         }
       })()
     }, delay)
@@ -231,19 +263,22 @@ export const useConnectionStore = defineStore('connection', () => {
       return
     }
     if (deviceCheckBusy) return
+    const checkGeneration = connectionGeneration
+    const checkTransport = transport.value
+    const expected = [session.value?.port, lastSerial.value, portLabel.value]
+      .filter((value): value is string => Boolean(value))
+      .map(portKey)
+    if (!expected.length) return
+
     deviceCheckBusy = true
     try {
       const ports = await listSerialPorts()
+      if (checkGeneration !== connectionGeneration || checkTransport !== transport.value) return
       serialPorts.value = ports
       if (!isConnected.value) return
 
-      const expected = [session.value?.port, lastSerial.value, portLabel.value]
-        .filter((value): value is string => Boolean(value))
-        .map(portKey)
-      if (!expected.length) return
-
       const present = ports.some((port) => expected.includes(portKey(port.path)))
-      if (!present) await handleDeviceLost()
+      if (!present) await handleDeviceLost(checkGeneration)
     } catch {
       // A transient enumeration failure is not proof that the device is gone.
     } finally {
@@ -259,9 +294,11 @@ export const useConnectionStore = defineStore('connection', () => {
     }, DEVICE_WATCH_INTERVAL)
   }
 
-  async function handleDeviceLost() {
+  async function handleDeviceLost(expectedGeneration = connectionGeneration) {
+    if (expectedGeneration !== connectionGeneration) return
     if (transport.value !== 'usb' && transport.value !== 'spp') return
     if (!session.value?.open) return
+    const lostGeneration = expectedGeneration
 
     stopDeviceWatch()
     lastError.value = settings.t('home.deviceLost')
@@ -275,12 +312,14 @@ export const useConnectionStore = defineStore('connection', () => {
     androidTransport = null
     if (nativeTransport) await nativeTransport.close().catch(() => {})
 
-    // The port is gone, so closing the client session may block on the dead
-    // handle.  Do not make the UI wait for it.
+    // Release only the native session that belonged to the lost transport.
+    // A delayed USB/SPP callback must never close a newer connection.
     try {
-      await withTimeout(pm3.disconnect({ waitForIdle: false }), 3000, 'disconnect timed out')
-    } catch {
-      /* the device is already gone */
+      await withTimeout(nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false), 3000, 'disconnect timed out')
+    } catch (error) {
+      if (lostGeneration === connectionGeneration) {
+        lastError.value = `Native cleanup failed after device loss: ${errorMessage(error)}`
+      }
     }
   }
 
@@ -358,6 +397,7 @@ export const useConnectionStore = defineStore('connection', () => {
             lastTcp.value = null
           }
         }
+        if (!nativeSession.adopt(connectionGeneration)) throw new Error('Could not safely adopt the existing native session.')
         applySession(info, detected, label)
         void probeDevice()
       }
@@ -478,18 +518,23 @@ export const useConnectionStore = defineStore('connection', () => {
     }
   }
 
-  async function openSession(port: string, chosenTransport: Transport, label?: string, expectedGeneration?: number) {
-    if (isConnected.value) await disconnect()
+  async function openSession(port: string, chosenTransport: Transport, label?: string, expectedGeneration = connectionGeneration) {
+    if (expectedGeneration !== connectionGeneration) throw new Error('Connection attempt was superseded.')
+    // Drain any previous BLE operation before another transport can use the
+    // process-wide native client. Cleanup failure blocks the new connection.
+    await bleSessions.disconnect(false)
+    if (expectedGeneration !== connectionGeneration) throw new Error('Connection attempt was superseded.')
     status.value = 'connecting'
     lastError.value = ''
     transport.value = chosenTransport
     portLabel.value = label ?? port
     try {
-      const info = await withTimeout(pm3.connect(port), 45000, 'Connection timed out')
-      if (expectedGeneration !== undefined && expectedGeneration !== connectionGeneration) {
-        await pm3.disconnect({ waitForIdle: false }).catch(() => {})
-        throw new Error('Connection attempt was superseded.')
-      }
+      const info = await withTimeout(
+        nativeSession.connect(expectedGeneration, () => pm3.connect(port), disconnectNative, (value) => value.open && !value.offline),
+        45000,
+        'Connection timed out',
+      )
+      if (expectedGeneration !== connectionGeneration) throw new Error('Connection attempt was superseded.')
       if (!info.open || info.offline) {
         throw new Error('The client opened an offline session instead of connecting to the device.')
       }
@@ -499,100 +544,121 @@ export const useConnectionStore = defineStore('connection', () => {
     } catch (error) {
       // A newer connection attempt or an intentional disconnect owns the
       // shared native client now. A stale attempt must not tear it down.
-      if (expectedGeneration === undefined || expectedGeneration === connectionGeneration) {
+      if (expectedGeneration === connectionGeneration) {
+        // Reserve the next generation in the gate without changing the UI
+        // generation. The timed-out native promise remains serialized and any
+        // late success is cleaned before that next generation can connect.
+        nativeSession.invalidate(expectedGeneration + 1)
         status.value = 'error'
         lastError.value = errorMessage(error)
         session.value = null
         transport.value = chosenTransport
         portLabel.value = label ?? port
-        try {
-          await pm3.disconnect({ waitForIdle: false })
-        } catch {
-          /* the attempted session may already be gone */
-        }
+        // NativeSessionOwnership owns late-result cleanup and retains the
+        // owner if native disconnect cannot be confirmed.
       }
       throw error
     }
   }
 
   async function connectUsb(port: string, notifyError = true) {
+    if (isConnected.value && !(await disconnect(true))) throw new Error(lastError.value || 'Previous native session could not be released.')
     intentionalDisconnect = true
-    connectionGeneration += 1
+    const attempt = ++connectionGeneration
+    nativeSession.invalidate(attempt)
     clearAutoReconnect()
     autoReconnectAttempt.value = 0
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
+    let openedAndroidTransport: AndroidTransport | null = null
     try {
       if (isAndroid) {
-        if (isConnected.value) await disconnect()
+        if (attempt !== connectionGeneration) throw new Error('Connection attempt was superseded.')
         status.value = 'connecting'
         transport.value = 'usb'
         portLabel.value = port
         lastError.value = ''
-        androidTransport = await openAndroidTransport('usb', port, () => { void handleDeviceLost() })
-        const info = await openSession(`tcp:127.0.0.1:${androidTransport.port}`, 'usb', port)
+        openedAndroidTransport = await openAndroidTransport('usb', port, () => { void handleDeviceLost(attempt) })
+        if (attempt !== connectionGeneration) {
+          await openedAndroidTransport.close().catch(() => {})
+          openedAndroidTransport = null
+          throw new Error('Connection attempt was superseded.')
+        }
+        androidTransport = openedAndroidTransport
+        const info = await openSession(`tcp:127.0.0.1:${openedAndroidTransport.port}`, 'usb', port, attempt)
         if (notifyError) toast.success(settings.t('home.connectedToast', { port }))
         return info
       }
-      const info = await openSession(port, 'usb')
+      const info = await openSession(port, 'usb', undefined, attempt)
       if (notifyError) toast.success(settings.t('home.connectedToast', { port }))
       return info
     } catch (error) {
-      if (androidTransport) {
-        const transport = androidTransport
-        androidTransport = null
-        await transport.close().catch(() => {})
+      if (openedAndroidTransport) {
+        if (androidTransport === openedAndroidTransport) androidTransport = null
+        await openedAndroidTransport.close().catch(() => {})
       }
-      status.value = 'error'
-      lastError.value = errorMessage(error)
-      transport.value = 'usb'
-      portLabel.value = port
-      if (notifyError) toast.error(settings.t('home.connectionFailed'), errorMessage(error))
+      if (attempt === connectionGeneration) {
+        status.value = 'error'
+        lastError.value = errorMessage(error)
+        transport.value = 'usb'
+        portLabel.value = port
+        if (notifyError) toast.error(settings.t('home.connectionFailed'), errorMessage(error))
+      }
       throw error
     }
   }
 
   async function connectSpp(port: string) {
+    if (isConnected.value && !(await disconnect(true))) throw new Error(lastError.value || 'Previous native session could not be released.')
     intentionalDisconnect = true
-    connectionGeneration += 1
+    const attempt = ++connectionGeneration
+    nativeSession.invalidate(attempt)
     clearAutoReconnect()
     autoReconnectAttempt.value = 0
     lastSerial.value = port
     lastBleDevice.value = null
     lastTcp.value = null
+    let openedAndroidTransport: AndroidTransport | null = null
     try {
       if (isAndroid) {
-        if (isConnected.value) await disconnect()
+        if (attempt !== connectionGeneration) throw new Error('Connection attempt was superseded.')
         status.value = 'connecting'
         transport.value = 'spp'
         portLabel.value = port
         lastError.value = ''
-        androidTransport = await openAndroidTransport('spp', port, () => { void handleDeviceLost() })
-        const info = await openSession(`tcp:127.0.0.1:${androidTransport.port}`, 'spp', port)
+        openedAndroidTransport = await openAndroidTransport('spp', port, () => { void handleDeviceLost(attempt) })
+        if (attempt !== connectionGeneration) {
+          await openedAndroidTransport.close().catch(() => {})
+          openedAndroidTransport = null
+          throw new Error('Connection attempt was superseded.')
+        }
+        androidTransport = openedAndroidTransport
+        const info = await openSession(`tcp:127.0.0.1:${openedAndroidTransport.port}`, 'spp', port, attempt)
         toast.success(settings.t('home.connectedToast', { port }))
         return info
       }
-      const info = await openSession(port, 'spp')
+      const info = await openSession(port, 'spp', undefined, attempt)
       toast.success(settings.t('home.connectedToast', { port }))
       return info
     } catch (error) {
-      if (androidTransport) {
-        const transport = androidTransport
-        androidTransport = null
-        await transport.close().catch(() => {})
+      if (openedAndroidTransport) {
+        if (androidTransport === openedAndroidTransport) androidTransport = null
+        await openedAndroidTransport.close().catch(() => {})
       }
-      status.value = 'error'
-      lastError.value = errorMessage(error)
-      transport.value = 'spp'
-      portLabel.value = port
-      toast.error(settings.t('home.connectionFailed'), errorMessage(error))
+      if (attempt === connectionGeneration) {
+        status.value = 'error'
+        lastError.value = errorMessage(error)
+        transport.value = 'spp'
+        portLabel.value = port
+        toast.error(settings.t('home.connectionFailed'), errorMessage(error))
+      }
       throw error
     }
   }
 
   async function connectTcp(host: string, port: number, automatic = false) {
-    if (isConnected.value) await disconnect()
+    if (isConnected.value && !(await disconnect(true))) throw new Error(lastError.value || 'Previous native session could not be released.')
     const endpoint: TcpEndpoint = { host, port }
     const label = formatTcpEndpoint(endpoint)
     lastBleDevice.value = null
@@ -602,6 +668,7 @@ export const useConnectionStore = defineStore('connection', () => {
     clearAutoReconnect()
     if (!automatic) autoReconnectAttempt.value = 0
     const attempt = ++connectionGeneration
+    nativeSession.invalidate(attempt)
     try {
       const info = await openSession(buildTcpEndpoint(endpoint), 'tcp', label, attempt)
       void setAndroidConnectionForeground(true, !automatic).catch((error) => {
@@ -611,13 +678,13 @@ export const useConnectionStore = defineStore('connection', () => {
       toast.success(settings.t('home.tcpConnectedToast', { endpoint: label }))
       return info
     } catch (error) {
-      toast.error(settings.t('home.connectionFailed'), errorMessage(error))
+      if (attempt === connectionGeneration) toast.error(settings.t('home.connectionFailed'), errorMessage(error))
       throw error
     }
   }
 
   async function connectBle(bleDevice: BleDeviceInfo, config?: BleUartConfig, automatic = false) {
-    if (isConnected.value) await disconnect()
+    if (isConnected.value && !(await disconnect(true))) throw new Error(lastError.value || 'Previous native session could not be released.')
     status.value = 'connecting'
     transport.value = 'ble'
     bleLinkStatus.value = transitionBleLinkStatus('connect-started')
@@ -631,6 +698,7 @@ export const useConnectionStore = defineStore('connection', () => {
     clearAutoReconnect()
     if (!automatic) autoReconnectAttempt.value = 0
     const attempt = ++connectionGeneration
+    nativeSession.invalidate(attempt)
     let openedBridge: BleBridge | null = null
 
     try {
@@ -653,7 +721,8 @@ export const useConnectionStore = defineStore('connection', () => {
       openedBridge = result.bridge
       const info = result.session
       if (attempt !== connectionGeneration || intentionalDisconnect) {
-        await bleSessions.disconnect(false)
+        // The coordinator owns cleanup of a superseded BLE attempt. Do not
+        // enqueue a second disconnect here: it could invalidate a newer BLE attempt.
         throw new Error('BLE connection attempt was superseded.')
       }
       bridge = openedBridge
@@ -681,9 +750,11 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function handleBleDisconnect(expectedGeneration = connectionGeneration) {
-    if (transport.value !== 'ble' || bleDisconnectInFlight || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
-    bleDisconnectInFlight = true
-    connectionGeneration += 1
+    if (transport.value !== 'ble' || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
+    if (bleDisconnectGeneration === expectedGeneration) return
+    bleDisconnectGeneration = expectedGeneration
+    const cleanupGeneration = ++connectionGeneration
+    nativeSession.invalidate(cleanupGeneration)
     stopSessionWatch()
     void setAndroidConnectionForeground(false).catch((error) => {
       console.warn('Could not stop Android connection foreground service', error)
@@ -696,18 +767,28 @@ export const useConnectionStore = defineStore('connection', () => {
       connectedAt.value = null
       bridgePort.value = null
       toast.error(settings.t('toast.bleDisconnected'))
-      await bleSessions.disconnect(false).catch(() => {})
-      bridge = null
-      scheduleAutoReconnect('ble', connectionGeneration)
+      try {
+        await bleSessions.disconnect(false)
+        if (connectionGeneration !== cleanupGeneration) return
+        bridge = null
+      } catch (error) {
+        // Coordinator retains the bridge/native owner for a later retry.
+        if (connectionGeneration !== cleanupGeneration) return
+        lastError.value = `BLE cleanup failed: ${errorMessage(error)}`
+      }
+      if (connectionGeneration !== cleanupGeneration) return
+      scheduleAutoReconnect('ble', cleanupGeneration)
     } finally {
-      bleDisconnectInFlight = false
+      if (bleDisconnectGeneration === expectedGeneration) bleDisconnectGeneration = null
     }
   }
 
   async function handleTcpDisconnect(expectedGeneration = connectionGeneration) {
-    if (transport.value !== 'tcp' || tcpDisconnectInFlight || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
-    tcpDisconnectInFlight = true
-    connectionGeneration += 1
+    if (transport.value !== 'tcp' || expectedGeneration !== connectionGeneration || intentionalDisconnect) return
+    if (tcpDisconnectGeneration === expectedGeneration) return
+    tcpDisconnectGeneration = expectedGeneration
+    const cleanupGeneration = ++connectionGeneration
+    nativeSession.invalidate(cleanupGeneration)
     stopSessionWatch()
     void setAndroidConnectionForeground(false).catch((error) => {
       console.warn('Could not stop Android connection foreground service', error)
@@ -720,20 +801,24 @@ export const useConnectionStore = defineStore('connection', () => {
       connectedAt.value = null
       toast.error(settings.t('home.deviceLostToast'), settings.t('home.tcpLinkLostBody'))
       try {
-        await pm3.disconnect({ waitForIdle: false })
-      } catch {
-        /* ignore */
+        await nativeSession.releaseIfOwned(expectedGeneration, disconnectNative, false)
+      } catch (error) {
+        if (connectionGeneration !== cleanupGeneration) return
+        lastError.value = `TCP native cleanup failed: ${errorMessage(error)}`
       }
-      scheduleAutoReconnect('tcp', connectionGeneration)
+      if (connectionGeneration !== cleanupGeneration) return
+      scheduleAutoReconnect('tcp', cleanupGeneration)
     } finally {
-      tcpDisconnectInFlight = false
+      if (tcpDisconnectGeneration === expectedGeneration) tcpDisconnectGeneration = null
     }
   }
 
   async function disconnect(silent = false): Promise<boolean> {
     if (disconnecting.value) return false
     intentionalDisconnect = true
+    const disconnectedOwnerGeneration = nativeSession.ownerGeneration
     connectionGeneration += 1
+    nativeSession.invalidate(connectionGeneration)
     clearAutoReconnect()
     autoReconnectAttempt.value = 0
     stopSessionWatch()
@@ -746,8 +831,12 @@ export const useConnectionStore = defineStore('connection', () => {
     disconnecting.value = true
     let disconnectSucceeded = true
     try {
-      if (wasBleTransport) await bleSessions.disconnect(true)
-      else if (wasConnected) await pm3.disconnect()
+      // Drain any retained BLE coordinator ownership first; this is a no-op
+      // when no BLE session exists. Then release a non-BLE native owner.
+      await bleSessions.disconnect(true)
+      if (disconnectedOwnerGeneration !== null) {
+        await nativeSession.releaseIfOwned(disconnectedOwnerGeneration, disconnectNative, true)
+      }
     } catch (error) {
       disconnectSucceeded = false
       lastError.value = errorMessage(error)

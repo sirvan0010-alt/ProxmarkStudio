@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { BleSessionCoordinator } from '../src/services/bleSessionCoordinator.ts'
+import './native-session-ownership.test.mjs'
 
 function deferred() {
   let resolve
