@@ -517,10 +517,10 @@ export const useConnectionStore = defineStore('connection', () => {
       // A newer connection attempt or an intentional disconnect owns the
       // shared native client now. A stale attempt must not tear it down.
       if (expectedGeneration === connectionGeneration) {
-        // Invalidate a timed-out attempt. The gate still waits for native
-        // connect to settle, then cleans any late success before another connect.
-        connectionGeneration += 1
-        nativeSession.invalidate(connectionGeneration)
+        // Reserve the next generation in the gate without changing the UI
+        // generation. The timed-out native promise remains serialized and any
+        // late success is cleaned before that next generation can connect.
+        nativeSession.invalidate(expectedGeneration + 1)
         status.value = 'error'
         lastError.value = errorMessage(error)
         session.value = null
