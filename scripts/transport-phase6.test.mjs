@@ -109,6 +109,23 @@ test('Android transport-loss callbacks and cleanup are bound to their connection
   }
 })
 
+test('BLE and TCP loss handlers do not schedule stale reconnects after a newer attempt', () => {
+  for (const [name, next] of [
+    ['handleBleDisconnect', 'handleTcpDisconnect'],
+    ['handleTcpDisconnect', 'disconnect'],
+  ]) {
+    const start = connectionSource.indexOf(`async function ${name}(`)
+    const end = connectionSource.indexOf(`async function ${next}(`, start)
+    const handler = connectionSource.slice(start, end)
+    assert.match(handler, /const cleanupGeneration = \+\+connectionGeneration/)
+    assert.match(handler, /if \(connectionGeneration !== cleanupGeneration\) return/)
+    assert.ok(handler.lastIndexOf('connectionGeneration !== cleanupGeneration') < handler.indexOf('scheduleAutoReconnect'))
+  }
+  const lossStart = connectionSource.indexOf('async function handleDeviceLost(')
+  const lossEnd = connectionSource.indexOf('const isConnected = computed', lossStart)
+  assert.match(connectionSource.slice(lossStart, lossEnd), /if \(lostGeneration === connectionGeneration\)/)
+})
+
 test('BLE coordinator releases only the native owner generation it adopted', () => {
   const start = connectionSource.indexOf('const bleSessions = new BleSessionCoordinator')
   const end = connectionSource.indexOf('const isConnected = computed', start)
