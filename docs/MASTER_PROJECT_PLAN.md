@@ -131,9 +131,9 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
 **Akceptace 4.2:** audit prokáže, které závody vznikají přímo ve Studiu; opravit pouze potvrzené aplikační chyby. Ověřit souběh BLE connect/disconnect, disconnect během BLE bridge open, opožděné dokončení a late-success cleanup, opakované reconnect cykly a ochranu novější relace před zastaralým pokusem. Timeout nesmí být považován za skutečné zrušení nativní operace. Zachovat command queue a zákaz automatického replay. CI Android/Windows/Linux musí ověřit změny, které se skutečně týkají Studia. Pokud audit nepotvrdí chybu ve Studiu, implementační oprava se neprovádí a bod se uzavře jako bez lokální opravy s evidencí externí příčiny. Fyzické PM5+BWM ověření zůstává v bodu 15.
 
-**Nově potvrzené aplikační závody:** `connectBle()` může zahájit nový pokus, zatímco předchozí BLE open ještě čeká; Android `connectUsb()` předává `openSession()` bez `expectedGeneration`; `disconnect()` nemusí vlastnit transport, jehož otevření ještě neskončilo. Pouhá generační kontrola po dokončení Promise nezruší ani neserializuje nativní operaci.
+**Nově potvrzené aplikační závody (BLE/BWM scope):** `connectBle()` může zahájit nový pokus, zatímco předchozí BLE open ještě čeká; `disconnect()` nemusí vlastnit bridge, jehož otevření ještě neskončilo; timeout nativního `pm3.connect()` neukončuje podkladovou operaci. Opožděný úspěch starého pokusu proto nesmí odpojit ani uklidit novější relaci.
 
-**Akceptace 4.2:** single-flight koordinace USB/BLE connect/disconnect, stale-attempt cleanup bez zásahu do novější relace, bezpečné pořadí native client → bridge → BLE/USB cleanup, testy souběhu a opožděného dokončení, následně CI Android/Windows/Linux. Fyzické PM5+BWM ověření zůstává v bodu 15.
+**Akceptace 4.2:** koordinace pouze BLE/BWM connect/disconnect na úrovni Studia, stale-attempt cleanup bez zásahu do novější relace, bezpečné pořadí native client → vlastní BLE bridge cleanup, deterministické testy souběhu a opožděného dokončení, následně CI Android/Windows/Linux. USB reconnect, obecný USB transport a Android USB/SPP lifecycle jsou mimo tento bod. Fyzické PM5+BWM ověření zůstává v bodu 15.
 
 Audit zjistil:
 - Nativní plugin v0.2.9 serializuje `execute_stream()`, `connect()` a `disconnect()` přes globální `PM3_LOCK`.
