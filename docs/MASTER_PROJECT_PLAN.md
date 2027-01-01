@@ -13,6 +13,12 @@
 
 1. **Nativní Iceman/Proxmark klient zůstává jediným RFID enginem.** Studio je tenká UI/orchestrační vrstva nad existujícím klientem.
 2. **Nevytvářet druhý BLE/USB transport, paralelní raw protokol ani duplicitní RFID engine.** Příkazy a telemetrie vedou přes existující nativní klient a jeho frontu.
+
+**Závazné rozdělení odpovědnosti mezi repozitáři:**
+- **Originální upstream `RfidResearchGroup/proxmark3`** vlastní firmware, RFID protokoly a příkazy, nativní Proxmark klient, jeho obecné USB/BLE/BWM a další transportní mechanismy, jejich reconnect a opravy chyb v těchto vrstvách. Pokud je příčina závady v této vrstvě, opravuje se upstream; ProxmarkStudio nesmí udržovat paralelní implementaci ani lokální workaround, který chybu dlouhodobě maskuje.
+- **Repozitář nativního pluginu `xianglin1998/tauri-plugin-proxmark3`** vlastní chyby a obecné funkce specifické pro jeho Tauri/Android integrační vrstvu. Takové opravy patří do pluginu, ne jako kopie jeho nativního kódu do Studia.
+- **ProxmarkStudio** vlastní aplikační UI, stav a orchestrace, uživatelské workflow, správu relací na úrovni aplikace, lokální bridge používaný Studiem, terminál, makra, evidenci, Research Engine a aplikační diagnostiku. Studio může bezpečně adaptovat a koordinovat upstream API, ale nesmí znovu implementovat firmware, RFID engine ani obecný nativní transport.
+- **Pravidlo při nejasné příčině:** nejprve určit vrstvu, ve které závada skutečně vzniká, a doložit ji testem nebo reprodukcí. Opravit ji v repozitáři, který tuto vrstvu vlastní; ve Studiu provést pouze nezbytnou integrační změnu. Pokud je nutná změna ve více vrstvách, změny musí být oddělené a navázané na konkrétní upstream/plugin verzi.
 3. Podporované platformy jsou **Android, Windows a Linux**. **iOS/macOS jsou vyřazeny** z produktových i povinných CI cílů.
 4. **Žádná automatická redakce technických dat v zakázkovém protokolu:** úplné UID, klíče A/B, další technické identifikátory, zdrojový příkaz a kompletní nativní výstup se zachovávají. Export nesmí tyto údaje bez výslovného rozhodnutí uživatele maskovat.
 5. Volitelná poloha je samostatné metadata, zadávané výslovně uživatelem, ručně upravitelné a smazatelné bez ztráty technických dat. Žádné skryté automatické ukládání polohy.
@@ -114,7 +120,8 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 **Stav: bod 4.1 cooperative cancel je dokončen a CI GREEN; bod 4.2 Studio transport lifecycle je rozpracován.**
 
 **Rozsah bodu 4.2 podle rozhodnutí projektu:**
-- Studio řeší pouze koordinaci vlastních aplikačních operací nad používanými transporty USB CDC a BLE/BWM.
+- Studio řeší pouze koordinaci vlastních aplikačních operací nad používanými transporty USB CDC a BLE/BWM; nejde o opravu samotného nativního transportu.
+- Obecné chyby a funkce firmware, RFID protokolů, nativního klienta a USB/BLE/BWM transportů se opravují v upstream repozitáři `RfidResearchGroup/proxmark3`. Chyby Tauri/Android integrační vrstvy pluginu se opravují v `xianglin1998/tauri-plugin-proxmark3`. ProxmarkStudio řeší pouze vlastní aplikační orchestrace, UI a lokální bridge. Pokud se ukáže, že příčina závady leží mimo Studio, oprava se přesune do vlastnícího repozitáře a Studio dostane jen nezbytnou integrační změnu.
 - Externí TCP, DNS, Wi-Fi a internetové připojení Proxmarku jsou mimo rozsah této opravy Studia. Obecné změny nativního Proxmark klienta a jeho transportního reconnectu patří do upstream repozitáře RfidResearchGroup/proxmark3.
 - Lokální loopback TCP bridge na 127.0.0.1 zůstává interním adaptérem pro předání dat do nativního klienta; nejde o externí síťové připojení a v této fázi se neodstraňuje.
 - Nepatchovat upstreamový reconnect worker ani obecné TCP/DNS/RFCOMM transporty v rámci ProxmarkStudia.
