@@ -436,7 +436,7 @@ test("APP-001.1 adds all native pull commands to Tauri's generated command permi
     '    "version",',
     '    "input",',
     "];",
-  ].join("\\n");
+  ].join("\n");
   const patched = patchBuildCommandList(fixture);
   assert.match(patched, /PM3X_APP001_PULL_STREAM_ACL_COMMANDS/);
   for (const command of ["start_stream", "read_stream_chunk", "close_stream", "request_cancel"]) {
@@ -457,7 +457,7 @@ test("APP-001.1 grants the generated pull-stream permissions in the plugin defau
     '    "allow-version",',
     '    "allow-input",',
     "]",
-  ].join("\\n");
+  ].join("\n");
   const patched = patchDefaultPermissions(fixture);
   assert.match(patched, /PM3X_APP001_PULL_STREAM_ACL_DEFAULT_PERMISSIONS/);
   for (const permission of ["allow-start-stream", "allow-read-stream-chunk", "allow-close-stream", "allow-request-cancel"]) {

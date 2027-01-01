@@ -14,7 +14,7 @@ const EXPECTED = {
   "proxmark3/client/src/comms.h": "3d24240b92fd54cbecc553752e235c77df11c60a",
   "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
   "src/lib.rs": "a059d76a921d89086184265322c6f5ea5a2cfc64",
-  "build.rs": "625e9d45d57c998c746ee38b5e9f82d0c65845b7",
+  "build.rs": "625e0cabcd253303378d79d439c97f55dbe32c04",
   "permissions/default.toml": "6e21f055b4ac84b7e29b7a9019f42b25e2e8c67a",
 };
 const MARKERS = {

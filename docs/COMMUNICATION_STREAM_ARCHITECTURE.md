@@ -77,15 +77,15 @@ The pull stream exists between the app coordination layer and the native plugin.
 
 ## Current defect: Tauri command permissions (ACL)
 
-The current investigation identified a likely integration defect in the local plugin overlay.
+The investigation identified an integration defect in the local plugin overlay. A corrective overlay has now been added for both ACL source files; CI is checking the exact packaged-source hashes and generated permission set. Until CI passes and the user's device is tested, this remains a source-level fix awaiting validation.
 
-The overlay injects and registers the four pull-stream command functions in the plugin source, but the pinned plugin's `build.rs` command list and `permissions/default.toml` also need to include them. Tauri generates command permissions from that command list. If the functions exist but their permissions are not generated and granted, the app can fail at invocation time with a message such as:
+The overlay injects and registers the four pull-stream command functions in the plugin source. The pinned plugin's `build.rs` command list and `permissions/default.toml` must also include them because Tauri generates command permissions from that list. The correction now adds all four command names to the build allow-list and all four `allow-*` identifiers to the default permission set. Before the correction, the app could fail at invocation time with a message such as:
 
 ```text
 Start stream not allowed. Command not found
 ```
 
-The capability already grants `proxmark3:default`; therefore the correction is to make the generated default permission set include all four custom commands. The overlay must remain:
+The capability already grants `proxmark3:default`; the overlay must therefore ensure the generated default permission set includes all four custom commands. It must remain:
 - pinned to the exact upstream plugin source version and expected file hashes;
 - fail-closed if upstream files no longer match;
 - idempotent when setup is run more than once;
@@ -105,10 +105,10 @@ The preferred path is to keep the approved pull architecture and complete its in
 
 | Area | Required verification | Current status |
 |---|---|---|
-| Plugin patch | Pull commands injected and registered | Implemented in overlay; ACL integration under correction |
-| Tauri ACL | Four commands included in generated/default permissions | Known gap; pending fix |
-| Patcher safety | Exact source hashes, idempotency, fail-closed behavior | Existing protections; ACL tests pending |
-| TypeScript | App coordinator type-checks | Current branch CI failed; correction pending |
+| Plugin patch | Pull commands injected and registered | Implemented in overlay |
+| Tauri ACL | Four commands included in generated/default permissions | Corrective overlay added; CI validation pending |
+| Patcher safety | Exact source hashes, idempotency, fail-closed behavior | Existing protections extended to ACL files; tests pending |
+| TypeScript | App coordinator type-checks | Passed on commit 76b18e2; full CI not green |
 | Native Rust | Unit tests for stream lifecycle/cancel pass | Last recorded run passed |
 | Android build | APK builds from the corrected commit | Last recorded run built, but overall CI failed; not a valid release |
 | Terminal | `hw status` returns output; archive matches received stream | Not yet verified on physical PM5 |
@@ -136,4 +136,4 @@ Do not fabricate voltage or percentage when telemetry is absent. The UI must rep
 ## Decision history
 
 - **29 December 2026:** Pull-based output delivery was explicitly approved to address event accumulation, backpressure, raw-output archival, bounded memory and cancellation.
-- **1 January 2027:** A later attempt to switch back to the plugin's original `execute_stream` event API was found to be incorrect/incomplete because the local overlay does contain custom pull commands. The outstanding defect is their Tauri ACL integration. The pull architecture remains the intended design.
+- **1 January 2027:** A later attempt to switch back to the plugin's original `execute_stream` event API was found to be incorrect/incomplete because the local overlay does contain custom pull commands. Commit `76b18e2` restores the pull transport and adds ACL patching for the plugin build command list and default permissions. CI exposed a test-fixture escaping error and a packaged-source hash mismatch; both are being corrected before any APK is treated as valid. The pull architecture remains the intended design.
