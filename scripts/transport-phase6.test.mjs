@@ -131,3 +131,26 @@ test('startup never infers BLE ownership from an existing loopback TCP endpoint'
   assert.match(connectionSource, /isLoopbackTcpEndpoint,/)
   assert.match(tcpSource, /host === 'localhost' \|\| host === '::1' \|\| host\.startsWith\('127\.'\)/)
 })
+
+test('session refresh ignores a delayed status response from an older connection generation', () => {
+  const start = connectionSource.indexOf('async function refreshSession()')
+  const end = connectionSource.indexOf('async function refreshPorts()', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const refresh = connectionSource.slice(start, end)
+  assert.match(refresh, /const generation = connectionGeneration/)
+  assert.match(refresh, /const info = await pm3\.status\(\)[\s\S]*?generation !== connectionGeneration\) return null/)
+  assert.match(refresh, /handleBleDisconnect\(generation\)/)
+  assert.match(refresh, /handleTcpDisconnect\(generation\)/)
+})
+
+test('device identification results cannot overwrite a newer connection generation', () => {
+  const start = connectionSource.indexOf('async function probeDevice()')
+  const end = connectionSource.indexOf('Refreshing BWM telemetry', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const probe = connectionSource.slice(start, end)
+  assert.match(probe, /const generation = connectionGeneration/)
+  assert.match(probe, /generation !== connectionGeneration\) return/)
+  assert.match(probe, /if \(generation === connectionGeneration\) probing\.value = false/)
+})
