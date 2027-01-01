@@ -78,14 +78,14 @@ test('manual disconnect drains the frontend queue; transport-loss bypass still r
   assert.match(queueSource, /pending === 0 && activeAutomations === 0/)
 })
 
-test('USB and SPP loss closes the Android transport before best-effort native cleanup', () => {
+test('USB and SPP loss closes Android transport before generation-gated native cleanup', () => {
   const start = connectionSource.indexOf('async function handleDeviceLost()')
   const end = connectionSource.indexOf('const isConnected = computed', start)
   assert.notEqual(start, -1)
   assert.notEqual(end, -1)
   const handler = connectionSource.slice(start, end)
-  assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('pm3.disconnect({ waitForIdle: false })'))
-  assert.match(handler, /withTimeout\(pm3\.disconnect\(\{ waitForIdle: false \}\), 3000/)
+  assert.ok(handler.indexOf('nativeTransport.close()') < handler.indexOf('nativeSession.releaseIfOwned(lostGeneration, disconnectNative, false)'))
+  assert.match(handler, /nativeSession\.releaseIfOwned\(lostGeneration, disconnectNative, false\)/)
 })
 
 test('BLE loss waits for serialized native close before bridge cleanup and auto-reconnect', () => {
@@ -104,7 +104,7 @@ test('TCP loss waits for serialized native close before scheduling reconnect', (
   const start = connectionSource.indexOf('async function handleTcpDisconnect')
   const end = connectionSource.indexOf('async function disconnect(', start)
   const handler = connectionSource.slice(start, end)
-  const closeClient = handler.indexOf('pm3.disconnect({ waitForIdle: false })')
+  const closeClient = handler.indexOf('nativeSession.releaseIfOwned(expectedGeneration, disconnectNative, false)')
   const reconnect = handler.indexOf('scheduleAutoReconnect')
   assert.ok(closeClient >= 0 && closeClient < reconnect)
 })
@@ -113,7 +113,9 @@ test('intentional disconnect uses the queue-draining path rather than bypassing 
   const start = connectionSource.indexOf('async function disconnect(')
   const end = connectionSource.indexOf('async function reconnect(', start)
   const handler = connectionSource.slice(start, end)
-  assert.match(handler, /await pm3\.disconnect\(\)/)
+  assert.match(handler, /await bleSessions\.disconnect\(true\)/)
+  assert.match(handler, /releaseIfOwned\(disconnectedOwnerGeneration, disconnectNative, true\)/)
+  assert.doesNotMatch(handler, /pm3\.disconnect\(/)
   assert.doesNotMatch(handler, /waitForIdle: false/)
 })
 
