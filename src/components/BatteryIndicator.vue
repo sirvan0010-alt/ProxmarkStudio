@@ -9,7 +9,7 @@ import type { BatteryChargeState } from '@/services/deviceInfo'
 const connection = useConnectionStore()
 const settings = useSettingsStore()
 const battery = computed(() => connection.device?.battery ?? null)
-const visible = computed(() => connection.isConnected && battery.value?.bwmPresent === true)
+const visible = computed(() => connection.isConnected)
 const now = ref(Date.now())
 let clockTimer: number | null = null
 const level = computed(() => getBatteryLevel(battery.value?.socPct))
@@ -42,19 +42,22 @@ onUnmounted(() => { if (clockTimer !== null) window.clearInterval(clockTimer) })
 <template>
   <div v-if="visible" class="battery-indicator" @keydown.esc="detailsOpen = false">
     <button class="battery-indicator__trigger" :class="['battery-indicator--' + level, { 'battery-indicator--stale': stale }]" type="button"
-      :aria-label="settings.t('battery.title') + ': ' + percentage + ', ' + stateLabel + (stale ? ', ' + settings.t('battery.stale') : '')"
-      :aria-expanded="detailsOpen" :title="stateLabel + (stale ? ' · ' + settings.t('battery.stale') : '')" @click.stop="detailsOpen = !detailsOpen">
+      :aria-label="settings.t('battery.title') + ': ' + (battery ? percentage + ', ' + stateLabel : settings.t('battery.noBwm')) + (stale ? ', ' + settings.t('battery.stale') : '')"
+      :aria-expanded="detailsOpen" :title="(battery ? stateLabel : settings.t('battery.noBwm')) + (stale ? ' · ' + settings.t('battery.stale') : '')" @click.stop="detailsOpen = !detailsOpen">
       <component :is="icon" :size="17" :stroke-width="2.2" />
       <span class="battery-indicator__percentage">{{ percentage }}</span>
       <span v-if="stale" class="battery-indicator__stale-dot" aria-hidden="true" />
     </button>
     <section v-if="detailsOpen" class="battery-indicator__details" role="group" :aria-label="settings.t('battery.title')">
-      <div class="battery-indicator__details-head"><strong>{{ settings.t('battery.title') }}</strong><span :class="stale ? 'battery-indicator__stale' : 'battery-indicator__live'">{{ stale ? settings.t('battery.stale') : settings.t('battery.live') }}</span></div>
+      <div class="battery-indicator__details-head"><strong>{{ settings.t('battery.title') }}</strong><span :class="battery ? (stale ? 'battery-indicator__stale' : 'battery-indicator__live') : 'battery-indicator__stale'">{{ battery ? (stale ? settings.t('battery.stale') : settings.t('battery.live')) : settings.t('battery.noBwm') }}</span></div>
+      <template v-if="battery">
       <div class="battery-indicator__row"><span>{{ settings.t('battery.soc') }}</span><strong>{{ percentage }}</strong></div>
       <div class="battery-indicator__row"><span>{{ settings.t('battery.voltage') }}</span><strong>{{ voltage }}</strong></div>
       <div class="battery-indicator__row"><span>{{ settings.t('battery.current') }}</span><strong>{{ current }}</strong></div>
       <div class="battery-indicator__row"><span>{{ settings.t('battery.state') }}</span><strong>{{ stateLabel }}</strong></div>
       <div class="battery-indicator__row"><span>{{ settings.t('battery.temperature') }}</span><strong>{{ temperature }}</strong></div>
+      </template>
+      <strong v-else>{{ settings.t('battery.noBwm') }}</strong>
       <RouterLink class="battery-indicator__link" to="/battery" @click="detailsOpen = false">{{ settings.t('battery.open') }}</RouterLink>
     </section>
   </div>
