@@ -104,3 +104,10 @@ test('main push trigger always invokes the fail-closed classifier', () => {
   assert.match(pushBlock, /branches:\s*\n\s*- main/)
   assert.doesNotMatch(pushBlock, /^\s+paths:/m, 'push path filters can bypass the classifier')
 })
+
+
+test('Proxmark plugin overlay and its tests require the full native/platform CI matrix', () => {
+  const r = classifyChangedPaths(['scripts/patch-proxmark-plugin.mjs', 'scripts/patch-proxmark-plugin.test.mjs'])
+  assert.equal(r.full_ci, true)
+  assert.equal(r.native && r.android_build && r.windows_build && r.linux_build, true)
+});

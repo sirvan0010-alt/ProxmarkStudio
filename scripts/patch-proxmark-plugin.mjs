@@ -15,7 +15,20 @@ const EXPECTED = {
   "proxmark3/client/src/proxmark3.c": "81584432d69a85d0ba2e11edaf26933641f091c2",
   "src/lib.rs": "a059d76a921d89086184265322c6f5ea5a2cfc64",
   "build.rs": "625e0cabcd253303378d79d439c97f55dbe32c04",
-  "permissions/default.toml": "6e21f055b4ac84b7e29b7a9019f42b25e2e8c67a",
+  "permissions/default.toml": "979e0cbdf08816976d2003e2c76af4b5b542734b",
+};
+const PATCHED = {
+  "shim/pm3_bridge.c": "4f3c9b958ad58d9fa3e09c279f67e9fb72adfa3a",
+  "shim/pm3_bridge.h": "fff51c6186dcd20c601e6dbc080fe029706623f6",
+  "src/bridge.rs": "fd02d78f80b5e919bf7061fbf8e63677187b8392",
+  "src/commands.rs": "7bf5193315e452dfc9dc9dd87f50e087b1cce7c8",
+  "src/models.rs": "26f270a08561ddb370e2994f382f9efb11f5f2de",
+  "proxmark3/client/src/comms.c": "dff8f5ca9c04a514702e0aa46b682d4a8ea3af14",
+  "proxmark3/client/src/comms.h": "79b573a04c80883fa2b31899794ba12d73bf42e9",
+  "proxmark3/client/src/proxmark3.c": "b95eaa009974dda307b580cd3c1309fa70506019",
+  "src/lib.rs": "fe8c5b5245b67ecb68b6f27b386ce31c626d8863",
+  "build.rs": "88175bbd76c0a7a9bda5d438d58977be92677dfc",
+  "permissions/default.toml": "4837500c00405455208ee7996ea01715cdb3356f",
 };
 const MARKERS = {
   "shim/pm3_bridge.c": ["PM3X_PHASE6_P0_OPEN_VALIDATION", 2],
@@ -1003,7 +1016,7 @@ function patchPullStreamLib(source) {
   return source;
 }
 
-function applyOne(pluginDir, relative, transform) {
+function prepareOne(pluginDir, relative, transform) {
   const file = path.join(pluginDir, relative);
   const bytes = fs.readFileSync(file);
   const actual = gitBlobSha1(bytes);
@@ -1157,21 +1170,25 @@ function applyOne(pluginDir, relative, transform) {
       throw new Error("Reconnect caller does not handle worker startup failure");
     }
   };
+  if (actual === PATCHED[relative]) {
+    verify(bytes.toString("utf8"));
+    console.log("already patched with exact output hash: " + relative);
+    return null;
+  }
   if (actual === EXPECTED[relative]) {
     const patched = Buffer.from(transform(bytes.toString("utf8")), "utf8");
     verify(patched.toString("utf8"));
-    fs.writeFileSync(file, patched);
-    console.log("patched " + relative + ": " + actual + " -> " + gitBlobSha1(patched));
-    return;
+    const outputHash = gitBlobSha1(patched);
+    if (outputHash !== PATCHED[relative]) {
+      throw new Error("Unexpected patched output for " + relative +
+        ": git-blob-sha1=" + outputHash + "; expected " + PATCHED[relative]);
+    }
+    console.log("prepared " + relative + ": " + actual + " -> " + outputHash);
+    return { file, relative, bytes: patched };
   }
-  const text = bytes.toString("utf8");
-  if (text.includes(marker)) {
-    verify(text);
-    console.log("already patched and verified: " + relative);
-    return;
-  }
-  throw new Error("Unexpected upstream source for " + relative +
-    ": git-blob-sha1=" + actual + "; expected " + EXPECTED[relative]);
+  throw new Error("Unexpected upstream or modified overlay for " + relative +
+    ": git-blob-sha1=" + actual + "; expected upstream " + EXPECTED[relative] +
+    " or exact patched output " + PATCHED[relative]);
 }
 
 function main() {
@@ -1182,21 +1199,23 @@ function main() {
       !manifest.includes('version = "0.2.9"')) {
     throw new Error("Refusing to patch an unexpected tauri-plugin-proxmark3 crate");
   }
-  applyOne(pluginDir, "shim/pm3_bridge.c", (source) => patchCancelBridgeC(patchBridgeC(source)));
-  applyOne(pluginDir, "shim/pm3_bridge.h", patchCancelBridgeHeader);
-  applyOne(pluginDir, "src/bridge.rs", (source) => patchCancelBridgeRs(patchPullStreamBridge(patchStreamBridge(patchBridgeRs(source)))));
-  applyOne(pluginDir, "src/commands.rs", (source) => patchCancelPullStreamCommands(patchPullStreamCommands(patchStreamCommand(source))));
-  applyOne(pluginDir, "src/models.rs", patchCommandOutputModel);
-  applyOne(pluginDir, "src/lib.rs", (source) => patchCancelPullStreamLib(patchPullStreamLib(source)));
-  applyOne(pluginDir, "build.rs", patchBuildCommandList);
-  applyOne(pluginDir, "permissions/default.toml", patchDefaultPermissions);
-  applyOne(pluginDir, "proxmark3/client/src/comms.c", (source) => patchCancelComms(patchComms(source)));
-  applyOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader);
-  applyOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller);
+  const writes = [];
+  writes.push(prepareOne(pluginDir, "shim/pm3_bridge.c", (source) => patchCancelBridgeC(patchBridgeC(source))));
+  writes.push(prepareOne(pluginDir, "shim/pm3_bridge.h", patchCancelBridgeHeader));
+  writes.push(prepareOne(pluginDir, "src/bridge.rs", (source) => patchCancelBridgeRs(patchPullStreamBridge(patchStreamBridge(patchBridgeRs(source))))));
+  writes.push(prepareOne(pluginDir, "src/commands.rs", (source) => patchCancelPullStreamCommands(patchPullStreamCommands(patchStreamCommand(source)))));
+  writes.push(prepareOne(pluginDir, "src/models.rs", patchCommandOutputModel));
+  writes.push(prepareOne(pluginDir, "src/lib.rs", (source) => patchCancelPullStreamLib(patchPullStreamLib(source))));
+  writes.push(prepareOne(pluginDir, "build.rs", patchBuildCommandList));
+  writes.push(prepareOne(pluginDir, "permissions/default.toml", patchDefaultPermissions));
+  writes.push(prepareOne(pluginDir, "proxmark3/client/src/comms.c", (source) => patchCancelComms(patchComms(source))));
+  writes.push(prepareOne(pluginDir, "proxmark3/client/src/comms.h", patchReconnectHeader));
+  writes.push(prepareOne(pluginDir, "proxmark3/client/src/proxmark3.c", patchReconnectCaller));
+  for (const write of writes) { if (write) fs.writeFileSync(write.file, write.bytes); }
   console.log("Pinned Proxmark3 plugin P0 + TERM-001 + APP-001.1 pull-stream + PHASE 4.1 cooperative-cancel overlays applied and verified.");
 }
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   main();
 }
 
-export { gitBlobSha1, patchBuildCommandList, patchDefaultPermissions, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, patchCancelBridgeC, patchCancelBridgeHeader, patchCancelBridgeRs, patchCancelPullStreamCommands, patchCancelPullStreamLib, patchCancelComms, replaceOnce };
+export { EXPECTED, PATCHED, MARKERS, prepareOne, gitBlobSha1, patchBuildCommandList, patchDefaultPermissions, patchBridgeC, patchBridgeRs, patchStreamBridge, patchStreamCommand, patchCommandOutputModel, patchPullStreamBridge, patchPullStreamCommands, patchPullStreamLib, patchComms, patchReconnectHeader, patchReconnectCaller, patchCancelBridgeC, patchCancelBridgeHeader, patchCancelBridgeRs, patchCancelPullStreamCommands, patchCancelPullStreamLib, patchCancelComms, replaceOnce };

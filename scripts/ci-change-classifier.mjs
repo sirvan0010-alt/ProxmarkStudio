@@ -15,6 +15,7 @@ const rules = [
 const fullPatterns = [
   /^\.github\//,
   /^scripts\/ci-change-classifier(?:\.test)?\.mjs$/,
+  /^scripts\/patch-proxmark-plugin(?:\.test)?\.mjs$/,
   /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|Cargo\.toml|Cargo\.lock|rust-toolchain(?:\.toml)?|\.cargo\/)/,
   /^src-tauri\/(src\/|Cargo\.toml|Cargo\.lock|build\.rs|tauri\.conf\.json|capabilities\/|permissions\/)/,
   /^plugins\//,

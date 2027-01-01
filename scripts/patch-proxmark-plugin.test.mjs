@@ -464,3 +464,49 @@ test("APP-001.1 grants the generated pull-stream permissions in the plugin defau
     assert.ok(patched.includes(`"${permission}"`), `missing default permission: ${permission}`);
   }
 });
+
+
+test("overlay integrity maps cover the same 11 files and pin exact Git blob hashes", async () => {
+  const { EXPECTED, PATCHED, MARKERS } = await import("./patch-proxmark-plugin.mjs");
+  const keys = Object.keys(EXPECTED).sort();
+  assert.deepEqual(Object.keys(PATCHED).sort(), keys);
+  assert.deepEqual(Object.keys(MARKERS).sort(), keys);
+  for (const key of keys) {
+    assert.match(EXPECTED[key], /^[0-9a-f]{40}$/);
+    assert.match(PATCHED[key], /^[0-9a-f]{40}$/);
+    assert.notEqual(EXPECTED[key], PATCHED[key]);
+  }
+  assert.equal(EXPECTED["permissions/default.toml"], "979e0cbdf08816976d2003e2c76af4b5b542734b");
+});
+
+test("overlay rejects marker-only modified files by requiring exact source or output hashes", async () => {
+  const source = (await import("node:fs")).readFileSync(new URL("./patch-proxmark-plugin.mjs", import.meta.url), "utf8");
+  assert.ok(source.includes("actual === PATCHED[relative]"));
+  assert.ok(source.includes("actual === EXPECTED[relative]"));
+  assert.ok(source.includes("Unexpected upstream or modified overlay"));
+});
+
+
+test("overlay planner rejects a changed file even if its marker is retained", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { prepareOne } = await import("./patch-proxmark-plugin.mjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pm3-overlay-"));
+  const file = path.join(dir, "permissions/default.toml");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const changed = '# PM3X_APP001_PULL_STREAM_ACL_DEFAULT_PERMISSIONS\n# locally modified';
+  fs.writeFileSync(file, changed);
+  assert.throws(() => prepareOne(dir, "permissions/default.toml", (source) => source), /Unexpected upstream or modified overlay/);
+  assert.equal(fs.readFileSync(file, "utf8"), changed);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("overlay main prepares every file before the first filesystem write", async () => {
+  const fs = await import("node:fs");
+  const source = fs.readFileSync(new URL("./patch-proxmark-plugin.mjs", import.meta.url), "utf8");
+  const main = source.slice(source.indexOf("function main()"), source.indexOf("\nif (process.argv[1]"));
+  assert.match(main, /writes\.push\(prepareOne\(/);
+  assert.match(main, /for \(const write of writes\)[\s\S]*fs\.writeFileSync/);
+  assert.ok(main.indexOf("prepareOne(") < main.indexOf("fs.writeFileSync"));
+});
