@@ -109,6 +109,24 @@ test('Android transport-loss callbacks and cleanup are bound to their connection
   }
 })
 
+test('BLE coordinator releases only the native owner generation it adopted', () => {
+  const start = connectionSource.indexOf('const bleSessions = new BleSessionCoordinator')
+  const end = connectionSource.indexOf('const isConnected = computed', start)
+  const coordinator = connectionSource.slice(start, end)
+  assert.match(coordinator, /let bleNativeOwnerGeneration: number \| null = null/)
+  assert.match(coordinator, /const ownerGeneration = connectionGeneration/)
+  assert.match(coordinator, /nativeSession\.releaseIfOwned\(ownerGeneration, disconnectNative, waitForIdle\)/)
+  assert.doesNotMatch(coordinator, /nativeSession\.releaseCurrent/)
+})
+
+test('superseded BLE store attempts do not enqueue a second coordinator disconnect', () => {
+  const start = connectionSource.indexOf('async function connectBle(')
+  const end = connectionSource.indexOf('async function handleBleDisconnect', start)
+  const handler = connectionSource.slice(start, end)
+  assert.match(handler, /if \(attempt !== connectionGeneration \|\| intentionalDisconnect\)/)
+  assert.doesNotMatch(handler, /await bleSessions\.disconnect\(false\)/)
+})
+
 test('timed-out non-BLE connect reserves a future gate generation without releasing the native queue', () => {
   const start = connectionSource.indexOf('async function openSession(')
   const end = connectionSource.indexOf('async function connectUsb(', start)
