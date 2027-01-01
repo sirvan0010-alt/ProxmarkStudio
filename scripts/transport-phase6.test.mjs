@@ -10,6 +10,7 @@ const source = fs.readFileSync(
   'utf8',
 )
 const connectionSource = fs.readFileSync(path.join(root, 'src/stores/connection.ts'), 'utf8')
+const tcpSource = fs.readFileSync(path.join(root, 'src/utils/tcp.ts'), 'utf8')
 const queueSource = fs.readFileSync(path.join(root, 'src/services/commandQueue.ts'), 'utf8')
 const pm3Source = fs.readFileSync(path.join(root, 'src/services/pm3.ts'), 'utf8')
 const pluginOverlaySource = fs.readFileSync(path.join(root, 'scripts/patch-proxmark-plugin.mjs'), 'utf8')
@@ -114,4 +115,19 @@ test('intentional disconnect uses the queue-draining path rather than bypassing 
   const handler = connectionSource.slice(start, end)
   assert.match(handler, /await pm3\.disconnect\(\)/)
   assert.doesNotMatch(handler, /waitForIdle: false/)
+})
+
+
+test('startup never infers BLE ownership from an existing loopback TCP endpoint', () => {
+  const start = connectionSource.indexOf('async function init()')
+  const end = connectionSource.indexOf('function handleAppVisibility', start)
+  assert.notEqual(start, -1)
+  assert.notEqual(end, -1)
+  const init = connectionSource.slice(start, end)
+  assert.match(init, /info\.port\.startsWith\('tcp:'\) \? 'tcp' : 'usb'/)
+  assert.doesNotMatch(init, /loopback\s*\?\s*'ble'/)
+  assert.match(init, /endpoint && !isLoopbackTcpEndpoint\(info\.port\)/)
+  assert.match(init, /else\s*\{\s*lastTcp\.value = null\s*\}/)
+  assert.match(connectionSource, /isLoopbackTcpEndpoint,/)
+  assert.match(tcpSource, /host === 'localhost' \|\| host === '::1' \|\| host\.startsWith\('127\.'\)/)
 })
