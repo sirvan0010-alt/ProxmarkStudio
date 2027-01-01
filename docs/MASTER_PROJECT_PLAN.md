@@ -149,6 +149,12 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 - Navržené testy musí zahrnout minimálně: BLE → TCP závod, obnovu/adopci relace, selhání disconnectu, okamžitý timeout volajícímu, nikdy nedokončený native Promise, late-success cleanup, opakované cykly a ztrátu linky během connectu. Store testy musí ověřit i pravdivost UI stavu.
 - Nezávislá AI je auditorem, nikoli autorem změn. Její závěry se přijímají až po kontrole proti aktuálnímu kódu a reprodukovatelným testům.
 
+**Statická kontrola dodaného patch 4.2 (1. 1. 2027; patch zatím není aplikován):**
+- **R1 — vysoká, chybná adopce bridge:** `init()` správně označí obnovený loopback jako `unknown`, ale následně `bleSessions.adopt(loopback ? { close: () => stopBleBridge() } : null)` přiřadí neznámé relaci globální BLE cleanup. To odporuje pravidlu neodvozovat původ z `127.0.0.1` a může zastavit BLE bridge, jehož vlastnictví nebylo prokázáno. Neznámou relaci lze převzít pro nativní disconnect, ale bridge se nesmí zavírat naslepo; případný cleanup vyžaduje doloženou identitu/vlastnictví.
+- **R2 — vysoká, ztráta vlastnictví při chybě bridge close:** `closeBridge()` v koordinátoru nastaví `owner.bridge = null` i po rejectu/timeoutu `bridge.close()`. Následné `release()` může nastavit `this.owner = null` a zahodit jedinou referenci na neuzavřený bridge. Oprava musí zachovat bridge ownership až do potvrzeného close; při neúspěchu musí zůstat stav blokující nový connect a další bezpečný pokus o cleanup.
+- **Chybějící regresní testy:** `connection-session.test.mjs` neobsahuje odmítnutí/timeout bridge close ani opakovaný cleanup po selhání. Test obnovené `unknown` relace neověřuje, že `stopBleBridge()` není volán pro neznámý původ. Tyto testy jsou podmínkou akceptace.
+- Tento závěr je statická kontrola konkrétního diffu, nikoli výsledek běhu testů. Patch 4.2 zůstává nepřijatý do doby opravy R1/R2, doplnění regresních testů a ověření celé relevantní CI. Rozsah USB reconnect ani upstream/nativní plugin se tím nerozšiřuje.
+
 **CI auditovaného HEAD:** Build run `53127878543` skončil `failure`; job `Command Center / BLE / transport suite` selhal a `CI / required checks summary` také selhal. Android, Windows, Linux, Rust unit tests, TypeScript type-check a ostatní vypsané joby uspěly. `ble-session-coordinator.test.mjs` není zapojen do CI a jeho aktuální Node parametr musí být ověřen vůči skutečnému Node runtime. Bod 4.2 zůstává IN PROGRESS.
 
 
