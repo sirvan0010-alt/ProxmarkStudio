@@ -31,6 +31,7 @@ Porovnání Git tree na audit headu `3d862aaa0eaa857ddac82c5a8b1138bd21831697` p
 - `src/services/ble.ts`: serializovaná BLE zápisová fronta, detekce chyb transportu, jednotné oznámení odpojení a idempotentní ukončení.
 - `src/services/pm3.ts`: serializace příkazů a čekání na dokončení fronty při odpojení.
 - `src/stores/connection.ts`: dohled nad bezdrátovou relací, generace relací, automatické obnovení spojení a respektování stavu aplikace v popředí.
+- `src/stores/connection.ts` (4.2): Studio-only `NativeSessionOwnership` gate serializes the single native PM3 session across BLE/TCP/USB/SPP, retains unresolved ownership after failed disconnect, blocks new connects until confirmed cleanup, and cleans late native connect success after caller timeout. This does not alter upstream or native plugin transport code and does not add USB reconnect logic.
 - `plugins/tauri-plugin-transport/android/src/main/kotlin/app/tauri/transport/TransportPlugin.kt` a nový foreground service: udržení Android transportu na pozadí.
 - `src/App.vue`: propojení Android lifecycle s transportem.
 - `src-tauri/src/http_server.rs` a `src-tauri/src/http_files.html`: bearer token a ochranné HTTP hlavičky pro lokální správu souborů. Původní možnost explicitního LAN bindu byla v naší větvi zbytečně omezena; omezení bylo odstraněno. Výchozí bind zůstává loopback, LAN adresu lze zadat explicitně.
