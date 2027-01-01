@@ -16,6 +16,23 @@ import {
 export type RfidIdentityOrigin = 'captured' | 'operator-entered' | 'synthetic' | 'derived'
 export type RfidIdentityConfidence = 'confirmed' | 'heuristic' | 'unknown'
 export type RfidIdentityTransport = 'usb' | 'ble' | 'wifi' | 'tcp' | 'unknown'
+export type RfidByteOrder = 'wire' | 'canonical' | 'unknown'
+export type RfidBitOrder = 'msb-first' | 'lsb-first' | 'unknown'
+
+export interface RfidIdentityRepresentation {
+  readonly byteOrder: RfidByteOrder
+  readonly bitOrder: RfidBitOrder
+  /** Offset of the first meaningful bit within rawBytes[0], from 0 to 7. */
+  readonly bitOffset: number
+}
+
+export interface RfidIdentityNormalization {
+  readonly methodId: string
+  readonly version: string
+  readonly source: RfidIdentityRepresentation
+  readonly target: RfidIdentityRepresentation
+}
+
 export type RfidIdentityValidationStatus = 'valid' | 'invalid' | 'unverified'
 
 export interface RfidIdentityProfile {
@@ -54,8 +71,11 @@ export interface RfidIdentityInput {
   readonly fieldId: string
   /** Exact bytes as received or entered. Never byte-reversed or padded implicitly. */
   readonly rawBytes: readonly number[]
-  /** Explicit caller-provided representation; null means no normalization was performed. */
+  /** Exact representation of raw bytes; omitted metadata is recorded as unknown, never guessed. */
+  readonly rawRepresentation?: RfidIdentityRepresentation
+  /** Explicit caller-provided representation; requires matching normalization metadata. */
   readonly normalizedBytes?: readonly number[] | null
+  readonly normalization?: RfidIdentityNormalization | null
   readonly bitLength?: number
   readonly profile: RfidIdentityProfile
   readonly provenance: RfidIdentityProvenance
@@ -66,7 +86,9 @@ export interface RfidIdentityRecord {
   readonly id: string
   readonly fieldId: string
   readonly rawBytes: readonly number[]
+  readonly rawRepresentation: RfidIdentityRepresentation
   readonly normalizedBytes: readonly number[] | null
+  readonly normalization: RfidIdentityNormalization | null
   readonly bitLength: number
   readonly profile: RfidIdentityProfile
   readonly provenance: RfidIdentityProvenance
@@ -90,6 +112,28 @@ const CONFIDENCE: readonly RfidIdentityConfidence[] = Object.freeze([
 const TRANSPORTS: readonly RfidIdentityTransport[] = Object.freeze([
   'usb', 'ble', 'wifi', 'tcp', 'unknown',
 ])
+const BYTE_ORDERS: readonly RfidByteOrder[] = Object.freeze(['wire', 'canonical', 'unknown'])
+const BIT_ORDERS: readonly RfidBitOrder[] = Object.freeze(['msb-first', 'lsb-first', 'unknown'])
+const UNKNOWN_REPRESENTATION: RfidIdentityRepresentation = Object.freeze({
+  byteOrder: 'unknown',
+  bitOrder: 'unknown',
+  bitOffset: 0,
+})
+
+function isRepresentation(value: unknown): value is RfidIdentityRepresentation {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const representation = value as RfidIdentityRepresentation
+  return BYTE_ORDERS.includes(representation.byteOrder) &&
+    BIT_ORDERS.includes(representation.bitOrder) &&
+    Number.isInteger(representation.bitOffset) &&
+    representation.bitOffset >= 0 && representation.bitOffset <= 7
+}
+
+function sameRepresentation(a: RfidIdentityRepresentation, b: RfidIdentityRepresentation): boolean {
+  return a.byteOrder === b.byteOrder &&
+    a.bitOrder === b.bitOrder &&
+    a.bitOffset === b.bitOffset
+}
 
 function issue(
   code: string,
@@ -128,13 +172,30 @@ function assertIdentityInput(input: RfidIdentityInput): void {
   if (!isByteArray(input.rawBytes)) {
     throw new Error('rawBytes must contain 1..' + RFID_IDENTITY_MAX_BYTES + ' integer bytes.')
   }
-  if (input.normalizedBytes !== undefined && input.normalizedBytes !== null &&
-      (!isByteArray(input.normalizedBytes) || input.normalizedBytes.length !== input.rawBytes.length)) {
-    throw new Error('normalizedBytes must be null or a valid byte array matching rawBytes length.')
+  const rawRepresentation = input.rawRepresentation ?? UNKNOWN_REPRESENTATION
+  if (!isRepresentation(rawRepresentation)) {
+    throw new Error('rawRepresentation must declare byte order, bit order and a bit offset from 0 to 7.')
+  }
+  const hasNormalizedBytes = input.normalizedBytes !== undefined && input.normalizedBytes !== null
+  if (hasNormalizedBytes && (!isByteArray(input.normalizedBytes) || input.normalizedBytes.length !== input.rawBytes.length)) {
+    throw new Error('normalizedBytes must be a valid byte array matching rawBytes length.')
+  }
+  if (hasNormalizedBytes) {
+    const normalization = input.normalization
+    if (!normalization || typeof normalization.methodId !== 'string' || !normalization.methodId.trim() ||
+        normalization.methodId.length > 128 || typeof normalization.version !== 'string' ||
+        !normalization.version.trim() || normalization.version.length > 64 ||
+        !isRepresentation(normalization.source) || !isRepresentation(normalization.target) ||
+        !sameRepresentation(normalization.source, rawRepresentation)) {
+      throw new Error('Normalized bytes require a versioned method and matching source/target representation metadata.')
+    }
+  } else if (input.normalization != null) {
+    throw new Error('Normalization metadata cannot exist without normalizedBytes.')
   }
   const bitLength = input.bitLength ?? input.rawBytes.length * 8
-  if (!Number.isInteger(bitLength) || bitLength < 1 || bitLength > input.rawBytes.length * 8) {
-    throw new Error('bitLength must be between 1 and the number of supplied raw bits.')
+  if (!Number.isInteger(bitLength) || bitLength < 1 ||
+      bitLength > input.rawBytes.length * 8 - rawRepresentation.bitOffset) {
+    throw new Error('bitLength must fit within the supplied raw bytes and bit offset.')
   }
   if (!input.profile || typeof input.profile.profileId !== 'string' || !input.profile.profileId.trim() ||
       input.profile.profileId.length > 128 || typeof input.profile.version !== 'string' ||
@@ -223,11 +284,35 @@ export function validateRfidIdentity(input: RfidIdentityInput): RfidIdentityVali
     })
   }
 
+  if (profile.profile.evidenceStatus !== 'validated') {
+    issues.push(issue(
+      'PROFILE_EVIDENCE_PENDING',
+      'warning',
+      'The registered profile is not yet marked as fully reviewed against its normative clauses.',
+    ))
+  }
+
+  const representation = input.normalization?.target ?? input.rawRepresentation ?? UNKNOWN_REPRESENTATION
+  const bitLength = input.bitLength ?? input.rawBytes.length * 8
+  if (representation.bitOffset !== 0 || bitLength !== input.rawBytes.length * 8) {
+    issues.push(issue(
+      'IDENTIFIER_PARTIAL_BITS',
+      'warning',
+      'The observation contains a partial-bit representation and cannot be validated as a complete byte-aligned identifier.',
+    ))
+    return Object.freeze({
+      scope: 'identifier-shape-only',
+      status: 'unverified',
+      issues: Object.freeze(issues),
+    })
+  }
+
   const bytes = input.normalizedBytes ?? input.rawBytes
   const result = validateProtocolIdentifier(
     input.profile.profileId,
-    input.fieldId as IdentifierFieldId,
+    knownField.id,
     bytes,
+    input.profile.version,
   )
   if (!result.valid) {
     for (const message of result.issues) {
@@ -258,9 +343,17 @@ export function validateRfidIdentity(input: RfidIdentityInput): RfidIdentityVali
 export function createRfidIdentity(input: RfidIdentityInput): RfidIdentityRecord {
   assertIdentityInput(input)
   const rawBytes = Object.freeze([...input.rawBytes])
+  const rawRepresentation = Object.freeze({ ...(input.rawRepresentation ?? UNKNOWN_REPRESENTATION) })
   const normalizedBytes = input.normalizedBytes == null
     ? null
     : Object.freeze([...input.normalizedBytes])
+  const normalization = input.normalization == null
+    ? null
+    : Object.freeze({
+      ...input.normalization,
+      source: Object.freeze({ ...input.normalization.source }),
+      target: Object.freeze({ ...input.normalization.target }),
+    })
   const profile = Object.freeze({ ...input.profile })
   const provenance = Object.freeze({
     ...input.provenance,
@@ -271,7 +364,9 @@ export function createRfidIdentity(input: RfidIdentityInput): RfidIdentityRecord
   const validation = validateRfidIdentity({
     ...input,
     rawBytes,
+    rawRepresentation,
     normalizedBytes,
+    normalization,
     profile,
     provenance,
   })
@@ -280,7 +375,9 @@ export function createRfidIdentity(input: RfidIdentityInput): RfidIdentityRecord
     id: input.id,
     fieldId: input.fieldId,
     rawBytes,
+    rawRepresentation,
     normalizedBytes,
+    normalization,
     bitLength: input.bitLength ?? rawBytes.length * 8,
     profile,
     provenance,

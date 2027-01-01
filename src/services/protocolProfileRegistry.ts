@@ -223,8 +223,9 @@ export function validateProtocolIdentifier(
   profileId: string,
   fieldId: IdentifierFieldId,
   bytes: readonly number[],
+  version?: string,
 ): IdentifierValidation {
-  const lookup = resolveProtocolProfile(profileId)
+  const lookup = resolveProtocolProfile(profileId, version)
   const issues: string[] = []
   if (!lookup.matched || lookup.profile.id === 'unknown') {
     issues.push('Protocol profile is unknown or unsupported.')
