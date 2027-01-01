@@ -49,7 +49,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 1 | Smart Antenna | SOFTWARE IMPLEMENTED; hardware deferred | Automatické a bezpečné řízení LF/HF anténního kontroléru |
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
-| 4 | Native Client Stability | IN PROGRESS — 4.2 disconnect/reconnect | 4.1 cooperative cancel is CI GREEN; session lifecycle work remains |
+| 4 | Native Client Stability | IN PROGRESS — 4.2 aplikační BLE/BWM správa relace | 4.1 cooperative cancel is CI GREEN; USB reconnect vyřazen, BLE audit omezen na vlastní Studio vrstvu |
 | 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | PLANNED / PARTIAL AUDIT | Audit AI návrhu, datový model identit, analýza, kandidáti, HID H10301, MIFARE dumpy a plán emulace |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
@@ -117,16 +117,19 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 
 ### Bod 4 — Native Client Stability
 
-**Stav: bod 4.1 cooperative cancel je dokončen a CI GREEN; bod 4.2 Studio transport lifecycle je rozpracován.**
+**Stav: bod 4.1 cooperative cancel je dokončen a CI GREEN; bod 4.2 je zúžen na aplikační správu BLE/BWM relace.**
 
-**Rozsah bodu 4.2 podle rozhodnutí projektu:**
-- Studio řeší pouze koordinaci vlastních aplikačních operací nad používanými transporty USB CDC a BLE/BWM; nejde o opravu samotného nativního transportu.
-- Obecné chyby a funkce firmware, RFID protokolů, nativního klienta a USB/BLE/BWM transportů se opravují v upstream repozitáři `RfidResearchGroup/proxmark3`. Chyby Tauri/Android integrační vrstvy pluginu se opravují v `xianglin1998/tauri-plugin-proxmark3`. ProxmarkStudio řeší pouze vlastní aplikační orchestrace, UI a lokální bridge. Pokud se ukáže, že příčina závady leží mimo Studio, oprava se přesune do vlastnícího repozitáře a Studio dostane jen nezbytnou integrační změnu.
-- Externí TCP, DNS, Wi-Fi a internetové připojení Proxmarku jsou mimo rozsah této opravy Studia. Obecné změny nativního Proxmark klienta a jeho transportního reconnectu patří do upstream repozitáře RfidResearchGroup/proxmark3.
-- Lokální loopback TCP bridge na 127.0.0.1 zůstává interním adaptérem pro předání dat do nativního klienta; nejde o externí síťové připojení a v této fázi se neodstraňuje.
-- Nepatchovat upstreamový reconnect worker ani obecné TCP/DNS/RFCOMM transporty v rámci ProxmarkStudia.
-- Cílem Studia je zabránit souběžným connect/disconnect operacím, bezpečně uklidit opožděné USB/BLE pokusy a udržet konzistentní vlastnictví lokálního bridge.
-- Android SPP a uživatelsky konfigurované externí TCP zůstávají samostatnými transporty, nikoli součástí USB/BLE opravy.
+**Rozhodnutí o rozsahu bodu 4.2:**
+- **USB Proxmark5 → PC (Windows/Linux) se vyřazuje z vlastní reconnect opravy ProxmarkStudia.** Studio nebude vyvíjet vlastní USB reconnect mechanismus ani opravovat obecné USB chyby. USB zůstává podporovanou cestou přes existující upstream/plugin implementaci; případné závady se pouze přiřadí správné vrstvě a předají do repozitáře, který ji vlastní.
+- **Obecné USB/BLE/BWM transportní chyby a reconnect nativního klienta patří do upstreamu `RfidResearchGroup/proxmark3`.** Chyby Tauri/Android integrační vrstvy patří do `xianglin1998/tauri-plugin-proxmark3`. ProxmarkStudio nebude kopírovat ani nahrazovat jejich implementaci.
+- **Bluetooth BLE/BWM zůstává v bodu 4.2 pouze v rozsahu vlastní aplikační nadstavby Studia.** Nejprve se musí určit a doložit původ každé závady. Pokud vzniká v upstream klientovi nebo pluginu, nebude opravována v ProxmarkStudio; zaznamená se jako externí závislost/závada a případně se připraví reprodukce pro vlastnící repozitář.
+- Studio smí opravovat pouze vlastní chyby v aplikační orchestraci BLE/BWM: souběžné pokusy, zastaralé výsledky, konzistenci stavu UI, vlastnictví a cleanup lokálního loopback bridge a bezpečné ukončení vlastní relace.
+- Lokální loopback TCP bridge na `127.0.0.1` zůstává interním adaptérem pro předání dat do nativního klienta. Externí TCP, DNS, Wi-Fi, internet, RFCOMM a Android SPP nejsou součástí tohoto úkolu.
+- **USB reconnect race testy a USB session lifecycle refactoring se z tohoto bodu odstraňují.** Ponechají se pouze testy, které ověřují sdílené aplikační invarianty a BLE/BWM nadstavbu, pokud jsou relevantní a nevyžadují zásah do obecného USB transportu.
+
+**Nový název bodu 4.2:** `Application-Level BLE/BWM Session Management`.
+
+**Akceptace 4.2:** audit prokáže, které závody vznikají přímo ve Studiu; opravit pouze potvrzené aplikační chyby. Ověřit souběh BLE connect/disconnect, disconnect během BLE bridge open, opožděné dokončení a late-success cleanup, opakované reconnect cykly a ochranu novější relace před zastaralým pokusem. Timeout nesmí být považován za skutečné zrušení nativní operace. Zachovat command queue a zákaz automatického replay. CI Android/Windows/Linux musí ověřit změny, které se skutečně týkají Studia. Pokud audit nepotvrdí chybu ve Studiu, implementační oprava se neprovádí a bod se uzavře jako bez lokální opravy s evidencí externí příčiny. Fyzické PM5+BWM ověření zůstává v bodu 15.
 
 **Nově potvrzené aplikační závody:** `connectBle()` může zahájit nový pokus, zatímco předchozí BLE open ještě čeká; Android `connectUsb()` předává `openSession()` bez `expectedGeneration`; `disconnect()` nemusí vlastnit transport, jehož otevření ještě neskončilo. Pouhá generační kontrola po dokončení Promise nezruší ani neserializuje nativní operaci.
 
@@ -1064,4 +1067,4 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Ověřeno: `kbd_enter_pressed()` volá hook před čtením stdin; přesný symbol `CmdListenReaderField` v pinned RRG stromu neexistuje. Smyčky bez polling hooku vracejí not-observed, nikoli falešné potvrzení.
 
 
-**4.1 je uzavřen.** CI run 53060081951 na SHA `a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135` je GREEN; CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP quota override 2 MiB, skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079. Další implementační bod je 4.2 — disconnect/reconnect a transport-loss lifecycle.
+**4.1 je uzavřen.** CI run 53060081951 na SHA `a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135` je GREEN; CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP quota override 2 MiB, skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079. Další implementační bod je 4.2 — aplikační BLE/BWM správa relace; USB reconnect je mimo rozsah ProxmarkStudia.
