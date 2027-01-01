@@ -22,6 +22,7 @@ import {
   buildTcpEndpoint,
   formatTcpEndpoint,
   parseTcpEndpointString,
+  isLoopbackTcpEndpoint,
   type TcpEndpoint,
 } from '@/utils/tcp'
 import type { TranslationKey } from '@/i18n/en'
@@ -342,14 +343,19 @@ export const useConnectionStore = defineStore('connection', () => {
     try {
       const info = await pm3.status()
       if (info.open && !info.offline) {
-        const loopback = /^tcp:(127\.0\.0\.1|localhost|\[::1\]):/i.test(info.port)
-        const detected: Transport = loopback ? 'ble' : info.port.startsWith('tcp:') ? 'tcp' : 'usb'
+        // A loopback TCP endpoint does not prove that this store owns a BLE
+        // bridge. It may be BLE, Android USB/SPP proxying, or another local
+        // service. Adopt it conservatively as generic TCP; never run BLE bridge
+        // cleanup or persist it as a reconnect target without explicit ownership.
+        const detected: Transport = info.port.startsWith('tcp:') ? 'tcp' : 'usb'
         let label = info.port
         if (detected === 'tcp') {
           const endpoint = parseTcpEndpointString(info.port)
-          if (endpoint) {
+          if (endpoint && !isLoopbackTcpEndpoint(info.port)) {
             lastTcp.value = endpoint
             label = formatTcpEndpoint(endpoint)
+          } else {
+            lastTcp.value = null
           }
         }
         applySession(info, detected, label)
