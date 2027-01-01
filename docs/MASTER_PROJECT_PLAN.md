@@ -183,7 +183,7 @@ Pořadí implementace po bodu 9:
 - [x] Ztráta USB/SPP/TCP/BLE používá generation-gated cleanup. Opožděný callback staré relace nesmí odpojit novější session. Při přechodu na jiný transport se nejprve vypořádá BLE coordinator a teprve poté se smí otevřít nový nativní klient.
 - [x] Startup adoption zaznamená vlastnictví existující nativní relace, ale neodvozuje BLE bridge z loopback adresy.
 - [x] Přidány behaviorální testy pro monotonic generation, failed disconnect/retry, late native connect, stale loss callback, adoption a opakované connect/disconnect cykly.
-- [x] Nové behavior testy jsou součástí existujícího `pnpm test:ble-session`, který už běží v povinném Build workflow; workflow se nemění, aby se nemusela měnit upstream parity baseline.
+- [x] Nové behavior testy se importují z existujícího `scripts/ble-session-coordinator.test.mjs`; běží tedy v již povinném `pnpm test:ble-session`. `package.json` ani CI workflow se nemění, aby zůstala zachována upstream parity baseline.
 - [ ] Kandidát je zatím pouze na validační větvi `validation/native-session-gate-4-2`; před integrací musí projít BLE coordinator, transport regression, TypeScript, Android, Windows a Linux CI na přesném SHA. Nutná je také kontrola případných store/UI stavových závodů a ověření, že timeout/late-success cleanup odpovídá skutečnému nativnímu kontraktu.
 - [ ] Bod 4.2 zůstává **IN PROGRESS**. Žádné změny upstream Proxmark3 ani nativního Tauri pluginu; žádný USB reconnect refactoring; žádný automatický replay RFID příkazů.
 
