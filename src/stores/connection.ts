@@ -774,8 +774,10 @@ export const useConnectionStore = defineStore('connection', () => {
     disconnecting.value = true
     let disconnectSucceeded = true
     try {
-      if (wasBleTransport) await bleSessions.disconnect(true)
-      else await nativeSession.releaseIfOwned(disconnectedGeneration, disconnectNative, true)
+      // Drain any retained BLE coordinator ownership first; this is a no-op
+      // when no BLE session exists. Then release a non-BLE native owner.
+      await bleSessions.disconnect(true)
+      await nativeSession.releaseIfOwned(disconnectedGeneration, disconnectNative, true)
     } catch (error) {
       disconnectSucceeded = false
       lastError.value = errorMessage(error)
