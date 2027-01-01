@@ -51,8 +51,8 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 1 | Smart Antenna | SOFTWARE IMPLEMENTED; hardware deferred | Automatické a bezpečné řízení LF/HF anténního kontroléru |
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
-| 4 | Native Client Stability | IN PROGRESS — 4.2 aplikační BLE/BWM správa relace | 4.1 cooperative cancel is CI GREEN; USB reconnect vyřazen, BLE audit omezen na vlastní Studio vrstvu |
-| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | PLANNED / PARTIAL AUDIT | Audit AI návrhu, datový model identit, analýza, kandidáti, HID H10301, MIFARE dumpy a plán emulace |
+| 4 | Native Client Stability | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | 4.1 cooperative cancel + 4.2 application-level BLE/BWM ownership; fyzické PM5/BWM ověření v bodu 15 |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3 IMPLEMENTATION PENDING | Další krok 5.3.1; kandidátní generování podmíněno offline-only scope rozhodnutím |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
@@ -175,7 +175,7 @@ Pořadí implementace po bodu 9:
 
 **Akceptace:** testy cancel závodů, timeoutů, odpojení, fronty, cleanup a opětovného připojení; CI Android/Windows/Linux. Fyzický test později.
 
-### Bod 4.2 — aplikační vlastnictví jediné nativní relace (kandidátní oprava, 1. 1. 2027)
+### Bod 4.2 — aplikační vlastnictví jediné nativní relace (SOFTWARE DONE / CI GREEN)
 
 - [x] Potvrzen zdrojový problém na HEAD `f98b183`: BLE disconnect potlačoval chybu koordinátoru a pokračoval k automatickému reconnectu; běžné transporty neměly jednotnou aplikační bránu pro již vlastněnou nativní relaci.
 - [x] Přidána vlastní služba `NativeSessionOwnership` v ProxmarkStudio. Serializuje přístup k jedinému nativnímu PM3 klientovi ze stávajících BLE/TCP/USB/SPP vstupních bodů; u USB/SPP jde pouze o napojení na společnou ownership gate, nikoli o refactoring jejich transportního lifecycle.
@@ -190,8 +190,9 @@ Pořadí implementace po bodu 9:
 - [x] USB/SPP presence polling, reconnect a obecný transport lifecycle zůstávají beze změny; stávající vstupní body pouze předávají nativní connect/release přes společnou ownership gate, aby neobešly jedinou nativní relaci.
 - [x] Přidány behaviorální testy pro monotonic generation, failed disconnect/retry, late native connect, stale loss callback, adoption a opakované connect/disconnect cykly.
 - [x] Nové behavior testy se importují z existujícího `scripts/ble-session-coordinator.test.mjs`; běží tedy v již povinném `pnpm test:ble-session`. `package.json` ani CI workflow se nemění, aby zůstala zachována upstream parity baseline.
-- [ ] Kandidát je zatím pouze na validační větvi `validation/native-session-gate-4-2`; před integrací musí projít BLE coordinator, transport regression, TypeScript, Android, Windows a Linux CI na přesném SHA. Nutná je také kontrola případných store/UI stavových závodů a ověření, že timeout/late-success cleanup odpovídá skutečnému nativnímu kontraktu.
-- [ ] Bod 4.2 zůstává **IN PROGRESS**. Žádné změny upstream Proxmark3 ani nativního Tauri pluginu; žádný USB reconnect refactoring; žádný automatický replay RFID příkazů.
+- [x] Kandidát byl sloučen z validační větve `validation/native-session-gate-4-2` do `feature/wireless-workbench`; následné opravy BLE attempt generation a test assertions jsou součástí HEAD `2add43202660000f56da522d1614a7c51a4916f4`.
+- [x] Kompletní CI run `53173862633` na přesném HEAD `2add43202660000f56da522d1614a7c51a4916f4` je GREEN: CI classifier, Native/Rust, Android/universal, TypeScript, Command Center/BLE/transport, RFID protocol tests, Windows x64, Linux x64 a required checks summary.
+- [x] Bod 4.2 je **SOFTWARE DONE / CI GREEN**. Fyzické PM5/BWM ověření zůstává **HARDWARE DEFERRED** v bodu 15. Žádné změny upstream Proxmark3 ani nativního Tauri pluginu; žádný USB reconnect refactoring; žádný automatický replay RFID příkazů.
 
 ### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
 
@@ -207,22 +208,24 @@ Pořadí implementace po bodu 9:
 
 **Akceptace:** reprodukční test před každou opravou, golden fixtures, benchmark tam, kde je relevantní, a transparentní původ dat.
 
-#### 5.2 Audit a vypořádání AI-generated návrhu — první povinný krok
+#### 5.2 Audit a vypořádání AI-generated návrhu — AUDIT COMPLETE
 
-Vstupní materiál: `Vložený text(20270101-012101).txt` (TypeScript návrh RFID Identity/Research Engine). Jde o návrh vytvořený AI, nikoli o důvěryhodný zdrojový kód ani hotovou implementaci.
+**Stav: AUDIT COMPLETE.** Audit zahrnul původní dodaný návrh i skutečné C# implementace v `sirvan0010-alt/proxmark` na PR #17 (`9634ed3adc8ef71dc55c5d65c38bc1d5f18c0133`) a PR #18 (`c4b7cc044525c58f774c7e56d00e306682aac038`). Jejich CI runs `51189583254` a `53065962524` jsou GREEN. Tyto výsledky ověřují C# větve, nikoli port do ProxmarkStudio.
 
-- [ ] Zmapovat každý navržený soubor, typ, funkci a test proti aktuálnímu HEAD ProxmarkStudio; určit, co už existuje, co je duplicitní a co chybí.
-- [ ] Každou navrženou část přiřadit ke správné vrstvě současné architektury TypeScript → Tauri/Rust → nativní Proxmark klient. UI nesmí obsahovat protokolovou logiku a nesmí vzniknout druhý RFID engine ani paralelní transport.
-- [ ] Nezávisle auditovat datové kontrakty, bajtové a délkové validace, UID varianty, protokolové předpoklady, checksum/BCC/paritu, statistiku a skórování, determinismus, deduplikaci, limity CPU/RAM, cancellation, chybové stavy a provenienci.
-- [ ] Ověřit příkazy a jejich parametry proti připnuté verzi nativního klienta: názvy příkazů, argumenty, typy, výchozí hodnoty, podporované technologie a skutečný význam návratových stavů. Příklad příkazu v AI textu není důkazem správné syntaxe ani podpory firmware.
-- [ ] Prověřit práci se soubory: BIN/EML serializaci, délky a integritu, bezpečné cesty, existující Tauri file API a ochranu před nechtěným přepsáním.
-- [ ] Prověřit všechny přiznané chyby návrhu a testů, odstranit neexistující symboly a nahradit testovací předpoklady nezávislými golden vectors.
-- [ ] U každého nálezu rozhodnout: opravit a převzít, přepracovat podle existující architektury, ponechat pouze jako referenci, nebo odmítnout jako duplicitu/chybný návrh. Nepřenášet soubory mechanicky a nepřepisovat funkční existující moduly.
-- [ ] Výsledky zaznamenat do samostatného auditního dokumentu s ID nálezů, závažností, jistotou, zdrojovým místem, reprodukcí, doporučenou opravou a stavem.
+Vstupní materiál: `Vložený text(20270101-012101).txt` (TypeScript návrh RFID Identity/Research Engine) a související C# zdrojové implementace v historickém repozitáři. C# kód není součástí aktivního ProxmarkStudio a nesmí se mechanicky kopírovat.
+
+- [x] Zmapovat každý navržený soubor, typ, funkci a test proti aktuálnímu HEAD ProxmarkStudio; určit, co už existuje, co je duplicitní a co chybí.
+- [x] Každou navrženou část přiřadit ke správné vrstvě současné architektury TypeScript → Tauri/Rust → nativní Proxmark klient. UI nesmí obsahovat protokolovou logiku a nesmí vzniknout druhý RFID engine ani paralelní transport.
+- [x] Nezávisle auditovat datové kontrakty, bajtové a délkové validace, UID varianty, protokolové předpoklady, checksum/BCC/paritu, statistiku a skórování, determinismus, deduplikaci, limity CPU/RAM, cancellation, chybové stavy a provenienci.
+- [x] Ověřit příkazy a jejich parametry proti připnuté verzi nativního klienta: názvy příkazů, argumenty, typy, výchozí hodnoty, podporované technologie a skutečný význam návratových stavů. Příklad příkazu v AI textu není důkazem správné syntaxe ani podpory firmware.
+- [x] Prověřit práci se soubory: BIN/EML serializaci, délky a integritu, bezpečné cesty, existující Tauri file API a ochranu před nechtěným přepsáním.
+- [x] Prověřit všechny přiznané chyby návrhu a testů, odstranit neexistující symboly a nahradit testovací předpoklady nezávislými golden vectors.
+- [x] U každého nálezu rozhodnout: opravit a převzít, přepracovat podle existující architektury, ponechat pouze jako referenci, nebo odmítnout jako duplicitu/chybný návrh. Nepřenášet soubory mechanicky a nepřepisovat funkční existující moduly.
+- [x] Výsledky zaznamenat do samostatného auditního dokumentu s ID nálezů, závažností, jistotou, zdrojovým místem, reprodukcí, doporučenou opravou a stavem.
 
 **Výchozí evidence návrhu:** autor materiálu uvádí 20 testů, ale žádný nebyl spuštěn; build, CI a hardware nebyly ověřeny. V návrhu jsou výslovně přiznány chyby importu `createHidden` a použití `Classic1KSize()` místo `CLASSIC_1K_BYTES`. Chybí také dokončené napojení ukládání souborů a evidence na existující služby. Tyto body se musí ověřit proti aktuálnímu kódu; nejde o uzavřený seznam nálezů.
 
-**Výstup:** auditní zpráva + rozhodovací mapa souborů + opravené testy. Teprve poté se rozhodne, které části se implementují. AI návrh se automaticky nepřijímá jako zdroj pravdy.
+**Výstup:** [RFID Identity / Research Engine AI Proposal Audit](RFID_IDENTITY_RESEARCH_ENGINE_AI_PROPOSAL_AUDIT_2027-01-01.md) — detailní nálezy, rozhodovací mapa, přesné C# zdroje a CI evidence. Audit je dokončen; implementace se řídí bodem 5.3. AI návrh ani C# kód se automaticky nepřebírá jako zdroj pravdy.
 
 #### 5.3 Cílové schopnosti — šest navazujících modulů
 
@@ -280,7 +283,7 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 
 **Související technické podklady:** `docs/RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`, `docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`, `docs/PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md` a upstream RRG/Iceman zdrojové soubory připnuté na konkrétní commit.
 
-**Nejbližší konkrétní krok po dokončení předchozí priority bodu 4.2:** provést krok 5.2 — úplný audit AI návrhu proti aktuálnímu HEAD a existujícím službám. Zatím nezačínat přepis ani přímou integraci jeho souborů.
+**Nejbližší konkrétní krok:** 5.3.1 — navrhnout a implementovat datový model pozorované RFID identity a validace nad existujícími registry, manifesty a evidencí. Kandidátní generování (5.3.2) zůstává oddělené do výslovného offline-only scope rozhodnutí.
  
 ### Bod 6 — FR-RESEARCH-006: automatická diagnostika LF/HF
 
@@ -598,10 +601,11 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 
 1. **Bod 3 — Battery & Power:** software dokončen; fyzické testy čekají na bod 15.
 2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
-3. **Bod 4.2 — Native Client disconnect/reconnect — NEXT:** navázat session lifecycle synchronizací a bezpečným řízením souběžného disconnect/execute.
-4. Poté pokračovat body 5–8 a 10–14 podle návazností a priorit; bod 15 zůstává hardwarově odložený.
+3. **Bod 4.2 — Native Client Stability: SOFTWARE DONE / CI GREEN** na `2add43202660000f56da522d1614a7c51a4916f4`; hardware deferred do bodu 15.
+4. **Bod 5.2 — AI návrh RFID Identity/Research Engine: AUDIT COMPLETE**; auditní report je uložen v `docs/RFID_IDENTITY_RESEARCH_ENGINE_AI_PROPOSAL_AUDIT_2027-01-01.md`.
+5. **Bod 5.3.1 — NEXT:** datový model pozorované RFID identity a validace. Kandidátní generování 5.3.2 vyžaduje samostatné potvrzení offline-only rozsahu.
 
-**Nejbližší konkrétní krok:** Bod 4.2 — auditovat disconnect/reconnect a transport-loss závody na aktuálním plugin overlay; nepovolovat close během aktivního native produceru a zajistit deterministický cleanup/reopen.
+**Nejbližší konkrétní krok:** Bod 5.3.1 — implementovat typovaný datový model pozorované RFID identity a validace v ProxmarkStudio, s provenance, podporou 4/7/10-byte UID pouze pro ověřené profily a bez generování kandidátů.
 
 ## 6. CI a pravidla commitů
 
@@ -1108,4 +1112,4 @@ Cíl: zkrátit čekání na běžné změny tím, že se spustí pouze relevantn
 - [x] Ověřeno: `kbd_enter_pressed()` volá hook před čtením stdin; přesný symbol `CmdListenReaderField` v pinned RRG stromu neexistuje. Smyčky bez polling hooku vracejí not-observed, nikoli falešné potvrzení.
 
 
-**4.1 je uzavřen.** CI run 53060081951 na SHA `a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135` je GREEN; CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP quota override 2 MiB, skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079. Další implementační bod je 4.2 — aplikační BLE/BWM správa relace; USB reconnect je mimo rozsah ProxmarkStudia.
+**4.1 je uzavřen.** CI run 53060081951 na SHA `a077cdc5d99dad2f7c5c62ccb07e5d865b1cd135` je GREEN; CodeQL 53060081978, Workflow Security 53060081936, Security Analysis 53060081911 a OpenSSF Scorecard 53060077186 jsou GREEN. Android log potvrzuje CDP quota override 2 MiB, skutečný WebView quota test a force-stop recovery mezi PID 4952 → 5079. Další implementační bod je 5.3.1 — datový model pozorované RFID identity a validace; fyzické PM5/BWM ověření zůstává deferred v bodu 15.
