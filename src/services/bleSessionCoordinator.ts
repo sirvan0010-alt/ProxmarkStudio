@@ -23,8 +23,10 @@ export class BleSessionCoordinator<Device, Bridge extends { close(): Promise<voi
   private activeBridge: Bridge | null = null
   private nativeMayBeOpen = false
   private readonly timeoutMs: number
+  private readonly options: BleSessionCoordinatorOptions<Device, Bridge, Session, OpenOptions>
 
-  constructor(private readonly options: BleSessionCoordinatorOptions<Device, Bridge, Session, OpenOptions>) {
+  constructor(options: BleSessionCoordinatorOptions<Device, Bridge, Session, OpenOptions>) {
+    this.options = options
     this.timeoutMs = options.timeoutMs ?? 45000
   }
 
