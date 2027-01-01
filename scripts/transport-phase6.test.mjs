@@ -79,7 +79,7 @@ test('manual disconnect drains the frontend queue; transport-loss bypass still r
 })
 
 test('USB and SPP loss closes Android transport before generation-gated native cleanup', () => {
-  const start = connectionSource.indexOf('async function handleDeviceLost()')
+  const start = connectionSource.indexOf('async function handleDeviceLost(')
   const end = connectionSource.indexOf('const isConnected = computed', start)
   assert.notEqual(start, -1)
   assert.notEqual(end, -1)
