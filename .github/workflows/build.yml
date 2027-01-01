@@ -115,6 +115,8 @@ jobs:
       # every affected domain until those tests are safely split by ownership.
       - name: Test BLE session coordinator runtime invariants
         run: pnpm test:ble-session
+      - name: Test native session ownership and cross-transport races
+        run: pnpm test:native-session
       - name: Test Phase 6 transport invariants
         run: pnpm test:transport-phase6
       - name: Test Command Center and macro integration
