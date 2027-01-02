@@ -112,3 +112,14 @@ Correction: update the assertion to match the exact localized error without chan
 The final source review found that the adapter's lightweight ledger guard checked credential IDs but did not independently reject duplicate identity IDs already present across different credentials. The normal ledger persistence validator rejected this state, and bundle creation also rejected duplicate IDs, but direct adapter consumers could reach inconsistent intermediate behavior. The guard now validates each persisted identity record and enforces global identity-ID uniqueness before attach, collection, export, or import. Regression coverage deliberately duplicates one identity across two credentials and verifies both collection and export reject the ledger. This is defense-in-depth and keeps the existing ledger schema and manifest P0 unchanged.
 
 The complete CI run for the corrective adapter change is required before 5.3.1 can be closed.
+
+
+## Final UI integration follow-up — 2027-01-02
+
+The complete CI for commit `17fc478b820c52846ec727a30c450b056318fc32` finished green across Build, Android/universal, Windows x64, Linux x64, TypeScript, Rust, RFID protocol tests, Semgrep, Dependency Review, CodeQL (Rust/JS-TS/Actions/C-C++) and OpenSSF Scorecard.
+
+A final usability review found that the typed identity snapshots were displayed in Wireless Workbench but the UI did not expose the existing `createAndAttachRfidIdentityToCredential` API. This is now treated as a 5.3.1 acceptance gap: an operator must be able to attach a typed, explicitly sourced identity to an existing credential without fabricating a live capture.
+
+The follow-up UI accepts raw hexadecimal bytes, an explicit registered profile and field, bit length/offset, byte order, bit order, confidence and optional source label/reference. It always records this manual entry with provenance origin `operator-entered` and transport `unknown`; it does not label manual input as a capture or infer a profile from UID length/prefix. The UI continues to show validation scope and warnings. Legacy credential `identifier` and `rawData` remain untouched. A regression test covers the adapter's operator-entered create-and-attach path and legacy-field preservation.
+
+This remains software-level evidence entry. No live RF capture callsite or physical PM5/BWM behavior is claimed. Final status remains pending the CI run for the follow-up commit.

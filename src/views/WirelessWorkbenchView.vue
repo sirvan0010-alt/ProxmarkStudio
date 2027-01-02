@@ -5,7 +5,9 @@ import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } 
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
 import { researchDeviceAdapter, type ResearchCommandResult } from '@/services/researchDeviceAdapter'
-import { validateRfidIdentityRecord } from '@/services/rfidIdentityModel'
+import { validateRfidIdentityRecord, type RfidIdentityInput } from '@/services/rfidIdentityModel'
+import { PROTOCOL_PROFILES } from '@/services/protocolProfileRegistry'
+import { createAndAttachRfidIdentityToCredential } from '@/services/rfidIdentityEvidenceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
@@ -32,11 +34,24 @@ const shutdownPrompt = ref(false)
 const diagnosticCommand = ref('hw status')
 const diagnosticResult = ref<ResearchCommandResult | null>(null)
 const diagnosticBusy = ref(false)
+const identityCredentialId = ref('')
+const identityProfileId = ref(PROTOCOL_PROFILES[0]?.id ?? 'unknown')
+const identityFieldId = ref(PROTOCOL_PROFILES[0]?.identifiers[0]?.id ?? '')
+const identityRawHex = ref('')
+const identityBitLength = ref('')
+const identityByteOrder = ref<'wire' | 'canonical' | 'unknown'>('unknown')
+const identityBitOrder = ref<'msb-first' | 'lsb-first' | 'unknown'>('unknown')
+const identityBitOffset = ref(0)
+const identityConfidence = ref<'confirmed' | 'heuristic' | 'unknown'>('unknown')
+const identitySourceLabel = ref('')
+const identitySourceRef = ref('')
 
 const wirelessConnected = computed(() => connection.isConnected && (['ble', 'spp', 'tcp'] as const).includes(connection.transport as 'ble' | 'spp' | 'tcp'))
 const transportLabel = computed(() => connection.transport === 'ble' ? 'Bluetooth LE' : connection.transport === 'spp' ? 'Bluetooth Classic / SPP' : connection.transport === 'tcp' ? 'Wi-Fi / TCP' : 'Nepřipojeno')
 const bleLinkLabel = computed(() => ({ 'not-applicable': 'Nepoužije se', connecting: 'Navazování GATT spojení', connected: 'GATT spojení potvrzeno', disconnected: 'GATT spojení přerušeno', unknown: 'Stav GATT spojení není znám' })[connection.bleLinkStatus])
 const readers = computed(() => ledger.value.readers)
+const selectedIdentityProfile = computed(() => PROTOCOL_PROFILES.find((profile) => profile.id === identityProfileId.value))
+const selectedIdentityFields = computed(() => selectedIdentityProfile.value?.identifiers ?? [])
 const credentials = computed(() => ledger.value.credentials)
 const pending = computed(() => selectedReaderId.value ? pendingCredentialAttempts(ledger.value, selectedReaderId.value) : [])
 const credentialRows = computed(() => credentials.value.map((credential) => ({
@@ -46,6 +61,11 @@ const credentialRows = computed(() => credentials.value.map((credential) => ({
 const busy = computed(() => isCommandQueueBusy() || connection.isBusy || shutdownBusy.value || diagnosticBusy.value)
 const canReconnect = computed(() => !connection.isConnected && !connection.isBusy && Boolean(connection.lastBleDevice || connection.lastTcp || (connection.transport === 'spp' && connection.lastSerial)))
 
+watch(identityProfileId, () => {
+  const firstField = selectedIdentityFields.value[0]
+  identityFieldId.value = firstField?.id ?? ''
+})
+
 onMounted(() => {
   try {
     ledger.value = loadWirelessLedger()
@@ -53,6 +73,7 @@ onMounted(() => {
       throw new Error('Evidence obsahuje RFID identity s neplatnými nebo pozměněnými validačními metadaty. Původní záznam zůstal zachován; ukládání je zablokováno.')
     }
     selectedReaderId.value = ledger.value.readers[0]?.id ?? ''
+    identityCredentialId.value = ledger.value.credentials[0]?.id ?? ''
   } catch (error) {
     ledgerLoadBlocked.value = true
     errorMessage.value = error instanceof Error ? error.message : String(error)
@@ -91,7 +112,8 @@ function createCredential() {
   errorMessage.value = ''
   try {
     if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
-    addTestCredential(ledger.value, { label: credentialLabel.value, technology: technology.value, source: 'customer-issued', identifier: credentialIdentifier.value, rawData: credentialRawData.value, notes: credentialNotes.value })
+    const credential = addTestCredential(ledger.value, { label: credentialLabel.value, technology: technology.value, source: 'customer-issued', identifier: credentialIdentifier.value, rawData: credentialRawData.value, notes: credentialNotes.value })
+    identityCredentialId.value = credential.id
     credentialLabel.value = ''
     credentialIdentifier.value = ''
     credentialRawData.value = ''
@@ -99,6 +121,56 @@ function createCredential() {
     persist()
     statusMessage.value = 'Zákaznická testovací karta byla zaevidována.'
   } catch (error) { errorMessage.value = error instanceof Error ? error.message : String(error) }
+}
+
+function parseIdentityHex(value: string): number[] {
+  const compact = value.trim().replace(/0x/gi, '').replace(/[\s:_-]/g, '')
+  if (!compact || compact.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(compact)) {
+    throw new Error('RFID bajty zadej jako úplné dvojice hexadecimálních číslic; oddělovače mezery, dvojtečka, pomlčka a podtržítko jsou povolené.')
+  }
+  const bytes = compact.match(/.{2}/g)?.map((pair) => Number.parseInt(pair, 16)) ?? []
+  if (!bytes.length || bytes.length > 512) throw new Error('RFID identita musí obsahovat 1 až 512 bajtů.')
+  return bytes
+}
+
+function createIdentityForCredential() {
+  errorMessage.value = ''
+  try {
+    if (ledgerLoadBlocked.value) throw new Error('Ukládání je zablokováno, protože původní evidence nebyla bezpečně načtena.')
+    if (!identityCredentialId.value) throw new Error('Nejprve vyber existující kartu, ke které se identita připojí.')
+    const profile = selectedIdentityProfile.value
+    if (!profile) throw new Error('Vybraný RFID profil není v registru.')
+    if (!selectedIdentityFields.value.some((field) => field.id === identityFieldId.value)) throw new Error('Vybrané pole nepatří do zvoleného profilu.')
+    const rawBytes = parseIdentityHex(identityRawHex.value)
+    const bitLength = identityBitLength.value.trim() ? Number(identityBitLength.value) : rawBytes.length * 8
+    if (!Number.isInteger(bitLength)) throw new Error('Délka v bitech musí být celé číslo.')
+    const input: RfidIdentityInput = {
+      id: 'identity-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)),
+      fieldId: identityFieldId.value,
+      rawBytes,
+      rawRepresentation: {
+        byteOrder: identityByteOrder.value,
+        bitOrder: identityBitOrder.value,
+        bitOffset: identityBitOffset.value,
+      },
+      bitLength,
+      profile: { profileId: profile.id, version: profile.version, confidence: identityConfidence.value },
+      provenance: {
+        origin: 'operator-entered',
+        recordedAtIso: new Date().toISOString(),
+        ...(identitySourceLabel.value.trim() ? { sourceLabel: identitySourceLabel.value.trim() } : {}),
+        ...(identitySourceRef.value.trim() ? { sourceRef: identitySourceRef.value.trim() } : {}),
+        transport: 'unknown',
+      },
+    }
+    const identity = createAndAttachRfidIdentityToCredential(ledger.value, identityCredentialId.value, input)
+    persist()
+    identityRawHex.value = ''
+    identityBitLength.value = ''
+    statusMessage.value = `RFID identita ${identity.id} byla připojena ke kartě. Původ je správně označen jako operátorem zadaný; validace nepotvrzuje pravost ani oprávnění.`
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : String(error)
+  }
 }
 
 function planNextBatch() {
@@ -252,6 +324,27 @@ function openHome() { void router.push({ name: 'home' }) }
           <label class="field" style="grid-column:1/-1"><span class="field-label">Zachycená data / dump / rámce</span><textarea v-model="credentialRawData" class="input" rows="3" maxlength="1000000" spellcheck="false"></textarea></label>
           <button class="btn btn--outline" :disabled="ledgerLoadBlocked" @click="createCredential">Přidat kartu</button>
         </div>
+        <section class="panel panel--nested">
+          <header class="panel-head"><strong class="panel-title">Připojit strukturovanou RFID identitu k existující kartě</strong></header>
+          <div class="panel-body">
+            <p class="muted">Záznam je označen jako „operátorem zadán“. Profil a pole vybíráš výslovně; aplikace je neodhaduje z délky ani prefixu UID. Raw bajty se ukládají přesně v zadaném pořadí.</p>
+            <div class="wireless-workbench__form">
+              <label class="field"><span class="field-label">Cílová karta</span><select v-model="identityCredentialId" class="input"><option value="">Vyber kartu</option><option v-for="credential in credentials" :key="credential.id" :value="credential.id">{{ credential.label }} · {{ credential.technology }}</option></select></label>
+              <label class="field"><span class="field-label">RFID profil</span><select v-model="identityProfileId" class="input"><option v-for="profile in PROTOCOL_PROFILES" :key="profile.id" :value="profile.id">{{ profile.standard }} · {{ profile.id }}@{{ profile.version }}</option></select></label>
+              <label class="field"><span class="field-label">Identifikační pole</span><select v-model="identityFieldId" class="input"><option v-for="field in selectedIdentityFields" :key="field.id" :value="field.id">{{ field.id }} · {{ field.meaning }}</option></select></label>
+              <label class="field"><span class="field-label">Raw bajty (hex)</span><textarea v-model="identityRawHex" class="input" rows="2" maxlength="2048" spellcheck="false" placeholder="Např. 04 A1 B2 C3"></textarea></label>
+              <label class="field"><span class="field-label">Počet významových bitů (prázdné = všechny)</span><input v-model="identityBitLength" class="input" type="number" min="1" max="4096" placeholder="Např. 32"></label>
+              <label class="field"><span class="field-label">Pořadí bajtů</span><select v-model="identityByteOrder" class="input"><option value="unknown">Neznámé / neurčeno</option><option value="wire">Pořadí na rozhraní (wire)</option><option value="canonical">Kanonické pořadí</option></select></label>
+              <label class="field"><span class="field-label">Pořadí bitů</span><select v-model="identityBitOrder" class="input"><option value="unknown">Neznámé / neurčeno</option><option value="msb-first">MSB first</option><option value="lsb-first">LSB first</option></select></label>
+              <label class="field"><span class="field-label">Bit offset (0–7)</span><input v-model.number="identityBitOffset" class="input" type="number" min="0" max="7"></label>
+              <label class="field"><span class="field-label">Jistota profilu</span><select v-model="identityConfidence" class="input"><option value="unknown">Neznámá</option><option value="heuristic">Heuristická</option><option value="confirmed">Potvrzená operátorem</option></select></label>
+              <label class="field"><span class="field-label">Zdroj / poznámka</span><input v-model="identitySourceLabel" class="input" maxlength="512" placeholder="Např. údaj z protokolu zákazníka"></label>
+              <label class="field"><span class="field-label">Reference zdroje</span><input v-model="identitySourceRef" class="input" maxlength="512" placeholder="Např. číslo zakázky nebo soubor"></label>
+            </div>
+            <button class="btn btn--outline" :disabled="ledgerLoadBlocked || !identityCredentialId || !identityRawHex.trim() || !selectedIdentityProfile || !identityFieldId" @click="createIdentityForCredential">Uložit a připojit identitu</button>
+            <p class="muted">Validace kontroluje pouze tvar identifikátoru podle zvoleného profilu. Neprokazuje autenticitu, vlastnictví, autentizaci ani přístupová práva. Neznámé a nedokončené profily zůstávají označené varováním.</p>
+          </div>
+        </section>
         <div class="actions-row">
           <button class="btn btn--primary" :disabled="ledgerLoadBlocked || !selectedReaderId" @click="planNextBatch"><ShieldCheck :size="14" /> Naplánovat další netestované karty</button>
         </div>

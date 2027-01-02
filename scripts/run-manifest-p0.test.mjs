@@ -179,6 +179,26 @@ test('default lab-authorized export preserves simulator and technical values; op
 })
 
 
+
+test('operator-entered typed RFID identity is attached to the selected existing credential', async () => {
+  const { createAndAttachRfidIdentityToCredential, collectLedgerRfidIdentities } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
+  const credential = { id: 'operator-entry-card-01', label: 'Operator entry card', technology: 'ISO14443-A', source: 'customer-issued', notes: '', identifier: '01020304', rawData: 'original raw dump', createdAt: '2027-01-02T12:00:00.000Z' }
+  const ledger = { schemaVersion: 1, readers: [], credentials: [credential], attempts: [] }
+  const identity = createAndAttachRfidIdentityToCredential(ledger, credential.id, {
+    id: 'operator-entry-identity-01',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+    profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'unknown' },
+    provenance: { origin: 'operator-entered', recordedAtIso: '2027-01-02T12:00:00.000Z', sourceLabel: 'Operator supplied value', transport: 'unknown' },
+  })
+  assert.equal(identity.provenance.origin, 'operator-entered')
+  assert.deepEqual(collectLedgerRfidIdentities(ledger).map((item) => item.id), [identity.id])
+  assert.deepEqual(ledger.credentials[0].rfidIdentities?.[0].rawBytes, [1, 2, 3, 4])
+  assert.equal(ledger.credentials[0].identifier, '01020304')
+  assert.equal(ledger.credentials[0].rawData, 'original raw dump')
+})
+
 test('RunManifest evidence export binds typed identities in a versioned companion bundle', async () => {
   const { createRfidIdentity } = await import('../src/services/rfidIdentityModel.ts')
   const { attachRfidIdentityToCredential, collectLedgerRfidIdentities, exportRunManifestWithIdentityEvidence, importRunManifestEvidenceIntoLedger, validateImportedRunManifestEvidence } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
