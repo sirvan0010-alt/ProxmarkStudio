@@ -328,8 +328,8 @@
     {
       "path": "package.json",
       "upstreamBlobSha": "9de86240c33bbb0740cdbf79b8dc0748c8a76950",
-      "currentBlobSha": "06155e6aede7f20f0e266f4c2d35c238c0de59f4",
-      "changeReason": "Add a deterministic isolated sequential Command Center test runner with per-file timeout; retain all six existing test files and run operator parity after they pass. This isolates failures and identifies the exact non-exiting suite without force-exit or skipped tests. Add dedicated BLE session coordinator and RFID scenario test scripts so application-level session lifecycle regressions are independently runnable in CI."
+      "currentBlobSha": "032974e938662293c87392acec9da9b949804b5f",
+      "changeReason": "Maintain the fork's application package identity/version (0.0.29) and register the expanded local test command surface: isolated sequential Command Center and operator-parity tests, device-info/protocol primitives, RFID golden/profile/EM410x tests, trace annotations, run-manifest schemas, upstream source registry, BLE session lifecycle, and RFID scenario suites. These are application tooling and CI scripts; dependency versions remain semver ranges and package-lock integrity is enforced separately."
     },
     {
       "path": "plugins/tauri-plugin-share/.gitignore",

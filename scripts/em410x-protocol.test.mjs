@@ -26,7 +26,7 @@ function makeFrame(payload, variant = 'standard-even') {
 }
 
 const standard = makeFrame('123456789A')
-const psk = makeFrame('F13579BDF1', 'psk-variant')
+const psk = makeFrame('E13579BDF1', 'psk-variant')
 
 test('EM410x profile is registered with exact version and LF nominal frequency', () => {
   const profile = PROTOCOL_PROFILES.find((item) => item.id === 'em410x')

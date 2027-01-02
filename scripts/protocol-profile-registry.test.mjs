@@ -11,8 +11,8 @@ import { computeCrc, ISO14443A_CRC_A, crcToBytes } from '../src/services/protoco
 const byId = (id) => PROTOCOL_PROFILES.find((profile) => profile.id === id)
 const bytes = (value) => [...new TextEncoder().encode(value)]
 
-test('P3 registry contains the four planned protocol families with pinned versions', () => {
-  assert.deepEqual(PROTOCOL_PROFILES.map((profile) => profile.id), ['iso14443-a', 'iso14443-b', 'iso15693', 'felica'])
+test('P3 registry contains the five registered protocol families with pinned versions', () => {
+  assert.deepEqual(PROTOCOL_PROFILES.map((profile) => profile.id), ['iso14443-a', 'iso14443-b', 'iso15693', 'felica', 'em410x'])
   for (const profile of PROTOCOL_PROFILES) {
     assert.equal(profile.version, '1.0.0')
     assert.ok(profile.sourceReferences.length >= 2)
