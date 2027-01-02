@@ -23,7 +23,7 @@ Optional `rfidIdentities` is absent from old records and accepted without migrat
 Severity: high  
 Status: implementation added; CI pending.
 
-The ledger performs a bounded structural check without adding a runtime dependency that would break its existing CommonJS command-center harness. On Wireless Workbench load, adapter attach, evidence collection and manifest export, persisted snapshots are reconstructed through the domain model; the stored validation status and issues must match the model's recomputed result. Unknown nested fields are rejected in the identity snapshot contract. Raw bytes remain unchanged.
+`wirelessTestLedger.ts` imports `validateRfidIdentityRecord` from `rfidIdentityModel.ts`; its `validRfidIdentityRecordShape` helper delegates to that full domain validator, rather than performing shape-only validation. `addTestCredential` rejects invalid identity records, and `validateWirelessLedger` revalidates every persisted identity and rejects duplicate identity IDs globally across credentials. `saveWirelessLedger` and `loadWirelessLedger` both pass through `validateWirelessLedger`, so semantically inconsistent persisted provenance (for example `origin: derived` without parent identity IDs) is rejected. The adapter also revalidates records at attach/evidence/export boundaries; this is defense-in-depth, not the only semantic validation. Raw bytes remain unchanged.
 
 ### RFID-INT-003 — RunManifest compatibility and binding
 Severity: high  
@@ -98,3 +98,10 @@ The corrective candidate changes are prepared but are not yet on the branch:
 - Wireless Workbench validates persisted identity records again on load and displays raw representation metadata as well as raw and normalized bytes.
 
 Status: corrective files are staged as Git objects only. No branch update or commit is made until the source review is complete. The next required gate is a new complete CI run on the corrective commit.
+
+
+## CI verification update — run 53298922410 (2027-01-02)
+
+The complete Build workflow for PR #4 finished. Android/universal passed, including APK build and the Android WebView quota/lifecycle test; Linux x64 and Windows x64 builds, TypeScript, Rust, RFID protocol/golden-vector tests and all three security workflows passed. The only required failure was Command Center test 165, caused by a stale English regular-expression assertion at `scripts/command-center.test.mjs:2606`: production correctly throws the localized Czech message `Evidence testů je neplatná nebo obsahuje duplicitní záznamy.`. The ledger correctly rejected the semantically tampered identity; this was a test expectation mismatch, not a validation bypass or product-code failure. The required-check summary failed only because that Command Center job failed.
+
+Correction: update the assertion to match the exact localized error without changing the user-facing application message. The full CI must be rerun on the corrective commit before 5.3.1 can be closed. Android success is software CI evidence only; it does not establish physical PM5/RF hardware validation.

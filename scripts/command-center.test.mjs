@@ -2603,5 +2603,5 @@ test('wireless ledger persists optional typed identity snapshots without changin
   const tamperedLedger = JSON.parse(JSON.stringify(ledger))
   tamperedLedger.credentials[0].rfidIdentities[0] = semanticallyInvalid
   assert.equal(validateWirelessLedger(tamperedLedger), false)
-  assert.throws(() => saveWirelessLedger(tamperedLedger, storage), /invalid or contains duplicates/)
+  assert.throws(() => saveWirelessLedger(tamperedLedger, storage), /Evidence testů je neplatná nebo obsahuje duplicitní záznamy\./)
 })
