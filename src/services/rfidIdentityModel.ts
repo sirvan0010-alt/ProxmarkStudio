@@ -357,7 +357,9 @@ export function validateRfidIdentityRecord(value: unknown): value is RfidIdentit
   const profile = record.profile
   const provenance = record.provenance
   const validation = record.validation
-  const allowed = ['schemaVersion', 'id', 'fieldId', 'rawBytes', 'rawRepresentation', 'normalizedBytes', 'normalization', 'bitLength', 'profile', 'provenance', 'validation']
+  const requiredKeys = ['schemaVersion', 'id', 'fieldId', 'rawBytes', 'rawRepresentation', 'normalizedBytes', 'normalization', 'bitLength', 'profile', 'provenance', 'validation']
+  if (requiredKeys.some((key) => !Object.prototype.hasOwnProperty.call(value, key))) return false
+  const allowed = requiredKeys
   if (Object.keys(value).some((key) => !allowed.includes(key)) || record.schemaVersion !== 1 ||
       !rawRepresentation || !onlyKeys(rawRepresentation, representationKeys) ||
       !profile || !onlyKeys(profile, profileKeys) ||

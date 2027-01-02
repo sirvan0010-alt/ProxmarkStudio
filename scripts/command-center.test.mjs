@@ -44,9 +44,23 @@ function compile(relativePath, outputName) {
   fs.writeFileSync(outputPath, result.outputText)
 }
 
+function compileRfidRuntime(relativePath, outputName) {
+  const source = fs.readFileSync(path.join(root, relativePath), 'utf8')
+  const result = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  const output = result.outputText.replace(/require\((['"])\.\/([^'"]+)\.ts\1\)/g, 'require("./$2")')
+  const outputPath = path.join(temp, outputName)
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true })
+  fs.writeFileSync(outputPath, output)
+}
+
 compile('src/services/nativePullStream.ts', 'nativePullStream.js')
 compile('src/services/appLifecycle.ts', 'appLifecycle.js')
 compile('src/services/commandQueue.ts', 'commandQueue.js')
+compileRfidRuntime('src/services/protocolPrimitives.ts', 'protocolPrimitives.js')
+compileRfidRuntime('src/services/protocolProfileRegistry.ts', 'protocolProfileRegistry.js')
+compileRfidRuntime('src/services/rfidIdentityModel.ts', 'rfidIdentityModel.js')
 compile('src/services/wirelessTestLedger.ts', 'wirelessTestLedger.js')
 compile('src/services/credentialProfileAnalysis.ts', 'credentialProfileAnalysis.js')
 compile('src/services/commandCenter/macroValidation.ts', 'macroValidation.js')
@@ -81,6 +95,7 @@ const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceA
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
 const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, saveWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
+const { createRfidIdentity } = require(path.join(temp, 'rfidIdentityModel.js'))
 const { consumeNativePullStream } = require(path.join(temp, 'nativePullStream.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { clonePlainData } = require(path.join(temp, 'commandCenter/plainData.js'))
@@ -2550,19 +2565,14 @@ test('native pull closes the stream after a read failure', async () => {
 
 test('wireless ledger persists optional typed identity snapshots without changing legacy credential fields', () => {
   const ledger = emptyWirelessLedger()
-  const identity = {
-    schemaVersion: 1,
+  const identity = createRfidIdentity({
     id: 'ledger-identity-001',
     fieldId: 'uid',
     rawBytes: [0x11, 0x22, 0x33, 0x44],
     rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
-    normalizedBytes: null,
-    normalization: null,
-    bitLength: 32,
     profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'confirmed' },
     provenance: { origin: 'captured', recordedAtIso: '2027-01-02T12:00:00.000Z', sourceRef: 'capture-001', transport: 'usb' },
-    validation: { scope: 'identifier-shape-only', status: 'valid', issues: [] },
-  }
+  })
   const credential = addTestCredential(ledger, {
     label: 'Typed customer card', technology: 'ISO14443-A', source: 'customer-issued',
     identifier: '11223344', rawData: 'original capture bytes', notes: 'preserve legacy fields',
@@ -2581,4 +2591,17 @@ test('wireless ledger persists optional typed identity snapshots without changin
   assert.deepEqual(restored.credentials[0].rfidIdentities[0].rawBytes, [0x11, 0x22, 0x33, 0x44])
   assert.equal(restored.credentials[0].identifier, '11223344')
   assert.equal(restored.credentials[0].rawData, 'original capture bytes')
+
+  const semanticallyInvalid = JSON.parse(JSON.stringify(identity))
+  semanticallyInvalid.provenance.origin = 'derived'
+  semanticallyInvalid.provenance.parentIdentityIds = []
+  const invalidLedger = emptyWirelessLedger()
+  assert.throws(() => addTestCredential(invalidLedger, {
+    label: 'Invalid typed identity', technology: 'ISO14443-A', source: 'customer-issued',
+    rfidIdentities: [semanticallyInvalid],
+  }), /invalid identity record/)
+  const tamperedLedger = JSON.parse(JSON.stringify(ledger))
+  tamperedLedger.credentials[0].rfidIdentities[0] = semanticallyInvalid
+  assert.equal(validateWirelessLedger(tamperedLedger), false)
+  assert.throws(() => saveWirelessLedger(tamperedLedger, storage), /invalid or contains duplicates/)
 })

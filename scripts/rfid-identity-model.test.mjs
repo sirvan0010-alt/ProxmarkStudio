@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   createRfidIdentity,
+  validateRfidIdentityRecord,
   UNKNOWN_RFID_PROFILE,
   validateRfidIdentity,
 } from '../src/services/rfidIdentityModel.ts'
@@ -268,4 +269,21 @@ test('invalid byte values, lengths and timestamps are rejected', () => {
     profile,
     provenance: provenance('captured', { recordedAtIso: 'yesterday' }),
   }), /ISO timestamp/)
+})
+
+
+test('persisted identity records require every schema field', () => {
+  const identity = createRfidIdentity({
+    id: 'persisted-complete',
+    fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    profile,
+    provenance: provenance(),
+  })
+  for (const key of ['normalizedBytes', 'normalization', 'bitLength']) {
+    const incomplete = { ...identity }
+    delete incomplete[key]
+    assert.equal(validateRfidIdentityRecord(incomplete), false, key + ' is required in a persisted identity record')
+  }
+  assert.equal(validateRfidIdentityRecord(identity), true)
 })
