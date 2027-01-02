@@ -181,7 +181,7 @@ test('default lab-authorized export preserves simulator and technical values; op
 
 test('RunManifest evidence export binds typed identities in a versioned companion bundle', async () => {
   const { createRfidIdentity } = await import('../src/services/rfidIdentityModel.ts')
-  const { attachRfidIdentityToCredential, exportRunManifestWithIdentityEvidence, importRunManifestEvidenceIntoLedger, validateImportedRunManifestEvidence } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
+  const { attachRfidIdentityToCredential, collectLedgerRfidIdentities, exportRunManifestWithIdentityEvidence, importRunManifestEvidenceIntoLedger, validateImportedRunManifestEvidence } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
   const identity = createRfidIdentity({
     id: 'identity-manifest-001', fieldId: 'uid', rawBytes: [1, 2, 3, 4],
     rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
@@ -193,6 +193,14 @@ test('RunManifest evidence export binds typed identities in a versioned companio
   attachRfidIdentityToCredential(ledger, credential.id, identity)
   const manifest = await sealRunManifestP0(baseManifest())
   const exported = await exportRunManifestWithIdentityEvidence(manifest, ledger)
+  const duplicateIdentityLedger = JSON.parse(JSON.stringify(ledger))
+  duplicateIdentityLedger.credentials.push({
+    id: 'manifest-credential-duplicate-identity', label: 'Duplicate identity holder',
+    technology: 'ISO14443-A', source: 'customer-issued', notes: '',
+    rfidIdentities: [JSON.parse(JSON.stringify(identity))], createdAt: '2027-01-02T12:00:00.000Z',
+  })
+  assert.throws(() => collectLedgerRfidIdentities(duplicateIdentityLedger), /Wireless evidence ledger is invalid/)
+  await assert.rejects(exportRunManifestWithIdentityEvidence(manifest, duplicateIdentityLedger), /Wireless evidence ledger is invalid/)
   assert.equal(exported.manifest.schemaVersion, '1.0.0')
   assert.equal(exported.identityEvidence.schemaVersion, '1.0.0')
   assert.deepEqual(exported.identityEvidence.credentialBindings, [{ credentialId: credential.id, identityIds: [identity.id] }])

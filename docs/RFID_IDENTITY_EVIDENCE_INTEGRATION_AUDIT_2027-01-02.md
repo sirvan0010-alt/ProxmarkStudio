@@ -105,3 +105,10 @@ Status: corrective files are staged as Git objects only. No branch update or com
 The complete Build workflow for PR #4 finished. Android/universal passed, including APK build and the Android WebView quota/lifecycle test; Linux x64 and Windows x64 builds, TypeScript, Rust, RFID protocol/golden-vector tests and all three security workflows passed. The only required failure was Command Center test 165, caused by a stale English regular-expression assertion at `scripts/command-center.test.mjs:2606`: production correctly throws the localized Czech message `Evidence testů je neplatná nebo obsahuje duplicitní záznamy.`. The ledger correctly rejected the semantically tampered identity; this was a test expectation mismatch, not a validation bypass or product-code failure. The required-check summary failed only because that Command Center job failed.
 
 Correction: update the assertion to match the exact localized error without changing the user-facing application message. The full CI must be rerun on the corrective commit before 5.3.1 can be closed. Android success is software CI evidence only; it does not establish physical PM5/RF hardware validation.
+
+
+## Follow-up audit finding — duplicate identity IDs at adapter boundaries
+
+The final source review found that the adapter's lightweight ledger guard checked credential IDs but did not independently reject duplicate identity IDs already present across different credentials. The normal ledger persistence validator rejected this state, and bundle creation also rejected duplicate IDs, but direct adapter consumers could reach inconsistent intermediate behavior. The guard now validates each persisted identity record and enforces global identity-ID uniqueness before attach, collection, export, or import. Regression coverage deliberately duplicates one identity across two credentials and verifies both collection and export reject the ledger. This is defense-in-depth and keeps the existing ledger schema and manifest P0 unchanged.
+
+The complete CI run for the corrective adapter change is required before 5.3.1 can be closed.

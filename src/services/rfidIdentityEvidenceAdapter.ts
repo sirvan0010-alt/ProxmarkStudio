@@ -39,11 +39,16 @@ function isLedgerShape(value: unknown): value is WirelessTestLedger {
   if (!isRecord(value) || value.schemaVersion !== 1 ||
       !Array.isArray(value.readers) || !Array.isArray(value.credentials) || !Array.isArray(value.attempts)) return false
   const credentialIds = new Set<string>()
+  const identityIds = new Set<string>()
   for (const credential of value.credentials) {
     if (!isRecord(credential) || typeof credential.id !== 'string' || !credential.id.trim() ||
         credentialIds.has(credential.id) ||
         (credential.rfidIdentities !== undefined && !Array.isArray(credential.rfidIdentities))) return false
     credentialIds.add(credential.id)
+    for (const identity of (credential.rfidIdentities ?? []) as unknown[]) {
+      if (!validateRfidIdentityRecord(identity) || identityIds.has(identity.id)) return false
+      identityIds.add(identity.id)
+    }
   }
   return true
 }
