@@ -142,7 +142,10 @@ function createIdentityForCredential() {
     if (!profile) throw new Error('Vybraný RFID profil není v registru.')
     if (!selectedIdentityFields.value.some((field) => field.id === identityFieldId.value)) throw new Error('Vybrané pole nepatří do zvoleného profilu.')
     const rawBytes = parseIdentityHex(identityRawHex.value)
-    const bitLength = identityBitLength.value.trim() ? Number(identityBitLength.value) : rawBytes.length * 8
+    const bitOffset = identityBitOffset.value
+    const bitLength = identityBitLength.value.trim()
+      ? Number(identityBitLength.value)
+      : rawBytes.length * 8 - bitOffset
     if (!Number.isInteger(bitLength)) throw new Error('Délka v bitech musí být celé číslo.')
     const input: RfidIdentityInput = {
       id: 'identity-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)),
@@ -151,7 +154,7 @@ function createIdentityForCredential() {
       rawRepresentation: {
         byteOrder: identityByteOrder.value,
         bitOrder: identityBitOrder.value,
-        bitOffset: identityBitOffset.value,
+        bitOffset,
       },
       bitLength,
       profile: { profileId: profile.id, version: profile.version, confidence: identityConfidence.value },
@@ -163,8 +166,12 @@ function createIdentityForCredential() {
         transport: 'unknown',
       },
     }
-    const identity = createAndAttachRfidIdentityToCredential(ledger.value, identityCredentialId.value, input)
-    persist()
+    // Persist a cloned ledger before publishing it to reactive UI state. If
+    // storage is full or unavailable, the in-memory ledger remains unchanged.
+    const nextLedger = JSON.parse(JSON.stringify(ledger.value)) as WirelessTestLedger
+    const identity = createAndAttachRfidIdentityToCredential(nextLedger, identityCredentialId.value, input)
+    saveWirelessLedger(nextLedger)
+    ledger.value = nextLedger
     identityRawHex.value = ''
     identityBitLength.value = ''
     statusMessage.value = `RFID identita ${identity.id} byla připojena ke kartě. Původ je správně označen jako operátorem zadaný; validace nepotvrzuje pravost ani oprávnění.`

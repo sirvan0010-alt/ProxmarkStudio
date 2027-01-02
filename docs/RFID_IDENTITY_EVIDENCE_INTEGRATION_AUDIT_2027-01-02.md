@@ -123,3 +123,15 @@ A final usability review found that the typed identity snapshots were displayed 
 The follow-up UI accepts raw hexadecimal bytes, an explicit registered profile and field, bit length/offset, byte order, bit order, confidence and optional source label/reference. It always records this manual entry with provenance origin `operator-entered` and transport `unknown`; it does not label manual input as a capture or infer a profile from UID length/prefix. The UI continues to show validation scope and warnings. Legacy credential `identifier` and `rawData` remain untouched. A regression test covers the adapter's operator-entered create-and-attach path and legacy-field preservation.
 
 This remains software-level evidence entry. No live RF capture callsite or physical PM5/BWM behavior is claimed. Final status remains pending the CI run for the follow-up commit.
+
+
+## Final source audit — operator-entry edge cases (2027-01-02)
+
+The full CI for the pre-fix HEAD `698b1b115a9d762a75587617e913334d4262698c` completed GREEN, including Android APK build, Android WebView instrumentation, RFID protocol/model tests, TypeScript, Rust, Windows/Linux, CodeQL, Semgrep, workflow security and OpenSSF Scorecard. A final source audit then identified two UI-level edge cases:
+
+- **RFID-UI-001 — default bit length with non-zero bit offset (low):** the form described an empty bit-length field as “all bits” but defaulted to `rawBytes.length * 8`, while the domain model correctly limits meaningful bits to `rawBytes.length * 8 - bitOffset`. The form now derives the default from the selected offset. Explicit user-supplied bit lengths remain unchanged and continue to be validated by the domain model.
+- **RFID-UI-002 — failed persistence left a transient in-memory identity (medium):** the form attached the identity to the live reactive ledger before calling localStorage. If persistence threw (for example quota/storage failure), the UI retained a record that was not durably saved. The form now clones the ledger, attaches the identity to the clone, persists the clone, and only then replaces reactive state. On storage failure, the prior in-memory ledger remains unchanged and the input is retained for retry.
+
+These are application-layer corrections only. The identity schema, legacy ledger schema, RunManifest P0, native plugin and upstream Proxmark3 are unchanged. The corrective commit must pass the complete CI on its exact SHA before 5.3.1 can be closed.
+
+The audit still does not claim an automatic live RF capture callsite or physical PM5/BWM validation. Operator-entered identity is correctly marked `operator-entered`; captured identities can be represented by the model/API, but their live reader integration remains separate work.

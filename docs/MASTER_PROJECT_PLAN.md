@@ -52,7 +52,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
 | 4 | Native Client Stability | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | 4.1 cooperative cancel + 4.2 application-level BLE/BWM ownership; fyzické PM5/BWM ověření v bodu 15 |
-| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 FINAL UI INTEGRATION + CI GATE | Model, ledger a manifest hotové; čeká UI operátorského zadání a jeho CI |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 FINAL EDGE-CASE FIX + CI GATE | Model, ledger, manifest a UI hotové; opravena bitová délka a atomické uložení; čeká CI |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
@@ -230,6 +230,8 @@ Vstupní materiál: `Vložený text(20270101-012101).txt` (TypeScript návrh RFI
 #### 5.3 Cílové schopnosti — šest navazujících modulů
 
 Pořadí níže zachovává šest požadovaných schopností. Jejich technické závislosti se budou řešit uvnitř jednotlivých etap; například analýza vzorků musí být dostupná před skórováním kandidátů, i když samostatný generátor kandidáty vytváří už v předchozí etapě.
+
+**Závěrečný audit UI (2. 1. 2027):** předchozí HEAD `698b1b1` měl kompletní CI GREEN. Read-only audit našel dvě hraniční chyby ve formuláři: výchozí délka bitů nezohledňovala nenulový offset a selhání localStorage mohlo ponechat neuloženou identitu v reaktivním stavu. Opravy jsou připraveny v aplikačním UI: délka se nyní odvozuje jako `rawBytes.length * 8 - bitOffset`; nový ledger se nejprve sestaví jako kopie a uloží, teprve poté se publikuje do UI. Uzavření 5.3.1 čeká na úplné CI přesného opravného SHA. Automatický live RF capture callsite a fyzické PM5/BWM ověření nejsou tímto potvrzeny.
 
 **5.3.1 Datový model skutečných RFID identit a validace**
 - Zavést typovaný model pozorované identity pro podporované LF/HF rodiny a verze profilů.
