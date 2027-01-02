@@ -1,0 +1,35 @@
+{
+  "fixtureId": "01_dedup_cross_strategy_overlap",
+  "description": "Same profile-scoped bytes emitted by two strategies deduplicate; a different profile remains distinct.",
+  "records": [
+    {
+      "sourceStrategy": "BitFlip",
+      "profileId": "demo-a",
+      "profileVersion": "1",
+      "bitLength": 32,
+      "bitOrder": "msb",
+      "byteOrder": "big",
+      "bytesHex": "04A1B2C3"
+    },
+    {
+      "sourceStrategy": "PatternBased",
+      "profileId": "demo-a",
+      "profileVersion": "1",
+      "bitLength": 32,
+      "bitOrder": "msb",
+      "byteOrder": "big",
+      "bytesHex": "04A1B2C3"
+    },
+    {
+      "sourceStrategy": "ManufacturerPrefix",
+      "profileId": "demo-b",
+      "profileVersion": "1",
+      "bitLength": 32,
+      "bitOrder": "msb",
+      "byteOrder": "big",
+      "bytesHex": "04A1B2C3"
+    }
+  ],
+  "expectedUniqueKeys": 2,
+  "expectedDuplicatePairs": 1
+}

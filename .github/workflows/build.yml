@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+    # Always invoke the fail-closed classifier on main pushes. A paths filter
+    # here could silently bypass CI for a path the classifier already knows.
     tags:
       - 'v*'
   pull_request:
@@ -21,135 +23,244 @@ env:
   RUST_BACKTRACE: 1
 
 jobs:
+
+  classify-changes:
+    name: CI change classifier / fail-closed
+    runs-on: ubuntu-latest
+    outputs:
+      full_ci: ${{ steps.classify.outputs.full_ci }}
+      ui: ${{ steps.classify.outputs.ui }}
+      rfid: ${{ steps.classify.outputs.rfid }}
+      ble: ${{ steps.classify.outputs.ble }}
+      transport: ${{ steps.classify.outputs.transport }}
+      macros: ${{ steps.classify.outputs.macros }}
+      native: ${{ steps.classify.outputs.native }}
+      android_build: ${{ steps.classify.outputs.android_build }}
+      windows_build: ${{ steps.classify.outputs.windows_build }}
+      linux_build: ${{ steps.classify.outputs.linux_build }}
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - name: Check out full history for a complete diff
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test fail-closed classifier
+        run: node --test scripts/ci-change-classifier.test.mjs
+      - name: Classify changed paths
+        id: classify
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_HEAD: ${{ github.sha }}
+          CI_REF: ${{ github.ref }}
+        run: |
+          set -euo pipefail
+          changed_paths=""
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE" && -n "$PR_HEAD" ]]; then
+            if git cat-file -e "$PR_BASE^{commit}" 2>/dev/null && git cat-file -e "$PR_HEAD^{commit}" 2>/dev/null; then
+              changed_paths="$(git diff --name-only --no-renames "$PR_BASE...$PR_HEAD" 2>/dev/null || true)"
+            fi
+          elif [[ "$EVENT_NAME" == "push" && -n "$PUSH_BEFORE" && "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]]; then
+            if git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null && git cat-file -e "$PUSH_HEAD^{commit}" 2>/dev/null; then
+              changed_paths="$(git diff --name-only --no-renames "$PUSH_BEFORE" "$PUSH_HEAD" 2>/dev/null || true)"
+            fi
+          fi
+          if [[ "$EVENT_NAME" == "workflow_dispatch" || "$CI_REF" == refs/tags/v* ]]; then
+            node scripts/ci-change-classifier.mjs --paths "$changed_paths" --force-full
+          else
+            node scripts/ci-change-classifier.mjs --paths "$changed_paths"
+          fi
+
   command-center-tests:
-    name: Command Center / engine tests
+    name: Command Center / BLE / transport suite
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.macros == 'true' ||
+      needs.classify-changes.outputs.ble == 'true' ||
+      needs.classify-changes.outputs.transport == 'true' ||
+      needs.classify-changes.outputs.rfid == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 9
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test pinned Proxmark3 patch overlay
+        run: node --test scripts/patch-proxmark-plugin.test.mjs
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # This existing integration suite contains macro, BLE, transport and
+      # operator-facing cases in one test file. Keep it intact and run it for
+      # every affected domain until those tests are safely split by ownership.
+      - name: Test BLE session coordinator runtime invariants
+        run: pnpm test:ble-session
+      - name: Test Phase 6 transport invariants
+        run: pnpm test:transport-phase6
+      - name: Test Command Center and macro integration
+        run: pnpm test:command-center
+
+  rfid-tests:
+    name: RFID protocol tests (reusable workflow)
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.rfid == 'true'
+    uses: sirvan0010-alt/ProxmarkStudio/.github/workflows/rfid-primitives.yml@9386a1784a3212af272fe58c2807b84ce3583639
+
+  application-typecheck:
+    name: Application / TypeScript type-check
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.ui == 'true' ||
+      needs.classify-changes.outputs.rfid == 'true' ||
+      needs.classify-changes.outputs.ble == 'true' ||
+      needs.classify-changes.outputs.transport == 'true' ||
+      needs.classify-changes.outputs.macros == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Set up pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           version: 9
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Test macro engine
-        run: pnpm test:command-center
+      - name: Type-check application
+        run: pnpm exec vue-tsc --noEmit
+
+  native-tests:
+    name: Native / Rust unit tests
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.native == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install native Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            cmake \
+            libayatana-appindicator3-dev \
+            libdbus-1-dev \
+            libglib2.0-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libudev-dev \
+            libwebkit2gtk-4.1-dev \
+            patchelf \
+            pkg-config \
+            zlib1g-dev
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Prepare checksum-verified Proxmark3 plugin
+        run: bash scripts/setup-plugin.sh
+      - name: Test pinned client commit resolver
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib resources::tests
+
+  prepare_desktop_matrix:
+    name: Prepare desktop build matrix
+    needs: classify-changes
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.windows_build == 'true' ||
+      needs.classify-changes.outputs.linux_build == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Test release-aware desktop matrix
+        run: node --test scripts/desktop-build-matrix.test.mjs
+      - name: Select targets for this ref and classified changes
+        id: matrix
+        env:
+          BUILD_WINDOWS: ${{ needs.classify-changes.outputs.windows_build }}
+          BUILD_LINUX: ${{ needs.classify-changes.outputs.linux_build }}
+        run: echo "matrix=$(node scripts/desktop-build-matrix.mjs)" >> "$GITHUB_OUTPUT"
 
   desktop:
     name: Desktop / ${{ matrix.name }}
+    needs: [classify-changes, prepare_desktop_matrix]
+    if: >-
+      needs.classify-changes.outputs.full_ci == 'true' ||
+      needs.classify-changes.outputs.windows_build == 'true' ||
+      needs.classify-changes.outputs.linux_build == 'true'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: windows-x64
-            os: windows-latest
-            target: x86_64-pc-windows-gnu
-            toolchain: stable-x86_64-pc-windows-gnu
-            msystem: UCRT64
-            host_bin: ucrt64\bin
-            target_bin: ucrt64\bin
-            plugin_bin: ucrt64\bin
-            msys_packages: >-
-              mingw-w64-ucrt-x86_64-bzip2
-              mingw-w64-ucrt-x86_64-cmake
-              mingw-w64-ucrt-x86_64-gcc
-              mingw-w64-ucrt-x86_64-lz4
-              mingw-w64-ucrt-x86_64-ninja
-              mingw-w64-ucrt-x86_64-pkgconf
-              mingw-w64-ucrt-x86_64-zlib
-              make
-              tar
-            bundles: nsis
-            artifact: ProxmarkStudio-windows-x64
-            paths: |
-              src-tauri/target/x86_64-pc-windows-gnu/release/bundle/nsis/*.exe
-              src-tauri/target/x86_64-pc-windows-gnu/release/ProxmarkStudio-windows-x64-portable.zip
-          - name: windows-x86
-            os: windows-latest
-            target: i686-pc-windows-gnu
-            toolchain: stable-x86_64-pc-windows-gnu
-            msystem: UCRT64
-            host_bin: ucrt64\bin
-            target_bin: mingw32\bin
-            plugin_bin: mingw32\bin
-            msys_packages: >-
-              mingw-w64-ucrt-x86_64-cmake
-              mingw-w64-ucrt-x86_64-gcc
-              mingw-w64-ucrt-x86_64-ninja
-              mingw-w64-ucrt-x86_64-pkgconf
-              mingw-w64-i686-bzip2
-              mingw-w64-i686-gcc
-              mingw-w64-i686-zlib
-              make
-              tar
-            bundles: nsis
-            artifact: ProxmarkStudio-windows-x86
-            paths: |
-              src-tauri/target/i686-pc-windows-gnu/release/bundle/nsis/*.exe
-              src-tauri/target/i686-pc-windows-gnu/release/ProxmarkStudio-windows-x86-portable.zip
-          - name: macos-x64
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            toolchain: stable
-            bundles: app
-            artifact: ProxmarkStudio-macos-x64
-            paths: src-tauri/target/x86_64-apple-darwin/release/ProxmarkStudio-macos-x64.dmg
-          - name: macos-arm64
-            # The macOS 14 Arm64 image was retired on 2026-11-02, so this job
-            # failed with "configuration ... is not supported". macos-15 is its
-            # arm64 successor and keeps both macOS desktop jobs on one Xcode line.
-            os: macos-15
-            target: aarch64-apple-darwin
-            toolchain: stable
-            bundles: app
-            artifact: ProxmarkStudio-macos-arm64
-            paths: src-tauri/target/aarch64-apple-darwin/release/ProxmarkStudio-macos-arm64.dmg
-          - name: linux-x64
-            os: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            toolchain: stable
-            bundles: appimage,deb
-            artifact: ProxmarkStudio-linux-x64
-            paths: |
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/appimage/*.AppImage
-              src-tauri/target/x86_64-unknown-linux-gnu/release/bundle/deb/*.deb
-
+      matrix: ${{ fromJSON(needs.prepare_desktop_matrix.outputs.matrix) }}
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           version: 9
 
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: ${{ matrix.toolchain }}
           targets: ${{ matrix.target }}
 
       - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          lookup-only: true
           workspaces: src-tauri -> target
 
       - name: Install Linux build dependencies
@@ -173,7 +284,7 @@ jobs:
       - name: Set up MSYS2 toolchain
         if: runner.os == 'Windows'
         id: msys2
-        uses: msys2/setup-msys2@v2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
         with:
           msystem: ${{ matrix.msystem }}
           update: false
@@ -182,18 +293,17 @@ jobs:
       - name: Put MSYS2 on PATH
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs['msys2-location'] }}
+          MSYS2_TARGET_BIN: ${{ matrix.target_bin }}
+          MSYS2_HOST_BIN: ${{ matrix.host_bin }}
         run: |
-          "${{ steps.msys2.outputs['msys2-location'] }}\${{ matrix.target_bin }}" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "${{ steps.msys2.outputs['msys2-location'] }}\${{ matrix.host_bin }}" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-          "${{ steps.msys2.outputs['msys2-location'] }}\usr\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-
-      # MSYS2's mingw32 repository no longer ships mingw-w64-i686-lz4. Build
-      # the pinned upstream release with the i686 gcc we just installed so the
-      # Proxmark3 client still links against a native static LZ4 library.
-      - name: Build lz4 for Windows x86
-        if: matrix.name == 'windows-x86'
-        shell: pwsh
-        run: ./scripts/build-windows-x86-lz4.ps1 -Msys2Root "${{ steps.msys2.outputs['msys2-location'] }}"
+          $paths = @(
+            (Join-Path $env:MSYS2_LOCATION $env:MSYS2_TARGET_BIN),
+            (Join-Path $env:MSYS2_LOCATION $env:MSYS2_HOST_BIN),
+            (Join-Path $env:MSYS2_LOCATION 'usr\bin')
+          )
+          $paths | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
 
       - name: Set up Proxmark3 plugin (Windows)
         if: runner.os == 'Windows'
@@ -212,56 +322,30 @@ jobs:
         env:
           RUSTUP_TOOLCHAIN: ${{ matrix.toolchain }}
           PM3X_MINGW_BIN: ${{ steps.msys2.outputs['msys2-location'] }}\${{ matrix.plugin_bin }}
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_BUNDLES: ${{ matrix.bundles }}
         run: |
           VERSION="$(node scripts/version.mjs --ci)"
           CONFIG="{\"version\":\"$VERSION\"}"
           pnpm tauri build \
             --config "$CONFIG" \
-            --target "${{ matrix.target }}" \
-            --bundles "${{ matrix.bundles }}"
-
-      - name: Package macOS DMG
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          target="${{ matrix.target }}"
-          app="$(find "src-tauri/target/$target/release/bundle/macos" -maxdepth 1 -name '*.app' -print -quit)"
-          test -n "$app"
-
-          # Seal the bundle ad-hoc before packaging. Without a Developer ID Tauri
-          # cannot sign, which leaves the arm64 bundle with only the linker's
-          # signature on the executable and no _CodeSignature/CodeResources. On
-          # Apple Silicon that combination is what macOS reports as "damaged and
-          # can't be opened", while the x86_64 build still starts under Rosetta,
-          # so the arm64 DMG looks broken (issue #1). Ad-hoc signing makes both
-          # DMGs behave the same: openable, with the usual unnotarized warning.
-          xattr -cr "$app"
-          codesign --force --deep --sign - "$app"
-          codesign --verify --strict --verbose=2 "$app"
-
-          dmg="src-tauri/target/$target/release/ProxmarkStudio-${{ matrix.name }}.dmg"
-          for attempt in 1 2 3; do
-            rm -f "$dmg"
-            if hdiutil create -volname "Proxmark Studio" -srcfolder "$app" -ov -format UDZO "$dmg"; then
-              exit 0
-            fi
-            echo "hdiutil create failed (attempt $attempt); detaching and retrying"
-            hdiutil detach "/Volumes/Proxmark Studio" -force || true
-            sleep 5
-          done
-          exit 1
+            --target "$BUILD_TARGET" \
+            --bundles "$BUILD_BUNDLES"
 
       - name: Package portable Windows build
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_NAME: ${{ matrix.name }}
         run: |
-          $release = "src-tauri/target/${{ matrix.target }}/release"
+          $release = "src-tauri/target/$env:BUILD_TARGET/release"
           Compress-Archive -Force `
             -Path "$release/proxmark-studio.exe", "$release/WebView2Loader.dll" `
-            -DestinationPath "$release/ProxmarkStudio-${{ matrix.name }}-portable.zip"
+            -DestinationPath "$release/ProxmarkStudio-$env:BUILD_NAME-portable.zip"
 
       - name: Upload package
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.paths }}
@@ -270,52 +354,69 @@ jobs:
 
   android:
     name: Android / universal
+    needs: classify-changes
+    if: needs.classify-changes.outputs.full_ci == 'true' || needs.classify-changes.outputs.android_build == 'true'
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
 
+      - name: Grant Android emulator access to KVM
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -c /dev/kvm ]]; then
+            echo "::error::The GitHub runner does not expose /dev/kvm; hardware-accelerated Android instrumentation cannot run."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm
+          test -w /dev/kvm
+          ls -l /dev/kvm
+
       - name: Set up Java
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: 17
-          # Keep the Gradle dependency cache between runs; Maven Central
-          # aggressively rate-limits shared GitHub-hosted runner IPs.
-          cache: gradle
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: >-
             platforms;android-36
             build-tools;36.0.0
             ndk;27.2.12479018
+            emulator
+            system-images;android-35;google_apis;x86_64
 
       - name: Set up pnpm
-        uses: pnpm/action-setup@v5
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
         with:
           version: 9
 
       - name: Set up Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
 
       - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          lookup-only: true
           workspaces: src-tauri -> target
 
       - name: Set NDK path
@@ -370,6 +471,57 @@ jobs:
           done
           cd src-tauri/gen/android
           retry ./gradlew ":app:$PACKAGE_TASK" -x "$RUST_TASK" --no-daemon
+
+
+      - name: Run Android WebView quota and lifecycle test (CDP with explicit fallback)
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force \
+            --name macro-quota-test \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device pixel_2 \
+            --path "$ANDROID_AVD_HOME/macro-quota-test.avd"
+          test -f "$ANDROID_AVD_HOME/macro-quota-test.ini"
+          avdmanager list avd
+          emulator -list-avds | grep -Fxq macro-quota-test
+          # Use the standard AVD userdata image. Quota pressure is controlled at the
+          # WebView origin through CDP; never fill the Android /data filesystem.
+          emulator -avd macro-quota-test \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 2048 \
+            > "$RUNNER_TEMP/macro-quota-emulator.log" 2>&1 &
+          emulator_pid=$!
+          cleanup_emulator() {
+            kill "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup_emulator EXIT
+          if ! timeout 120s adb wait-for-device; then
+            cat "$RUNNER_TEMP/macro-quota-emulator.log"
+            exit 1
+          fi
+          attempt=0
+          booted="0"
+          while [[ "$booted" != "1" && "$attempt" -lt 90 ]]; do
+            attempt=$((attempt + 1))
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+            if [[ "$booted" != "1" ]]; then sleep 5; fi
+          done
+          if [[ "$booted" != "1" ]]; then
+            cat "$RUNNER_TEMP/macro-quota-emulator.log"
+            exit 1
+          fi
+          echo "Standard Android /data filesystem (no synthetic disk exhaustion):"
+          adb shell df -k /data
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          cd src-tauri/gen/android
+          node ../../../scripts/run-android-webview-quota-test.mjs
 
       # Google Play only accepts an .aab for applications created after August
       # 2021, so tagged builds also produce an Android App Bundle.  It is a
@@ -460,7 +612,7 @@ jobs:
           rm -f "$key_store"
 
       - name: Upload Android artifacts
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: ProxmarkStudio-android-universal
           path: |
@@ -470,187 +622,24 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  ios:
-    name: iOS / arm64 (unsigned)
-    # App Store Connect requires the iOS 27 SDK from April 2027 (ITMS-90725).
-    # The macos-26 image only ships Xcode 26, so the iOS job runs on the
-    # `xcode-27` image (macOS 27 with Xcode 27.1 and the iOS 27.1 SDK); the
-    # checks below fail fast if the image or the app's deployment target falls
-    # behind.
-    runs-on: xcode-27
-    steps:
-      - name: Check out
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-
-      - name: Check Xcode and iOS SDK
-        id: xcode
-        shell: bash
-        run: |
-          xcodebuild -version
-          SDK_VERSION="$(xcrun --sdk iphoneos --show-sdk-version)"
-          echo "iOS SDK: $SDK_VERSION"
-          major="${SDK_VERSION%%.*}"
-          if [ "$major" -lt 27 ]; then
-            echo "::error::iOS SDK $SDK_VERSION is too old; App Store Connect requires iOS 27 or later."
-            exit 1
-          fi
-          echo "major=$major" >> "$GITHUB_OUTPUT"
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v5
-        with:
-          version: 9
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-ios
-
-      # The Swift bridge bakes the toolchain's library search paths into its
-      # build-script output. Reusing a cache saved under another Xcode makes the
-      # linker look for clang_rt.ios under a toolchain that no longer exists, so
-      # the key carries the SDK major and a toolchain change starts clean.
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          key: xcode-${{ steps.xcode.outputs.major }}
-
-      - name: Set up Proxmark3 plugin
-        shell: bash
-        run: bash scripts/setup-plugin.sh
-
-      - name: Build unsigned iOS app
-        shell: bash
-        env:
-          CI: true
-          CODE_SIGNING_ALLOWED: "NO"
-          CODE_SIGNING_REQUIRED: "NO"
-          CODE_SIGN_IDENTITY: ""
-        run: |
-          pnpm tauri ios init --ci
-          bash scripts/sync-ios-app-icon.sh
-          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user --break-system-packages pyyaml
-          python3 - <<'PY'
-          import yaml
-          path = 'src-tauri/gen/apple/project.yml'
-          with open(path, encoding='utf-8') as handle:
-              spec = yaml.safe_load(handle)
-          for target in spec.get('targets', {}).values():
-              if target.get('type') != 'application':
-                  continue
-              settings = target.setdefault('settings', {}).setdefault('base', {})
-              flags = settings.get('OTHER_LDFLAGS', [])
-              if isinstance(flags, str):
-                  flags = [flags]
-              if '-lz' not in flags:
-                  flags.append('-lz')
-              settings['OTHER_LDFLAGS'] = flags
-          with open(path, 'w', encoding='utf-8') as handle:
-              yaml.safe_dump(spec, handle, sort_keys=False)
-          PY
-          (cd src-tauri/gen/apple && xcodegen generate)
-          SIGN_ARG="--no-sign"
-          if ! pnpm tauri ios build --help 2>&1 | grep -q -- '--no-sign'; then
-            SIGN_ARG=""
-          fi
-          MODE=--debug
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then MODE=""; fi
-          VERSION="$(node scripts/version.mjs --ci)"
-          CONFIG="{\"version\":\"$VERSION\"}"
-          pnpm tauri ios build \
-            $MODE \
-            --config "$CONFIG" \
-            --target aarch64 \
-            $SIGN_ARG \
-            --ci
-
-      # The App Store warnings are about the binary that is signed and
-      # uploaded, not about the configuration, so check the built bundle.
-      - name: Verify App Store requirements
-        shell: bash
-        run: |
-          APP="$(find src-tauri/gen/apple/build -type d -name '*.app' -print -quit)"
-          test -n "$APP"
-          INFO="$APP/Info.plist"
-          MIN_OS="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$INFO")"
-          SDK_NAME="$(/usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$INFO")"
-          echo "MinimumOSVersion: $MIN_OS"
-          echo "DTSDKName: $SDK_NAME"
-
-          # ITMS-90068: App Store Connect rejects deployment targets below
-          # 15.0 from April 2027, and Xcode 27 cannot build one anyway.
-          if ! awk -v have="$MIN_OS" 'BEGIN { exit !(have + 0 >= 15) }'; then
-            echo "::error::MinimumOSVersion is $MIN_OS; App Store Connect requires iOS 15.0 or later."
-            exit 1
-          fi
-
-          # ITMS-90725: the binary must be linked against the iOS 27 SDK.
-          sdk_major="${SDK_NAME#iphoneos}"
-          sdk_major="${sdk_major%%.*}"
-          case "$sdk_major" in
-            ''|*[!0-9]*)
-              echo "::error::Could not read the SDK version from $INFO."
-              exit 1
-              ;;
-          esac
-          if [ "$sdk_major" -lt 27 ]; then
-            echo "::error::The app was built against $SDK_NAME; App Store Connect requires the iOS 27 SDK or later."
-            exit 1
-          fi
-
-          # App Store review rejects binaries carrying links to services in
-          # U.S.-embargoed territories. The Proxmark3 plugin's build.rs strips
-          # the affected smartcard ATR rows before compilation; make sure no
-          # listed host survived into the signed bundle.
-          node scripts/check-prohibited-links.mjs "$APP"
-
-      - name: Package .app
-        shell: bash
-        run: |
-          APP="$(find src-tauri/gen/apple/build -type d -name '*.app' -print -quit)"
-          test -n "$APP"
-          echo "Packaging $APP"
-          mkdir -p artifacts
-          ditto -c -k --sequesterRsrc --keepParent "$APP" artifacts/ProxmarkStudio-ios-arm64.app.zip
-
-      - name: Upload iOS app
-        uses: actions/upload-artifact@v6
-        with:
-          name: ProxmarkStudio-ios-arm64
-          path: artifacts/ProxmarkStudio-ios-arm64.app.zip
-          if-no-files-found: error
-          retention-days: 14
-
   release:
     name: Publish release assets
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs:
       - desktop
       - android
-      - ios
     runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:
       - name: Check out
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Download packages
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           path: release-assets
           merge-multiple: true
@@ -665,17 +654,12 @@ jobs:
             base="$(basename "$file")"
             case "$base" in
               *x64*setup*.exe) out="ProxmarkStudio-${VERSION}-windows-x64-setup.exe" ;;
-              *x86*setup*.exe) out="ProxmarkStudio-${VERSION}-windows-x86-setup.exe" ;;
               *windows*x64*portable*.zip) out="ProxmarkStudio-${VERSION}-windows-x64-portable.zip" ;;
-              *windows*x86*portable*.zip) out="ProxmarkStudio-${VERSION}-windows-x86-portable.zip" ;;
-              *macos*x64*.dmg) out="ProxmarkStudio-${VERSION}-macos-x64.dmg" ;;
-              *macos*arm64*.dmg) out="ProxmarkStudio-${VERSION}-macos-arm64.dmg" ;;
               *.AppImage) out="ProxmarkStudio-${VERSION}-linux-x64.AppImage" ;;
               *.deb) out="ProxmarkStudio-${VERSION}-linux-x64.deb" ;;
               *android*universal*.aab) out="ProxmarkStudio-${VERSION}-android-universal.aab" ;;
               *android*universal*.apk) out="ProxmarkStudio-${VERSION}-android-universal.apk" ;;
               *android*arm64*.apk) out="ProxmarkStudio-${VERSION}-android-arm64.apk" ;;
-              *ios*arm64*.zip) out="ProxmarkStudio-${VERSION}-ios-arm64.app.zip" ;;
               *) out="$base" ;;
             esac
             cp "$file" "release-assets-normalized/$out"
@@ -686,19 +670,19 @@ jobs:
         shell: bash
         working-directory: release-assets-normalized
         run: |
-          sha256sum * > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           test -s SHA256SUMS
 
       - name: Publish versioned release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           files: release-assets-normalized/**/*
           generate_release_notes: true
 
       - name: Publish rolling latest build
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           tag_name: latest
           target_commitish: ${{ github.sha }}
@@ -706,7 +690,7 @@ jobs:
           body: |
             Automated package built from `${{ github.sha }}` on `${{ github.ref_name }}`.
 
-            Includes Windows, macOS, Linux, Android, and unsigned iOS artifacts.
+            Includes Windows, Linux, and Android artifacts.
           prerelease: true
           make_latest: false
           files: release-assets-normalized/**/*
@@ -727,15 +711,73 @@ jobs:
               esac
             done
 
-  # Ask the private signing repository to sign the Android and iOS artifacts
+  # Ask the private signing repository to sign the Android artifacts
   # from the release that was just published.  The request is an HMAC-signed
   # comment; the signed copies are published in the private repository's
   # release.  See .github/workflows/sign-request.yml.
   sign-request:
-    name: Request signed mobile assets
+    name: Request signed Android assets
     needs: release
     if: startsWith(github.ref, 'refs/tags/v')
-    uses: ./.github/workflows/sign-request.yml
+    uses: sirvan0010-alt/ProxmarkStudio/.github/workflows/sign-request.yml@3ce73cccffc7c9cdd3dfccb6bc50e4e9f215f261
     with:
       tag: ${{ github.ref_name }}
-    secrets: inherit
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+      RELEASE_TRIGGER_HMAC_KEY: ${{ secrets.RELEASE_TRIGGER_HMAC_KEY }}
+
+  ci-summary:
+    name: CI / required checks summary
+    if: always()
+    needs:
+      - classify-changes
+      - command-center-tests
+      - rfid-tests
+      - application-typecheck
+      - native-tests
+      - prepare_desktop_matrix
+      - desktop
+      - android
+      - release
+      - sign-request
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Test CI summary evaluator
+        run: node --test scripts/ci-summary.test.mjs
+      - name: Evaluate required CI results
+        env:
+          CI_EVENT_NAME: ${{ github.event_name }}
+          CI_REF: ${{ github.ref }}
+          CI_CLASSIFY_RESULT: ${{ needs.classify-changes.result }}
+          CI_FULL_CI: ${{ needs.classify-changes.outputs.full_ci }}
+          CI_UI: ${{ needs.classify-changes.outputs.ui }}
+          CI_RFID: ${{ needs.classify-changes.outputs.rfid }}
+          CI_BLE: ${{ needs.classify-changes.outputs.ble }}
+          CI_TRANSPORT: ${{ needs.classify-changes.outputs.transport }}
+          CI_MACROS: ${{ needs.classify-changes.outputs.macros }}
+          CI_NATIVE: ${{ needs.classify-changes.outputs.native }}
+          CI_ANDROID_BUILD: ${{ needs.classify-changes.outputs.android_build }}
+          CI_WINDOWS_BUILD: ${{ needs.classify-changes.outputs.windows_build }}
+          CI_LINUX_BUILD: ${{ needs.classify-changes.outputs.linux_build }}
+          CI_RESULT_COMMAND_CENTER: ${{ needs.command-center-tests.result }}
+          CI_RESULT_RFID: ${{ needs.rfid-tests.result }}
+          CI_RESULT_TYPECHECK: ${{ needs.application-typecheck.result }}
+          CI_RESULT_NATIVE: ${{ needs.native-tests.result }}
+          CI_RESULT_DESKTOP_MATRIX: ${{ needs.prepare_desktop_matrix.result }}
+          CI_RESULT_DESKTOP: ${{ needs.desktop.result }}
+          CI_RESULT_ANDROID: ${{ needs.android.result }}
+          CI_RESULT_RELEASE: ${{ needs.release.result }}
+          CI_RESULT_SIGN_REQUEST: ${{ needs.sign-request.result }}
+        run: node scripts/ci-summary.mjs

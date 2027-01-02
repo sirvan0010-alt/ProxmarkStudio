@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:proxmarkstudio:upstream:validation:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "validationId",
+    "sourceIds",
+    "analysisId",
+    "inputHex",
+    "expectedDecodedResult",
+    "actualDecodedResult",
+    "decoderVersion",
+    "testVectorSource",
+    "evidenceClass",
+    "verificationStatus",
+    "result",
+    "createdAtIso"
+  ],
+  "properties": {
+    "validationId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,95}$"
+    },
+    "sourceIds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 96
+      }
+    },
+    "analysisId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96
+    },
+    "inputHex": {
+      "type": "string",
+      "pattern": "^(?:[a-fA-F0-9]{2}){0,4096}$"
+    },
+    "expectedDecodedResult": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 4000
+    },
+    "actualDecodedResult": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 4000
+    },
+    "decoderVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "testVectorSource": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "evidenceClass": {
+      "enum": [
+        "normative",
+        "manufacturer",
+        "upstream",
+        "independent",
+        "synthetic"
+      ]
+    },
+    "verificationStatus": {
+      "enum": [
+        "unverified",
+        "independently-verified",
+        "normatively-verified",
+        "manufacturer-verified"
+      ]
+    },
+    "result": {
+      "enum": [
+        "pending",
+        "pass",
+        "fail",
+        "blocked"
+      ]
+    },
+    "createdAtIso": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

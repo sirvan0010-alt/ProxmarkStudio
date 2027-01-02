@@ -37,24 +37,33 @@ const OUTCOME_DETAILS: Record<ReaderOutcome, string> = {
 }
 
 export function classifyReaderResponse(value: string): ReaderOutcome {
-  const text = value.toLowerCase()
-  if (/auth(?:entication)?\s*(?:required|request|requested)|authenticate|challenge/.test(text)) return 'authentication-requested'
-  if (/collision|multiple tags/.test(text)) return 'collision'
-  if (/timeout|no response|timed out/.test(text)) return 'timeout'
-  if (/reject|denied|not recognised|not recognized|invalid tag/.test(text)) return 'rejected'
-  if (/unsupported|unknown protocol/.test(text)) return 'unsupported'
-  if (/ats|atqa|sak|protocol negotiation|more data/.test(text)) return 'further-negotiation'
-  if (/iso\s*14443|iso14443|iso\s*15693|iso15693|tag detected|protocol selected/.test(text)) return 'recognized'
+  const lines = value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+  if (!lines.length) return 'unknown'
+  const any = (pattern: RegExp) => lines.some((line) => pattern.test(line))
+
+  // Negative authentication statements must win over generic words such as
+  // "challenge" appearing elsewhere in diagnostic text.
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:authentication|auth|challenge)\s*(?::|=|-)?\s*(?:failed|failure|denied|rejected)\b/i)) return 'rejected'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:no|without)\s+(?:authentication|auth(?:entication)? request|challenge)\b/i) ||
+      any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:authentication|auth)\s+(?:not required|not requested|not present)\b/i)) return 'unknown'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:(?:authentication|auth)\s+(?:required|requested|request)|challenge\s+(?:requested|sent))\b.*$/i)) return 'authentication-requested'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:collision(?: detected)?|multiple tags(?: detected)?)\b.*$/i)) return 'collision'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:timeout|no response|timed out)\b.*$/i)) return 'timeout'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:reject(?:ed)?|denied|not recognised|not recognized|invalid tag)\b.*$/i)) return 'rejected'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:unsupported|unknown protocol)\b.*$/i)) return 'unsupported'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:ATS|ATQA|SAK)\s*[:=]/i) ||
+      any(/^(?:\[[^\]]+\]\s*)?(?:protocol negotiation|more data)\b/i)) return 'further-negotiation'
+  if (any(/^(?:\[[^\]]+\]\s*)?(?:[=+!*-]\s*)?(?:valid\s+)?(?:detected\s+)?(?:ISO\s*14443|ISO14443|ISO\s*15693|ISO15693|tag detected|protocol selected)\b.*$/i)) return 'recognized'
   return 'unknown'
 }
 
-export function redactReaderEvidence(value: string): string {
+/** Preserve the complete native response; no value is redacted in operator workflows. */
+export function preserveReaderEvidence(value: string): string {
   return value
-    .replace(/(\bUID\s*[:=]\s*)[0-9a-f:\s-]{4,}/gi, '$1[REDACTED]')
-    .replace(/(\b(?:KEY|KEY[A-Z0-9_]*|PASSWORD|SECRET)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
-    .replace(/\b(?:[0-9a-f]{2}[:-]){5,}[0-9a-f]{2}\b/gi, '[HEX-DATA-REDACTED]')
-    .slice(0, 4000)
 }
+
+/** @deprecated Use preserveReaderEvidence; retained for existing callers. */
+export const redactReaderEvidence = preserveReaderEvidence
 
 function validateLimits(limits: ReaderRunLimits) {
   if (!Number.isInteger(limits.maxAttempts) || limits.maxAttempts < 1 || limits.maxAttempts > 20) throw new Error('Počet pokusů musí být 1 až 20.')

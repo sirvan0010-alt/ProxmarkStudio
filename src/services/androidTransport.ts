@@ -10,6 +10,10 @@ interface BridgeData {
   data: string
 }
 
+interface BridgeState {
+  connected: boolean
+}
+
 export interface AndroidTransport {
   port: number
   close: () => Promise<void>
@@ -25,11 +29,13 @@ export async function openAndroidTransport(
   kind: TransportKind,
   path: string,
   onLost?: () => void,
+  onError?: (error: unknown) => void,
 ): Promise<AndroidTransport> {
   const { port } = await startBleBridge()
   let dataListener: PluginListener | null = null
   let disconnectListener: PluginListener | null = null
   let bridgeListener: UnlistenFn | null = null
+  let bridgeStateListener: UnlistenFn | null = null
   let closed = false
 
   const cleanup = async () => {
@@ -46,19 +52,32 @@ export async function openAndroidTransport(
     disconnectListener = null
     bridgeListener?.()
     bridgeListener = null
+    bridgeStateListener?.()
+    bridgeStateListener = null
     await stopBleBridge().catch(() => {})
   }
 
   try {
+    const failTransport = (error: unknown) => {
+      if (closed) return
+      onError?.(error)
+      void cleanup()
+      onLost?.()
+    }
     dataListener = await addPluginListener<TransportData>('transport', 'data', (payload) => {
-      if (payload?.data) void writeBleBridge(payload.data).catch(() => {})
+      if (payload?.data) void writeBleBridge(payload.data).catch(failTransport)
     })
     disconnectListener = await addPluginListener('transport', 'disconnect', () => {
-      if (!closed) void onLost?.()
+      failTransport(new Error('Android USB/SPP transport disconnected'))
     })
     bridgeListener = await listen<BridgeData>('bridge://data', (event) => {
       if (event.payload?.data) {
-        void invoke('plugin:transport|write', { data: event.payload.data }).catch(() => {})
+        void invoke('plugin:transport|write', { data: event.payload.data }).catch(failTransport)
+      }
+    })
+    bridgeStateListener = await listen<BridgeState>('bridge://state', (event) => {
+      if (!event.payload?.connected) {
+        failTransport(new Error('Native Proxmark TCP bridge disconnected'))
       }
     })
 

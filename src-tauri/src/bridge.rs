@@ -1,7 +1,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
@@ -13,6 +13,9 @@ use tauri::{AppHandle, Emitter};
 use tauri::State;
 
 use crate::state::AppState;
+
+const BRIDGE_QUEUE_MESSAGES: usize = 64;
+const BRIDGE_MAX_MESSAGE_BYTES: usize = 64 * 1024;
 
 #[derive(Serialize, Clone)]
 struct BridgeData {
@@ -27,7 +30,7 @@ struct BridgeState {
 pub struct BridgeHandle {
     pub port: u16,
     stop: Arc<AtomicBool>,
-    writer: Sender<Vec<u8>>,
+    writer: SyncSender<Vec<u8>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -133,7 +136,7 @@ pub fn ble_bridge_start(app: AppHandle, state: State<'_, AppState>) -> Result<Br
         .map_err(|error| format!("Could not read the loopback bridge address: {error}"))?
         .port();
     let stop = Arc::new(AtomicBool::new(false));
-    let (writer, receiver) = mpsc::channel::<Vec<u8>>();
+    let (writer, receiver) = mpsc::sync_channel::<Vec<u8>>(BRIDGE_QUEUE_MESSAGES);
     let app_handle = app.clone();
     let thread_stop = stop.clone();
     let thread = thread::spawn(move || bridge_loop(app_handle, listener, thread_stop, receiver));
@@ -152,6 +155,12 @@ pub fn ble_bridge_write(state: State<'_, AppState>, data: String) -> Result<(), 
     let decoded = STANDARD
         .decode(data.as_bytes())
         .map_err(|error| format!("Invalid bridge payload: {error}"))?;
+    if decoded.len() > BRIDGE_MAX_MESSAGE_BYTES {
+        return Err(format!(
+            "Bridge payload exceeds the {} byte limit.",
+            BRIDGE_MAX_MESSAGE_BYTES,
+        ));
+    }
     let slot = state
         .bridge
         .lock()
@@ -159,10 +168,13 @@ pub fn ble_bridge_write(state: State<'_, AppState>, data: String) -> Result<(), 
     let bridge = slot
         .as_ref()
         .ok_or_else(|| "The BLE bridge is not running.".to_string())?;
-    bridge
-        .writer
-        .send(decoded)
-        .map_err(|_| "The BLE bridge has stopped.".to_string())
+    match bridge.writer.try_send(decoded) {
+        Ok(()) => Ok(()),
+        Err(TrySendError::Full(_)) => Err(
+            "The BLE bridge queue is full; transport backpressure limit reached.".to_string(),
+        ),
+        Err(TrySendError::Disconnected(_)) => Err("The BLE bridge has stopped.".to_string()),
+    }
 }
 
 #[tauri::command]

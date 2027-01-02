@@ -1,0 +1,76 @@
+name: Dependency Refresh
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-lockfiles:
+    name: Generate reviewed dependency updates
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+        with:
+          version: 9.15.5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Update fixed npm advisories
+        run: |
+          pnpm pkg set 'devDependencies.vite=^6.4.6' 'devDependencies.vue-tsc=^3.4.3'
+          pnpm install --lockfile-only
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+
+      - name: Update zip crate requirement
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("src-tauri/Cargo.toml")
+          content = path.read_text()
+          old = 'zip = { version = "2",'
+          new = 'zip = { version = "9.0.5",'
+          if old not in content:
+              raise SystemExit("Expected zip 2.x requirement was not found; stop for manual review.")
+          path.write_text(content.replace(old, new, 1))
+          PY
+
+      - name: Update fixed Cargo advisories
+        run: |
+          cargo update --manifest-path src-tauri/Cargo.toml -p cookie --precise 0.18.3
+          cargo update --manifest-path src-tauri/Cargo.toml -p serde_json --precise 1.0.157
+          cargo update --manifest-path src-tauri/Cargo.toml -p url --precise 2.5.9
+          cargo update --manifest-path src-tauri/Cargo.toml -p zip --precise 9.0.5
+
+      - name: Validate refreshed lockfiles
+        run: |
+          pnpm install --frozen-lockfile
+          cargo metadata --manifest-path src-tauri/Cargo.toml --locked --format-version 1 > /dev/null
+
+      - name: Upload reviewed manifests and lockfiles
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dependency-refresh-${{ github.run_id }}
+          path: |
+            package.json
+            pnpm-lock.yaml
+            src-tauri/Cargo.toml
+            src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 7

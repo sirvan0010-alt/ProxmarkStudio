@@ -45,6 +45,21 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  private fun dispatchLifecycle(state: String) {
+    val script = "window.dispatchEvent(new CustomEvent('pm3-android-lifecycle', { detail: { state: '$state' } }));"
+    appWebView?.post { appWebView?.evaluateJavascript(script, null) }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    dispatchLifecycle("foreground")
+  }
+
+  override fun onStop() {
+    dispatchLifecycle("background")
+    super.onStop()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // The app is always dark. Force light status/navigation bar icons so the
     // clock and battery stay readable above the WebView.

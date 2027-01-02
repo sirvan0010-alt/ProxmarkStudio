@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:proxmarkstudio:upstream:repository:1.0.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "repositoryId",
+    "fullName",
+    "url",
+    "defaultBranch",
+    "pinnedCommit",
+    "pinnedCommitDateIso",
+    "licenseDeclared",
+    "licenseDetectionScope",
+    "licenseReviewStatus",
+    "archived",
+    "lastVerifiedAtIso"
+  ],
+  "properties": {
+    "repositoryId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,63}$"
+    },
+    "fullName": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https://github\\.com/"
+    },
+    "defaultBranch": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "pinnedCommit": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{40}$"
+    },
+    "pinnedCommitDateIso": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "licenseDeclared": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "licenseDetectionScope": {
+      "enum": [
+        "repository-metadata-only",
+        "file-header-reviewed",
+        "unknown"
+      ]
+    },
+    "licenseReviewStatus": {
+      "enum": [
+        "pending-file-review",
+        "reviewed-compatible",
+        "reviewed-incompatible",
+        "unknown"
+      ]
+    },
+    "archived": {
+      "type": "boolean"
+    },
+    "lastVerifiedAtIso": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

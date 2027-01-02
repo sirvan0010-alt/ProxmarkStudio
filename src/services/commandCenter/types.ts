@@ -1,6 +1,5 @@
 import type { CommandOutput } from '@/services/pm3'
 
-export type MacroRisk = 'read-only' | 'sensitive-read' | 'write' | 'configuration' | 'restricted' | 'unknown'
 
 export interface MacroDefinition {
   schemaVersion: 1
@@ -18,6 +17,8 @@ export type MacroStep =
   | ConditionStep
   | SetVariableStep
   | OutputStep
+  | AskStep
+  | CaptureStep
 
 export interface CommandStep {
   id: string
@@ -55,6 +56,12 @@ export interface SetVariableStep {
   source: 'literal' | 'last-output'
 }
 
+export interface AskStep { id:string; type:'ask'; title:string; question:string; variable:string }
+
+export interface CaptureStep { id:string; type:'capture'; title:string; observationTitle:string }
+
+export interface CapturedObservation { title:string; protocol:string; outcome:string; sourceCommand:string; rawOutput:string; capturedAt:string; classification?: 'heuristic' | 'unclassified'; classificationMethod?: 'text-regex-v1'; parserVersion?: 1 }
+
 export interface OutputStep {
   id: string
   type: 'output'
@@ -64,9 +71,14 @@ export interface OutputStep {
 
 export interface MacroRunContext {
   variables: Record<string, string>
+  /** Bounded preview in archive-backed runs; full text remains in IndexedDB. */
   lastOutput: string
+  lastOutputStepId?: string
+  /** Variables sourced from command output point to the archive instead of duplicating full text. */
+  variableArchiveRefs?: Record<string, string>
   lastCommand: string
   lastResult: CommandOutput | null
+  observations: CapturedObservation[]
 }
 
 export type MacroStepState = 'pending' | 'running' | 'success' | 'error' | 'skipped'
@@ -83,22 +95,18 @@ export interface MacroRunEvent {
   timestamp: string
 }
 
-export interface CommandPolicyDecision {
-  allowed: boolean
-  automationAllowed: boolean
-  risk: MacroRisk
-  reason?: string
-  requiresConfirmation: boolean
-}
-
 export interface MacroExecutionOptions {
   dryRun?: boolean
   signal?: AbortSignal
   maxSteps?: number
-  classifyCommand: (command: string) => CommandPolicyDecision
-  confirmCommand?: (command: string, decision: CommandPolicyDecision) => Promise<boolean>
-  executeCommand: (command: string, onChunk: (chunk: string) => void) => Promise<CommandOutput>
+  executeCommand: (command: string, onChunk: (chunk: string) => void, stepId?: string) => Promise<CommandOutput>
+  /** Supplies the full archived text on demand for conditions, variables and capture. */
+  readCommandOutput?: (stepId: string) => Promise<string>
+  /** Stable run ID shared with the IndexedDB archive. */
+  runId?: string
   onCommandChunk?: (stepId: string, chunk: string) => void
+  askOperator?: (question:string) => Promise<'allowed'|'denied'|'inconclusive'|null>
+  onCapture?: (observation:CapturedObservation) => Promise<void> | void
   onEvent?: (event: MacroRunEvent) => void
 }
 
@@ -107,6 +115,7 @@ export interface MacroRunResult {
   status: 'success' | 'error' | 'cancelled' | 'simulated'
   context: MacroRunContext
   events: MacroRunEvent[]
+  archiveRef?: { runId: string; schemaVersion: 1 }
   error?: string
 }
 

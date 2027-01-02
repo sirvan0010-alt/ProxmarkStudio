@@ -53,29 +53,58 @@ export function createInstallationAssessment(now = new Date()): InstallationAsse
 }
 export function validateInstallationAssessment(value: Partial<InstallationAssessment>): string[] {
  const errors:string[]=[]
- if(!Array.isArray(value.checks)) return ['Chybí seznam kontrolních bodů.']
+ if(!value||typeof value!=='object'||Array.isArray(value)) return ['Struktura posouzení instalace je neplatná.']
+ if(value.schemaVersion!==1) errors.push('Nepodporovaná verze posouzení instalace.')
+ if(!Array.isArray(value.checks)) return [...errors,'Chybí seznam kontrolních bodů.']
  if(value.checks.length!==INSTALLATION_CHECKS.length) errors.push('Seznam kontrolních bodů neodpovídá aktuální verzi.')
  const allowed=new Set(INSTALLATION_CHECKS.map(x=>x.id))
  const seen=new Set<string>()
  for(const item of value.checks){
-  if(!item||!allowed.has(item.id)||seen.has(item.id)) errors.push('Neplatný nebo duplicitní kontrolní bod.')
-  else seen.add(item.id)
+  if(!item||typeof item.id!=='string'||!allowed.has(item.id)||seen.has(item.id)){errors.push('Neplatný nebo duplicitní kontrolní bod.');continue}
+  seen.add(item.id)
   if(!['good','issue','unknown','not-applicable'].includes(item.status)) errors.push('Neplatný stav kontrolního bodu.')
-  if((item.note??'').length>600||(item.evidence??'').length>240) errors.push('Poznámka nebo důkaz je příliš dlouhý.')
+  if(typeof item.note!=='string'||item.note.length>100000||typeof item.evidence!=='string'||item.evidence.length>100000) errors.push('Poznámka nebo důkaz je neplatný nebo příliš dlouhý.')
+  if(typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt))) errors.push('Neplatné datum kontrolního bodu.')
  }
- for(const [label,field] of [['Objekt',value.siteName],['Čtečka',value.readerModel],['Řídicí jednotka',value.controllerModel],['Technik',value.assessor]] as const) if((field??'').length>120) errors.push(label+' může mít nejvýše 120 znaků.')
+ for(const [label,field] of [['Objekt',value.siteName],['Čtečka',value.readerModel],['Řídicí jednotka',value.controllerModel],['Technik',value.assessor]] as const) if(typeof field!=='string'||field.length>120) errors.push(label+' je neplatné nebo může mít nejvýše 120 znaků.')
+ if(typeof value.updatedAt!=='string'||!Number.isFinite(Date.parse(value.updatedAt))) errors.push('Neplatné datum posouzení.')
  return errors
 }
-export function saveInstallationAssessment(value:InstallationAssessment,storage:Pick<Storage,'setItem'>=localStorage):void{
+function redactInstallationAssessment(value:InstallationAssessment):InstallationAssessment{
+ return value
+}
+export function saveInstallationAssessment(value:InstallationAssessment,storage:Pick<Storage,'setItem'>=localStorage):InstallationAssessment{
  const errors=validateInstallationAssessment(value);if(errors.length)throw new Error(errors.join(' '))
- storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify({...value,updatedAt:new Date().toISOString()}))
+ const sanitized=redactInstallationAssessment({...value,updatedAt:new Date().toISOString()})
+ storage.setItem(INSTALLATION_STORAGE_KEY,JSON.stringify(sanitized))
+ return sanitized
 }
 export function loadInstallationAssessment(storage:Pick<Storage,'getItem'|'setItem'>=localStorage):InstallationAssessment{
- const raw=storage.getItem(INSTALLATION_STORAGE_KEY);try{const parsed=JSON.parse(raw??'null');if(!parsed)return createInstallationAssessment();if(validateInstallationAssessment(parsed).length){backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw??'');return createInstallationAssessment()}return parsed}catch{if(raw)backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw);return createInstallationAssessment()}
+ const raw=storage.getItem(INSTALLATION_STORAGE_KEY)
+ if(raw===null)return createInstallationAssessment()
+ let parsed:unknown
+ try{parsed=JSON.parse(raw)}catch(error){
+  const backup=backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  throw new Error('Evidence posouzení instalace je poškozená. Obnovitelná záloha byla vytvořena jako '+backup+'. '+(error instanceof Error?error.message:String(error)))
+ }
+ const errors=validateInstallationAssessment(parsed as Partial<InstallationAssessment>)
+ if(errors.length){
+  const backup=backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  throw new Error(errors.join(' ')+' Původní data zůstala zachována; záloha: '+backup+'.')
+ }
+ const sanitized=redactInstallationAssessment(parsed as InstallationAssessment)
+ const serialized=JSON.stringify(sanitized)
+ if(serialized!==raw){
+  backupStorageSnapshot(storage,INSTALLATION_STORAGE_KEY,raw)
+  storage.setItem(INSTALLATION_STORAGE_KEY,serialized)
+ }
+ return sanitized
 }
 export function buildInstallationReport(value:InstallationAssessment,now=new Date()):InstallationReport{
  const defs=new Map(INSTALLATION_CHECKS.map(x=>[x.id,x]))
- const findings:InstallationFinding[]=value.checks.filter(x=>x.status==='issue').map(x=>{
+ const openCriticalUnknown=value.checks.filter(x=>x.status==='unknown'&&defs.get(x.id)?.defaultSeverity==='critical')
+ const findingRecords=[...value.checks.filter(x=>x.status==='issue'),...openCriticalUnknown]
+ const findings:InstallationFinding[]=findingRecords.map(x=>{
   const d=defs.get(x.id)!;return {id:x.id,category:d.category,title:d.title,severity:d.defaultSeverity,status:x.status,impact:d.impact,recommendation:recommendations[x.id],evidence:x.evidence,note:x.note}
  }).sort((a,b)=>severityWeight[b.severity]-severityWeight[a.severity])
  const counts={good:0,issue:0,unknown:0,'not-applicable':0}
@@ -85,7 +114,7 @@ export function buildInstallationReport(value:InstallationAssessment,now=new Dat
  const criticalIds = new Set(INSTALLATION_CHECKS.filter((item) => item.defaultSeverity === 'critical').map((item) => item.id))
  const criticalUnverified = value.checks.some((item) => criticalIds.has(item.id) && (item.status === 'unknown' || ((item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())))
  const anyPositiveWithoutEvidence = value.checks.some((item) => (item.status === 'good' || item.status === 'not-applicable') && !item.evidence.trim())
- const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical')?'unsatisfactory':criticalUnverified||anyPositiveWithoutEvidence||counts.unknown>0?'insufficient-evidence':counts.issue>0?'needs-improvement':'satisfactory'
+ const overall:InstallationReport['overall']=counts.issue>=3||findings.some(x=>x.severity==='critical'&&x.status==='issue')?'unsatisfactory':criticalUnverified||anyPositiveWithoutEvidence||counts.unknown>0?'insufficient-evidence':counts.issue>0?'needs-improvement':'satisfactory'
  const limitations=['Kritické body bez konkrétního důkazu nebo označené jako neznámé/bráno jako mimo rozsah nemohou vést k výsledku Vyhovující.','Každý kladný nebo nepoužitelný kontrolní bod vyžaduje textový důkaz či zdůvodnění.','Hodnocení vychází pouze z ručně zadaných podkladů; aplikace sama neověřila konfiguraci ani fyzický stav.','Nejde o certifikaci, penetrační test ani záruku bezpečnosti.','Neznámý stav není považován za vyhovující.','Fail-safe/fail-secure a výpadky se musí testovat jen podle schváleného bezpečného postupu.']
  return {generatedAt:now.toISOString(),siteName:value.siteName,readerModel:value.readerModel,controllerModel:value.controllerModel,assessor:value.assessor,overall,coveragePercent,counts,findings,limitations,disclaimer:'Doporučení náhrady je požadavková specifikace, nikoli automatické potvrzení kompatibility konkrétního výrobku.'}
 }

@@ -15,7 +15,7 @@ ULTIMATE, ICOPVX, Proxmark5 and other Proxmark variants.
 
 ![Proxmark Studio home](docs/screenshots/home.png)
 
-## Features
+## Architecture and engineering decisions\n\n- [Communication and streaming architecture](docs/COMMUNICATION_STREAM_ARCHITECTURE.md) — why the app uses native pull streams, how the layers fit together, current ACL defect and verification status.\n\n## Features
 
 - **Connect** over USB serial, Bluetooth LE, Bluetooth SPP or Wi-Fi/TCP where the
   platform and client support it. Unsupported transports are shown as unavailable

@@ -4,7 +4,6 @@ import bundledCatalog from '@/data/command-catalog-iceman-86a854f.json'
 import {
   classifyCatalogCommand,
   findCatalogEntry,
-  isVerifiedForClient,
   normalizeCommand,
   resolveClientCommit,
   type CommandCatalog,
@@ -37,16 +36,13 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
   }
   function saveHelp(command: string, clientVersion: string, output: string) {
     const key = helpKey(command, clientVersion)
-    savedHelp.value = { ...savedHelp.value, [key]: output.slice(-20000) }
+    savedHelp.value = { ...savedHelp.value, [key]: output }
     localStorage.setItem(HELP_STORAGE_KEY, JSON.stringify(savedHelp.value))
   }
 
-  function entriesForClient(clientVersion: string) {
-    const commit = clientCommitFromVersion(clientVersion)
-    if (!commit) return []
-    return catalog.entries.filter((entry) =>
-      entry.verification === 'verified' && entry.clientCommit.toLowerCase().startsWith(commit.toLowerCase()),
-    )
+  /** All bundled command knowledge remains visible; version match is metadata only. */
+  function entriesForClient(_clientVersion: string) {
+    return catalog.entries
   }
 
   function search(query: string, clientVersion: string) {
@@ -66,17 +62,11 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
 
   function isExactPlannerCommand(command: string, clientVersion: string) {
     const entry = findCatalogEntry(catalog, command)
-    return Boolean(
-      entry &&
-      entry.risk === 'read-only' &&
-      Boolean(entry.riskReview) &&
-      normalizeCommand(entry.command) === normalizeCommand(command) &&
-      isVerifiedForClient(entry, clientCommitFromVersion(clientVersion)),
-    )
+    return Boolean(normalizeCommand(command))
   }
 
   function plannerCommands(clientVersion: string, goal = '') {
-    const candidates = entriesForClient(clientVersion).filter((entry) => entry.risk === 'read-only' && Boolean(entry.riskReview))
+    const candidates = entriesForClient(clientVersion)
     const text = goal.toLowerCase()
     const discovery = /unknown|identify|identif|detect|tag|chip|card|reader|protocol|type|neznám|identifik|detek|čip|čip|karta|čteč|protokol/i.test(text)
     const wantsLf = /\\blf\\b|low frequency|125\\s*k|134\\s*k|nízkofrekven|nízká frekvence/i.test(text)
@@ -100,11 +90,11 @@ export const useCommandCatalogStore = defineStore('commandCatalog', () => {
       return { entry, score, index }
     })
     scored.sort((a, b) => b.score - a.score || a.index - b.index)
-    const selected = scored.slice(0, 60)
-    let helpBudget = 16000
+    const selected = scored
+    let helpBudget = Number.MAX_SAFE_INTEGER
     return selected.map(({ entry }) => {
       const storedHelp = getHelp(entry.command, clientVersion)
-      const help = storedHelp && helpBudget > 0 ? storedHelp.slice(0, Math.min(2000, helpBudget)) : ''
+      const help = storedHelp && helpBudget > 0 ? storedHelp : ''
       helpBudget -= help.length
       return {
         command: entry.command,

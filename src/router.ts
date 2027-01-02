@@ -1,11 +1,15 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import HomeView from '@/views/HomeView.vue'
+import BatteryView from '@/views/BatteryView.vue'
+import Pm5PowerView from '@/views/Pm5PowerView.vue'
+import SmartAntennaView from '@/views/SmartAntennaView.vue'
 import QuickActionsView from '@/views/QuickActionsView.vue'
 import CommandCenterView from '@/views/CommandCenterView.vue'
 import ReaderAnalyzerView from '@/views/ReaderAnalyzerView.vue'
 import IdentityLabView from '@/views/IdentityLabView.vue'
 import SecurityAssessmentView from '@/views/SecurityAssessmentView.vue'
 import InstallationAssessmentView from '@/views/InstallationAssessmentView.vue'
+import WirelessWorkbenchView from '@/views/WirelessWorkbenchView.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useFirmwareStore } from '@/stores/firmware'
 import { useToastStore } from '@/stores/toast'
@@ -19,6 +23,24 @@ export const router = createRouter({
       name: 'home',
       component: HomeView,
       meta: { title: 'nav.home' },
+    },
+    {
+      path: '/battery',
+      name: 'battery',
+      component: BatteryView,
+      meta: { title: 'battery.title' },
+    },
+    {
+      path: '/power-management',
+      name: 'power-management',
+      component: Pm5PowerView,
+      meta: { title: 'power.title' },
+    },
+    {
+      path: '/antenna',
+      name: 'smart-antenna',
+      component: SmartAntennaView,
+      meta: { title: 'antenna.title' },
     },
     {
       path: '/files',
@@ -43,6 +65,18 @@ export const router = createRouter({
       name: 'command-center',
       component: CommandCenterView,
       meta: { title: 'nav.commandCenter' },
+    },
+    {
+      path: '/wireless-workbench',
+      name: 'wireless-workbench',
+      component: WirelessWorkbenchView,
+      meta: { title: 'nav.wirelessWorkbench' },
+    },
+    {
+      path: '/trace-analysis',
+      name: 'trace-analysis',
+      component: () => import('@/views/TraceAnalysisView.vue'),
+      meta: { title: 'nav.traceAnalysis' },
     },
     {
       path: '/reader-analyzer',
@@ -182,6 +216,8 @@ export function installBackHandler() {
 }
 
 const viewPreloaders = [
+  () => import('@/views/BatteryView.vue'),
+  () => import('@/views/Pm5PowerView.vue'),
   () => import('@/views/FilesView.vue'),
   () => import('@/views/SettingsView.vue'),
   () => import('@/views/QuickActionsView.vue'),
@@ -190,6 +226,7 @@ const viewPreloaders = [
   () => import('@/views/SecurityAssessmentView.vue'),
   () => import('@/views/InstallationAssessmentView.vue'),
   () => import('@/views/WorkOrdersView.vue'),
+  () => import('@/views/WirelessWorkbenchView.vue'),
   () => import('@/views/TerminalView.vue'),
   () => import('@/views/FlashView.vue'),
 ]

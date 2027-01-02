@@ -1,0 +1,680 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:proxmarkstudio:rfid:run-manifest:p0:1.0.0",
+  "title": "RFID Research Engine RunManifest P0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "runId",
+    "createdAtIso",
+    "seed",
+    "engineVersion",
+    "strategyVersions",
+    "classification",
+    "trustLevel",
+    "containsSensitiveMaterial",
+    "limits",
+    "inputSnapshot",
+    "profiles",
+    "deviceCapabilities",
+    "candidates",
+    "validationResults",
+    "integrity"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "runId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "createdAtIso": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "engineVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "strategyVersions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "BitFlip",
+        "NibbleByteMutation",
+        "IncrementalDecremental",
+        "PatternBased",
+        "ChecksumBrute",
+        "ManufacturerPrefix"
+      ],
+      "properties": {
+        "BitFlip": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "NibbleByteMutation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "IncrementalDecremental": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "PatternBased": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ChecksumBrute": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "ManufacturerPrefix": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "classification": {
+      "enum": [
+        "synthetic",
+        "lab_authorized",
+        "sensitive_material"
+      ]
+    },
+    "trustLevel": {
+      "enum": [
+        "synthetic",
+        "lab_authorized",
+        "unverified"
+      ]
+    },
+    "containsSensitiveMaterial": {
+      "type": "boolean"
+    },
+    "limits": {
+      "$ref": "#/$defs/RunLimits"
+    },
+    "inputSnapshot": {
+      "$ref": "#/$defs/InputSnapshot"
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 256,
+      "items": {
+        "$ref": "#/$defs/ProfileDescriptor"
+      },
+      "contains": {
+        "type": "object",
+        "required": [
+          "profileId"
+        ],
+        "properties": {
+          "profileId": {
+            "const": "unknown"
+          }
+        }
+      }
+    },
+    "deviceCapabilities": {
+      "$ref": "#/$defs/DeviceCapabilities"
+    },
+    "candidates": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/CandidateRecord"
+      }
+    },
+    "validationResults": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/ValidationResultRecord"
+      }
+    },
+    "telemetry": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": {
+        "$ref": "#/$defs/CorrelationSnapshot"
+      }
+    },
+    "integrity": {
+      "$ref": "#/$defs/Integrity"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "classification": {
+            "not": {
+              "const": "synthetic"
+            }
+          }
+        },
+        "required": [
+          "classification"
+        ]
+      },
+      "then": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "not": {
+                "required": [
+                  "syntheticValueHex"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "RunLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxCandidates",
+        "maxDurationMs",
+        "dedupMode"
+      ],
+      "properties": {
+        "maxCandidates": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        },
+        "maxDurationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "dedupMode": {
+          "enum": [
+            "exact_set_plus_bloom",
+            "exact_set_only"
+          ]
+        }
+      }
+    },
+    "InputSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hashSha256",
+        "sampleCount",
+        "encoding"
+      ],
+      "properties": {
+        "hashSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sampleCount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "encoding": {
+          "enum": [
+            "hex",
+            "base64"
+          ]
+        }
+      }
+    },
+    "CapabilityAvailability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "value"
+      ],
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "unavailableReason": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "not_supported_by_hardware",
+            "not_supported_by_transport",
+            "firmware_too_old",
+            "not_measured",
+            null
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "supported": {
+                "const": false
+              }
+            },
+            "required": [
+              "supported"
+            ]
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "DeviceCapabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device",
+        "firmware",
+        "transport",
+        "supportsRssi",
+        "supportsSnr",
+        "supportsFrameDelay"
+      ],
+      "properties": {
+        "device": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "firmware": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "transport": {
+          "enum": [
+            "usb",
+            "ble",
+            "wifi",
+            "tcp",
+            "unknown"
+          ]
+        },
+        "supportsRssi": {
+          "$ref": "#/$defs/CapabilityAvailability"
+        },
+        "supportsSnr": {
+          "$ref": "#/$defs/CapabilityAvailability"
+        },
+        "supportsFrameDelay": {
+          "$ref": "#/$defs/CapabilityAvailability"
+        },
+        "supportedProfiles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "maxItems": 256
+        }
+      }
+    },
+    "ProfileDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "profileId",
+        "version",
+        "band",
+        "technology",
+        "expectedByteLengths",
+        "bitOrder",
+        "byteOrder",
+        "confidence",
+        "validationRules"
+      ],
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "band": {
+          "enum": [
+            "LF",
+            "HF",
+            "UNKNOWN"
+          ]
+        },
+        "technology": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "expectedByteLengths": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4096
+          },
+          "uniqueItems": true,
+          "maxItems": 64
+        },
+        "bitOrder": {
+          "enum": [
+            "msb",
+            "lsb",
+            "unknown"
+          ]
+        },
+        "byteOrder": {
+          "enum": [
+            "big",
+            "little",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "confirmed",
+            "heuristic",
+            "unknown"
+          ]
+        },
+        "validationRules": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "uniqueItems": true,
+          "maxItems": 256
+        }
+      }
+    },
+    "ScoreBreakdownItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "rawValue",
+        "weight",
+        "contribution",
+        "explanation"
+      ],
+      "properties": {
+        "metric": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "rawValue": {
+          "type": [
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "weight": {
+          "type": "number"
+        },
+        "contribution": {
+          "type": "number"
+        },
+        "explanation": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "CandidateRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonicalKey",
+        "valueDigestSha256",
+        "sourceStrategy",
+        "baseScore",
+        "breakdown",
+        "profileId"
+      ],
+      "properties": {
+        "canonicalKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "valueDigestSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "syntheticValueHex": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-fA-F]{2})*$",
+          "maxLength": 8192
+        },
+        "sourceStrategy": {
+          "enum": [
+            "BitFlip",
+            "NibbleByteMutation",
+            "IncrementalDecremental",
+            "PatternBased",
+            "ChecksumBrute",
+            "ManufacturerPrefix"
+          ]
+        },
+        "baseScore": {
+          "type": "number"
+        },
+        "breakdown": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/ScoreBreakdownItem"
+          }
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "ValidationCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "passed"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "passed": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "ValidationResultRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidateKey",
+        "profileId",
+        "status",
+        "checks"
+      ],
+      "properties": {
+        "candidateKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "enum": [
+            "valid",
+            "invalid",
+            "unverified"
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/ValidationCheck"
+          }
+        }
+      }
+    },
+    "CorrelationSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timestampIso",
+        "frameDelayMs",
+        "rssiDbm",
+        "snrDb",
+        "nackCount",
+        "timeoutCount",
+        "connectionState",
+        "antennaState",
+        "deviceId",
+        "firmware"
+      ],
+      "properties": {
+        "timestampIso": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "frameDelayMs": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "rssiDbm": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "snrDb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "nackCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeoutCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "connectionState": {
+          "enum": [
+            "connected",
+            "degraded",
+            "disconnected",
+            "offline"
+          ]
+        },
+        "antennaState": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "deviceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "firmware": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        }
+      }
+    },
+    "Integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestSha256",
+        "reproducibilityScope"
+      ],
+      "properties": {
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "reproducibilityScope": {
+          "enum": [
+            "exact_engine_and_seed",
+            "profile_or_version_shifted"
+          ]
+        }
+      }
+    }
+  }
+}

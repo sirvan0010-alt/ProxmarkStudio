@@ -5,14 +5,19 @@ import {
   Check,
   ChevronRight,
   BrainCircuit,
+  BatteryCharging,
+  Power,
+  Antenna,
   BookOpen,
   Workflow,
   History,
   RadioTower,
+  FileText,
   IdCard,
   ShieldCheck,
   ClipboardCheck,
   ClipboardList,
+  Radio,
   FolderOpen,
   Github,
   Home,
@@ -24,6 +29,7 @@ import {
   Zap,
 } from 'lucide-vue-next'
 import BrandMark from './BrandMark.vue'
+import BatteryIndicator from './BatteryIndicator.vue'
 import { useSettingsStore } from '@/stores/settings'
 import { useConnectionStore } from '@/stores/connection'
 import { usePlatformStore } from '@/stores/platform'
@@ -38,6 +44,10 @@ const platform = usePlatformStore()
 
 const navItems = computed(() => [
   { name: 'home', to: '/', label: settings.t('nav.home'), icon: Home },
+  { name: 'battery', to: '/battery', label: settings.t('battery.title'), icon: BatteryCharging },
+  { name: 'power-management', to: '/power-management', label: settings.t('power.title'), icon: Power },
+  { name: 'smart-antenna', to: '/antenna', label: settings.t('antenna.title'), icon: Antenna },  { name: 'wireless-workbench', to: '/wireless-workbench', label: settings.t('nav.wirelessWorkbench'), icon: Radio },
+  { name: 'trace-analysis', to: '/trace-analysis', label: settings.t('nav.traceAnalysis'), icon: FileText },
   { name: 'files', to: '/files', label: settings.t('nav.files'), icon: FolderOpen },
   { name: 'quick-actions', to: '/quick-actions', label: settings.t('nav.quickActions'), icon: Zap },
   { name: 'command-center', to: '/command-center', label: settings.t('nav.commandCenter'), icon: BrainCircuit },
@@ -123,6 +133,7 @@ function openRepository() {
         <span class="brand__name">Proxmark Studio</span>
         <span class="brand__sub">{{ settings.t('shell.tagline') }}</span>
       </div>
+      <BatteryIndicator class="brand__battery" />
     </header>
 
     <nav class="nav" :aria-label="settings.t('nav.main')">
@@ -231,12 +242,16 @@ function openRepository() {
   z-index: 10;
 }
 
+:global(html.frameless) .brand__battery { display:none; }
+
 .brand {
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 6px 8px 18px;
 }
+
+.brand__battery { margin-left:auto; }
 
 .brand__text {
   display: flex;

@@ -1,8 +1,9 @@
 import { invoke } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
 import { isTauri } from './backend'
 import { mockSetConnected } from './mockBackend'
 import { stripAnsi } from '@/utils/ansi'
+import { runCommandExclusive, runAfterCommandQueueIdle, type CommandQueueLease } from './commandQueue'
+import { consumeNativePullStream } from './nativePullStream'
 
 export interface SessionInfo {
   open: boolean
@@ -15,10 +16,21 @@ export interface CommandOutput {
   status: number
   output: string
   durationMs: number
+  streamedChars?: number
+  outputComplete?: boolean
+  errorMessage?: string
+  droppedBytes?: number
 }
 
-interface OutputChunk {
-  chunk: string
+export interface ExecuteStreamOptions {
+  onStarted?: () => void
+  signal?: AbortSignal
+  lease?: CommandQueueLease
+  collectOutput?: boolean
+  /** Called with each native raw-byte batch; the next pull waits for this callback to finish. */
+  onRawBatch?: (chunks: Uint8Array[]) => Promise<void> | void
+  /** Atomically persists raw bytes and their decoded text; preferred over onRawBatch. */
+  onStreamBatch?: (rawChunks: Uint8Array[], decodedTextChunks: string[]) => Promise<void> | void
 }
 
 export const MOCK_CLIENT_VERSION = 'Iceman/HEAD/v4.23346-227-gd596fe6b0'
@@ -131,17 +143,21 @@ export async function connect(port?: string | null): Promise<SessionInfo> {
   return invoke<SessionInfo>('plugin:proxmark3|connect', { port: port ?? null })
 }
 
-export async function disconnect(): Promise<SessionInfo> {
-  if (!isTauri) {
-    await delay(280)
-    mockSession = { open: false, offline: false, port: '', version: MOCK_CLIENT_VERSION }
-    mockSetConnected(false)
-    return { ...mockSession }
+export async function disconnect(options: { waitForIdle?: boolean; timeoutMs?: number } = {}): Promise<SessionInfo> {
+  const closeSession = async () => {
+    if (!isTauri) {
+      await delay(280)
+      mockSession = { open: false, offline: false, port: '', version: MOCK_CLIENT_VERSION }
+      mockSetConnected(false)
+      return { ...mockSession }
+    }
+    return invoke<SessionInfo>('plugin:proxmark3|disconnect')
   }
-  return invoke<SessionInfo>('plugin:proxmark3|disconnect')
+  if (options.waitForIdle === false) return closeSession()
+  return runAfterCommandQueueIdle(closeSession, options.timeoutMs ?? 15000)
 }
 
-export async function execute(command: string): Promise<CommandOutput> {
+async function executeUnlocked(command: string): Promise<CommandOutput> {
   if (!isTauri) {
     await delay(320)
     if (!mockSession.open) throw new Error('No Proxmark3 session is open')
@@ -156,36 +172,88 @@ export async function execute(command: string): Promise<CommandOutput> {
   return invoke<CommandOutput>('plugin:proxmark3|execute', { command })
 }
 
+export async function execute(command: string): Promise<CommandOutput> {
+  return runCommandExclusive(() => executeUnlocked(command))
+}
+
+/** Execute a native command inside a previously reserved command sequence. */
+export async function executeWithLease(command: string, lease: CommandQueueLease): Promise<CommandOutput> {
+  return runCommandExclusive(() => executeUnlocked(command), lease)
+}
+
 export async function executeStream(
   command: string,
   onChunk: (chunk: string) => void,
+  options: ExecuteStreamOptions = {},
 ): Promise<CommandOutput> {
-  if (!isTauri) {
-    if (!mockSession.open) throw new Error('No Proxmark3 session is open')
-    const started = performance.now()
-    const raw = mockOutput(command)
-    let collected = ''
-    const chunks = mockChunks(raw)
-    for (const [index, chunk] of chunks.entries()) {
-      await delay(index === 0 ? 80 : 55)
-      collected += chunk
-      onChunk(chunk)
+  return runCommandExclusive(async () => {
+    if (options.signal?.aborted) throw new Error('Příkaz byl zrušen před spuštěním.')
+    if (!isTauri) {
+      if (!mockSession.open) throw new Error('No Proxmark3 session is open')
+      const started = performance.now()
+      const raw = mockOutput(command)
+      let collected = ''
+      let streamedChars = 0
+      let persistenceError: Error | null = null
+      let observerError: Error | null = null
+      let aborted = false
+      try { options.onStarted?.() } catch (error) {
+        observerError = error instanceof Error ? error : new Error(String(error))
+      }
+      const chunks = mockChunks(raw)
+      for (const [index, chunk] of chunks.entries()) {
+        await delay(index === 0 ? 80 : 55)
+        if (options.signal?.aborted) {
+          aborted = true
+          break
+        }
+        const rawChunk = new TextEncoder().encode(chunk)
+        if (!persistenceError) {
+          try {
+            if (options.onStreamBatch) await options.onStreamBatch([rawChunk], [chunk])
+            else if (options.onRawBatch) await options.onRawBatch([rawChunk])
+          } catch (error) { persistenceError = error instanceof Error ? error : new Error(String(error)) }
+        }
+        if (options.collectOutput !== false) collected += chunk
+        streamedChars += Array.from(chunk).length
+        if (!observerError) {
+          try { onChunk(chunk) } catch (error) {
+            observerError = error instanceof Error ? error : new Error(String(error))
+          }
+        }
+      }
+      const failures = [
+        ...(aborted ? ['PULL_STREAM_ABORTED'] : []),
+        ...(persistenceError ? ['PULL_STREAM_PERSISTENCE_FAILED: ' + persistenceError.message] : []),
+        ...(observerError ? ['PULL_STREAM_OBSERVER_FAILED: ' + observerError.message] : []),
+      ]
+      if (failures.length) {
+        const error = new Error(failures.join(' | '))
+        Object.assign(error, { outputComplete: false, streamedChars, output: stripAnsi(collected), droppedBytes: 0 })
+        throw error
+      }
+      return {
+        status: raw.startsWith('[!]') ? 1 : 0,
+        output: stripAnsi(collected),
+        durationMs: Math.round(performance.now() - started),
+        streamedChars,
+        outputComplete: true,
+      }
     }
-    return {
-      status: raw.startsWith('[!]') ? 1 : 0,
-      output: stripAnsi(collected),
-      durationMs: Math.round(performance.now() - started),
-    }
-  }
 
-  const unlisten = await listen<OutputChunk>('proxmark3://output', (event) => {
-    onChunk(event.payload.chunk)
-  })
-  try {
-    return await invoke<CommandOutput>('plugin:proxmark3|execute_stream', { command })
-  } finally {
-    unlisten()
-  }
+    return consumeNativePullStream({
+      start: (value) => invoke<string>('plugin:proxmark3|start_stream', { command: value }),
+      read: (streamId) => invoke('plugin:proxmark3|read_stream_chunk', { streamId }),
+      close: (streamId) => invoke<void>('plugin:proxmark3|close_stream', { streamId }),
+      cancel: (streamId) => invoke<void>('plugin:proxmark3|request_cancel', { streamId }),
+    }, command, onChunk, {
+      collectOutput: options.collectOutput,
+      onRawBatch: options.onRawBatch,
+      onStreamBatch: options.onStreamBatch,
+      onStarted: options.onStarted,
+      signal: options.signal,
+    })
+  }, options.lease)
 }
 
 export async function status(): Promise<SessionInfo> {

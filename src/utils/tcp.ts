@@ -93,3 +93,15 @@ export function parseTcpEndpointString(value: string): TcpEndpoint | null {
   if (!match) return null
   return parseTcpEndpointInput(match[1], DEFAULT_TCP_PORT)
 }
+
+
+/**
+ * A loopback TCP endpoint does not identify its owner or underlying transport.
+ * In particular, Studio must not infer BLE ownership from localhost alone.
+ */
+export function isLoopbackTcpEndpoint(value: string): boolean {
+  const endpoint = parseTcpEndpointString(value)
+  if (!endpoint) return false
+  const host = endpoint.host.toLowerCase()
+  return host === 'localhost' || host === '::1' || host.startsWith('127.')
+}

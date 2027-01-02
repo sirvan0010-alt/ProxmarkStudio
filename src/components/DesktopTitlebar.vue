@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { Copy, Minus, Square, X } from 'lucide-vue-next'
 import BrandMark from './BrandMark.vue'
+import BatteryIndicator from './BatteryIndicator.vue'
 import { useSettingsStore } from '@/stores/settings'
 
 const route = useRoute()
@@ -67,6 +68,7 @@ onUnmounted(() => {
     <div class="titlebar__drag" data-tauri-drag-region />
 
     <div class="window-controls" @dblclick.stop>
+      <BatteryIndicator />
       <button class="window-control" :title="settings.t('window.minimize')" :aria-label="settings.t('window.minimize')" @click.stop="minimize">
         <Minus :size="14" />
       </button>

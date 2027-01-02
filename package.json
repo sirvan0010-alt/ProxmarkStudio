@@ -24,7 +24,22 @@
     "icons": "tauri icon assets/app-icon.json",
     "test:signing": "node --test scripts/request-signing.test.mjs",
     "test:compliance": "node --test scripts/check-prohibited-links.test.mjs",
-    "test:command-center": "node --test scripts/command-center.test.mjs"
+    "test:command-center": "node scripts/run-isolated-node-tests.mjs scripts/command-center.test.mjs scripts/rfid-scenarios.test.mjs scripts/terminal-log.test.mjs scripts/macro-run-archive.test.mjs scripts/work-order-archive-reference.test.mjs scripts/terminal-stability.test.mjs && pnpm test:operator-parity",
+    "test:operator-parity": "pnpm test:upstream-parity && node --experimental-strip-types --test scripts/operator-parity-contract.test.mjs",
+    "test:upstream-parity": "node --test scripts/upstream-parity-baseline.test.mjs",
+    "test:device-info": "node --experimental-strip-types --test scripts/device-info.test.mjs scripts/battery-indicator.test.mjs scripts/field-actions.test.mjs scripts/pm5-power-management.test.mjs",
+    "test:protocol-primitives": "pnpm test:device-info && node --experimental-strip-types --test scripts/protocol-primitives.test.mjs scripts/antenna-config.test.mjs",
+    "test:proxmark-trace": "node --experimental-strip-types --test scripts/proxmark-trace-evidence.test.mjs",
+    "test:run-manifest-p0": "node --experimental-strip-types --test scripts/run-manifest-p0.test.mjs",
+    "test:rfid-golden": "node --experimental-strip-types --test scripts/rfid-golden-fixtures.test.mjs",
+    "test:protocol-profiles": "node --experimental-strip-types --test scripts/protocol-profile-registry.test.mjs scripts/em410x-protocol.test.mjs",
+    "test:trace-annotations": "node --experimental-strip-types --test scripts/trace-protocol-annotations.test.mjs",
+    "bench:rfid": "node --experimental-strip-types scripts/rfid-performance-baseline.mjs",
+    "test:run-manifest-schema": "node --test scripts/run-manifest-schema.test.mjs",
+    "test:source-registry": "node --test scripts/upstream-source-registry.test.mjs",
+    "test:transport-phase6": "node --test scripts/transport-phase6.test.mjs",
+    "test:ble-session": "node --experimental-strip-types --test scripts/ble-session-coordinator.test.mjs",
+    "test:rfid-scenarios": "node --experimental-strip-types --test scripts/rfid-scenarios.test.mjs"
   },
   "dependencies": {
     "@mnlphlp/plugin-blec": "^0.18.0",
@@ -38,6 +53,7 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "fake-indexeddb": "^6.2.9",
     "@tauri-apps/cli": "^2.2.0",
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.7.2",

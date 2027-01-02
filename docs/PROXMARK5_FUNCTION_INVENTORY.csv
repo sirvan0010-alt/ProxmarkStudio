@@ -1,0 +1,73 @@
+kind,protocol,command_or_symbol,catalogue_line,source_file,source_lines,classification,notes
+command,HF-ISO14443B,hf 14b tearoff,239,client/src/cmdhf14b.c,3429-3545;3654,tear-off,ST25TB/SRx counter-block function
+command,HF-ISO15693,hf 15 findafi,280,client/src/cmdhf15.c,2222+;5641,brute/research,AFI command
+command,HF-iCLASS,hf iclass tear,542,client/src/cmdhficlass.c,8503,tear-off,CommandTable registration
+command,HF-iCLASS,hf iclass liberate,543,client/src/cmdhficlass.c,8281+;8504,diagnostic/recovery,CommandTable registration
+command,HF-iCLASS,hf iclass chk,544,client/src/cmdhficlass.c,8507,key-check,CommandTable registration
+command,HF-iCLASS,hf iclass loclass,545,client/src/cmdhficlass.c,8508,offline/research,CommandTable registration
+command,HF-iCLASS,hf iclass legrec,547,client/src/cmdhficlass.c,6816+;8510,recovery,CommandTable registration
+command,HF-iCLASS,hf iclass legbrute,548,client/src/cmdhficlass.c,8511,brute/research,CommandTable registration
+command,HF-iCLASS,hf iclass blacktears,550,client/src/cmdhficlass.c,8513,tear-off,CommandTable registration
+command,HF-iCLASS,hf iclass configcard,557,client/src/cmdhficlass.c,8522,generator,Reader configuration card generator
+command,HF-MIFARE-Classic,hf mf darkside,657,client/src/cmdhfmf.c,1308;13306,attack,Client command and registration
+command,HF-MIFARE-Classic,hf mf nested,658,client/src/cmdhfmf.c,2184;13307,attack,Client command and registration
+command,HF-MIFARE-Classic,hf mf hardnested,659,client/src/cmdhfmf.c;client/src/cmdhfmfhard.c,2872;13308,attack/research,Host-side compute dependency in client/deps/hardnested
+command,HF-MIFARE-Classic,hf mf staticnested,660,client/src/cmdhfmf.c,2600;13309,attack,Client command and registration
+command,HF-MIFARE-Classic,hf mf sen,661,client/src/cmdhfmfsen.c;client/src/cmdhfmf.c,sen module;13310,recovery/research,Specialized FM11RF08S path
+command,HF-MIFARE-Classic,hf mf brute,662,client/src/cmdhfmf.c,4692;4776-4829;13311,generator-assisted research,Smart Brute command
+command,HF-MIFARE-Classic,hf mf autopwn,663,client/src/cmdhfmf.c,3127;13312,orchestration,Command orchestration
+command,HF-MIFARE-Classic,hf mf nack,664,client/src/cmdhfmf.c;client/src/mifare/mifarehost.c,13313;1454,diagnostic,NACK diagnostic path
+command,HF-MIFARE-Classic,hf mf chk,665,client/src/cmdhfmf.c,4955;13316,key-check,Client command and registration
+command,HF-MIFARE-Classic,hf mf fchk,666,client/src/cmdhfmf.c,4410;13317,key-check,Fast key-check path
+command,HF-MIFARE-Classic,hf mf keygen,669,client/src/cmdhfmf.c;common/generator.c,13194;294-690,generator,Known KDF key table generation
+command,HF-MIFARE-Plus,hf mfp chk,743,client/src/cmdhfmfp.c,1526-1776;3064,key-check,Plus-specific checker
+command,HF-MIFARE-Ultralight,hf mfu keygen,771,client/src/cmdhfmfu.c,9514,generator,Diversified key generation
+command,HF-MIFARE-Ultralight,hf mfu otptear,773,client/src/cmdhfmfu.c,9516,tear-off,CommandTable registration
+command,HF-MIFARE-Ultralight,hf mfu countertear,774,client/src/cmdhfmfu.c,7450+;9517,tear-off,Counter diagnostic/manipulation test
+command,HF-MIFARE-Ultralight,hf mfu chk,775,client/src/cmdhfmfu.c,9519,key-check,CommandTable registration
+command,HF-MIFARE-Ultralight,hf mfu desbrute,777,client/src/cmdhfmfu.c,9521,recovery/research,CommandTable registration
+command,HF-DESFire,hf mfdes chk,811,client/src/cmdhfmfdes.c,11801,key-check,CommandTable registration
+command,HF-DESFire,hf mfdes bruteaid,826,client/src/cmdhfmfdes.c,11817,research/recovery,CommandTable registration
+command,HF-DESFire,hf mfdes brutedamslot,827,client/src/cmdhfmfdes.c,3822+;11818,research/recovery,Implementation and registration
+command,HF-DESFire,hf mfdes bruteisofid,838,client/src/cmdhfmfdes.c,11831,research/recovery,CommandTable registration
+command,LF-AWID,lf awid brute,1130,client/src/cmdlfawid.c,570+;665,reader test,CommandTable registration
+command,LF-EM410x,lf em 410x brute,1182,client/src/cmdlfem410x.c,496+;901,reader test,CommandTable registration
+command,LF-EM410x,lf em 410x spoof,1184,client/src/cmdlfem410x.c,607+;903,emulation/replay,Not classified as key recovery
+command,LF-EM410x,lf em 410x clone,1185,client/src/cmdlfem410x.c,630+;904,write/emulation,Related operation
+command,LF-EM4x05,lf em 4x05 brute,1196,client/src/cmdlfem4x05.c,2628,password test/recovery,CommandTable registration
+command,LF-EM4x05,lf em 4x05 chk,1197,client/src/cmdlfem4x05.c,2629,key-check,CommandTable registration
+command,LF-EM4x05,lf em 4x05 sniff,1203,client/src/cmdlfem4x05.c,2635,trace recovery,CommandTable registration
+command,LF-EM4x05,lf em 4x05 unlock,1204,client/src/cmdlfem4x05.c,2636,tear-off/write,CommandTable registration
+command,LF-EM4x50,lf em 4x50 brute,1217,client/src/cmdlfem4x50.c,400-507;1354,password test/recovery,CommandTable registration
+command,LF-EM4x50,lf em 4x50 chk,1218,client/src/cmdlfem4x50.c,514-580;1355,key-check,CommandTable registration
+command,LF-EM4x70,lf em 4x70 brute,1242,client/src/cmdlfem4x70.c,1473,partial-key research,CommandTable registration
+command,LF-EM4x70,lf em 4x70 unlock,1245,client/src/cmdlfem4x70.c,1476,write/unlock,Related operation
+command,LF-EM4x70,lf em 4x70 recover,1250,client/src/cmdlfem4x70.c,1272-1371;1481,recovery,Host-side ID48 recovery path
+command,LF-EM4x70,lf em 4x70 autorecover,1251,client/src/cmdlfem4x70.c,1482,recovery,CommandTable registration
+command,LF-HID,lf hid brute,1304,client/src/cmdlfhid.c,539+;727,reader test,CommandTable registration
+command,LF-Hitag,lf hitag crack2,1329,client/src/cmdlfhitag.c,2711-2772;3005,research/recovery,CommandTable registration
+command,LF-Hitag,lf hitag chk,1330,client/src/cmdlfhitag.c,3006,key-check,CommandTable registration
+command,LF-Indala,lf indala brute,1399,client/src/cmdlfindala.c,1075+;1230,reader test,CommandTable registration
+command,LF-T55xx,lf t55xx bruteforce,1610,client/src/cmdlft55xx.c,5006+;6222,password test/recovery,CommandTable registration
+command,LF-T55xx,lf t55xx chk,1611,client/src/cmdlft55xx.c,6223,key-check,CommandTable registration
+command,LF-T55xx,lf t55xx recoverpw,1613,client/src/cmdlft55xx.c,5137+;6225,recovery,CommandTable registration
+command,LF-T55xx,lf t55xx sniff,1614,client/src/cmdlft55xx.c,6226,trace recovery,CommandTable registration
+command,Contact-Smartcard,smart brute,1840,client/src/cmdsmartcard.c,1058-1218;1588,research,CommandTable registration
+generator,shared,common/generator.c,,"common/generator.c;common/generator.h",61-867,shared generator/KDF,Implementation and self-tests
+generator,shared,common/bruteforce.c,,"common/bruteforce.c;common/bruteforce.h",31-272,generic candidate generator,Range/charset/smart modes
+generator,ID48,id48lib_generator,,"client/deps/id48/src/id48_generator.c",820-898,protocol generator,Used by EM4x70 module
+generator,iCLASS,hash1_brute,,"client/src/loclass/hash1_brute.c",74-82,auxiliary compute,Loclass helper
+resource,Lua,hf_mf_uidbruteforce.lua,,"client/luascripts/hf_mf_uidbruteforce.lua",1-23;110-116,script,Resource not native command
+resource,Lua,hf_ntag_bruteforce.lua,,"client/luascripts/hf_ntag_bruteforce.lua",70-114,script,Resource not native command
+resource,Lua,lf_em_tearoff.lua,,"client/luascripts/lf_em_tearoff.lua",101-162,script,Resource not native command
+resource,Lua,lf_em_tearoff_protect.lua,,"client/luascripts/lf_em_tearoff_protect.lua",142-241,script,Resource not native command
+resource,Lua,multi_bruteforce.lua,,"client/luascripts/multi_bruteforce.lua",23-38;281-281,script,Resource not native command
+resource,Python,fm11rf08s_recovery.py,,"client/pyscripts/fm11rf08s_recovery.py",74-87;468-598,Python support disabled in plugin build
+resource,Python,mfulaes_mask_recovery.py,,"client/pyscripts/mfulaes_mask_recovery.py",77-87;149-185,Python support disabled in plugin build
+resource,Python,mfulc_counterfeit_recovery.py,,"client/pyscripts/mfulc_counterfeit_recovery.py",382-417;478-505,Python support disabled in plugin build
+resource,Python,ntag22x_suncmac_recovery.py,,"client/pyscripts/ntag22x_suncmac_recovery.py",133-178,Python support disabled in plugin build
+standalone,LF-HID,lf_proxbrute.c,,"armsrc/Standalone/lf_proxbrute.c",17-98,standalone firmware,Not part of embedded pm3 client
+standalone,LF-HID,lf_prox2brute.c,,"armsrc/Standalone/lf_prox2brute.c",17-104,standalone firmware,Not part of embedded pm3 client
+standalone,LF-HID,lf_hidbrute.c,,"armsrc/Standalone/lf_hidbrute.c",17-229,standalone firmware,Not part of embedded pm3 client
+standalone,LF-HID,lf_hidfcbrute.c,,"armsrc/Standalone/lf_hidfcbrute.c",18-152,standalone firmware,Not part of embedded pm3 client
+standalone,HF-ST25TB,hf_st25_tearoff.c,,"armsrc/Standalone/hf_st25_tearoff.c",17-189,standalone firmware,Not part of embedded pm3 client
