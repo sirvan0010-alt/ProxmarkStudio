@@ -102,6 +102,22 @@ export const UNKNOWN_RFID_PROFILE: RfidIdentityProfile = Object.freeze({
 })
 
 export const RFID_IDENTITY_MAX_BYTES = 512
+
+/** Resolve meaningful bits without counting leading offset bits as identifier data. */
+export function resolveRfidIdentityBitLength(rawByteLength: number, bitOffset: number, explicitBitLength?: number): number {
+  if (!Number.isInteger(rawByteLength) || rawByteLength < 1 || rawByteLength > RFID_IDENTITY_MAX_BYTES) {
+    throw new Error('rawByteLength must be an integer within the supported RFID identity byte limit.')
+  }
+  if (!Number.isInteger(bitOffset) || bitOffset < 0 || bitOffset > 7) {
+    throw new Error('bitOffset must be an integer from 0 to 7.')
+  }
+  const maximum = rawByteLength * 8 - bitOffset
+  const bitLength = explicitBitLength ?? maximum
+  if (!Number.isInteger(bitLength) || bitLength < 1 || bitLength > maximum) {
+    throw new Error('bitLength must fit within the supplied raw bytes and bit offset.')
+  }
+  return bitLength
+}
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/
 const ORIGINS: readonly RfidIdentityOrigin[] = Object.freeze([
   'captured', 'operator-entered', 'synthetic', 'derived',
@@ -196,11 +212,7 @@ function assertIdentityInput(input: RfidIdentityInput): void {
   } else if (input.normalization != null) {
     throw new Error('Normalization metadata cannot exist without normalizedBytes.')
   }
-  const bitLength = input.bitLength ?? input.rawBytes.length * 8
-  if (!Number.isInteger(bitLength) || bitLength < 1 ||
-      bitLength > input.rawBytes.length * 8 - rawRepresentation.bitOffset) {
-    throw new Error('bitLength must fit within the supplied raw bytes and bit offset.')
-  }
+  resolveRfidIdentityBitLength(input.rawBytes.length, rawRepresentation.bitOffset, input.bitLength)
   if (!input.profile || typeof input.profile.profileId !== 'string' || !input.profile.profileId.trim() ||
       input.profile.profileId.length > 128 || typeof input.profile.version !== 'string' ||
       !input.profile.version.trim() || input.profile.version.length > 64 ||
@@ -297,7 +309,7 @@ export function validateRfidIdentity(input: RfidIdentityInput): RfidIdentityVali
   }
 
   const representation = input.normalization?.target ?? input.rawRepresentation ?? UNKNOWN_REPRESENTATION
-  const bitLength = input.bitLength ?? input.rawBytes.length * 8
+  const bitLength = resolveRfidIdentityBitLength(input.rawBytes.length, input.rawRepresentation?.bitOffset ?? 0, input.bitLength)
   if (representation.bitOffset !== 0 || bitLength !== input.rawBytes.length * 8) {
     issues.push(issue(
       'IDENTIFIER_PARTIAL_BITS',
@@ -427,7 +439,7 @@ export function createRfidIdentity(input: RfidIdentityInput): RfidIdentityRecord
     rawRepresentation,
     normalizedBytes,
     normalization,
-    bitLength: input.bitLength ?? rawBytes.length * 8,
+    bitLength: resolveRfidIdentityBitLength(rawBytes.length, rawRepresentation.bitOffset, input.bitLength),
     profile,
     provenance,
     validation,

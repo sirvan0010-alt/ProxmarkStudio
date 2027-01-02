@@ -228,3 +228,19 @@ export function saveWirelessLedger(ledger: WirelessTestLedger, storage: Pick<Sto
   if (!validateWirelessLedger(ledger)) throw new Error('Evidence testů je neplatná nebo obsahuje duplicitní záznamy.')
   storage.setItem(WIRELESS_LEDGER_KEY, JSON.stringify(ledger))
 }
+
+/**
+ * Mutate a detached ledger snapshot and publish it only after validation and
+ * persistence succeed. The caller's live ledger is untouched on failure.
+ */
+export function updateWirelessLedgerAtomically<T>(
+  current: WirelessTestLedger,
+  mutate: (draft: WirelessTestLedger) => T,
+  storage: Pick<Storage, 'setItem'> = localStorage,
+): { ledger: WirelessTestLedger; result: T } {
+  if (!validateWirelessLedger(current)) throw new Error('Evidence testů je neplatná nebo obsahuje duplicitní záznamy.')
+  const draft = JSON.parse(JSON.stringify(current)) as WirelessTestLedger
+  const result = mutate(draft)
+  saveWirelessLedger(draft, storage)
+  return { ledger: draft, result }
+}

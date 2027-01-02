@@ -5,6 +5,7 @@ import {
   validateRfidIdentityRecord,
   UNKNOWN_RFID_PROFILE,
   validateRfidIdentity,
+  resolveRfidIdentityBitLength,
 } from '../src/services/rfidIdentityModel.ts'
 
 const provenance = (origin = 'captured', extra = {}) => ({
@@ -286,4 +287,12 @@ test('persisted identity records require every schema field', () => {
     assert.equal(validateRfidIdentityRecord(incomplete), false, key + ' is required in a persisted identity record')
   }
   assert.equal(validateRfidIdentityRecord(identity), true)
+})
+
+test('default bit length accounts for a non-zero bit offset and explicit lengths stay explicit', () => {
+  assert.equal(resolveRfidIdentityBitLength(4, 0), 32)
+  assert.equal(resolveRfidIdentityBitLength(4, 1), 31)
+  assert.equal(resolveRfidIdentityBitLength(4, 7), 25)
+  assert.equal(resolveRfidIdentityBitLength(4, 3, 12), 12)
+  assert.throws(() => resolveRfidIdentityBitLength(4, 7, 26), /bitLength must fit/)
 })

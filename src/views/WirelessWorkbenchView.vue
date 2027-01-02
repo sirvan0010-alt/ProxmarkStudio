@@ -5,12 +5,12 @@ import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } 
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
 import { researchDeviceAdapter, type ResearchCommandResult } from '@/services/researchDeviceAdapter'
-import { validateRfidIdentityRecord, type RfidIdentityInput } from '@/services/rfidIdentityModel'
+import { resolveRfidIdentityBitLength, validateRfidIdentityRecord, type RfidIdentityInput } from '@/services/rfidIdentityModel'
 import { PROTOCOL_PROFILES } from '@/services/protocolProfileRegistry'
 import { createAndAttachRfidIdentityToCredential } from '@/services/rfidIdentityEvidenceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
-  loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
+  loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, updateWirelessLedgerAtomically,
   type WirelessTestLedger,
 } from '@/services/wirelessTestLedger'
 
@@ -143,10 +143,8 @@ function createIdentityForCredential() {
     if (!selectedIdentityFields.value.some((field) => field.id === identityFieldId.value)) throw new Error('Vybrané pole nepatří do zvoleného profilu.')
     const rawBytes = parseIdentityHex(identityRawHex.value)
     const bitOffset = identityBitOffset.value
-    const bitLength = identityBitLength.value.trim()
-      ? Number(identityBitLength.value)
-      : rawBytes.length * 8 - bitOffset
-    if (!Number.isInteger(bitLength)) throw new Error('Délka v bitech musí být celé číslo.')
+    const explicitBitLength = identityBitLength.value.trim() ? Number(identityBitLength.value) : undefined
+    const bitLength = resolveRfidIdentityBitLength(rawBytes.length, bitOffset, explicitBitLength)
     const input: RfidIdentityInput = {
       id: 'identity-' + (globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2)),
       fieldId: identityFieldId.value,
@@ -168,10 +166,10 @@ function createIdentityForCredential() {
     }
     // Persist a cloned ledger before publishing it to reactive UI state. If
     // storage is full or unavailable, the in-memory ledger remains unchanged.
-    const nextLedger = JSON.parse(JSON.stringify(ledger.value)) as WirelessTestLedger
-    const identity = createAndAttachRfidIdentityToCredential(nextLedger, identityCredentialId.value, input)
-    saveWirelessLedger(nextLedger)
-    ledger.value = nextLedger
+    const persisted = updateWirelessLedgerAtomically(ledger.value, (draft) =>
+      createAndAttachRfidIdentityToCredential(draft, identityCredentialId.value, input))
+    ledger.value = persisted.ledger
+    const identity = persisted.result
     identityRawHex.value = ''
     identityBitLength.value = ''
     statusMessage.value = `RFID identita ${identity.id} byla připojena ke kartě. Původ je správně označen jako operátorem zadaný; validace nepotvrzuje pravost ani oprávnění.`

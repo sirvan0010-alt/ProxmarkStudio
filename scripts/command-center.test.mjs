@@ -94,7 +94,7 @@ const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileA
 const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
-const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, saveWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
+const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, saveWirelessLedger, updateWirelessLedgerAtomically, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { createRfidIdentity } = require(path.join(temp, 'rfidIdentityModel.js'))
 const { consumeNativePullStream } = require(path.join(temp, 'nativePullStream.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
@@ -2604,4 +2604,23 @@ test('wireless ledger persists optional typed identity snapshots without changin
   tamperedLedger.credentials[0].rfidIdentities[0] = semanticallyInvalid
   assert.equal(validateWirelessLedger(tamperedLedger), false)
   assert.throws(() => saveWirelessLedger(tamperedLedger, storage), /Evidence testů je neplatná nebo obsahuje duplicitní záznamy\./)
+})
+
+test('wireless ledger mutation is published only after durable persistence succeeds', () => {
+  const original = emptyWirelessLedger()
+  const failedStorage = { setItem() { throw new Error('quota exceeded') } }
+  assert.throws(() => updateWirelessLedgerAtomically(original, (draft) => {
+    addTestCredential(draft, { label: 'Atomic card', technology: 'ISO14443-A', source: 'customer-issued' })
+    return 'created'
+  }, failedStorage), /quota exceeded/)
+  assert.equal(original.credentials.length, 0)
+
+  const persistedValues = new Map()
+  const storage = { setItem(key, value) { persistedValues.set(key, value) } }
+  const result = updateWirelessLedgerAtomically(original, (draft) =>
+    addTestCredential(draft, { label: 'Atomic card', technology: 'ISO14443-A', source: 'customer-issued' }), storage)
+  assert.equal(original.credentials.length, 0)
+  assert.equal(result.ledger.credentials.length, 1)
+  assert.equal(result.result.label, 'Atomic card')
+  assert.equal(JSON.parse(persistedValues.get(WIRELESS_LEDGER_KEY)).credentials.length, 1)
 })

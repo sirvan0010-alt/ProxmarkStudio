@@ -135,3 +135,25 @@ The full CI for the pre-fix HEAD `698b1b115a9d762a75587617e913334d4262698c` comp
 These are application-layer corrections only. The identity schema, legacy ledger schema, RunManifest P0, native plugin and upstream Proxmark3 are unchanged. The corrective commit must pass the complete CI on its exact SHA before 5.3.1 can be closed.
 
 The audit still does not claim an automatic live RF capture callsite or physical PM5/BWM validation. Operator-entered identity is correctly marked `operator-entered`; captured identities can be represented by the model/API, but their live reader integration remains separate work.
+
+
+## Final closeout review — CI and regression coverage (2027-01-02)
+
+The corrective commit `cee2a564d35cddda6c053316a1abe7c1ff4081e8` completed all five workflows GREEN: Build (including Android/universal, Rust, TypeScript, Command Center/BLE/transport, RFID, Linux and Windows), Security Analysis, CodeQL (Rust, JavaScript/TypeScript, Actions, C/C++), GitHub Actions Workflow Security and OpenSSF Scorecard.
+
+The final audit additionally hardens both UI fixes with reusable domain helpers and regression tests:
+- Default bit length is resolved by the identity model itself as `rawByteLength * 8 - bitOffset`; explicit lengths are checked against the same limit. This protects future capture/API callers as well as the current form.
+- Ledger mutation is performed on a detached snapshot and persisted/validated before the UI publishes it. A regression test proves a quota/storage exception leaves the original ledger unchanged; a success test proves the persisted snapshot matches the returned state.
+
+Verified acceptance:
+- Typed immutable identity snapshots preserve exact raw bytes and explicit representation; normalization is separate and versioned.
+- Partial-bit observations remain unverified; exact profile ID and version are required; unknown profiles remain unverified; confidence/evidence-pending warnings are surfaced.
+- Supported registry coverage and explicit EM410x limitations are documented; unsupported LF families are not implicitly claimed.
+- Ledger validates full identity records, credential IDs and global identity ID uniqueness; old credential fields and schema v1 remain compatible.
+- Companion bundle is versioned independently from immutable RunManifest P0 1.0.0, binds the manifest run ID/hash, validates SHA-256, rejects malformed/duplicate identities and duplicate credential bindings, requires each identity to bind exactly once, and restores only into existing target credentials. Imported evidence remains unverified and explicitly cannot authorize hardware actions.
+- UI allows operator-entered identity creation and attachment to a selected existing credential, with explicit profile/field and honest `operator-entered` / `unknown` transport provenance.
+- Legacy-only ledger import/round-trip and raw bytes/UID/field data/provenance retention are covered by tests.
+
+Scope boundary: no automatic live RF capture callsite is claimed by this closeout; the model and adapter can represent captured evidence, but the live reader integration must be audited/implemented at its own planned integration point. Physical PM5/BWM behavior is deferred to hardware validation (Master Plan item 15). Parent identity IDs on derived records are validated for shape, uniqueness and self-reference; cross-record parent resolution is not currently a required bundle invariant and must be specified before any future rule is added.
+
+**5.3.1 software scope: COMPLETE, pending CI for this final regression-hardening commit.**
