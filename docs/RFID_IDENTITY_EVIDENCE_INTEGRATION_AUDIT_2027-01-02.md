@@ -156,4 +156,12 @@ Verified acceptance:
 
 Scope boundary: no automatic live RF capture callsite is claimed by this closeout; the model and adapter can represent captured evidence, but the live reader integration must be audited/implemented at its own planned integration point. Physical PM5/BWM behavior is deferred to hardware validation (Master Plan item 15). Parent identity IDs on derived records are validated for shape, uniqueness and self-reference; cross-record parent resolution is not currently a required bundle invariant and must be specified before any future rule is added.
 
-**5.3.1 software scope: COMPLETE, pending CI for this final regression-hardening commit.**
+## Final CI finding and correction — 2027-01-02
+
+The complete CI for `0ffd3db92fbb19a420e880d3c082afbda87079fd` finished. Android/universal (including APK build), Windows x64, Linux x64, Rust unit tests, Command Center/BLE/transport tests, RFID protocol tests, CodeQL, Semgrep, Dependency Review, workflow security and OpenSSF Scorecard passed. The Build workflow failed only at the TypeScript type-check:
+
+- `src/views/WirelessWorkbenchView.vue:95`: `saveWirelessLedger` was still called by the existing ledger-save path but had been accidentally removed from the import list while adding `updateWirelessLedgerAtomically`.
+- The failure is an unresolved identifier/import regression; it does not indicate a failure in identity validation or atomic update behavior.
+- This correction restores the existing `saveWirelessLedger` import while retaining `updateWirelessLedgerAtomically`. No runtime behavior, ledger schema, manifest schema, native plugin or upstream code is changed.
+
+The corrected source is committed separately. **5.3.1 remains open until the complete required CI for the correction commit is green.** Physical PM5/BWM validation and live RF capture integration remain outside this software closeout.

@@ -10,7 +10,7 @@ import { PROTOCOL_PROFILES } from '@/services/protocolProfileRegistry'
 import { createAndAttachRfidIdentityToCredential } from '@/services/rfidIdentityEvidenceAdapter'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
-  loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, updateWirelessLedgerAtomically,
+  loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger, updateWirelessLedgerAtomically,
   type WirelessTestLedger,
 } from '@/services/wirelessTestLedger'
 

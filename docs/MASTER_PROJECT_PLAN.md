@@ -52,7 +52,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
 | 4 | Native Client Stability | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | 4.1 cooperative cancel + 4.2 application-level BLE/BWM ownership; fyzické PM5/BWM ověření v bodu 15 |
-| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 FINAL EDGE-CASE FIX + CI GATE | Model, ledger, manifest a UI hotové; opravena bitová délka a atomické uložení; čeká CI |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 FINAL IMPORT CORRECTION + CI GATE | Model, ledger, manifest a UI hotové; poslední CI odhalilo chybějící import saveWirelessLedger; opraveno, čeká kompletní CI |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
