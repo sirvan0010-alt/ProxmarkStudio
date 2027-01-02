@@ -52,7 +52,7 @@ Dokončení softwaru, CI a fyzické ověření jsou tři oddělené stavy.
 | 2 | Antenna Resonance | SOFTWARE IMPLEMENTED; hardware deferred | Skutečné měření přes nativní `hw tune` |
 | 3 | Battery & Power telemetry | SOFTWARE DONE; CI GREEN; hardware deferred | Dokončeno v softwaru; fyzické měření až v bodu 15 |
 | 4 | Native Client Stability | SOFTWARE DONE; CI GREEN; HARDWARE DEFERRED | 4.1 cooperative cancel + 4.2 application-level BLE/BWM ownership; fyzické PM5/BWM ověření v bodu 15 |
-| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.2 AUDIT COMPLETE; 5.3.1 FINAL IMPORT CORRECTION + CI GATE | Model, ledger, manifest a UI hotové; poslední CI odhalilo chybějící import saveWirelessLedger; opraveno, čeká kompletní CI |
+| 5 | Research Engine 6E + RFID Identity & Emulation Pipeline | 5.3.1 SOFTWARE CLOSED; 5.3.2 EXTERNAL AI BRIEF READY | Model, evidence, ledger a UI ověřeny; kompletní CI GREEN na HEAD 0640c793; generování kandidátů předáno externí AI |
 | 6 | FR-RESEARCH-006 — automatická diagnostika LF/HF | SPECIFIED; implementation pending | Víceúrovňová řízená diagnostika |
 | 7 | HF/LF Field Readers | PARTIAL / REMAINING | R-block recovery a Type2 NDEF read-only |
 | 8 | RFID Scenarios A/B | SOFTWARE IMPLEMENTED; CI GREEN; hardware deferred | Identifikace a syntetická emulace čtečky |
@@ -196,7 +196,7 @@ Pořadí implementace po bodu 9:
 
 ### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
 
-**Stav: 5.2 AUDIT COMPLETE; 5.3.1 FINAL UI INTEGRATION + CI GATE.** Domain model, protocol profile fixtures, ledger persistence, manifest companion export/import and identity display are implemented. The final follow-up adds operator-entered identity creation/attachment in Wireless Workbench; closure requires its complete CI and final audit. The identity model now preserves raw bytes, explicit representation metadata, versioned normalization provenance, exact profile ID+version and partial-bit uncertainty. The central registry covers ISO14443-A/B, ISO15693, FeliCa and the evidence-pending EM410x 64-bit LF logical-frame profile. EM410x is limited to an opaque 40-bit field; its separate frame validator checks 64-bit framing/parity. Wider LF families remain unsupported until separately evidenced. The identity model is not yet a replacement for the existing evidence ledger or a new persistence store.
+**Stav: 5.2 AUDIT COMPLETE; 5.3.1 SOFTWARE CLOSED / CI GREEN; 5.3.2 EXTERNAL AI IMPLEMENTATION PENDING.** Domain model, protocol profile fixtures, ledger persistence, manifest companion export/import, operator-entered identity UI and final regression hardening are implemented and verified on HEAD `0640c7934de1ecc9eb43476e3b03a3c779f3214a`. All exact-HEAD workflows are GREEN. This is a software-scope closeout only: no automatic live RF capture callsite or physical PM5/BWM validation is claimed. The identity model now preserves raw bytes, explicit representation metadata, versioned normalization provenance, exact profile ID+version and partial-bit uncertainty. The central registry covers ISO14443-A/B, ISO15693, FeliCa and the evidence-pending EM410x 64-bit LF logical-frame profile. EM410x is limited to an opaque 40-bit field; its separate frame validator checks 64-bit framing/parity. Wider LF families remain unsupported until separately evidenced. The identity model is not yet a replacement for the existing evidence ledger or a new persistence store.
 
 #### 5.1 Stávající Research Engine 6E — zachovat a dokončit
 
@@ -231,7 +231,7 @@ Vstupní materiál: `Vložený text(20270101-012101).txt` (TypeScript návrh RFI
 
 Pořadí níže zachovává šest požadovaných schopností. Jejich technické závislosti se budou řešit uvnitř jednotlivých etap; například analýza vzorků musí být dostupná před skórováním kandidátů, i když samostatný generátor kandidáty vytváří už v předchozí etapě.
 
-**Závěrečný audit UI a regression hardening (2. 1. 2027):** CI pro `cee2a564d35cddda6c053316a1abe7c1ff4081e8` je kompletně GREEN. Následná kontrola rozšířila opravu bitového offsetu do doménového helperu (výchozí délka = `rawByteLength * 8 - bitOffset`) a extrahovala atomickou aktualizaci ledgeru do testovatelné služby. Přidány regresní testy pro nenulový offset, explicitní délku a selhání persistence bez změny původního stavu. Tato hardening změna čeká na CI přesného nového SHA. Live RF capture callsite ani fyzické PM5/BWM chování se tím nepotvrzují.
+**Závěrečný audit UI a regression hardening (2. 1. 2027):** Commit `0640c7934de1ecc9eb43476e3b03a3c779f3214a` obnovil chybějící import `saveWirelessLedger` při zachování `updateWirelessLedgerAtomically`. Kompletní CI pro přesný HEAD je GREEN: Build `53311922240`, CodeQL `53311922229`, Workflow Security `53311922211`, Security Analysis `53311922243` a OpenSSF Scorecard `53311915612`. TypeScript, Android/universal, Windows/Linux, Rust, RFID, Command Center/BLE/transport a security gates prošly. 5.3.1 je tímto uzavřen v softwarovém rozsahu. Live RF capture callsite ani fyzické PM5/BWM chování se tím nepotvrzují; obojí zůstává samostatně evidováno.
 
 **5.3.1 Datový model skutečných RFID identit a validace**
 - Zavést typovaný model pozorované identity pro podporované LF/HF rodiny a verze profilů.
@@ -248,6 +248,8 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Zajistit deterministický seed/reprodukovatelnost, tvrdé limity počtu kandidátů, času a paměti, cancellation, deduplikaci a úplnou provenienci použité strategie.
 - Každý kandidát musí projít profile-aware validací a nést stav `valid / invalid / unverified`; syntaktická validita nesmí být prezentována jako důkaz vydání nebo funkčnosti credential.
 - Generátor musí podporovat využití kandidátů v celém workflow aplikace včetně RF vysílání, emulace, maker a autorizovaného testování zákaznických karet i systémů. Integrace využívá existující command queue, cancellation a stavové řízení aplikace. Syntetické kandidáty, pozorované identity a odvozené hypotézy zůstávají jasně rozlišeny.
+
+**Realizační předání:** `docs/RFID_CANDIDATE_GENERATION_EXTERNAL_AI_BRIEF_2027-01-02.md` obsahuje závaznou technickou specifikaci, kontrakty, limity, testovací a auditní požadavky pro externí implementaci. Externí AI implementuje; ChatGPT provádí samostatný audit, opravy a integraci až po obdržení skutečného diffu. Žádná implementace 5.3.2 zatím není deklarována.
 
 **5.3.3 Analýza vzorků, rozpoznávání vzorů a skórování kandidátů**
 - Importovat a normalizovat více vzorků bez tichého ořezávání nebo změny jejich původní reprezentace.
@@ -627,9 +629,8 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
 3. **Bod 4.2 — Native Client Stability: SOFTWARE DONE / CI GREEN** na `2add43202660000f56da522d1614a7c51a4916f4`; hardware deferred do bodu 15.
 4. **Bod 5.2 — AI návrh RFID Identity/Research Engine: AUDIT COMPLETE**; auditní report je uložen v `docs/RFID_IDENTITY_RESEARCH_ENGINE_AI_PROPOSAL_AUDIT_2027-01-01.md`.
-5. **Bod 5.3.1 — SOFTWARE SCOPE COMPLETE / FINAL REGRESSION CI GATE:** model, profily, ledger, RunManifest companion bundle a UI pro ruční typovanou identitu jsou implementovány. CI pro `cee2a564d35cddda6c053316a1abe7c1ff4081e8` je kompletně GREEN. Závěrečný audit přidal doménový helper pro výpočet bitové délky s offsetem a atomickou mutaci ledgeru; jejich regresní testy jsou v aktuálním follow-up commitu a čekají na CI. Live RF capture callsite není součástí ověřeného closeoutu a fyzické PM5/BWM ověření zůstává v bodu 15. Po zeleném CI nového SHA uzavřít 5.3.1 a předat externí AI detailní brief pro 5.3.2.
-
-**Nejbližší konkrétní krok:** ověřit CI follow-up commitu pro UI operátorského zadání identity. Pokud je zelené a audit bez nálezů, uzavřít 5.3.1 a připravit úplné zadání 5.3.2 pro externí AI včetně legitimních RF operací, emulace, maker a autorizovaného testování.
+5. **Bod 5.3.1 — SOFTWARE CLOSED / CI GREEN:** commit `0640c7934de1ecc9eb43476e3b03a3c779f3214a`; všech pět workflow pro přesný SHA dokončeno GREEN. Model, profily, ledger, companion bundle, operátorské UI, bit-offset helper i atomická persistence jsou uzavřeny v softwarovém rozsahu. Live RF capture callsite a fyzické PM5/BWM ověření zůstávají mimo tento closeout.
+6. **Bod 5.3.2 — EXTERNAL AI BRIEF READY:** technická specifikace je uložena v `docs/RFID_CANDIDATE_GENERATION_EXTERNAL_AI_BRIEF_2027-01-02.md`. Čeká se na skutečný implementační výstup externí AI; ChatGPT nebude předstírat jeho provedení.
 
 ## 6. CI a pravidla commitů
 
