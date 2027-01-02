@@ -131,6 +131,57 @@ test('normalization cannot be supplied without an explicit method and source/tar
   }), /versioned method/)
 })
 
+
+test('EM410x identity uses the exact registered LF profile and opaque 40-bit field', () => {
+  const lfProfile = { profileId: 'em410x', version: '1.0.0', confidence: 'heuristic' }
+  const valid = validateRfidIdentity({
+    id: 'em410x-40bit', fieldId: 'identifier-40bit',
+    rawBytes: [0x12, 0x34, 0x56, 0x78, 0x9a],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+    bitLength: 40, profile: lfProfile, provenance: provenance('captured'),
+  })
+  const invalidLength = validateRfidIdentity({
+    id: 'em410x-invalid-length', fieldId: 'identifier-40bit',
+    rawBytes: [0x12, 0x34, 0x56, 0x78],
+    profile: lfProfile, provenance: provenance('captured'),
+  })
+  const wrongVersion = validateRfidIdentity({
+    id: 'em410x-wrong-version', fieldId: 'identifier-40bit',
+    rawBytes: [0x12, 0x34, 0x56, 0x78, 0x9a],
+    profile: { ...lfProfile, version: '9.9.9' }, provenance: provenance('captured'),
+  })
+  assert.equal(valid.status, 'valid')
+  assert.ok(valid.issues.some((item) => item.code === 'PROFILE_EVIDENCE_PENDING'))
+  assert.equal(invalidLength.status, 'invalid')
+  assert.equal(wrongVersion.status, 'unverified')
+})
+
+test('normalization cannot claim provenance from unknown raw or target bit/byte order', () => {
+  const normalizedBytes = [4, 3, 2, 1]
+  const target = { byteOrder: 'canonical', bitOrder: 'msb-first', bitOffset: 0 }
+  assert.throws(() => createRfidIdentity({
+    id: 'unknown-source-normalization', fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4], normalizedBytes,
+    normalization: {
+      methodId: 'reverse-byte-order', version: '1.0.0',
+      source: { byteOrder: 'unknown', bitOrder: 'unknown', bitOffset: 0 }, target,
+    },
+    profile, provenance: provenance(),
+  }), /known raw representation/)
+  assert.throws(() => createRfidIdentity({
+    id: 'unknown-target-normalization', fieldId: 'uid',
+    rawBytes: [1, 2, 3, 4],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+    normalizedBytes,
+    normalization: {
+      methodId: 'reverse-byte-order', version: '1.0.0',
+      source: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+      target: { byteOrder: 'unknown', bitOrder: 'unknown', bitOffset: 0 },
+    },
+    profile, provenance: provenance(),
+  }), /known source\/target/)
+})
+
 test('partial-bit observations remain unverified instead of passing byte-length validation', () => {
   const result = validateRfidIdentity({
     id: 'partial-uid',

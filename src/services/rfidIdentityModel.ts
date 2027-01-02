@@ -182,12 +182,16 @@ function assertIdentityInput(input: RfidIdentityInput): void {
   }
   if (hasNormalizedBytes) {
     const normalization = input.normalization
-    if (!normalization || typeof normalization.methodId !== 'string' || !normalization.methodId.trim() ||
+    const hasKnownRawRepresentation = input.rawRepresentation !== undefined &&
+      rawRepresentation.byteOrder !== 'unknown' && rawRepresentation.bitOrder !== 'unknown'
+    if (!hasKnownRawRepresentation || !normalization ||
+        typeof normalization.methodId !== 'string' || !normalization.methodId.trim() ||
         normalization.methodId.length > 128 || typeof normalization.version !== 'string' ||
         !normalization.version.trim() || normalization.version.length > 64 ||
         !isRepresentation(normalization.source) || !isRepresentation(normalization.target) ||
-        !sameRepresentation(normalization.source, rawRepresentation)) {
-      throw new Error('Normalized bytes require a versioned method and matching source/target representation metadata.')
+        !sameRepresentation(normalization.source, rawRepresentation) ||
+        normalization.target.byteOrder === 'unknown' || normalization.target.bitOrder === 'unknown') {
+      throw new Error('Normalized bytes require a known raw representation, a versioned method and explicit known source/target representations.')
     }
   } else if (input.normalization != null) {
     throw new Error('Normalization metadata cannot exist without normalizedBytes.')

@@ -196,7 +196,7 @@ Pořadí implementace po bodu 9:
 
 ### Bod 5 — Research Engine 6E + RFID Identity & Emulation Pipeline
 
-**Stav: 5.2 AUDIT COMPLETE; 5.3.1 IMPLEMENTATION IN PROGRESS.** Stávající syntetický Research Engine, protokolová primitiva a profily jsou výchozím základem. Audit 1. 1. 2027 zjistil, že základ modelu a testů 5.3.1 už v repozitáři existuje; nyní se doplňuje chybějící reprezentace bajtů/bitů, provenience normalizace a přesné verzování validace. LF profilové pokrytí zůstává otevřené. Šest cílových schopností není automaticky považováno za hotové ani fyzicky ověřené.
+**Stav: 5.2 AUDIT COMPLETE; 5.3.1 IMPLEMENTATION IN PROGRESS — software model and profile fixtures implemented; final integration/review gate remains.** The identity model now preserves raw bytes, explicit representation metadata, versioned normalization provenance, exact profile ID+version and partial-bit uncertainty. The central registry covers ISO14443-A/B, ISO15693, FeliCa and the evidence-pending EM410x 64-bit LF logical-frame profile. EM410x is limited to an opaque 40-bit field; its separate frame validator checks 64-bit framing/parity. Wider LF families remain unsupported until separately evidenced. The identity model is not yet a replacement for the existing evidence ledger or a new persistence store.
 
 #### 5.1 Stávající Research Engine 6E — zachovat a dokončit
 
@@ -237,9 +237,9 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Uchovávat technologii/profil, délku a pořadí bajtů či bitů, zdroj, čas, zařízení/firmware/klienta, validační výsledky a míru jistoty.
 - Raw bajty zůstávají beze změny; byte/bit order a bit offset jsou explicitní metadata. Normalizovaná kopie vyžaduje verzi metody a zaznamenanou zdrojovou/cílovou reprezentaci.
 - Částečné bitové pozorování se nesmí označit za kompletní identifikátor. Profil se vyhledává přes přesné ID i verzi; neověřený profil zůstává `unverified` a čekající normativní review je viditelně uvedeno jako warning.
-- Aktuální registr pokrývá ISO14443-A/B, ISO15693 a FeliCa; LF rodiny zatím nejsou v tomto registru dostatečně podložené a zůstávají otevřeným rozšířením, nikoli automaticky podporovanou funkcí.
+- Aktuální registr pokrývá ISO14443-A/B, ISO15693, FeliCa a EM410x. EM410x je omezen na 64bitový již demodulovaný logický rámec a neprůhledné 40bitové pole; profil zůstává evidence-pending. HID, IO, AWID a další LF rodiny nejsou tímto přidáním automaticky podporovány.
 - Validovat délky, rozsahy bajtů, strukturu a pouze ty CRC/BCC/paritní podmínky, které jsou doložené konkrétním profilem. Neznámý profil zůstává `unknown`; identita se nesmí odvozovat pouze z délky UID nebo prefixu.
-- Navázat na existující `protocolProfileRegistry`, manifesty a evidence; nevytvářet paralelní katalog.
+- Navázat na existující `protocolProfileRegistry`, manifesty a evidence; nevytvářet paralelní katalog. Model je zatím doménová služba bez UI/persistence integrace; uzavření 5.3.1 vyžaduje doložit interoperabilitu s existujícím manifestem a evidenčním úložištěm bez ztráty starých záznamů.
 
 **5.3.2 Generování kandidátních UID a jejich variant**
 - Vytvářet kandidáty pouze z explicitně zvoleného vstupu, profilu a strategie; rozlišovat varianty od skutečně pozorovaných identit.
