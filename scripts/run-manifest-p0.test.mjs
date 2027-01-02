@@ -179,55 +179,17 @@ test('default lab-authorized export preserves simulator and technical values; op
 })
 
 
-test('wireless evidence ledger attaches typed identity records without changing legacy evidence', async () => {
-  const { createAndAttachRfidIdentityToCredential, collectLedgerRfidIdentities } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
-  const { addTestCredential, emptyWirelessLedger, loadWirelessLedger, saveWirelessLedger, validateWirelessLedger, WIRELESS_LEDGER_KEY } = await import('../src/services/wirelessTestLedger.ts')
-  const storage = { values: new Map(), getItem(key) { return this.values.get(key) ?? null }, setItem(key, value) { this.values.set(key, value) } }
-  const legacy = { schemaVersion: 1, readers: [], credentials: [{ id: 'legacy-credential', label: 'Legacy card', technology: 'ISO14443-A', source: 'customer-issued', notes: 'Keep existing evidence', identifier: '11223344', rawData: 'original raw capture', createdAt: '2026-12-20T12:00:00.000Z' }], attempts: [] }
-  storage.setItem(WIRELESS_LEDGER_KEY, JSON.stringify(legacy))
-  const loaded = loadWirelessLedger(storage)
-  assert.deepEqual(loaded.credentials[0], legacy.credentials[0])
-  const identityInput = {
-    id: 'identity-ledger-001', fieldId: 'uid', rawBytes: [0x11, 0x22, 0x33, 0x44],
-    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
-    profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'confirmed' },
-    provenance: { origin: 'captured', recordedAtIso: '2027-01-02T12:00:00.000Z', sourceRef: 'capture-001', transport: 'usb' },
-  }
-  const credential = addTestCredential(loaded, { label: 'New customer card', technology: 'ISO14443-A', source: 'customer-issued', identifier: '11223344', rawData: 'captured bytes: 11 22 33 44' }, new Date('2027-01-02T12:00:00.000Z'))
-  const identity = createAndAttachRfidIdentityToCredential(loaded, credential.id, identityInput)
-  assert.deepEqual(collectLedgerRfidIdentities(loaded), [identity])
-  assert.equal(credential.identifier, '11223344')
-  assert.equal(credential.rawData, 'captured bytes: 11 22 33 44')
-  assert.equal(validateWirelessLedger(loaded), true)
-  saveWirelessLedger(loaded, storage)
-  const restored = loadWirelessLedger(storage)
-  assert.deepEqual(restored.credentials[0], legacy.credentials[0])
-  assert.deepEqual(restored.credentials[1].rfidIdentities?.[0].rawBytes, [0x11, 0x22, 0x33, 0x44])
-})
-
-test('wireless ledger rejects tampered identity validation and duplicate identity IDs', async () => {
-  const { createRfidIdentity } = await import('../src/services/rfidIdentityModel.ts')
-  const { emptyWirelessLedger, validateWirelessLedger, addTestCredential } = await import('../src/services/wirelessTestLedger.ts')
-  const identity = createRfidIdentity({ id: 'identity-ledger-duplicate', fieldId: 'uid', rawBytes: [1, 2, 3, 4], profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'confirmed' }, provenance: { origin: 'captured', recordedAtIso: '2027-01-02T12:00:00.000Z' } })
-  const ledger = emptyWirelessLedger()
-  assert.throws(() => addTestCredential(ledger, { label: 'Duplicate card', technology: 'ISO14443-A', source: 'customer-issued', rfidIdentities: [identity, identity] }), /duplicate identity IDs/)
-  const credential = addTestCredential(ledger, { label: 'Test card', technology: 'ISO14443-A', source: 'customer-issued', rfidIdentities: [identity] })
-  const tampered = { ...identity, validation: { ...identity.validation, status: 'invalid', issues: [] } }
-  assert.equal(validateWirelessLedger({ ...ledger, credentials: [{ ...credential, rfidIdentities: [tampered] }] }), false)
-})
-
 test('RunManifest evidence export binds typed identities in a versioned companion bundle', async () => {
   const { createRfidIdentity } = await import('../src/services/rfidIdentityModel.ts')
   const { attachRfidIdentityToCredential, exportRunManifestWithIdentityEvidence, importRunManifestEvidenceIntoLedger, validateImportedRunManifestEvidence } = await import('../src/services/rfidIdentityEvidenceAdapter.ts')
-  const { addTestCredential, emptyWirelessLedger } = await import('../src/services/wirelessTestLedger.ts')
   const identity = createRfidIdentity({
     id: 'identity-manifest-001', fieldId: 'uid', rawBytes: [1, 2, 3, 4],
     rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
     profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'confirmed' },
     provenance: { origin: 'captured', recordedAtIso: '2027-01-02T12:00:00.000Z', sourceRef: 'reader-capture-01', transport: 'usb' },
   })
-  const ledger = emptyWirelessLedger()
-  const credential = addTestCredential(ledger, { label: 'Manifest-linked card', technology: 'ISO14443-A', source: 'customer-issued', identifier: '01020304', rawData: '01 02 03 04' })
+  const credential = { id: 'manifest-credential-001', label: 'Manifest-linked card', technology: 'ISO14443-A', source: 'customer-issued', notes: '', identifier: '01020304', rawData: '01 02 03 04', createdAt: '2027-01-02T12:00:00.000Z' }
+  const ledger = { schemaVersion: 1, readers: [], credentials: [credential], attempts: [] }
   attachRfidIdentityToCredential(ledger, credential.id, identity)
   const manifest = await sealRunManifestP0(baseManifest())
   const exported = await exportRunManifestWithIdentityEvidence(manifest, ledger)

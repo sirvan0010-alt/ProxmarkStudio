@@ -3,12 +3,12 @@
  * the RFID identity domain model. RunManifest P0 1.0.0 remains immutable:
  * identity evidence is exported as a versioned, hash-bound companion bundle.
  */
-import { createRfidIdentity, validateRfidIdentityRecord, type RfidIdentityInput, type RfidIdentityRecord } from './rfidIdentityModel'
-import { validateWirelessLedger, type WirelessTestLedger } from './wirelessTestLedger'
+import { createRfidIdentity, validateRfidIdentityRecord, type RfidIdentityInput, type RfidIdentityRecord } from './rfidIdentityModel.ts'
+import type { WirelessTestLedger } from './wirelessTestLedger'
 import {
   canonicalizeManifestJson, computeRunManifestSha256, validateRunManifestP0, validateImportedRunManifestP0,
   type RunManifestP0,
-} from './runManifestP0'
+} from './runManifestP0.ts'
 
 export interface RfidIdentityEvidenceBundleV1 {
   schemaVersion: '1.0.0'
@@ -34,6 +34,21 @@ export interface IdentityEvidenceImportResult {
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
+
+function isLedgerShape(value: unknown): value is WirelessTestLedger {
+  if (!isRecord(value) || value.schemaVersion !== 1 ||
+      !Array.isArray(value.readers) || !Array.isArray(value.credentials) || !Array.isArray(value.attempts)) return false
+  const credentialIds = new Set<string>()
+  for (const credential of value.credentials) {
+    if (!isRecord(credential) || typeof credential.id !== 'string' || !credential.id.trim() ||
+        credentialIds.has(credential.id) ||
+        (credential.rfidIdentities !== undefined && !Array.isArray(credential.rfidIdentities))) return false
+    credentialIds.add(credential.id)
+  }
+  return true
+}
+
+
 async function digest(value: unknown): Promise<string> {
   const subtle = globalThis.crypto?.subtle
   if (!subtle) throw new Error('Web Crypto SHA-256 is unavailable in this runtime.')
@@ -42,15 +57,16 @@ async function digest(value: unknown): Promise<string> {
   return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 export function attachRfidIdentityToCredential(ledger: WirelessTestLedger, credentialId: string, identity: RfidIdentityRecord): void {
-  if (!validateWirelessLedger(ledger)) throw new Error('Wireless evidence ledger is invalid.')
+  if (!isLedgerShape(ledger)) throw new Error('Wireless evidence ledger is invalid.')
   if (!validateRfidIdentityRecord(identity)) throw new Error('RFID identity record is invalid.')
   const credential = ledger.credentials.find((item) => item.id === credentialId)
   if (!credential) throw new Error('Target test credential was not found.')
-  const allIds = ledger.credentials.flatMap((item) => item.rfidIdentities ?? []).map((item) => item.id)
+  const existingIdentities = collectLedgerRfidIdentities(ledger)
+  const allIds = existingIdentities.map((item) => item.id)
   if (allIds.includes(identity.id)) throw new Error('RFID identity ID already exists in the evidence ledger.')
   const snapshot = JSON.parse(JSON.stringify(identity)) as RfidIdentityRecord
   credential.rfidIdentities = [...(credential.rfidIdentities ?? []), snapshot]
-  if (!validateWirelessLedger(ledger)) {
+  if (!isLedgerShape(ledger)) {
     credential.rfidIdentities.pop()
     if (credential.rfidIdentities.length === 0) delete credential.rfidIdentities
     throw new Error('Adding RFID identity evidence would make the ledger invalid.')
@@ -67,8 +83,10 @@ export function createAndAttachRfidIdentityToCredential(
   return identity
 }
 export function collectLedgerRfidIdentities(ledger: WirelessTestLedger): RfidIdentityRecord[] {
-  if (!validateWirelessLedger(ledger)) throw new Error('Wireless evidence ledger is invalid.')
-  return ledger.credentials.flatMap((credential) => credential.rfidIdentities ?? [])
+  if (!isLedgerShape(ledger)) throw new Error('Wireless evidence ledger is invalid.')
+  const identities = ledger.credentials.flatMap((credential) => credential.rfidIdentities ?? [])
+  if (identities.some((identity) => !validateRfidIdentityRecord(identity))) throw new Error('Wireless evidence ledger contains an identity with invalid or inconsistent validation metadata.')
+  return identities
 }
 export async function createRfidIdentityEvidenceBundle(manifest: RunManifestP0, identityRecords: readonly RfidIdentityRecord[], credentialBindings: readonly { credentialId: string; identityIds: readonly string[] }[]): Promise<RfidIdentityEvidenceBundleV1> {
   const manifestIssues = validateRunManifestP0(manifest)
@@ -93,7 +111,7 @@ export async function createRfidIdentityEvidenceBundle(manifest: RunManifestP0, 
   return draft
 }
 export async function exportRunManifestWithIdentityEvidence(manifest: RunManifestP0, ledger: WirelessTestLedger): Promise<RunManifestEvidenceExportV1> {
-  if (!validateWirelessLedger(ledger)) throw new Error('Wireless evidence ledger is invalid.')
+  if (!isLedgerShape(ledger)) throw new Error('Wireless evidence ledger is invalid.')
   const credentialBindings = ledger.credentials.flatMap((credential) => credential.rfidIdentities?.length
     ? [{ credentialId: credential.id, identityIds: credential.rfidIdentities.map((identity) => identity.id) }]
     : [])
@@ -151,7 +169,8 @@ export async function importRunManifestEvidenceIntoLedger(
   ledger: WirelessTestLedger,
   value: unknown,
 ): Promise<WirelessTestLedger> {
-  if (!validateWirelessLedger(ledger)) throw new Error('Target wireless evidence ledger is invalid.')
+  if (!isLedgerShape(ledger)) throw new Error('Target wireless evidence ledger is invalid.')
+  collectLedgerRfidIdentities(ledger)
   const imported = await validateImportedRunManifestEvidence(value)
   if (!imported.accepted || !imported.identityRecords || !imported.credentialBindings) {
     throw new Error('Imported RunManifest identity evidence has not passed validation: ' + imported.issues.join('; '))
@@ -167,6 +186,6 @@ export async function importRunManifestEvidenceIntoLedger(
       attachRfidIdentityToCredential(next, credential.id, identity)
     }
   }
-  if (!validateWirelessLedger(next)) throw new Error('Restored wireless evidence ledger failed validation.')
+  if (!isLedgerShape(next)) throw new Error('Restored wireless evidence ledger failed validation.')
   return next
 }

@@ -23,7 +23,7 @@ Optional `rfidIdentities` is absent from old records and accepted without migrat
 Severity: high  
 Status: implementation added; CI pending.
 
-Persisted snapshots are reconstructed through the domain model before acceptance. The stored validation status and issues must match the model's recomputed result. Unknown nested fields are rejected in the identity snapshot contract. Raw bytes remain unchanged.
+The ledger performs a bounded structural check without adding a runtime dependency that would break its existing CommonJS command-center harness. On Wireless Workbench load, adapter attach, evidence collection and manifest export, persisted snapshots are reconstructed through the domain model; the stored validation status and issues must match the model's recomputed result. Unknown nested fields are rejected in the identity snapshot contract. Raw bytes remain unchanged.
 
 ### RFID-INT-003 — RunManifest compatibility and binding
 Severity: high  
@@ -52,14 +52,49 @@ Wireless Workbench displays profile/version, field, raw bytes, bit length, valid
 - Import the envelope into a ledger containing the original legacy credential but without the typed identity; verify the raw bytes, UID field and rawData remain intact.
 - Tamper with identity raw bytes and verify the companion digest rejects the import.
 
-The new cases are appended to `scripts/run-manifest-p0.test.mjs`, which is already the repository's `test:run-manifest-p0` target. Full CI has not yet run on this implementation candidate.
+The new cases are appended to `scripts/run-manifest-p0.test.mjs`, which is already the repository's `test:run-manifest-p0` target. The first complete CI run for integration commit 42df298e0e5de2988e10f3583effc2c808890dd1 completed. Android, desktop builds, TypeScript, Rust and security checks passed; the two test-harness compatibility failures described below remain open until the corrective commit passes CI.
 
 ## Remaining verification boundary
 
-The adapter API and Wireless Workbench display are integrated, but this source review did not identify an existing live RF capture callsite that creates a typed identity automatically. The new `createAndAttachRfidIdentityToCredential` API is the intended integration point for a future capture/reader workflow. No hardware capture is claimed or verified here.
+The adapter API and Wireless Workbench display are integrated, and the UI revalidates stored identity snapshots before showing them. This source review did not identify an existing live RF capture callsite that creates a typed identity automatically. The new `createAndAttachRfidIdentityToCredential` API is the intended integration point for a future capture/reader workflow. No hardware capture is claimed or verified here.
 
 The implementation does not prove authenticity, ownership, cryptographic authentication, access rights, or physical RF correctness. These remain outside the structural identity model's claims.
 
 ## Audit conclusion
 
 The previous blocker RFID-ID-AUD-003 has a concrete backward-compatible integration implementation and round-trip regression coverage. **5.3.1 remains open until the new tests and complete required CI pass, followed by review of any CI findings.** No external AI second opinion was run for this integration patch.
+
+## First CI feedback and compatibility correction
+
+The first integration commit `42df298e0e5de2988e10f3583effc2c808890dd1` exposed two test-harness compatibility issues, not protocol-model failures:
+
+- The RFID manifest test job could not resolve extensionless imports from the ESM test runner; it also exposed the ledger's existing extensionless `storageMigration` import when the ledger was imported directly from ESM.
+- The Command Center CommonJS harness compiles `wirelessTestLedger.ts` in isolation and did not compile the newly introduced runtime dependency on `rfidIdentityModel`.
+
+Corrective design:
+- `wirelessTestLedger.ts` now uses a type-only model import and an in-file bounded structural persistence guard, preserving its existing isolated CommonJS execution model.
+- Semantic identity validation is recomputed by the identity adapter on creation/attachment, evidence collection, UI load, and manifest export.
+- `rfidIdentityEvidenceAdapter.ts` uses explicit `.ts` runtime imports for the ESM test runner and a type-only ledger import, avoiding a runtime dependency on the ledger/storage module.
+- Ledger persistence coverage is placed in the already-existing Command Center CommonJS harness; manifest companion coverage stays in the P0 manifest ESM test.
+
+The first run also confirmed the application TypeScript type-check, Rust tests, and existing RFID identity-model tests passed. The two failing test jobs are being corrected; no claim of green CI is made until the next exact-HEAD run completes.
+
+
+## Corrective implementation prepared after run 53293849240
+
+The run completed in full. Android/universal passed, including APK build and WebView quota/lifecycle test. Windows and Linux builds, TypeScript, Rust, CodeQL, Semgrep, workflow security and other security checks also passed.
+
+The two exact failures were:
+
+- Command Center: its isolated CommonJS harness compiled wirelessTestLedger.ts but not the newly added runtime module rfidIdentityModel, producing MODULE_NOT_FOUND.
+- RFID manifest: direct ESM imports of wirelessTestLedger.ts reached its pre-existing extensionless storageMigration import, and the adapter's extensionless model import could not be resolved by Node's native TypeScript ESM runner.
+
+The corrective candidate changes are prepared but are not yet on the branch:
+
+- Ledger model dependency is type-only; a bounded structural guard checks persisted identity snapshots without adding a CommonJS runtime dependency.
+- Adapter uses explicit .ts runtime imports for the identity model and RunManifest module, and a type-only ledger import. Its own ledger-shape guard avoids importing the ledger at runtime.
+- ESM manifest tests exercise the adapter and companion bundle without importing the ledger module directly.
+- Ledger persistence round-trip coverage is moved to the existing CommonJS Command Center harness, which already compiles the ledger and its storage migration dependency.
+- Wireless Workbench validates persisted identity records again on load and displays raw representation metadata as well as raw and normalized bytes.
+
+Status: corrective files are staged as Git objects only. No branch update or commit is made until the source review is complete. The next required gate is a new complete CI run on the corrective commit.

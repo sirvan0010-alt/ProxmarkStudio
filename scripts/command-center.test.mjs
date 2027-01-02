@@ -80,7 +80,7 @@ const { analyzeCredentialProfile } = require(path.join(temp, 'credentialProfileA
 const { createResearchDeviceAdapter } = require(path.join(temp, 'researchDeviceAdapterCore.js'))
 const { SerializedBleWriteQueue } = require(path.join(temp, 'serializedBleWriteQueue.js'))
 const { canAutoReconnect, getAutoReconnectDelayMs, MAX_AUTO_RECONNECT_ATTEMPTS } = require(path.join(temp, 'wirelessRecovery.js'))
-const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
+const { emptyWirelessLedger, addReader, addTestCredential, reserveNextCustomerBatch, completeCredentialAttempt, pendingCredentialAttempts, markPendingCredentialAttemptsUncertain, validateWirelessLedger, loadWirelessLedger, saveWirelessLedger, WIRELESS_LEDGER_KEY } = require(path.join(temp, 'wirelessTestLedger.js'))
 const { consumeNativePullStream } = require(path.join(temp, 'nativePullStream.js'))
 const { executeMacro } = require(path.join(temp, 'commandCenter/macroEngine.js'))
 const { clonePlainData } = require(path.join(temp, 'commandCenter/plainData.js'))
@@ -2545,4 +2545,40 @@ test('native pull closes the stream after a read failure', async () => {
     /native read failed/,
   )
   assert.equal(closes, 1)
+})
+
+
+test('wireless ledger persists optional typed identity snapshots without changing legacy credential fields', () => {
+  const ledger = emptyWirelessLedger()
+  const identity = {
+    schemaVersion: 1,
+    id: 'ledger-identity-001',
+    fieldId: 'uid',
+    rawBytes: [0x11, 0x22, 0x33, 0x44],
+    rawRepresentation: { byteOrder: 'wire', bitOrder: 'msb-first', bitOffset: 0 },
+    normalizedBytes: null,
+    normalization: null,
+    bitLength: 32,
+    profile: { profileId: 'iso14443-a', version: '1.0.0', confidence: 'confirmed' },
+    provenance: { origin: 'captured', recordedAtIso: '2027-01-02T12:00:00.000Z', sourceRef: 'capture-001', transport: 'usb' },
+    validation: { scope: 'identifier-shape-only', status: 'valid', issues: [] },
+  }
+  const credential = addTestCredential(ledger, {
+    label: 'Typed customer card', technology: 'ISO14443-A', source: 'customer-issued',
+    identifier: '11223344', rawData: 'original capture bytes', notes: 'preserve legacy fields',
+    rfidIdentities: [identity],
+  })
+  assert.equal(credential.identifier, '11223344')
+  assert.equal(credential.rawData, 'original capture bytes')
+  assert.equal(validateWirelessLedger(ledger), true)
+  const storage = {
+    values: new Map(),
+    getItem(key) { return this.values.get(key) ?? null },
+    setItem(key, value) { this.values.set(key, value) },
+  }
+  saveWirelessLedger(ledger, storage)
+  const restored = loadWirelessLedger(storage)
+  assert.deepEqual(restored.credentials[0].rfidIdentities[0].rawBytes, [0x11, 0x22, 0x33, 0x44])
+  assert.equal(restored.credentials[0].identifier, '11223344')
+  assert.equal(restored.credentials[0].rawData, 'original capture bytes')
 })

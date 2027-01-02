@@ -5,6 +5,7 @@ import { Bluetooth, Wifi, Power, RefreshCw, ClipboardList, Radio, ShieldCheck } 
 import { useConnectionStore } from '@/stores/connection'
 import { waitForCommandIdle, isCommandQueueBusy } from '@/services/commandQueue'
 import { researchDeviceAdapter, type ResearchCommandResult } from '@/services/researchDeviceAdapter'
+import { validateRfidIdentityRecord } from '@/services/rfidIdentityModel'
 import {
   addReader, addTestCredential, completeCredentialAttempt, emptyWirelessLedger, markPendingCredentialAttemptsUncertain,
   loadWirelessLedger, pendingCredentialAttempts, reserveNextCustomerBatch, saveWirelessLedger,
@@ -48,6 +49,9 @@ const canReconnect = computed(() => !connection.isConnected && !connection.isBus
 onMounted(() => {
   try {
     ledger.value = loadWirelessLedger()
+    if (ledger.value.credentials.some((credential) => (credential.rfidIdentities ?? []).some((identity) => !validateRfidIdentityRecord(identity)))) {
+      throw new Error('Evidence obsahuje RFID identity s neplatnými nebo pozměněnými validačními metadaty. Původní záznam zůstal zachován; ukládání je zablokováno.')
+    }
     selectedReaderId.value = ledger.value.readers[0]?.id ?? ''
   } catch (error) {
     ledgerLoadBlocked.value = true
@@ -265,6 +269,7 @@ function openHome() { void router.push({ name: 'home' }) }
                 <strong>{{ identity.profile.profileId }}@{{ identity.profile.version }} · {{ identity.fieldId }}</strong>
                 <span class="muted">{{ identity.validation.status }} · {{ identity.provenance.origin }} · {{ identity.provenance.recordedAtIso }}</span>
                 <small>ID záznamu: {{ identity.id }} · {{ identity.bitLength }} bitů</small>
+                <small>Raw representation: {{ identity.rawRepresentation.byteOrder }} · {{ identity.rawRepresentation.bitOrder }} · bit offset {{ identity.rawRepresentation.bitOffset }}</small>
                 <pre>{{ identity.rawBytes.map(byte => byte.toString(16).padStart(2, '0')).join('') }}</pre>
                 <small v-if="identity.normalizedBytes">Normalizováno: {{ identity.normalizedBytes.map(byte => byte.toString(16).padStart(2, '0')).join('') }} · {{ identity.normalization?.methodId }}@{{ identity.normalization?.version }}</small>
                 <small v-for="issue in identity.validation.issues" :key="issue.code">{{ issue.severity }} · {{ issue.code }}: {{ issue.message }}</small>

@@ -1,5 +1,5 @@
 import { backupStorageSnapshot } from './storageMigration'
-import { validateRfidIdentityRecord, type RfidIdentityRecord } from './rfidIdentityModel'
+import type { RfidIdentityRecord } from './rfidIdentityModel'
 
 export type CredentialSource = 'customer-issued' | 'simulator-only'
 export type AttemptOutcome = 'planned' | 'allowed' | 'denied' | 'inconclusive' | 'error' | 'uncertain'
@@ -50,6 +50,66 @@ function id(prefix: string): string {
   return `${prefix}-${globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`
 }
 
+
+/** Structural persistence guard; semantic/profile validation is recomputed by the identity adapter. */
+function validRfidIdentityRecordShape(value: unknown): value is RfidIdentityRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const item = value as Partial<RfidIdentityRecord>
+  const onlyKeys = (entry: unknown, keys: readonly string[]) =>
+    !!entry && typeof entry === 'object' && !Array.isArray(entry) &&
+    Object.keys(entry).every((key) => keys.includes(key))
+  const representationKeys = ['byteOrder', 'bitOrder', 'bitOffset']
+  const representation = (entry: unknown): entry is NonNullable<RfidIdentityRecord['rawRepresentation']> =>
+    onlyKeys(entry, representationKeys) &&
+    ['wire', 'canonical', 'unknown'].includes(String((entry as Record<string, unknown>).byteOrder)) &&
+    ['msb-first', 'lsb-first', 'unknown'].includes(String((entry as Record<string, unknown>).bitOrder)) &&
+    Number.isInteger((entry as Record<string, unknown>).bitOffset) &&
+    Number((entry as Record<string, unknown>).bitOffset) >= 0 &&
+    Number((entry as Record<string, unknown>).bitOffset) <= 7
+  const rawBytes = item.rawBytes
+  const rawRepresentation = item.rawRepresentation
+  const normalizedBytes = item.normalizedBytes
+  const normalization = item.normalization
+  const profile = item.profile
+  const provenance = item.provenance
+  const validation = item.validation
+  const allowed = ['schemaVersion', 'id', 'fieldId', 'rawBytes', 'rawRepresentation', 'normalizedBytes', 'normalization', 'bitLength', 'profile', 'provenance', 'validation']
+  if (Object.keys(value).some((key) => !allowed.includes(key)) || item.schemaVersion !== 1 ||
+      typeof item.id !== 'string' || !item.id.trim() || item.id.length > 128 ||
+      typeof item.fieldId !== 'string' || !item.fieldId.trim() || item.fieldId.length > 64 ||
+      !Array.isArray(rawBytes) || rawBytes.length < 1 || rawBytes.length > 512 ||
+      rawBytes.some((byte) => !Number.isInteger(byte) || byte < 0 || byte > 255) ||
+      !representation(rawRepresentation) ||
+      !(normalizedBytes === null || (Array.isArray(normalizedBytes) &&
+        normalizedBytes.length === rawBytes.length &&
+        normalizedBytes.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255))) ||
+      !(normalization === null || (normalization !== undefined && onlyKeys(normalization, ['methodId', 'version', 'source', 'target']) &&
+        typeof normalization.methodId === 'string' && !!normalization.methodId.trim() &&
+        typeof normalization.version === 'string' && !!normalization.version.trim() &&
+        representation(normalization.source) && representation(normalization.target))) ||
+      (normalizedBytes !== null && normalization === null) ||
+      !Number.isInteger(item.bitLength) || Number(item.bitLength) < 1 ||
+      Number(item.bitLength) > rawBytes.length * 8 - rawRepresentation.bitOffset ||
+      !profile || !onlyKeys(profile, ['profileId', 'version', 'confidence']) ||
+      typeof profile.profileId !== 'string' || !profile.profileId.trim() ||
+      typeof profile.version !== 'string' || !profile.version.trim() ||
+      !['confirmed', 'heuristic', 'unknown'].includes(profile.confidence) ||
+      !provenance || !onlyKeys(provenance, ['origin', 'recordedAtIso', 'sourceRef', 'sourceLabel', 'deviceModel', 'firmwareVersion', 'clientVersion', 'transport', 'parentIdentityIds']) ||
+      !['captured', 'operator-entered', 'synthetic', 'derived'].includes(String(provenance.origin)) ||
+      typeof provenance.recordedAtIso !== 'string' || !Number.isFinite(Date.parse(provenance.recordedAtIso)) ||
+      (provenance.transport !== undefined && !['usb', 'ble', 'wifi', 'tcp', 'unknown'].includes(provenance.transport)) ||
+      (provenance.parentIdentityIds !== undefined && (!Array.isArray(provenance.parentIdentityIds) ||
+        provenance.parentIdentityIds.some((id) => typeof id !== 'string' || !id.trim()))) ||
+      !validation || !onlyKeys(validation, ['scope', 'status', 'issues']) ||
+      validation.scope !== 'identifier-shape-only' ||
+      !['valid', 'invalid', 'unverified'].includes(validation.status) ||
+      !Array.isArray(validation.issues) ||
+      validation.issues.some((issue) => !onlyKeys(issue, ['code', 'severity', 'message']) ||
+        typeof issue.code !== 'string' || !['info', 'warning', 'error'].includes(issue.severity) ||
+        typeof issue.message !== 'string')) return false
+  return true
+}
+
 export function emptyWirelessLedger(): WirelessTestLedger {
   return { schemaVersion: 1, readers: [], credentials: [], attempts: [] }
 }
@@ -81,7 +141,7 @@ export function addTestCredential(
   const identifier = input.identifier?.trim()
   const rawData = input.rawData
   const rfidIdentities = input.rfidIdentities === undefined ? undefined : [...input.rfidIdentities]
-  if (rfidIdentities?.some((identity) => !validateRfidIdentityRecord(identity))) throw new Error('RFID identity evidence contains an invalid identity record.')
+  if (rfidIdentities?.some((identity) => !validRfidIdentityRecordShape(identity))) throw new Error('RFID identity evidence contains an invalid identity record.')
   const existingIdentityIds = new Set(ledger.credentials.flatMap((item) => item.rfidIdentities ?? []).map((identity) => identity.id))
   if (rfidIdentities && (new Set(rfidIdentities.map((identity) => identity.id)).size !== rfidIdentities.length || rfidIdentities.some((identity) => existingIdentityIds.has(identity.id)))) throw new Error('RFID identity evidence contains duplicate identity IDs.')
   const record = { id: id('credential'), label, technology, source: input.source, notes, ...(identifier !== undefined ? { identifier } : {}), ...(rawData !== undefined ? { rawData } : {}), ...(rfidIdentities !== undefined ? { rfidIdentities } : {}), createdAt: now.toISOString() }
@@ -170,7 +230,7 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
       !validText(item.technology, Number.MAX_SAFE_INTEGER) || !validText(item.notes, Number.MAX_SAFE_INTEGER, true) ||
       (item.identifier !== undefined && !validText(item.identifier, Number.MAX_SAFE_INTEGER, true)) ||
       (item.rawData !== undefined && !validText(item.rawData, Number.MAX_SAFE_INTEGER, true)) ||
-      (item.rfidIdentities !== undefined && (!Array.isArray(item.rfidIdentities) || item.rfidIdentities.some((identity) => !validateRfidIdentityRecord(identity)) || new Set(item.rfidIdentities.map((identity) => identity.id)).size !== item.rfidIdentities.length)) ||
+      (item.rfidIdentities !== undefined && (!Array.isArray(item.rfidIdentities) || item.rfidIdentities.some((identity) => !validRfidIdentityRecordShape(identity)) || new Set(item.rfidIdentities.map((identity) => identity.id)).size !== item.rfidIdentities.length)) ||
       !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
   if (data.attempts.some((item) => !item ||
       !validText(item.id, 150) || !validText(item.readerId, 150) ||

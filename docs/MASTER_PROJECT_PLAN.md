@@ -245,7 +245,7 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Vytvářet kandidáty pouze z explicitně zvoleného vstupu, profilu a strategie; rozlišovat varianty od skutečně pozorovaných identit.
 - Zajistit deterministický seed/reprodukovatelnost, tvrdé limity počtu kandidátů, času a paměti, cancellation, deduplikaci a úplnou provenienci použité strategie.
 - Každý kandidát musí projít profile-aware validací a nést stav `valid / invalid / unverified`; syntaktická validita nesmí být prezentována jako důkaz vydání nebo funkčnosti credential.
-- Generátor musí být navržen tak, aby kandidáty bylo možné použít v navazujících workflow aplikace včetně autorizovaného RF testování a maker. Nesmí se předem omezovat pouze na offline režim; případné aktivní operace musí využívat existující command queue, cancellation, stavové kontroly a explicitní řízení operátorem. Syntetické kandidáty, pozorované identity a odvozené hypotézy zůstávají jasně rozlišeny.
+- Generátor musí podporovat využití kandidátů v celém workflow aplikace včetně RF vysílání, emulace, maker a autorizovaného testování zákaznických karet i systémů. Integrace využívá existující command queue, cancellation a stavové řízení aplikace. Syntetické kandidáty, pozorované identity a odvozené hypotézy zůstávají jasně rozlišeny.
 
 **5.3.3 Analýza vzorků, rozpoznávání vzorů a skórování kandidátů**
 - Importovat a normalizovat více vzorků bez tichého ořezávání nebo změny jejich původní reprezentace.
@@ -305,7 +305,7 @@ Stav všech deseti položek: PLANNED. Žádný upstream soubor se nebude měnit.
 
 **Aktuální realizační krok (2. 1. 2027):** HEAD `0ab2122806d4a5ca2f03c43852253823cdca8977` má všech 22 CI checků GREEN, včetně Android/universal, Windows x64, Linux x64, RFID golden vectors, Command Center/BLE/transport, TypeScript, Rust, CodeQL, Semgrep, actionlint, zizmor, Dependency Review a Scorecard. Implementační commit `20ff55eb213c5dded655794c1a0c76b3b57d72ad` má rovněž CI GREEN. Raw/normalized reprezentace, přesné verze profilu a ochrana částečných bitů jsou CI ověřené. EM410x nyní dostává vlastní položku v centrálním registru (100–150 kHz, nominálně 125 kHz), přesnou verzi profilu, 40bitový neprůhledný identifikátor a odkazy na výrobní datasheet i připnutý upstream dekodér. Samostatné testy ověřují standardní a PSK paritu, framing, sloupcovou paritu, stop bit, skenování a dekódování. Profil zůstává evidence-pending, dokud nebude dokončeno širší pokrytí LF rodin a formální clause review; syntetické golden vektory nejsou fyzickým RF ověřením.
 
-**Následující krok:** po dokončení, nezávislém auditu a zeleném CI bodu 5.3.1 připravit úplné technické zadání pro externí AI k bodu 5.3.2. Zadání nebude obsahovat blanketní offline-only omezení; musí zohlednit legitimní RF operace, makra a autorizované testování zákaznických karet i systémů.
+**Následující krok:** po dokončení, nezávislém auditu a zeleném CI bodu 5.3.1 připravit úplné technické zadání pro externí AI k bodu 5.3.2. Zadání musí plně zohlednit RF vysílání, emulaci, makra a autorizované testování zákaznických karet i systémů.
  
 ### Bod 6 — FR-RESEARCH-006: automatická diagnostika LF/HF
 
