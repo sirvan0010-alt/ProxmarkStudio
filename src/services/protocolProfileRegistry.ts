@@ -3,9 +3,9 @@ import {
   type CrcParameters,
 } from './protocolPrimitives.ts'
 
-export type ProtocolFamilyId = 'iso14443-a' | 'iso14443-b' | 'iso15693' | 'felica'
+export type ProtocolFamilyId = 'iso14443-a' | 'iso14443-b' | 'iso15693' | 'felica' | 'em410x'
 export type ProfileEvidenceStatus = 'normative-editions-pinned-clause-review-pending' | 'validated'
-export type IdentifierFieldId = 'uid' | 'pupi' | 'idm' | 'pmm' | 'system-code'
+export type IdentifierFieldId = 'uid' | 'pupi' | 'idm' | 'pmm' | 'system-code' | 'identifier-40bit'
 export type FrameCrcId = 'crc-a' | 'crc-b-x25' | 'iso15693-x25' | 'felica-xmodem' | 'none'
 
 export interface ProtocolCrcProfile {
@@ -37,7 +37,7 @@ export interface ProtocolProfile {
   readonly id: ProtocolFamilyId
   readonly version: '1.0.0'
   readonly standard: string
-  readonly frequencyMHz: 13.56
+  readonly frequencyMHz: number
   readonly evidenceStatus: ProfileEvidenceStatus
   readonly identifiers: readonly ProtocolIdentifierField[]
   readonly crcProfiles: readonly ProtocolCrcProfile[]
@@ -184,6 +184,43 @@ export const PROTOCOL_PROFILES: readonly ProtocolProfile[] = Object.freeze([
     ]),
     sourceReferences: Object.freeze([SOURCE, 'JIS X 6319-4:2016 (edition pinned; clause mapping pending)']),
     limitations: Object.freeze(['Polling response frame decoding is offline and does not infer service access or authentication.', 'IDm, PMm and System Code are kept as distinct typed fields.', 'No application-level access decision is inferred.']),
+  }),
+  Object.freeze({
+    id: 'em410x',
+    version: '1.0.0',
+    standard: 'EM4100 / EM410x-compatible 64-bit LF read-only identifier',
+    frequencyMHz: 0.125,
+    evidenceStatus: 'normative-editions-pinned-clause-review-pending',
+    identifiers: Object.freeze([
+      Object.freeze({
+        id: 'identifier-40bit',
+        byteLengths: Object.freeze([5]),
+        meaning: 'Opaque 40-bit identifier payload extracted from a validated 64-bit frame',
+        canonicalByteOrder: 'protocol-defined',
+        note: 'The 40-bit payload is preserved as transmitted nibble order; no facility/card split is inferred.',
+      }),
+    ]),
+    crcProfiles: Object.freeze([NO_CRC]),
+    frameRules: Object.freeze([
+      Object.freeze({
+        phase: 'application',
+        crcId: 'none',
+        parity: 'none',
+        bcc: 'none',
+        note: 'EM410x integrity uses 9 header bits, ten 4+1 row groups, four even column-parity bits and a zero stop bit; the dedicated frame validator enforces these rules.',
+      }),
+    ]),
+    sourceReferences: Object.freeze([
+      'EM Microelectronic, EM4100 Read Only Contactless Identification Device datasheet, 2004, pp. 5–6 (64-bit layout and PSK parity)',
+      'RfidResearchGroup/proxmark3 common/lfdemod.c @ 642444039db0f8ab73c4bc4f9de4ba99b71e51bb (Em410xDecode/removeEm410xParity)',
+    ]),
+    limitations: Object.freeze([
+      'The profile validates an already-demodulated 64-bit logical frame; it does not decode Manchester, Biphase or PSK waveforms.',
+      'PSK P0/P1 are fixed zero with odd data parity; P2–P9 and PC0–PC3 use even parity.',
+      'The 40-bit payload is opaque; facility-code/card-number interpretation is not inferred.',
+      'A valid frame does not establish authenticity, ownership or access rights.',
+      'The manufacturer specifies an operating range of 100–150 kHz; 125 kHz is the nominal profile frequency.',
+    ]),
   }),
 ])
 

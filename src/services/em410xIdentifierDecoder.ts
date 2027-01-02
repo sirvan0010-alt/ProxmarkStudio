@@ -1,4 +1,5 @@
 import { validateEm410xFrame, type Em410xEncodingVariant, type Em410xFrameValidation } from './em410xFrameValidator.ts'
+import { resolveProtocolProfile } from './protocolProfileRegistry.ts'
 
 export interface Em410xDecodedIdentifier {
   readonly profileId: 'em410x'
@@ -23,6 +24,8 @@ export function decodeEm410xIdentifier(
   if (!options || options.revealIdentifier !== true) {
     throw new Error('EM410x identifier decoding requires explicit revealIdentifier: true opt-in.')
   }
+  const profile = resolveProtocolProfile('em410x', '1.0.0')
+  if (!profile.matched) throw new Error('EM410x profile/version is not registered.')
   const validation = validateEm410xFrame(bits, { encodingVariant: options.encodingVariant })
   if (!validation.valid) throw new Error('Cannot decode an EM410x identifier from a frame with invalid framing or parity.')
   const payload: number[] = []
