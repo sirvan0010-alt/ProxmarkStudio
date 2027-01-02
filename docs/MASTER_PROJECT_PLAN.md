@@ -239,13 +239,13 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Částečné bitové pozorování se nesmí označit za kompletní identifikátor. Profil se vyhledává přes přesné ID i verzi; neověřený profil zůstává `unverified` a čekající normativní review je viditelně uvedeno jako warning.
 - Aktuální registr pokrývá ISO14443-A/B, ISO15693, FeliCa a EM410x. EM410x je omezen na 64bitový již demodulovaný logický rámec a neprůhledné 40bitové pole; profil zůstává evidence-pending. HID, IO, AWID a další LF rodiny nejsou tímto přidáním automaticky podporovány.
 - Validovat délky, rozsahy bajtů, strukturu a pouze ty CRC/BCC/paritní podmínky, které jsou doložené konkrétním profilem. Neznámý profil zůstává `unknown`; identita se nesmí odvozovat pouze z délky UID nebo prefixu.
-- Navázat na existující `protocolProfileRegistry`, manifesty a evidence; nevytvářet paralelní katalog. Model je zatím doménová služba bez UI/persistence integrace; uzavření 5.3.1 vyžaduje doložit interoperabilitu s existujícím manifestem a evidenčním úložištěm bez ztráty starých záznamů.
+- Navázat na existující `protocolProfileRegistry`, `wirelessTestLedger` a RunManifest. Nové identity se ukládají přímo k existujícím credential záznamům jako volitelné `rfidIdentities`; stará pole `identifier`/`rawData`, původní záznamy i schema ledgeru v1 zůstávají beze změny. RunManifest P0 1.0.0 zůstává neměnný a zachovává zpětnou kompatibilitu; export používá verzovaný, SHA-256 manifestově svázaný companion bundle `RfidIdentityEvidenceBundleV1`. Import ověřuje původní manifest, vazbu runId/hash a integritu identity záznamů; importované důkazy zůstávají `unverified` a nikdy neautorizují hardware akce. Uzavření 5.3.1 vyžaduje round-trip a backward-compatibility testy včetně raw bytes, UID/field dat a provenience.
 
 **5.3.2 Generování kandidátních UID a jejich variant**
 - Vytvářet kandidáty pouze z explicitně zvoleného vstupu, profilu a strategie; rozlišovat varianty od skutečně pozorovaných identit.
 - Zajistit deterministický seed/reprodukovatelnost, tvrdé limity počtu kandidátů, času a paměti, cancellation, deduplikaci a úplnou provenienci použité strategie.
 - Každý kandidát musí projít profile-aware validací a nést stav `valid / invalid / unverified`; syntaktická validita nesmí být prezentována jako důkaz vydání nebo funkčnosti credential.
-- Výchozí testování probíhá offline na syntetických fixture nebo výslovně určených vlastních/autorizovaných testovacích datech; generování samo nesmí spouštět pokusy proti živým čtečkám.
+- Generátor musí být navržen tak, aby kandidáty bylo možné použít v navazujících workflow aplikace včetně autorizovaného RF testování a maker. Nesmí se předem omezovat pouze na offline režim; případné aktivní operace musí využívat existující command queue, cancellation, stavové kontroly a explicitní řízení operátorem. Syntetické kandidáty, pozorované identity a odvozené hypotézy zůstávají jasně rozlišeny.
 
 **5.3.3 Analýza vzorků, rozpoznávání vzorů a skórování kandidátů**
 - Importovat a normalizovat více vzorků bez tichého ořezávání nebo změny jejich původní reprezentace.
@@ -305,7 +305,7 @@ Stav všech deseti položek: PLANNED. Žádný upstream soubor se nebude měnit.
 
 **Aktuální realizační krok (2. 1. 2027):** HEAD `0ab2122806d4a5ca2f03c43852253823cdca8977` má všech 22 CI checků GREEN, včetně Android/universal, Windows x64, Linux x64, RFID golden vectors, Command Center/BLE/transport, TypeScript, Rust, CodeQL, Semgrep, actionlint, zizmor, Dependency Review a Scorecard. Implementační commit `20ff55eb213c5dded655794c1a0c76b3b57d72ad` má rovněž CI GREEN. Raw/normalized reprezentace, přesné verze profilu a ochrana částečných bitů jsou CI ověřené. EM410x nyní dostává vlastní položku v centrálním registru (100–150 kHz, nominálně 125 kHz), přesnou verzi profilu, 40bitový neprůhledný identifikátor a odkazy na výrobní datasheet i připnutý upstream dekodér. Samostatné testy ověřují standardní a PSK paritu, framing, sloupcovou paritu, stop bit, skenování a dekódování. Profil zůstává evidence-pending, dokud nebude dokončeno širší pokrytí LF rodin a formální clause review; syntetické golden vektory nejsou fyzickým RF ověřením.
 
-**Následující scope brána:** 5.3.2 kandidátní generování nezačínat bez samostatného výslovného schválení offline-only lab rozsahu. Do té doby lze provádět pouze audit a návrh bezpečných hranic, nikoli generátor.
+**Následující krok:** po dokončení, nezávislém auditu a zeleném CI bodu 5.3.1 připravit úplné technické zadání pro externí AI k bodu 5.3.2. Zadání nebude obsahovat blanketní offline-only omezení; musí zohlednit legitimní RF operace, makra a autorizované testování zákaznických karet i systémů.
  
 ### Bod 6 — FR-RESEARCH-006: automatická diagnostika LF/HF
 
@@ -625,9 +625,9 @@ Každý fyzický test musí uvést PM5 variantu, BWM revizi, firmware, klienta, 
 2. **Bod 9 — SOFTWARE DONE / CI GREEN:** MACRO-001, TERM-001, APP-001 a PM5 Power Management softwarově uzavřeny; fyzické ověření zůstává v bodě 15.
 3. **Bod 4.2 — Native Client Stability: SOFTWARE DONE / CI GREEN** na `2add43202660000f56da522d1614a7c51a4916f4`; hardware deferred do bodu 15.
 4. **Bod 5.2 — AI návrh RFID Identity/Research Engine: AUDIT COMPLETE**; auditní report je uložen v `docs/RFID_IDENTITY_RESEARCH_ENGINE_AI_PROPOSAL_AUDIT_2027-01-01.md`.
-5. **Bod 5.3.1 — IN PROGRESS:** raw/normalized reprezentace, přesné verzování profilu a ochrana částečných bitových záznamů jsou implementovány a CI ověřeny na HEAD `0ab2122806d4a5ca2f03c43852253823cdca8977`. Zbývá doložit LF profily a doplnit testy EM410x. 5.3.2 je scope-gated a vyžaduje samostatné výslovné potvrzení offline-only rozsahu.
+5. **Bod 5.3.1 — IN PROGRESS:** doménový model, ISO14443-A/B, ISO15693, FeliCa a EM410x profile fixtures jsou implementovány. Integrační celek připojuje strukturované identity k existujícím záznamům `wirelessTestLedger` přes `createAndAttachRfidIdentityToCredential`, zobrazuje je ve Wireless Workbench a zavádí verzovaný, integrity-hash svázaný companion bundle pro RunManifest P0 1.0.0 včetně vazby identity na původní credential. Zpětná kompatibilita starého ledgeru a manifestu, import/export round-trip a úplné CI nyní čekají na ověření. 5.3.2 navazuje až po dokončení a auditu tohoto bodu; její zadání zahrne legitimní RF operace, makra a autorizované testování zákaznických karet i systémů.
 
-**Nejbližší konkrétní krok:** dokončit a ověřit 5.3.1: explicitní raw/normalized byte/bit representation, přesné ID+version profilu, částečné bitové záznamy jako `unverified` a důkazní stav profilu. 4/7/10-byte UID je podporováno pouze pro registrovaný ISO14443-A profil; LF profily zůstávají otevřené. 5.3.2 se nespouští bez samostatného offline-only scope schválení.
+**Nejbližší konkrétní krok:** dokončit audit a round-trip ověření integrace identity modelu ↔ `wirelessTestLedger` ↔ RunManifest companion bundle. Ověřit zachování starých credential záznamů, UID/field dat, raw bytes, vazby na credential, provenience, importní hash a zpětnou kompatibilitu. Poté opravit všechny auditní nálezy a počkat na zelené CI. Teprve následně uzavřít 5.3.1 a připravit úplné zadání 5.3.2 pro externí AI včetně legitimních RF operací, maker a autorizovaného testování.
 
 ## 6. CI a pravidla commitů
 

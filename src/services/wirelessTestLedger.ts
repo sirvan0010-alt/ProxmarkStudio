@@ -1,4 +1,5 @@
 import { backupStorageSnapshot } from './storageMigration'
+import { validateRfidIdentityRecord, type RfidIdentityRecord } from './rfidIdentityModel'
 
 export type CredentialSource = 'customer-issued' | 'simulator-only'
 export type AttemptOutcome = 'planned' | 'allowed' | 'denied' | 'inconclusive' | 'error' | 'uncertain'
@@ -18,6 +19,8 @@ export interface TestCredentialRecord {
   notes: string
   identifier?: string
   rawData?: string
+  /** Optional typed identity snapshots; absent on legacy records. */
+  rfidIdentities?: RfidIdentityRecord[]
   createdAt: string
 }
 
@@ -65,7 +68,7 @@ export function addReader(ledger: WirelessTestLedger, label: string, siteLabel =
 
 export function addTestCredential(
   ledger: WirelessTestLedger,
-  input: { label: string; technology: string; source: CredentialSource; notes?: string; identifier?: string; rawData?: string },
+  input: { label: string; technology: string; source: CredentialSource; notes?: string; identifier?: string; rawData?: string; rfidIdentities?: readonly RfidIdentityRecord[] },
   now = new Date(),
 ): TestCredentialRecord {
   const label = input.label.trim()
@@ -77,7 +80,11 @@ export function addTestCredential(
   const notes = input.notes ?? ''
   const identifier = input.identifier?.trim()
   const rawData = input.rawData
-  const record = { id: id('credential'), label, technology, source: input.source, notes, ...(identifier !== undefined ? { identifier } : {}), ...(rawData !== undefined ? { rawData } : {}), createdAt: now.toISOString() }
+  const rfidIdentities = input.rfidIdentities === undefined ? undefined : [...input.rfidIdentities]
+  if (rfidIdentities?.some((identity) => !validateRfidIdentityRecord(identity))) throw new Error('RFID identity evidence contains an invalid identity record.')
+  const existingIdentityIds = new Set(ledger.credentials.flatMap((item) => item.rfidIdentities ?? []).map((identity) => identity.id))
+  if (rfidIdentities && (new Set(rfidIdentities.map((identity) => identity.id)).size !== rfidIdentities.length || rfidIdentities.some((identity) => existingIdentityIds.has(identity.id)))) throw new Error('RFID identity evidence contains duplicate identity IDs.')
+  const record = { id: id('credential'), label, technology, source: input.source, notes, ...(identifier !== undefined ? { identifier } : {}), ...(rawData !== undefined ? { rawData } : {}), ...(rfidIdentities !== undefined ? { rfidIdentities } : {}), createdAt: now.toISOString() }
   ledger.credentials.push(record)
   return record
 }
@@ -163,6 +170,7 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
       !validText(item.technology, Number.MAX_SAFE_INTEGER) || !validText(item.notes, Number.MAX_SAFE_INTEGER, true) ||
       (item.identifier !== undefined && !validText(item.identifier, Number.MAX_SAFE_INTEGER, true)) ||
       (item.rawData !== undefined && !validText(item.rawData, Number.MAX_SAFE_INTEGER, true)) ||
+      (item.rfidIdentities !== undefined && (!Array.isArray(item.rfidIdentities) || item.rfidIdentities.some((identity) => !validateRfidIdentityRecord(identity)) || new Set(item.rfidIdentities.map((identity) => identity.id)).size !== item.rfidIdentities.length)) ||
       !validDate(item.createdAt) || !['customer-issued', 'simulator-only'].includes(item.source))) return false
   if (data.attempts.some((item) => !item ||
       !validText(item.id, 150) || !validText(item.readerId, 150) ||
@@ -173,6 +181,13 @@ export function validateWirelessLedger(value: unknown): value is WirelessTestLed
       !['planned', 'allowed', 'denied', 'inconclusive', 'error', 'uncertain'].includes(item.outcome))) return false
   const readerIds = new Set(data.readers.map((item) => item.id))
   const credentialIds = new Set(data.credentials.map((item) => item.id))
+  const identityIds = new Set<string>()
+  for (const credential of data.credentials) {
+    for (const identity of credential.rfidIdentities ?? []) {
+      if (identityIds.has(identity.id)) return false
+      identityIds.add(identity.id)
+    }
+  }
   if (readerIds.size !== data.readers.length || credentialIds.size !== data.credentials.length) return false
   const attemptIds = new Set<string>()
   const attemptKeys = new Set<string>()

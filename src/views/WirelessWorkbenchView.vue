@@ -259,6 +259,17 @@ function openHome() { void router.push({ name: 'home' }) }
             <span class="muted">{{ credential.technology }} · {{ credential.attempt?.outcome === 'uncertain' ? 'NEJISTÝ – ověř ručně' : credential.attempt?.outcome || 'Dosud netestováno' }}</span>
             <small v-if="credential.identifier">UID/ID: {{ credential.identifier }}</small>
             <details v-if="credential.rawData || credential.notes"><summary>Technická data a poznámky</summary><pre>{{ credential.rawData }}</pre><p>{{ credential.notes }}</p></details>
+            <details v-if="credential.rfidIdentities?.length">
+              <summary>Strukturované RFID identity ({{ credential.rfidIdentities.length }})</summary>
+              <div v-for="identity in credential.rfidIdentities" :key="identity.id" class="wireless-workbench__attempt">
+                <strong>{{ identity.profile.profileId }}@{{ identity.profile.version }} · {{ identity.fieldId }}</strong>
+                <span class="muted">{{ identity.validation.status }} · {{ identity.provenance.origin }} · {{ identity.provenance.recordedAtIso }}</span>
+                <small>ID záznamu: {{ identity.id }} · {{ identity.bitLength }} bitů</small>
+                <pre>{{ identity.rawBytes.map(byte => byte.toString(16).padStart(2, '0')).join('') }}</pre>
+                <small v-if="identity.normalizedBytes">Normalizováno: {{ identity.normalizedBytes.map(byte => byte.toString(16).padStart(2, '0')).join('') }} · {{ identity.normalization?.methodId }}@{{ identity.normalization?.version }}</small>
+                <small v-for="issue in identity.validation.issues" :key="issue.code">{{ issue.severity }} · {{ issue.code }}: {{ issue.message }}</small>
+              </div>
+            </details>
           </div>
         </div>
         <div v-if="pending.length" class="wireless-workbench__attempts">

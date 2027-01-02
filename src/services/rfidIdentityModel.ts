@@ -343,6 +343,49 @@ export function validateRfidIdentity(input: RfidIdentityInput): RfidIdentityVali
   })
 }
 
+/** Validate a persisted identity snapshot by rebuilding its structural validation. */
+export function validateRfidIdentityRecord(value: unknown): value is RfidIdentityRecord {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const record = value as Partial<RfidIdentityRecord>
+  const onlyKeys = (item: unknown, keys: readonly string[]) =>
+    !!item && typeof item === 'object' && !Array.isArray(item) &&
+    Object.keys(item).every((key) => keys.includes(key))
+  const representationKeys = ['byteOrder', 'bitOrder', 'bitOffset']
+  const profileKeys = ['profileId', 'version', 'confidence']
+  const provenanceKeys = ['origin', 'recordedAtIso', 'sourceRef', 'sourceLabel', 'deviceModel', 'firmwareVersion', 'clientVersion', 'transport', 'parentIdentityIds']
+  const rawRepresentation = record.rawRepresentation
+  const profile = record.profile
+  const provenance = record.provenance
+  const validation = record.validation
+  const allowed = ['schemaVersion', 'id', 'fieldId', 'rawBytes', 'rawRepresentation', 'normalizedBytes', 'normalization', 'bitLength', 'profile', 'provenance', 'validation']
+  if (Object.keys(value).some((key) => !allowed.includes(key)) || record.schemaVersion !== 1 ||
+      !rawRepresentation || !onlyKeys(rawRepresentation, representationKeys) ||
+      !profile || !onlyKeys(profile, profileKeys) ||
+      !provenance || !onlyKeys(provenance, provenanceKeys) ||
+      !validation || !onlyKeys(validation, ['scope', 'status', 'issues']) ||
+      !Array.isArray(validation.issues)) return false
+  if (record.normalization !== null && record.normalization !== undefined) {
+    if (!onlyKeys(record.normalization, ['methodId', 'version', 'source', 'target']) ||
+        !onlyKeys(record.normalization.source, representationKeys) ||
+        !onlyKeys(record.normalization.target, representationKeys)) return false
+  }
+  if (validation.issues.some((item) =>
+    !onlyKeys(item, ['code', 'severity', 'message']) ||
+    typeof item.code !== 'string' || !['info', 'warning', 'error'].includes(item.severity) ||
+    typeof item.message !== 'string')) return false
+  try {
+    const rebuilt = createRfidIdentity({
+      id: record.id as string, fieldId: record.fieldId as string,
+      rawBytes: record.rawBytes as readonly number[], rawRepresentation,
+      normalizedBytes: record.normalizedBytes, normalization: record.normalization,
+      bitLength: record.bitLength, profile, provenance,
+    })
+    return validation.scope === rebuilt.validation.scope &&
+      validation.status === rebuilt.validation.status &&
+      JSON.stringify(validation.issues) === JSON.stringify(rebuilt.validation.issues)
+  } catch { return false }
+}
+
 /** Creates an immutable snapshot while preserving the original raw byte order. */
 export function createRfidIdentity(input: RfidIdentityInput): RfidIdentityRecord {
   assertIdentityInput(input)
