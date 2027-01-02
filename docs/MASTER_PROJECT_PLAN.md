@@ -274,7 +274,24 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 - Importovaný manifest nebo vytvořený plán nikdy sám o sobě neopravňuje ke spuštění. Plánování, potvrzení a skutečné spuštění musí být oddělené kroky; žádné automatické replay po odpojení.
 - Testovat nejprve serializaci plánu a mock/fixture výstupy. Fyzické RF ověření provést samostatně na vlastním nebo výslovně autorizovaném testovacím vybavení.
 
-#### 5.4 Společné akceptační a validační brány
+#### 5.4 Samostatné audity deseti upstreamových souborů
+
+Každý soubor je samostatná auditní položka. Originální zdroj se pouze připne a archivuje pro porovnání; upstream repozitář `RfidResearchGroup/proxmark3` se v rámci tohoto projektu nemění. Případná oprava nebo adaptace patří výhradně do ProxmarkStudio a musí mít vlastní testy. Každý audit zaznamená přesný upstream commit/blob SHA, účel a závislosti, vstupy/výstupy, nezávislé AI druhé názory, doložené nálezy a jejich jistotu, návrh adaptace, regresní testy a výsledek CI. Výstupy ukládat do `research/upstream/reports/AI_SECOND_OPINION/`.
+
+- **5.4.1 — `client/src/cmdhf14a.c`:** HF ISO14443-A příkazy, argumenty, stavové větve a validace.
+- **5.4.2 — `client/src/cmdhfmf.c`:** MIFARE Classic operace, dumpy, datové hranice a integrita.
+- **5.4.3 — `client/src/cmdlfhid.c`:** LF HID dekódování, formáty a parity.
+- **5.4.4 — `client/src/cmdlfem410x.c`:** EM410x framing, parity, varianty a dekodér.
+- **5.4.5 — `armsrc/iso14443a.c`:** nízkoúrovňový ISO14443-A stavový automat, časování a RF hranice.
+- **5.4.6 — `client/pyscripts/pm3_mfd2eml.py`:** MFD → EML, mapování paměti a zachování bajtů.
+- **5.4.7 — `client/pyscripts/pm3_eml2mfd.py`:** EML → MFD, zpětná kompatibilita a round-trip integrita.
+- **5.4.8 — `doc/commands.json`:** strojově čitelný katalog příkazů a soulad s klientem.
+- **5.4.9 — `doc/cheatsheet.md`:** dokumentace, přesnost syntaxe a úplnost příkladů.
+- **5.4.10 — `hidsio.c`:** HID I/O; před auditem ověřit přesnou cestu a umístění v připnutém upstream stromu, nepředpokládat kořen repozitáře.
+
+Stav všech deseti položek: PLANNED. Žádný upstream soubor se nebude měnit. Audit nesmí odvozovat protokolovou správnost jen z komentáře nebo AI shody; tvrzení musí být doložena zdrojem, testem nebo explicitně označena jako hypotéza.
+
+#### 5.5 Společné akceptační a validační brány
 
 - Každý modul má samostatné kontrakty, pozitivní/negativní golden fixtures, testy hranic a testy poškozených vstupů.
 - Povinné jsou determinismus, reprodukovatelnost, bounded memory/time, cancellation, přesná provenience a bezpečné chybové stavy.
@@ -286,7 +303,7 @@ Pořadí níže zachovává šest požadovaných schopností. Jejich technické 
 
 **Související technické podklady:** `docs/RFID_RESEARCH_ENGINE_INVENTORY_AND_REPAIR_PLAN.md`, `docs/RFID_RESEARCH_ENGINE_PHASE_5_PLAN.md`, `docs/PROXMARK5_PHASE4_GENERATORS_AND_FUZZ_AUDIT.md` a upstream RRG/Iceman zdrojové soubory připnuté na konkrétní commit.
 
-**Aktuální realizační krok:** dokončit 5.3.1 nad existujícím `rfidIdentityModel.ts` a `protocolProfileRegistry.ts`; rozšíření reprezentace a regresní testy jsou připravené, čekají na CI přesného nového SHA. 5.3.1 nelze uzavřít, dokud nebude rozhodnuto a doloženo pokrytí požadovaných LF profilů.
+**Aktuální realizační krok:** CI na přesném HEAD `20ff55eb213c5dded655794c1a0c76b3b57d72ad` (run `53212629467`) je GREEN včetně Android, Linux a Windows. Rozšíření raw/normalized reprezentace, přesné verze profilu a partial-bit ochrany je proto CI ověřené. 5.3.1 zůstává IN PROGRESS, protože centrální `protocolProfileRegistry.ts` zatím obsahuje pouze HF rodiny (ISO14443-A/B, ISO15693, FeliCa). Existující LF EM410x služby jsou `em410xFrameScanner.ts`, `em410xFrameValidator.ts` a `em410xIdentifierDecoder.ts`; zatím nejsou propojené s centrálním profile registry a v aktuálním stromu nebyl nalezen samostatný EM410x test ani npm/pnpm test entry. Nejdříve doplnit testovací pokrytí a nezávisle ověřit framing/varianty/provenienci, poté navrhnout typově bezpečné rozšíření registru. Neoznačovat EM410x jako plně ověřený profil před doložením specifikace a golden vectors.
 
 **Následující scope brána:** 5.3.2 kandidátní generování nezačínat bez samostatného výslovného schválení offline-only lab rozsahu. Do té doby lze provádět pouze audit a návrh bezpečných hranic, nikoli generátor.
  
